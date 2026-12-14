@@ -1,0 +1,19 @@
+{
+  "schema_version": 2,
+  "name": "webhooks",
+  "owner": "messaging",
+  "enabled": true,
+  "listen": {
+    "host": "0.0.0.0",
+    "port": 8600
+  },
+  "timeout_ms": 15000,
+  "max_body_bytes": 262144,
+  "workers": 1,
+  "database": null,
+  "features": [],
+  "logging": {
+    "level": "debug",
+    "target": "stdout"
+  }
+}

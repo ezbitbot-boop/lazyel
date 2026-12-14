@@ -1,0 +1,7 @@
+order_id,customer,order_ts,tz,amount,currency,weight,weight_unit,qty,sku,status,channel
+OQ-000001,"Brandt, Soren",2025-01-01 00:01,,1,EUR,,,1,AAA-0001,paid,web
+OQ-000002,"Quill ""Kit"" Vey",2025-01-01 00:02,,1,EUR,,,1,AAA-0002,paid,web
+OQ-000003,윤슬기,2025-01-01 00:03,,1,EUR,,,1,AAA-0003,paid,web
+OQ-000004,Mireille Ilves,2025-01-01 00:04,,1,EUR,,,1,AAA-0004,paid,web
+OQ-000005,"Arrow, ""Doc""",2025-01-01 00:05,,1,EUR,,,1,AAA-0005,paid,web
+"Oq-000006,x",B,2025-01-01 00:06,,1,EUR,,,1,AAA-0006,paid,web

@@ -1,0 +1,7 @@
+{
+  "bucket": "orders-export-nightly",
+  "region": "eu-central-1",
+  "prefix": "exports/orders/",
+  "accessKeyId": "AKIAFAKEFAKEFAKE0001",
+  "secretAccessKey": "FAKEsecretKEYfake/0000+FAKEfakeFAKE0000"
+}

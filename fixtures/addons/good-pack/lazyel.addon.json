@@ -1,0 +1,13 @@
+{
+  "contract": 1,
+  "id": "good-pack",
+  "version": "2.0.0",
+  "requires": { "lazyel": ">=0.1.0 <1.0.0", "optional": true },
+  "provides": ["sample.judge"],
+  "uses": ["doc.parse"],
+  "routing": "./lazyel/routing.json",
+  "protected": { "kinds": ["verdict"], "signals": ["증거", "evidence"], "paths": ["evidence/"] },
+  "state": { "dir": ".lazyel-good-pack", "env": "LAZYEL_GOODPACK_" },
+  "alwaysOn": { "rulesBytes": 300, "sessionLine": "표본 팩: 증거 쓰기 잠금 켜짐" },
+  "evidence": ["docs/measurements.md"]
+}

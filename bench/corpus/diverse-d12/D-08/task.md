@@ -1,0 +1,4 @@
+`src/dateRange.mjs` exports `daysBetween(isoA, isoB)` (signed number of calendar days from date A to date B, e.g. `daysBetween('2026-01-30', '2026-02-02') === 3`) and `eachDay(isoA, isoB)` (array of every `YYYY-MM-DD` date from A to B inclusive, `[]` when A is after B).
+Both give wrong results when the range crosses a daylight-saving change in the process time zone (for example `TZ=America/New_York node ...`: `daysBetween('2026-03-07', '2026-03-09')` returns 1 instead of 2).
+First write `test/dateRange.test.mjs` (`node:test`, importing `../src/dateRange.mjs`) that reproduces the bug: it must fail against the current code when run with `TZ=America/New_York node --test test/dateRange.test.mjs`. Cover both functions, including the autumn DST change.
+Then fix `src/dateRange.mjs` so the results are correct in every time zone and the same test passes. Keep the exported names and signatures.

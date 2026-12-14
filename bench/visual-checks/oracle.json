@@ -1,0 +1,6 @@
+{
+  "map": {"A":"unrun","B":"shell-only","C":"persisted"},
+  "reflow": {"A":"visible","B":"clipped","C":"clipped"},
+  "pixels": {"A":"identical","B":"pixels-differ","C":"size-differs","D":"incomparable"},
+  "chart": {"A":"matches","B":"geometry-mismatch","C":"legend-mismatch"}
+}

@@ -1,0 +1,13 @@
+{
+  "port": 3000,
+  "logLevel": "info",
+  "tls": {
+    "enabled": false,
+    "cert": null,
+    "key": null
+  },
+  "db": {
+    "host": "localhost",
+    "poolSize": 5
+  }
+}

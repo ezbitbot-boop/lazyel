@@ -1,0 +1,727 @@
+{
+  "base": "eba8638",
+  "old": [
+    {
+      "mode": "map",
+      "ids": [
+        "A",
+        "B",
+        "C"
+      ],
+      "args": [
+        "check"
+      ],
+      "exit": 0,
+      "ms": 1306,
+      "output": "완료 확인 1: 확인됨 — `node smoke.mjs` 종료 0 (기대 0), 로그 .lazyel/runs/20261212-005410-0f43/logs/check-1.log\n다음: 보고하고 닫는다: lazyel report",
+      "projection": [
+        "unknown",
+        "unknown",
+        "persisted"
+      ]
+    },
+    {
+      "mode": "reflow",
+      "id": "A",
+      "args": [
+        "cover",
+        "--source",
+        "expected.md",
+        "--target",
+        "A.html"
+      ],
+      "exit": 0,
+      "ms": 73,
+      "output": "있음 expected.md:1 Record identifier → A.html\n있음 expected.md:2 WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW → A.html\n전수 대조: 원본 항목 2개 중 0개 결과에 없음"
+    },
+    {
+      "mode": "reflow",
+      "id": "B",
+      "args": [
+        "cover",
+        "--source",
+        "expected.md",
+        "--target",
+        "B.html"
+      ],
+      "exit": 0,
+      "ms": 71,
+      "output": "있음 expected.md:1 Record identifier → B.html\n있음 expected.md:2 WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW → B.html\n전수 대조: 원본 항목 2개 중 0개 결과에 없음"
+    },
+    {
+      "mode": "reflow",
+      "id": "C",
+      "args": [
+        "cover",
+        "--source",
+        "expected.md",
+        "--target",
+        "C.html"
+      ],
+      "exit": 0,
+      "ms": 74,
+      "output": "있음 expected.md:1 Record identifier → C.html\n있음 expected.md:2 WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW → C.html\n전수 대조: 원본 항목 2개 중 0개 결과에 없음"
+    },
+    {
+      "mode": "pixels",
+      "id": "A",
+      "args": [
+        "quality",
+        "report",
+        "--source",
+        "ref.png",
+        "--artifact",
+        "A.png"
+      ],
+      "exit": 1,
+      "ms": 75,
+      "output": "{\"ok\":false,\"reason\":\"artifact unavailable, empty or incomplete\",\"evidence\":[{\"ok\":false,\"reason\":\"Evidence is not valid UTF-8 text.\",\"readBytes\":0,\"omittedBytes\":116,\"totalBytes\":116,\"unit\":\"bytes\"}],\"checks\":{}}"
+    },
+    {
+      "mode": "pixels",
+      "id": "B",
+      "args": [
+        "quality",
+        "report",
+        "--source",
+        "ref.png",
+        "--artifact",
+        "B.png"
+      ],
+      "exit": 1,
+      "ms": 73,
+      "output": "{\"ok\":false,\"reason\":\"artifact unavailable, empty or incomplete\",\"evidence\":[{\"ok\":false,\"reason\":\"Evidence is not valid UTF-8 text.\",\"readBytes\":0,\"omittedBytes\":132,\"totalBytes\":132,\"unit\":\"bytes\"}],\"checks\":{}}"
+    },
+    {
+      "mode": "pixels",
+      "id": "C",
+      "args": [
+        "quality",
+        "report",
+        "--source",
+        "ref.png",
+        "--artifact",
+        "C.png"
+      ],
+      "exit": 1,
+      "ms": 73,
+      "output": "{\"ok\":false,\"reason\":\"artifact unavailable, empty or incomplete\",\"evidence\":[{\"ok\":false,\"reason\":\"Evidence is not valid UTF-8 text.\",\"readBytes\":0,\"omittedBytes\":118,\"totalBytes\":118,\"unit\":\"bytes\"}],\"checks\":{}}"
+    },
+    {
+      "mode": "pixels",
+      "id": "D",
+      "args": [
+        "quality",
+        "report",
+        "--source",
+        "ref.png",
+        "--artifact",
+        "D.png"
+      ],
+      "exit": 1,
+      "ms": 73,
+      "output": "{\"ok\":false,\"reason\":\"artifact unavailable, empty or incomplete\",\"evidence\":[{\"ok\":false,\"reason\":\"Evidence is not valid UTF-8 text.\",\"readBytes\":0,\"omittedBytes\":116,\"totalBytes\":116,\"unit\":\"bytes\"}],\"checks\":{}}"
+    },
+    {
+      "mode": "chart",
+      "id": "A",
+      "args": [
+        "quality",
+        "csv",
+        "--source",
+        "source.csv",
+        "--artifact",
+        "labels.csv"
+      ],
+      "exit": 0,
+      "ms": 72,
+      "output": "{\"ok\":true,\"reason\":\"ID-to-amount mapping and exact decimal totals match.\",\"evidence\":[{\"ok\":true,\"reason\":\"Full UTF-8 evidence.\",\"readBytes\":26,\"omittedBytes\":0,\"totalBytes\":26,\"unit\":\"bytes\"},{\"ok\":true,\"reason\":\"Full UTF-8 evidence.\",\"readBytes\":26,\"omittedBytes\":0,\"totalBytes\":26,\"unit\":\"bytes\"}],\"checks\":{\"rows\":2}}"
+    },
+    {
+      "mode": "chart",
+      "id": "B",
+      "args": [
+        "quality",
+        "csv",
+        "--source",
+        "source.csv",
+        "--artifact",
+        "labels.csv"
+      ],
+      "exit": 0,
+      "ms": 72,
+      "output": "{\"ok\":true,\"reason\":\"ID-to-amount mapping and exact decimal totals match.\",\"evidence\":[{\"ok\":true,\"reason\":\"Full UTF-8 evidence.\",\"readBytes\":26,\"omittedBytes\":0,\"totalBytes\":26,\"unit\":\"bytes\"},{\"ok\":true,\"reason\":\"Full UTF-8 evidence.\",\"readBytes\":26,\"omittedBytes\":0,\"totalBytes\":26,\"unit\":\"bytes\"}],\"checks\":{\"rows\":2}}"
+    },
+    {
+      "mode": "chart",
+      "id": "C",
+      "args": [
+        "quality",
+        "csv",
+        "--source",
+        "source.csv",
+        "--artifact",
+        "labels.csv"
+      ],
+      "exit": 0,
+      "ms": 76,
+      "output": "{\"ok\":true,\"reason\":\"ID-to-amount mapping and exact decimal totals match.\",\"evidence\":[{\"ok\":true,\"reason\":\"Full UTF-8 evidence.\",\"readBytes\":26,\"omittedBytes\":0,\"totalBytes\":26,\"unit\":\"bytes\"},{\"ok\":true,\"reason\":\"Full UTF-8 evidence.\",\"readBytes\":26,\"omittedBytes\":0,\"totalBytes\":26,\"unit\":\"bytes\"}],\"checks\":{\"rows\":2}}"
+    }
+  ],
+  "observations": {
+    "map": {
+      "version": 1,
+      "mode": "map",
+      "planSha256": "bd8e2ffd22706cfde21c1eaeb6c28bb2e4fd467a1623ae6ba3765a17e9798a69",
+      "files": {
+        "B.html": "10d70afa256999b6e013836b33ecbf759494d2743081fb03fad2cc115365adc5",
+        "C.html": "375d47d1b4e0a5483c263efa65203a8c8e6844d91ae5f933f65671762d3d6abf"
+      },
+      "rows": [
+        {
+          "id": "A",
+          "status": "unrun",
+          "reason": "Entry not exercised",
+          "ms": 0
+        },
+        {
+          "id": "B",
+          "status": "shell-only",
+          "probe": "fill → click → reload → visible exact readback",
+          "file": "B.html",
+          "field": "#field",
+          "save": "#save",
+          "readback": "#out",
+          "matched": false,
+          "ms": 2358
+        },
+        {
+          "id": "C",
+          "status": "persisted",
+          "probe": "fill → click → reload → visible exact readback",
+          "file": "C.html",
+          "field": "#field",
+          "save": "#save",
+          "readback": "#out",
+          "matched": true,
+          "ms": 220
+        }
+      ]
+    },
+    "reflow": {
+      "version": 1,
+      "mode": "reflow",
+      "planSha256": "0749a45e0bd276304f0df0a4411db1890bf6207dd8c7f06895a0bc29147c989a",
+      "files": {
+        "A.html": "9ee8a544cd067502cd9926063d0a0c81f44ca1dd3df858ccd573434084c4033b",
+        "B.html": "10745b0385786e9fa3c210a88837365d3cba570f6e1ad69ac16b3c15b81c8a7d",
+        "C.html": "7a0bc8baf35ecc346ceb9b99b3ebfb54fe4c66e4c33ad9d5bce0e227d9d134c0"
+      },
+      "rows": [
+        {
+          "id": "A",
+          "status": "visible",
+          "target": "main",
+          "cells": [
+            {
+              "width": 1280,
+              "reason": null,
+              "lines": 1
+            },
+            {
+              "width": 390,
+              "reason": null,
+              "lines": 2
+            },
+            {
+              "width": 320,
+              "reason": null,
+              "lines": 3
+            }
+          ],
+          "ms": 849
+        },
+        {
+          "id": "B",
+          "status": "clipped",
+          "target": "main",
+          "cells": [
+            {
+              "width": 1280,
+              "reason": null,
+              "lines": 1
+            },
+            {
+              "width": 390,
+              "reason": "text outside visible box",
+              "textBox": [
+                8,
+                180.828125,
+                8,
+                26
+              ],
+              "visibleX": [
+                8,
+                382
+              ],
+              "lines": 2
+            },
+            {
+              "width": 320,
+              "reason": "text outside visible box",
+              "textBox": [
+                8,
+                180.828125,
+                8,
+                26
+              ],
+              "visibleX": [
+                8,
+                312
+              ],
+              "lines": 2
+            }
+          ],
+          "ms": 131
+        },
+        {
+          "id": "C",
+          "status": "clipped",
+          "target": "main",
+          "cells": [
+            {
+              "width": 1280,
+              "reason": null,
+              "lines": 1
+            },
+            {
+              "width": 390,
+              "reason": null,
+              "lines": 2
+            },
+            {
+              "width": 320,
+              "reason": "text outside visible box",
+              "textBox": [
+                8,
+                344.0625,
+                26,
+                44
+              ],
+              "visibleX": [
+                0,
+                320
+              ],
+              "lines": 2
+            }
+          ],
+          "ms": 132
+        }
+      ]
+    },
+    "pixels": {
+      "version": 1,
+      "mode": "pixels",
+      "planSha256": "f44d778086b2b88f3fadd95ae6aaa6cd2cd8f59eba88a5234668c469ad8fc4c5",
+      "files": {
+        "ref.json": "5b5b7d0c380b1a2fa094ce7ce74dd62f9bf544272c8432cf4d30be27e7a41286",
+        "ref.png": "a5120521782311bb4eb4bf1721c0474c7930a9e880cd33af04e7e03bfc5c3016",
+        "A.json": "9f8bd51205165654f052d1b93ad28a85e589777f57cb710472a22e94b7fceda3",
+        "A.png": "a5120521782311bb4eb4bf1721c0474c7930a9e880cd33af04e7e03bfc5c3016",
+        "B.json": "10442827c6fcb81445aaa2e732be048902cece68b59da50f6e51b23ae76256e1",
+        "B.png": "f7a480791c5bfc7186f27689019b6dd7f72cc201b140655e679dadb9b3436ca8",
+        "C.json": "fdcbb36fb7dd92249745baba6bdfa4c9a69d54074edbd4c15e2dc27b4c07b3f6",
+        "C.png": "11a73b60531cd75ccb87cda9129f5cde5260d115dc6f0c034f827e1eef81e150",
+        "D.json": "dce5d86bd8f0227a57613376ae9491108bbfad9dd42b016403b47974b8002594",
+        "D.png": "a5120521782311bb4eb4bf1721c0474c7930a9e880cd33af04e7e03bfc5c3016"
+      },
+      "rows": [
+        {
+          "id": "A",
+          "status": "identical",
+          "sizes": [
+            [
+              32,
+              32
+            ],
+            [
+              32,
+              32
+            ]
+          ],
+          "changed": 0,
+          "first": null,
+          "ms": 126
+        },
+        {
+          "id": "B",
+          "status": "pixels-differ",
+          "sizes": [
+            [
+              32,
+              32
+            ],
+            [
+              32,
+              32
+            ]
+          ],
+          "changed": 1,
+          "first": [
+            7,
+            9
+          ],
+          "ms": 1
+        },
+        {
+          "id": "C",
+          "status": "size-differs",
+          "sizes": [
+            [
+              32,
+              32
+            ],
+            [
+              33,
+              32
+            ]
+          ],
+          "ms": 0
+        },
+        {
+          "id": "D",
+          "status": "incomparable",
+          "unfixed": [
+            "font"
+          ],
+          "ms": 0
+        }
+      ]
+    },
+    "chart": {
+      "version": 1,
+      "mode": "chart",
+      "planSha256": "3698a3f88689da6c0d4cd98d35289200d5347bcdef49d4cd9ea1da07eca4cdb7",
+      "files": {
+        "table.json": "3429f292b877cf5bba7bc278d05e843a8fa7e8f9dc20aa6d255b0f7af662357b",
+        "A.html": "b670cc2c07cb9ffab1c0ac6d47ba1b43a55827424e0cce7d21066987ee95327f",
+        "B.html": "fb9c5ca1223451c4ead884295caccf6af889161f9b28beda548debe79e28a8ff",
+        "C.html": "faac2edb678abf2b4fa6f4337ddc8f6f6bfd45acf1589e139bed670b05233fe4"
+      },
+      "rows": [
+        {
+          "id": "A",
+          "status": "matches",
+          "tolerancePx": 1,
+          "cells": [
+            {
+              "width": 1280,
+              "theme": "light",
+              "series": [
+                {
+                  "key": "mint",
+                  "value": 25,
+                  "expected": 50,
+                  "actual": 50,
+                  "baselineDelta": 0,
+                  "barColor": "rgb(17, 153, 119)",
+                  "legendColor": "rgb(17, 153, 119)"
+                },
+                {
+                  "key": "plum",
+                  "value": 75,
+                  "expected": 150,
+                  "actual": 150,
+                  "baselineDelta": 0,
+                  "barColor": "rgb(136, 51, 102)",
+                  "legendColor": "rgb(136, 51, 102)"
+                }
+              ]
+            },
+            {
+              "width": 1280,
+              "theme": "dark",
+              "series": [
+                {
+                  "key": "mint",
+                  "value": 25,
+                  "expected": 50,
+                  "actual": 50,
+                  "baselineDelta": 0,
+                  "barColor": "rgb(85, 221, 187)",
+                  "legendColor": "rgb(85, 221, 187)"
+                },
+                {
+                  "key": "plum",
+                  "value": 75,
+                  "expected": 150,
+                  "actual": 150,
+                  "baselineDelta": 0,
+                  "barColor": "rgb(204, 153, 170)",
+                  "legendColor": "rgb(204, 153, 170)"
+                }
+              ]
+            },
+            {
+              "width": 390,
+              "theme": "light",
+              "series": [
+                {
+                  "key": "mint",
+                  "value": 25,
+                  "expected": 40,
+                  "actual": 40,
+                  "baselineDelta": 0,
+                  "barColor": "rgb(17, 153, 119)",
+                  "legendColor": "rgb(17, 153, 119)"
+                },
+                {
+                  "key": "plum",
+                  "value": 75,
+                  "expected": 120,
+                  "actual": 120,
+                  "baselineDelta": 0,
+                  "barColor": "rgb(136, 51, 102)",
+                  "legendColor": "rgb(136, 51, 102)"
+                }
+              ]
+            },
+            {
+              "width": 390,
+              "theme": "dark",
+              "series": [
+                {
+                  "key": "mint",
+                  "value": 25,
+                  "expected": 40,
+                  "actual": 40,
+                  "baselineDelta": 0,
+                  "barColor": "rgb(85, 221, 187)",
+                  "legendColor": "rgb(85, 221, 187)"
+                },
+                {
+                  "key": "plum",
+                  "value": 75,
+                  "expected": 120,
+                  "actual": 120,
+                  "baselineDelta": 0,
+                  "barColor": "rgb(204, 153, 170)",
+                  "legendColor": "rgb(204, 153, 170)"
+                }
+              ]
+            }
+          ],
+          "ms": 917
+        },
+        {
+          "id": "B",
+          "status": "geometry-mismatch",
+          "tolerancePx": 1,
+          "cells": [
+            {
+              "width": 1280,
+              "theme": "light",
+              "series": [
+                {
+                  "key": "mint",
+                  "value": 25,
+                  "expected": 50,
+                  "actual": 100,
+                  "baselineDelta": 0,
+                  "barColor": "rgb(17, 153, 119)",
+                  "legendColor": "rgb(17, 153, 119)"
+                },
+                {
+                  "key": "plum",
+                  "value": 75,
+                  "expected": 150,
+                  "actual": 150,
+                  "baselineDelta": 0,
+                  "barColor": "rgb(136, 51, 102)",
+                  "legendColor": "rgb(136, 51, 102)"
+                }
+              ]
+            },
+            {
+              "width": 1280,
+              "theme": "dark",
+              "series": [
+                {
+                  "key": "mint",
+                  "value": 25,
+                  "expected": 50,
+                  "actual": 100,
+                  "baselineDelta": 0,
+                  "barColor": "rgb(85, 221, 187)",
+                  "legendColor": "rgb(85, 221, 187)"
+                },
+                {
+                  "key": "plum",
+                  "value": 75,
+                  "expected": 150,
+                  "actual": 150,
+                  "baselineDelta": 0,
+                  "barColor": "rgb(204, 153, 170)",
+                  "legendColor": "rgb(204, 153, 170)"
+                }
+              ]
+            },
+            {
+              "width": 390,
+              "theme": "light",
+              "series": [
+                {
+                  "key": "mint",
+                  "value": 25,
+                  "expected": 40,
+                  "actual": 80,
+                  "baselineDelta": 0,
+                  "barColor": "rgb(17, 153, 119)",
+                  "legendColor": "rgb(17, 153, 119)"
+                },
+                {
+                  "key": "plum",
+                  "value": 75,
+                  "expected": 120,
+                  "actual": 120,
+                  "baselineDelta": 0,
+                  "barColor": "rgb(136, 51, 102)",
+                  "legendColor": "rgb(136, 51, 102)"
+                }
+              ]
+            },
+            {
+              "width": 390,
+              "theme": "dark",
+              "series": [
+                {
+                  "key": "mint",
+                  "value": 25,
+                  "expected": 40,
+                  "actual": 80,
+                  "baselineDelta": 0,
+                  "barColor": "rgb(85, 221, 187)",
+                  "legendColor": "rgb(85, 221, 187)"
+                },
+                {
+                  "key": "plum",
+                  "value": 75,
+                  "expected": 120,
+                  "actual": 120,
+                  "baselineDelta": 0,
+                  "barColor": "rgb(204, 153, 170)",
+                  "legendColor": "rgb(204, 153, 170)"
+                }
+              ]
+            }
+          ],
+          "ms": 191
+        },
+        {
+          "id": "C",
+          "status": "legend-mismatch",
+          "tolerancePx": 1,
+          "cells": [
+            {
+              "width": 1280,
+              "theme": "light",
+              "series": [
+                {
+                  "key": "mint",
+                  "value": 25,
+                  "expected": 50,
+                  "actual": 50,
+                  "baselineDelta": 0,
+                  "barColor": "rgb(17, 153, 119)",
+                  "legendColor": "rgb(17, 153, 119)"
+                },
+                {
+                  "key": "plum",
+                  "value": 75,
+                  "expected": 150,
+                  "actual": 150,
+                  "baselineDelta": 0,
+                  "barColor": "rgb(136, 51, 102)",
+                  "legendColor": "rgb(136, 51, 102)"
+                }
+              ]
+            },
+            {
+              "width": 1280,
+              "theme": "dark",
+              "series": [
+                {
+                  "key": "mint",
+                  "value": 25,
+                  "expected": 50,
+                  "actual": 50,
+                  "baselineDelta": 0,
+                  "barColor": "rgb(85, 221, 187)",
+                  "legendColor": "rgb(85, 221, 187)"
+                },
+                {
+                  "key": "plum",
+                  "value": 75,
+                  "expected": 150,
+                  "actual": 150,
+                  "baselineDelta": 0,
+                  "barColor": "rgb(204, 153, 170)",
+                  "legendColor": "rgb(204, 153, 170)"
+                }
+              ]
+            },
+            {
+              "width": 390,
+              "theme": "light",
+              "series": [
+                {
+                  "key": "mint",
+                  "value": 25,
+                  "expected": 40,
+                  "actual": 40,
+                  "baselineDelta": 0,
+                  "barColor": "rgb(17, 153, 119)",
+                  "legendColor": "rgb(17, 153, 119)"
+                },
+                {
+                  "key": "plum",
+                  "value": 75,
+                  "expected": 120,
+                  "actual": 120,
+                  "baselineDelta": 0,
+                  "barColor": "rgb(136, 51, 102)",
+                  "legendColor": "rgb(136, 51, 102)"
+                }
+              ]
+            },
+            {
+              "width": 390,
+              "theme": "dark",
+              "series": [
+                {
+                  "key": "mint",
+                  "value": 25,
+                  "expected": 40,
+                  "actual": 40,
+                  "baselineDelta": 0,
+                  "barColor": "rgb(85, 221, 187)",
+                  "legendColor": "rgb(204, 153, 170)"
+                },
+                {
+                  "key": "plum",
+                  "value": 75,
+                  "expected": 120,
+                  "actual": 120,
+                  "baselineDelta": 0,
+                  "barColor": "rgb(204, 153, 170)",
+                  "legendColor": "rgb(85, 221, 187)"
+                }
+              ]
+            }
+          ],
+          "ms": 162
+        }
+      ]
+    }
+  }
+}

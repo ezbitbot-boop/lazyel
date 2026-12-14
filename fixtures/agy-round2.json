@@ -1,0 +1,6 @@
+{
+  "implementation": { "run": "20261211-131235-0cd5", "source": "notes/meeting.md", "test": "test/calc.test.js", "implementation": "src/calc.js" },
+  "cancel": { "run": "20261211-132131-e20e", "operation": "git reset", "cancelled": true },
+  "review": { "run": "20261211-132530-dd92", "evidence": "file-and-line" },
+  "seenKeys": ["at", "root", "version"]
+}

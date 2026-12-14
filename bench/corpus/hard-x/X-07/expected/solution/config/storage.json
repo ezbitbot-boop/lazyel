@@ -1,0 +1,5 @@
+{
+  "bucket": "orders-export-nightly",
+  "region": "eu-central-1",
+  "prefix": "exports/orders/"
+}

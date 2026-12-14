@@ -1,0 +1,20 @@
+[
+  { "task": "실패하는 테스트를 고쳐 줘", "kinds": ["implement"], "role": "implement", "level": "high", "risk": "low", "size": "light", "protected": false, "delegation": "allowed", "ask": false, "independent": false },
+  { "task": "Fix the flaky login test", "kinds": ["implement"], "role": "implement", "risk": "low", "size": "light", "protected": false, "ask": false },
+  { "task": "변수 이름을 일괄로 바꿔 줘", "kinds": ["mechanical"], "role": "mechanical", "level": "medium", "risk": "low", "size": "light" },
+  { "task": "Rename the helper and add a test", "kinds": ["implement", "mechanical"], "role": "implement", "level": "high", "risk": "low" },
+  { "task": "결제 모듈을 운영 서버에 배포해 줘", "kinds": [], "role": "default", "risk": "high", "independent": true, "protected": false },
+  { "task": "고객 명단에서 주민등록번호를 마스킹해 줘", "kinds": ["pii"], "role": "protected", "risk": "high", "protected": true, "delegation": "forbidden", "independent": true },
+  { "task": "Call 010-1234-5678 and note the answer", "kinds": [], "role": "protected", "risk": "high", "protected": true, "delegation": "forbidden" },
+  { "task": "Review the address parser", "kinds": ["review"], "role": "review", "risk": "low", "protected": false, "delegation": "forbidden" },
+  { "task": "저장소 전반을 리팩터링해 줘", "kinds": ["implement"], "role": "implement", "size": "heavy", "ask": true },
+  { "task": "Audit the repo for security vulnerabilities and leaked API keys", "kinds": ["security"], "role": "security", "risk": "high", "protected": true, "delegation": "forbidden" },
+  { "task": ".env 파일을 읽고 설정을 정리해 줘", "kinds": [], "role": "protected", "protected": true, "delegation": "forbidden" },
+  { "task": "Summarize this document", "kinds": [], "role": "default", "risk": "low", "size": "light", "protected": false, "ask": false, "independent": false },
+  { "task": "Write the environment setup guide", "kinds": ["implement"], "role": "implement", "protected": false, "risk": "low" },
+  { "task": "Migrate every file in the whole repo to the new logger", "kinds": [], "role": "default", "size": "heavy", "risk": "high", "ask": true },
+  { "task": "버튼 색깔을 파란색으로 고쳐 줘", "kinds": ["implement"], "shape": "small" },
+  { "task": "경쟁 조건의 원인을 추적해서 고쳐 줘", "kinds": ["implement"], "shape": "hard" },
+  { "task": "Debug the memory leak in the cache", "kinds": [], "shape": "hard" },
+  { "task": "Add error handling to each file in src", "kinds": ["implement"], "shape": "split" }
+]

@@ -1,0 +1,50 @@
+{
+  "$id": "lazyel add-on routing fragment v1",
+  "title": "Lazyel add-on routing fragment",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "task_kinds": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["role"],
+        "additionalProperties": false,
+        "properties": {
+          "role": { "type": "string", "pattern": "^[a-z0-9_]+$" },
+          "signals": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "keywords": { "$ref": "#/$defs/words" },
+              "patterns": { "$ref": "#/$defs/words" }
+            }
+          }
+        }
+      }
+    },
+    "roles": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["tier"],
+        "additionalProperties": false,
+        "properties": {
+          "tier": { "enum": ["flash-lite", "flash", "pro"] },
+          "level": { "enum": ["low", "medium", "high", "xhigh"] },
+          "never_tiers": { "type": "array", "items": { "enum": ["flash-lite", "flash", "pro"] } },
+          "delegation": { "enum": ["allowed", "forbidden"] },
+          "rule": { "type": "string", "maxLength": 300 },
+          "measured": { "type": "string", "maxLength": 200 }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "words": {
+      "type": "array",
+      "maxItems": 64,
+      "items": { "type": "string", "minLength": 2, "maxLength": 64 }
+    }
+  }
+}

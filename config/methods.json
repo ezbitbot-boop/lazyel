@@ -1,0 +1,135 @@
+{
+  "version": 1,
+  "note": "Stage parts and methods. General ranking uses measured rows; multi-source research has a serial investigation and source-audit policy. Seats are tiers, not model names.",
+  "parts": {
+    "grill": "애매한 곳을 질문 3개 이내로 적고 파일을 읽어 스스로 답한다. 파일은 고치지 않는다",
+    "research": "자료를 읽고 사실만 모은다",
+    "source-audit": "관점별 주장과 반대 근거를 원문과 다시 대조한다. 인용 URL·서로 다른 발행처·수치와 단위를 확인하고, 빠진 자료를 보완하거나 확인하지 못한 점을 결과물에 적는다",
+    "plan": "바꿀 파일과 순서, 완료 확인 명령을 적은 계획만 쓴다. 파일은 고치지 않는다",
+    "execute": "계획(있으면)을 따라 실제로 바꾸고 완료 확인 명령을 돌린다",
+    "merge": "병렬 일꾼의 결과를 합치고 전체 확인 명령을 돌려 이음새만 고친다",
+    "selftest": "바꾼 것을 시험으로 다시 확인한다",
+    "verify": "다른 모델이 결과를 과제문과 대조해 틀린 곳만 고친다",
+    "review": "적대적으로 읽고 결함 목록만 남긴다",
+    "summarize": "결과와 영수증을 한 장으로 줄인다"
+  },
+  "methods": {
+    "single-lite": { "stages": [{ "part": "execute", "seat": "flash-lite" }] },
+    "single-flash": { "stages": [{ "part": "execute", "seat": "flash" }] },
+    "single-pro": { "stages": [{ "part": "execute", "seat": "pro" }] },
+    "plan-exec": { "stages": [{ "part": "plan", "seat": "pro" }, { "part": "execute", "seat": "flash" }] },
+    "research-verify": { "stages": [{ "part": "research", "seat": "flash" }, { "part": "source-audit", "seat": "flash" }] },
+    "plan-exec-verify": {
+      "stages": [{ "part": "plan", "seat": "pro" }, { "part": "execute", "seat": "flash" }, { "part": "verify", "seat": "other.second_pass" }]
+    },
+    "swarm-2": {
+      "stages": [{ "part": "plan", "seat": "flash", "split": true }, { "part": "execute", "seat": "flash", "workers": 2 }, { "part": "merge", "seat": "flash" }]
+    },
+    "pro-swarm-2": {
+      "stages": [{ "part": "plan", "seat": "pro", "split": true }, { "part": "execute", "seat": "flash", "workers": 2 }, { "part": "merge", "seat": "flash" }]
+    },
+    "swarm-3": {
+      "stages": [{ "part": "plan", "seat": "flash", "split": true }, { "part": "execute", "seat": "flash", "workers": 3 }, { "part": "merge", "seat": "flash" }]
+    },
+    "swarm-board-2": {
+      "stages": [
+        { "part": "plan", "seat": "flash", "board": true },
+        { "part": "execute", "seat": "flash", "workers": 2 },
+        { "part": "verify", "seat": "flash", "board": true },
+        { "part": "execute", "seat": "flash", "workers": 2, "fix": true }
+      ]
+    },
+    "swarm-board-3": {
+      "stages": [
+        { "part": "plan", "seat": "flash", "board": true },
+        { "part": "execute", "seat": "flash", "workers": 3 },
+        { "part": "verify", "seat": "flash", "board": true },
+        { "part": "execute", "seat": "flash", "workers": 3, "fix": true }
+      ]
+    },
+    "best-of-2": {
+      "bestOf": 2,
+      "stages": [{ "part": "execute", "seat": "flash" }]
+    },
+    "lite-exec-review": {
+      "stages": [{ "part": "execute", "seat": "flash-lite" }, { "part": "verify", "seat": "flash" }]
+    },
+    "exec-verify-pro": {
+      "stages": [{ "part": "execute", "seat": "flash" }, { "part": "verify", "seat": "pro" }]
+    },
+    "exec-verify-carbon": {
+      "stages": [{ "part": "execute", "seat": "flash" }, { "part": "verify", "seat": "other.second_pass" }]
+    },
+    "grill-exec": {
+      "stages": [{ "part": "grill", "seat": "flash" }, { "part": "execute", "seat": "flash" }]
+    },
+    "omp-orchestrate": {
+      "stages": [{ "part": "execute", "seat": "flash", "keyword": "orchestrate", "subagents": 2 }]
+    },
+    "omp-workflowz": {
+      "stages": [{ "part": "execute", "seat": "flash", "keyword": "workflowz", "subagents": 2 }]
+    },
+    "lz-small-plain": {
+      "stages": [{ "part": "execute", "seat": "flash", "lz": "plain-small" }]
+    },
+    "lz-off": {
+      "stages": [{ "part": "execute", "seat": "flash", "lz": "off" }]
+    },
+    "lz-table": {
+      "stages": [{ "part": "execute", "seat": "flash", "lz": "table", "subagents": 2 }]
+    },
+    "lz-off-pro": {
+      "stages": [{ "part": "execute", "seat": "pro", "lz": "off" }]
+    },
+    "lz-table-pro": {
+      "stages": [{ "part": "execute", "seat": "pro", "lz": "table", "subagents": 2 }]
+    },
+    "lite-swarm-2": {
+      "stages": [{ "part": "plan", "seat": "flash", "split": true }, { "part": "execute", "seat": "flash-lite", "workers": 2 }, { "part": "merge", "seat": "flash" }]
+    },
+    "carbon-swarm-2": {
+      "stages": [{ "part": "plan", "seat": "other.second_pass", "split": true }, { "part": "execute", "seat": "flash", "workers": 2 }, { "part": "merge", "seat": "flash" }]
+    },
+    "pro-swarm-2-verify": {
+      "stages": [
+        { "part": "plan", "seat": "pro", "split": true },
+        { "part": "execute", "seat": "flash", "workers": 2 },
+        { "part": "merge", "seat": "flash" },
+        { "part": "verify", "seat": "other.second_pass" }
+      ]
+    },
+    "pro-board-2": {
+      "stages": [
+        { "part": "plan", "seat": "pro", "board": true },
+        { "part": "execute", "seat": "flash", "workers": 2 },
+        { "part": "verify", "seat": "pro", "board": true },
+        { "part": "execute", "seat": "flash", "workers": 2, "fix": true }
+      ]
+    },
+    "single-carbon": { "stages": [{ "part": "execute", "seat": "other.second_pass" }] },
+    "best-of-2-lite": {
+      "bestOf": 2,
+      "stages": [{ "part": "execute", "seat": "flash-lite" }]
+    },
+    "test-first": { "stages": [{ "part": "execute", "seat": "flash", "testFirst": true }] },
+    "ladder": {
+      "stages": [
+        { "part": "execute", "seat": "flash-lite", "testFirst": true },
+        { "part": "execute", "seat": "flash", "until": "check" },
+        { "part": "execute", "seat": "pro", "until": "check" }
+      ]
+    },
+    "ladder-flash": {
+      "stages": [
+        { "part": "execute", "seat": "flash", "testFirst": true },
+        { "part": "execute", "seat": "pro", "until": "check" }
+      ]
+    }
+  },
+  "start": { "small": "single-flash", "hard": "single-pro", "split": "single-pro" },
+  "rule": {
+    "minRuns": 5,
+    "margin": 0.05,
+    "stageGain": 0.05
+  }
+}

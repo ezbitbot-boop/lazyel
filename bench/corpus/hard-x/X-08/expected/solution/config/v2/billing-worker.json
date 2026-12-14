@@ -1,0 +1,23 @@
+{
+  "schema_version": 2,
+  "name": "billing-worker",
+  "owner": "payments",
+  "enabled": true,
+  "listen": {
+    "host": "127.0.0.1",
+    "port": 9091
+  },
+  "timeout_ms": 120000,
+  "max_body_bytes": 1048576,
+  "workers": 1,
+  "database": {
+    "host": "${PAY_DB_HOST}",
+    "port": 6432,
+    "pool_size": 4
+  },
+  "features": [],
+  "logging": {
+    "level": "debug",
+    "target": "stdout"
+  }
+}

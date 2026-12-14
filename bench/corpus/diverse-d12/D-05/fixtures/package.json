@@ -1,0 +1,15 @@
+{
+  "name": "d05-tallybox",
+  "private": true,
+  "type": "module",
+  "version": "0.4.2",
+  "engines": {
+    "node": ">=20.11.0 <23"
+  },
+  "scripts": {
+    "start": "node src/server.mjs",
+    "test": "node --test",
+    "migrate": "node scripts/migrate.mjs",
+    "compact:ledger": "node scripts/compact.mjs"
+  }
+}

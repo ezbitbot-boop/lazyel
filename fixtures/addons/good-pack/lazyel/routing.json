@@ -1,0 +1,17 @@
+{
+  "task_kinds": {
+    "verdict": {
+      "signals": { "keywords": ["위변조", "forgery"], "patterns": ["조작 여부"] },
+      "role": "verdict"
+    }
+  },
+  "roles": {
+    "verdict": {
+      "tier": "pro",
+      "level": "high",
+      "never_tiers": ["flash", "flash-lite"],
+      "delegation": "forbidden",
+      "rule": "판정마다 근거(파일:줄, 해시)를 붙인다."
+    }
+  }
+}

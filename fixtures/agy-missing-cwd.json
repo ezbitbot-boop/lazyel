@@ -1,0 +1,6 @@
+{
+  "run": "20261211-135552-b1cc",
+  "read": { "name": "read_file", "args": { "Path": ".lazyel/open.json" } },
+  "brief": "cd \"WORKSPACE\" && node \"CLI\" brief --goal \"check\" --done \"node --test\" 2>&1",
+  "batch": "19) /lz 첫 업무\n20) /lz 둘째 업무"
+}

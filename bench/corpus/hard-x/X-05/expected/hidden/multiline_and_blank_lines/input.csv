@@ -1,0 +1,13 @@
+order_id,customer,order_ts,tz,amount,currency,weight,weight_unit,qty,sku,status,channel
+
+ML-000001,"Kim
+Ara",2025-01-01 00:01,,1,EUR,,,1,AAA-0001,paid,web
+ , , ,,,,,,,,,
+ML-000002,"Line
+
+Three",2025-01-01 00:02,,1,EUR,,,0,AAA-0002,paid,web
+ML-000003,"Okafor,  Ada",2025-01-01 00:03,,1,EUR,,,0,AAA-0003,paid,web
+
+
+ML-000004,"Tab	Tab",2025-01-01 00:04,,1,EUR,,,1,AAA-0004,paid,web
+"ML-000005","He said ""hi""",2025-01-01 00:05,,1,EUR,,,x,AAA-0005,paid,web

@@ -1,0 +1,17 @@
+id,display_name,port,protocol,owner_role,owner_contact,tier,status
+gateway,게이트웨이,8443,HTTPS,플랫폼운영팀,oncall-a01@example.invalid,T1,active
+ledger-api,원장 API,9100,HTTP,정산개발팀,dev-b07@example.invalid,T1,active
+ledger-batch,원장 배치,9101,HTTP,정산개발팀,dev-b11@example.invalid,T2,Active
+payout,지급 처리,9200,gRPC,지급개발팀,dev-c02@example.invalid,T1,active
+fx-rates,환율 조회,9300,HTTP,데이터플랫폼팀,data-d04@example.invalid,T2,active
+notify,"알림 발송(메일, 문자)",9400,HTTP,메시징팀,msg-e01@example.invalid,T3,active
+legacy-sftp,구형 파일 수신,2222,SFTP,플랫폼운영팀,oncall-a03@example.invalid,T3,retired
+report,정산 리포트,9500,HTTP,데이터플랫폼팀,data-d09@example.invalid,T3,active
+audit-log,변경 이력 로그,9600,gRPC,플랫폼운영팀,oncall-a05@example.invalid,T2,active
+auth,인증,8444,HTTPS,플랫폼운영팀,oncall-a02@example.invalid,T1,active
+search,거래 검색,9700,HTTP,데이터플랫폼팀,data-d12@example.invalid,T3,active
+old-report,구 리포트,9501,HTTP,데이터플랫폼팀,data-d02@example.invalid,T3, Retired 
+fx-hist,환율 이력,9310,HTTP,데이터플랫폼팀,data-d05@example.invalid,T4,active
+recon,대사 처리,9800,gRPC,정산개발팀,dev-b03@example.invalid,T2,active
+webhook,웹훅 수신,9900,HTTPS,메시징팀,msg-e04@example.invalid,T2,active
+ledger-archive,원장 보관,9120,HTTP,정산개발팀,dev-b14@example.invalid,T3,active

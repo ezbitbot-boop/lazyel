@@ -1,0 +1,7 @@
+{
+  "contract": 1,
+  "id": "second-pack",
+  "version": "0.3.0",
+  "requires": { "lazyel": ">=9.0.0" },
+  "provides": ["sample.judge", "doc.parse"]
+}

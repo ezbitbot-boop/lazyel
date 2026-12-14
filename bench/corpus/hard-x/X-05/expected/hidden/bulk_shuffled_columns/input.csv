@@ -1,0 +1,191 @@
+﻿ Status ,SKU,Note,Order_TS,customer ,TZ,ORDER_ID,qty,Channel,amount,weight_unit,Weight,currency
+paid,MVV-4728,,14.07.2025 00:02,,JST,gb-079813,11,kiosk,€2610.38,oz,28.174,
+paid,NFP-6979,fragile,2025-11-05T10:47,, UTC-05:30  ,KR-578926,11,app,79,,27.154,gbp
+ refund  ,lha-1888,,14.11.2025 01:57,Kalani Moreau,UTC+9,GB-255448,7,store,"2,136.59",kg,"20,398",gbp
+Paid,NFP-6979,,2025-10-06 22:12:06,Gita Marwick,JST,KR-578926,5,WEB,€783.86,oz,40.256,EUR
+settled,DWX-6009,fragile,2025-01-28T00:11:32Z,도하늘,UTC-05:30,JP-383186,9,Store,$209.987,kg,12.863
+canceled,VUK1125,fragile,2025-10-10T05:10:24+0530,"Okafor, Dax",UTC,US-416243,7,," 1,933,949  ",lb,"26,002",JPY
+ canceled  ,LGJ-9998,,2025-06-09T16:07:16,Mireille Vey,CET, DE-219113  ,4,Store,2032840,kg,,KRW
+canceled,HCW-8867,"gift, wrap",2025-02-11 18:55:20,"Hollis ""Ace"" Marwick",JST,gb-154860,8, Store  ,-3402,lb,24.167,USD
+paid,ZVF-2960,fragile,2025-03-10T20:22:31, Joon Okafor  ,UTC+10,de-543537,9,app,2324.11,,,GBP
+shipped,BFW-3448,"gift, wrap",2025-01-25 04:22,Eun Ilves,JST,US-067947,1,store,€335.676,Lb,"31,06",EUR
+pending,YTT 0393,"gift, wrap",2025-09-28 17:50,Joon Okafor,CEST,US-162013,1,Store,1359808,KG,1.034,JPY
+settled,ZZL-1685,,2025-07-01 02:09,Joon Okafor,UTC+5:30,GB-998201,,Store,€1153.24,g,8995,
+,VXJ-0382,call first,2025-12-01 23:12,Gita Brandt,CET,KR-771803,12,app,3071.81,g,11845,eur
+paid,EHE-7135,call first,2025-01-28T23:06:36Z,Lior Fenwick,,DE-428273,3,web,972970,OZ,21.044,KRW
+paid,ehp-9023,fragile,2025-08-21 17:16:57,,KST,JP-190978,10,app,1328890,,, KRW  
+paid,EHE-7135,"gift, wrap",2025-03-26,Farid Marwick,EST,de-428273,6,phone,2373890,lb,34.013,KRW,x
+paid,HKF 4246,call first,2025-08-27T12:54:27-0500,Oriane Brandt,UTC+5:30,GB-057409,8,web,2617,g,8044,EUR
+refund,JGP-4978,,2025-10-05T07:26:16,Farid Halvorsen,IST,gb-341166,6,web,€2631,kg,,EUR
+Paid,fbf-5921,fragile,2025-04-01 03:35:19,Hollis Brandt,utc,DE-131072,8,Store,2228,g,18743
+paid,ABCD-123,"gift, wrap",2025/06/09 20:26,Joon Moreau,pdt,DE-191941,8,Store,"£4,060.02",g,11990,
+PAID,KZJ-5042,"gift, wrap",2025-09-19 04:16:24,"Oriane ""Ace"" Lindqvist",UTC+5:30,jp-060521,10,web,1744.73,kg,,eur
+canceled,AB-1234,"gift, wrap",2025-10-16 10:37,Talia  	Okafor,,DE-523460,4,WEB,1095.04,oz,28.134,GBP
+paid,JYZ-2585,fragile,22.11.2025 17:42, Kalani Arrow  ,kst,jp-347981,8,web,-1111812.6,kg,21.743,JPY
+Paid,FBF-5921,fragile,2025-07-20T23:12,Mireille Fenwick,utc,DE-131072,2,app,1501,g,4616,EUR
+paid,CQS-5227,"gift, wrap",2025-04-21 20:21, Hollis Quist ,UTC+15,DE-400060,4,app,"£2,562.46",,,GBP
+ Paid  ,A1C-1234,call first,2025-07-28 22:48, Talia Vey ,KST,JP-805262,4,app, 881850  ,oz,heavy,KRW
+Paid,EJB-1357,"gift, wrap",12.10.2025 03:45,Gita Halvorsen,EST,KR-980349,6,app,2147,g,699,GBP
+refund,NGX-6661,call first,2025-12-17T21:46:14,Joon Brandt,,KR-163360,2,Store,.50, kg  ,,KRW
+settled,UVN 1714,,2025-03-28 15:47:59,Hollis Halvorsen,,KR-593852,7,app,1106928,KG,6.127,JPY
+refund,PZY8246,,2025-08-27 21:17,도하늘,UTC+15,US-900579,12,app,"659,054",KG,33.176,jpy
+paid,AYM1638,call first,2025-08-05T19:26:57Z,Gita Arrow,UTC,us-798266,02,kiosk,340.765,OZ,25.044,USD
+cancelled,bru-9950,call first,2025-12-26 12:02,Eun Brandt,IST,  GB-915694 ,11,phone,"¥297,231.1",kg,10.213,
+cancelled,ZVW-6901,,2025-06-03T15:05,Pax Vey,kst,KR-270985,9,app,"₩199,290",,,
+PAID,HNP 4491,fragile,2025-01-17 23:20, Gita Arrow ,,JP-112253,6,phone,"842,000",kg,,KRW
+Paid,yfg-3441,"gift, wrap",2025-02-19T20:04:57-0500,Cyra Brandt,,US-454550,11,store,"1,126,164",lb,25.509,JPY
+canceled,NYN-3854,"gift, wrap",2025-10-18 14:31,Dax Draycott,EST,KR-386181,2,store,£23564.5,Lb,3.37,
+PAID,jvp-4512,call first,2025-01-20 09:48,Bo Draycott,kst,KR-126436,11,phone,"¥404,608",g,9948,JPY
+pending,zxa-2380,fragile,2025-09-14 04:59:52,"Brandt, Bo", JST  ,US-691893,5, store  , ¥1795989  ,oz,7.889,JPY
+pending,aef-5572,fragile,2025-12-18 16:06:01,"Halvorsen, Cyra",CET,GB-269797,12,store,$2703,g,8685,USD
+PAID,UUK 9174,fragile,2025-11-27 06:33,Rin Brandt,UTC+10,  DE-168691 ,9,,"€3,021.07",lbs,5.746,
+PAID,JAB-9832,call first,23.11.2025 11:40,Ada  	Quist,UTC+15,US-065119,4,,£1933.02,,20.22,GBP
+paid,UEF-1995,call first,2025-12-13T21:44:47Z,Nuno Quist,UTC+10,GB-478361,1,web,"₩1,718,630",,,KRW
+,,,,,,,,,,,,
+canceled,NPP-7659,call first,2025/07/24 20:46,도하늘,UTC+9,  JP-401414 ,10,store,2237520,KG,18.227,KRW
+cancelled,ZAL-2929,call first,2025-05-07T11:10:58,Talia Brandt,pdt,  DE-506434 ,6,WEB,£376.493,g,16791,GBP
+refunded,THC-5574,"gift, wrap",2025-06-18 23:09:39,"Quist, Bo",UTC+5:30,KR-764712,1,kiosk,1904,,"21,08",USD
+refund,tly-8438,,2025-01-01 00:08,Cyra  	Halvorsen,UTC+15,DE-241756,2,app,$12092.8, OZ  ,6.437,USD
+refund,CQE 7406,,2025-10-09T16:17, Ada Okafor  ,UTC+9,US-319768,6,web,368975,lb,13.959,JPY
+canceled,UHG5748,,28.12.2025 00:04,Farid Halvorsen,utc,US-971626,-2,WEB,"12,34.50",g,3905,EUR
+,WBR-5175,call first,2025/03/26 11:26,Rin  	Moreau,utc,GB-495158,1,store,3952,g,19252,eur
+,RVJ-4262,fragile,2025-01-11 14:01,Nuno  	Moreau,UTC+15,GB-998172,8,store,3525.02,g,18736,GBP
+,FNK 6116,fragile,2025-04-21 06:06,Quill Okafor,UTC+5:30,de-562004,04,store,314.82,,,GBP
+refund,WYV-7392,call first,2025-12-28 00:43,Ines Fenwick,JST,JP-304217,10,Store,"2,159,399",g,14302,JPY
+paid,PMF 3766,fragile,2025-03-19 17:49,,CEST,GB-407930,2,phone,1063,g,15303,eur
+paid,tde-5185,"gift, wrap",2025-03-27T02:24:46Z,"Fenwick, Lior", EST  ,jp-154448,6,app,"1,169,606",KG,19.021,JPY
+paid,RAL-1903,call first,2025-08-22 02:55:15,Rin Okafor,IST,US-697435,3,store,"¥263,361",g,11874,JPY
+pending,PCR-6239,call first,2025-07-19 15:36,Eun Halvorsen, UTC-05:30  ,US-154036,6,app,£169.682,lb,39.505,GBP
+shipped,bej-6390,fragile,01.03.2025 12:59,Hollis Arrow,kst,KR-272550,9,,€1921,g,9723,
+paid,CYS-9101,call first,2025-02-03 16:32,Ada Brandt,UTC+5:30,US-671295, 2  ,app,99506,KG,24.043,JPY
+paid,AXU-4381,fragile,2025-04-31 09:00, Oriane Lindqvist ,CEST,GB-792048, 6  ,kiosk,77.67,KG,19.756,GBP
+refunded,KBA03055,,12.03.2025 22:06, Pax Moreau  ,CET,KR-355839,09,web,"€4,511.31",kg,,
+paid,AKQ-8349,fragile,2025-08-22 03:39,"Brandt, Kalani",CET,US-746924,9,app,"¥1,758,021.1",kg,5.685,JPY
+refunded,zqw-9127,call first,2025/01/06 17:29,서별빛,,JP-503354,2,store,1128,lb,39.636,GBP
+paid,gyv-0621,,2025-10-04 15:52,Mireille Draycott,CET,GB-856005, 6  ,app, 2337  ,OZ,32.743,gbp
+refund,DRE-4125,"gift, wrap",2025-06-23 00:32,Quill Quist,CEST,JP-834897,2,, 664.52  ,kg," 32,733  ",USD
+ cancelled  ,ETS-9149,,2025-03-04 02:23,Soren Quist,,KR-654743,5,app,"2,220,024", Lb  ,5.858,JPY
+settled,LHA-1888,,13.09.2025 11:19,Ada Marwick,UTC-05:30, GB-255448  ,2,web,5684.3,,12.158,EUR
+Paid,JED-5572,fragile,2025-03-25 12:56:50,,KST,DE-250871,10,app,931548,oz,19.559,jpy
+canceled,KLS-3629,,2025-01-07 21:23,"Dax
+Marwick",pdt,US-722124,2,web,₩2119900,g,14077,KRW
+canceled,CJB-2546,call first,2025-09-02 05:08,Cyra Fenwick,,DE-608069,1,Store,"1,230,746.4",OZ,16.289,JPY
+canceled,nsw-8258,call first,11.08.2025 20:05, Mireille Marwick ,UTC+10,US-983578,6,web,"¥1,919,486",Lb,0.24,JPY
+paid,etq-3039,,2025-12-16 15:25,Oriane Fenwick,UTC,GB-151274,11,phone,2001237.3,OZ,5.789,JPY
+refund,wsf-7130,"gift, wrap",2025-01-23 03:00,"Halvorsen, Lior",, GB-211176  ,2,Store,"-1,806,579",g,15707,JPY
+canceled,hey-5097,,2025-03-21 14:43,Ines Moreau,UTC,DE-025856,6,Store,"345,538",KG,-1,JPY
+refund,ERJ-2313,"gift, wrap",2025-11-03T04:24:22,Ines Marwick,utc,DE-120409,8,app,£3420.58,oz,7.19,
+paid,CBR-3942,fragile,2025-10-01T16:19,Nuno Fenwick,pdt,JP271876,7,web,£309.331,g,10109,
+refund,CJB2546,fragile,2025-07-04 12:47,"Moreau, Joon",UTC+5:30,DE608069,10,phone,851317,KG,"24,061",jpy
+settled,SSE-2107,call first,21.12.2025 18:48,Farid Arrow,kst,GB-733147,8, app  ,"1,512,530.7",kg,17.709,jpy
+PAID,wnn-2352,,2025-11-13T00:59:40,"Arrow, Talia",UTC+10,GB-450007,5, app  ,¥1407753,Lb,22.999,
+paid,wlk-9599,call first,2025-09-17T03:36:42,"Mireille
+Arrow",KST,KR-554639,3,phone,"£3,516.26",OZ,22.052, GBP  
+refund,TLF-2233,fragile,2025-01-28 23:30:11,Farid Halvorsen,CET,KR-505183,07,WEB,"-2,747.68",lb,"7,414",GBP
+settled,ZVF-2960,"gift, wrap",2025-04-31 09:00,Quill Fenwick,UTC+10,DE-543537, 4  , kiosk  ,2432878,g,14753,JPY
+refund,ABCD-123,,2025-01-24 04:15,Kalani Marwick,JST,DE-786020,12,,619134,lb,16.94,jpy
+paid,AB-1234,,2025-01-25T19:30:30,Farid Ilves,CET, DE-924819  ,,phone,1985920.3,,,jpy
+PAID,vfh-9982,call first,2025-01-10 00:17:37,"Fenwick, Soren",EST,GB-767619,9,Store,₩2199930.7,Lb,16.202,
+PAID,uuk-9174,fragile,2025-01-14T10:44:59, Hollis  	Vey  ,kst,DE-168691,6,app,1928710,KG," 22,956  ",KRW
+paid,ZCF-8416,,04.10.2025 01:07,"Lindqvist, Bo",JST,DE-867913,7,store,"1,2345",Lb,5.484,EUR
+Paid,VFN-6286,"gift, wrap",2025/03/05 01:04,Mireille Arrow,KST,DE-830594,7, app  ,₩873550.7,g,18791,
+canceled,PYK-3535,"gift, wrap",2025-10-02 08:17,Kalani Lindqvist,kst,GB-867226,7, app  ,363.890, g  ,13902,GBP
+PAID,A1C-1234,"gift, wrap",2025-08-17T14:21:02,Farid Brandt,CET,DE-552647,9,WEB,"2,428,160",,,krw
+ paid  ,AB-1234,"gift, wrap",2025-08-02 17:40,Quill Okafor,,GB-932587,7,Store, 2323  ,lb,20.667,USD
+canceled,YUX-3649,call first,2025-03-14, Gita Okafor ,utc,JP-891325,8,store,"€2,398.77",OZ,1.494,
+refunded,MWY-6495,call first,2025-12-24 22:04,Hollis Vey,UTC,DE-559317,1,app,1759,kg,21.945,GBP
+paid,mhg-8832,,2025-07-17T00:29:44,"Nuno
+Brandt",IST,KR-312969,,kiosk,abc,kg,38.667,KRW
+shipped,FYD-5016,fragile,2025/01/24 02:49,"Pax
+Halvorsen",CEST,jp-174946,5,,€3226.46,g,5354,EUR
+shipped,AB-1234,call first,2025/05/13 12:40,Ines Brandt,UTC+10,gb-511575,1,store,1644110.1,Lb,11.633, KRW  
+pending,CGA-6597,"gift, wrap",2025-05-14 05:20:19,Oriane  	Arrow,UTC+10,kr-544402,7,phone,606350.6,kg,7.044,KRW
+cancelled,HQK-8728,"gift, wrap",2025-06-07 05:12, Cyra Halvorsen ,IST,DE-208557,7,store,"168,533.3",OZ,25.075,jpy
+paid,DHL-8901,"gift, wrap",2025/04/25 05:14,Talia  	Vey,UTC+15,GB-333024,1,phone,"1,366,300",KG,32.842,krw
+paid,kwe-5539,call first, 2025-10-03 21:00:43  ,Ada Brandt,UTC,jp-918171,3,WEB,"1,144,320.7",oz,3.723,KRW
+pending,ZAL-2929,,2025-11-11T08:05:57+0530,Nuno Halvorsen,UTC,DE-506434,04,phone,£42146.7,g,6968,,x
+,QJR-8339,"gift, wrap",2025-02-05 13:00, Talia Vey ,KST,GB-906630,-2,app,2105461.5,Lb,26.435,JPY
+refund,TRB-5704,call first,2025-08-25 08:11,Nuno Vey,pdt,JP-465999,1,store,3904.33,,,gbp
+refund, HAE5084  ,fragile,2025-05-18T11:03:52+09:00,Pax Lindqvist,UTC-05:30,  US-321003 ,,app, €40657.1  ,g,7500,EUR
+settled,XME 1723,"gift, wrap",2025-10-02 09:31, Joon Quist ,UTC+5:30,JP-959840,1,,₩189140,g,0,KRW
+,WDM7054,call first,2025-10-28T05:04:57,Hollis Quist,UTC-05:30, DE-694968  ,1,phone,$850,kg,,
+settled,TJD1298,fragile,2025-05-15T11:22:52+0530,Bo Fenwick,KST,  GB-403850 ,1,phone,720,kgs,4.662,USD
+settled, AKH7708  ,"gift, wrap",2025-05-06 02:08,Rin Vey,UTC+5:30,us-805995,2,app,3884.40,oz,0.301,eur
+Paid,RSN-6350,fragile,2025-01-14T09:13:53,Cyra Moreau,,GB-924275,8,WEB,40912.2,,,USD
+pending,HPE-3638,call first,2025-02-10T04:13:15Z,Lior Okafor,pdt,de-592338,1,Store,2103343,OZ,"9,239",jpy
+refund,GRC-5521,"gift, wrap",2025-04-19T02:09:24,Hollis Fenwick,pdt,KR-615839,3,web,£708.21,g,210,
+
+ paid  ,AYM-1638,"gift, wrap",2025/07/19 21:52,Hollis Okafor,CEST,us-798266,06,store,£788,kg,,GBP
+PAID,AB-1234,fragile,25.05.2025 04:31,도하늘,UTC+10,JP-488289,11,web,"£3,280.31",kg,35.246,
+paid,TUM8943,"gift, wrap",2025-06-07 17:07," Dax ""Ace"" Lindqvist  ", UTC  ,  JP-985804 ,11,,"₩994,630",lb,14.102,KRW
+refunded,GYY-3797,,2025-05-21 00:23:48, Farid Brandt ,utc,DE-649968,11, app  ,1645030,oz,29.761,KRW
+,UQW-0528,,2025-07-06 03:09,Nuno Vey,utc,gb-577398,7,phone,"3,677.07", g  ,17394,gbp
+refund, srh-1068  ,"gift, wrap",2025-11-11 09:06:36,Lior Draycott,utc,JP-744861,10,web,£4766.48,KG,"6,251",
+paid,SPR-8761,"gift, wrap",2025-02-12 05:29:39,Lior Arrow,,US-328743,10,,144.905,g,17006,usd
+paid,SPH-6824,call first,2025-04-19 07:35,"Arrow, Ines",,DE-356829,12,phone,₩2229350,g,9124,
+,ZPY-7952,call first,2025-07-26 18:21, Joon Moreau ,,KR-507680,5,app,609600,g,2334,KRW
+refund,SNF-5412,call first,2025-04-26 06:16,Cyra Lindqvist,UTC+9,   GB-161114   ,06, app  ,-3689,lb,10.85,GBP
+refund, XUN-0021  ,fragile,2025/10/14 14:29,"Fenwick, Gita",UTC+5:30,us-262573,1,store,20316.9,KG,"1,939",gbp
+refunded,FQB 3444,fragile,2025/02/23 18:09,Mireille Lindqvist,UTC,GB-199103,1,app,₩55380,g,181,GBP
+Paid,TBP2598,,2025-01-18 03:29:49,Soren Draycott,,kr-294012,10,web,2458537.6,g,17815,jpy
+refunded,ucw-5032,call first,2025-06-15 07:31:14,Pax Halvorsen,utc,  DE-630989 ,12,,₩2020500,lb,5.242,KRW
+,QFN-1971,fragile,08.12.2025 11:13,도하늘,CET,US-270977,12,WEB,163352,lb,6.627,JPY
+shipped,lfc-3647,"gift, wrap",2025-07-26 16:47,"Ilves, Bo",KST,GB-998352,11,WEB,€487.395,oz,5.392,
+settled,HGX-9678,"gift, wrap", 2025-12-16T16:26:25Z  ,"Vey, Farid",UTC,JP-582765,3,app,"€4,777.27",lb,"36,042",
+paid,FSR-3318,fragile,2025-02-29 10:00,Mireille Draycott,IST,DE-431142,9,app,2096805,g,5652,JPY
+,QZE 6513,"gift, wrap",2025-02-09 24:00,Ines Fenwick,,jp-388653,9, app  ,995.0,,,eur
+canceled,yup-1216,,2025-05-09T18:10:59,Soren Ilves,,US-165562,6,app,£300.848,,6.944,
+paid,vzs-7676,,2025-08-03 17:01:05,"Halvorsen, Ines",EST,gb-472334,5,,"$2,142.46",,,USD
+refund,pcr-6239,,2025-12-01T08:25,Talia Marwick,CEST,us-154036,1,,-130600,OZ,"12,495",KRW
+settled,ZDD-1010,fragile,2025-06-17 13:25:07,Hollis Quist,,US-368732,10,,€3526,,,EUR
+refunded,lje-5450,fragile,1.12.2025 23:37,윤슬기,IST,kr-024460, 5  ,WEB, $3376  ,OZ,"34,681",
+settled,MDZ-3927,call first,27.02.2025 18:04,Gita  	Brandt,CET,kr-513736,4,WEB,2420,Lb,0.384,eur
+PAID,ANS-2927,"gift, wrap",18.07.2025 01:55,Nuno Arrow,utc,US-604227,9,Store,1916,g,17366,usd
+PAID,PWM-6343,call first,2025-11-28 10:31,Dax Halvorsen,UTC+9,DE-121526,9,Store,"₩547,290",g,18299,
+canceled,JLR-3691,fragile,25.09.2025 22:32,Quill Draycott,kst,DE-496146,-2,store,1057,oz,19.761,eur
+pending,KTR-4601,"gift, wrap",2025-01-03 11:52,"Brandt, Lior",pdt,KR-136702,,app,₩383700,OZ,30.335,
+paid,YLN-1360,call first,2025/12/28 00:31,한가람,,DE-352098,7,app,25420.9,g,12374, USD  
+refunded,lys-9485,,2025-09-24 05:19,Gita  	Quist,UTC,JP-297253,12,kiosk,¥2440700.9,OZ, 29.006  ,
+refunded,tmf-7895,call first,09.12.2025 13:01,Pax Arrow,KST,DE-681384,3,web,2134642,lb,14.339,JPY
+Paid,A1C-1234,fragile,2025/12/28 23:27,Nuno Ilves,UTC,DE-712640,1,app,21360.2,g,18272,USD
+paid,PWM-9467,,2025-09-01 13:34,Pax Brandt,UTC+15,DE400086,7,,1258470,lb,31.093,KRW
+ paid  ,QGV-4802,call first,2025-03-10 18:55,Soren Vey,UTC+15,  KR-990421 ,10,store,€1171,lb,5.108,
+pending,DXW-3236,fragile,2025-03-24 00:06,Oriane Marwick,pdt,JP-116166,7,,2196001,g,880,jpy
+Paid, muq-3074  ,call first,2025-05-22 16:23:25,"Talia
+Okafor",utc,GB-480273,5,app,"¥178,497",OZ,24.809,
+pending,BJT-1746,call first,05.04.2025 14:20,"Oriane ""Doc"" Lindqvist",,US-898435,11,app,183.975,lb,8.619,gbp
+,,,,,,,,,,,,
+paid,MNN-9963,,2025-05-07 05:59, Gita Arrow ,KST,GB-708728,4,store,¥1242377,g,876,
+paid,yap-3040,"gift, wrap",2025-04-18T09:03:12Z,Bo Halvorsen,,JP-791823,5,WEB,2268941,g,5262,JPY
+PAID,ABT 3391,call first,2025-03-15 21:36,Gita Quist,UTC-05:30,US-437012,9,Store,"1,2345",kg,,GBP
+refunded,KPX57425,"gift, wrap",27.06.2025 20:52,Talia Fenwick,UTC+10,GB-021362,11,app,$4065,Lb,8.627,USD
+paid,JJX-6411,,2025-01-13 12:11:29,"Vey, Farid",kst,DE-177943,6,store,-260.998,KG,13.579,EUR
+PAID,QDW-9919,call first,28.09.2025 12:24,Hollis  	Lindqvist,UTC,JP-405088,-2,app,1893390, g  ,9610,KRW
+Paid,UNU-4353,fragile,2025-10-04 19:08:40,"Eun
+Brandt",UTC+10,GB-465996,8,,69.965,kg,,GBP
+pending,AVE-8528,call first,2025/08/07 10:58,Farid Quist,KST,DE-845954,2,store,207.010,kg,,USD
+PAID,JYZ-2585,,2025-11-07 12:18:25, Rin Marwick  ,,jp-347981,12,Store,€3734,kg,10.841,
+settled,APS-1345,"gift, wrap",2025-06-17 18:33:17,Quill Draycott,JST,KR-890856,6,,"4,821.61",OZ,6.044,USD
+paid,ZTL-8801,call first,2025-11-25 01:50:40,Lior  	Brandt, EST  ,US-098815,12,app,₩93350,kg,39.387,KRW
+paid,JEJ6639,"gift, wrap",2025-03-11T10:43:57,Eun Arrow,KST,GB-181232,07,Store,-4858.03,KG,16.398,GBP
+refund,EXB-1725,"gift, wrap",2025-07-09 15:40,"Arrow, Lior",pdt,KR-379618,2,WEB,"3,160.07",kg,22.152,EUR
+Paid,JED-5572,"gift, wrap",2025-05-25 15:06:35,"Moreau, Bo",UTC+10, de-250871  ,6,kiosk,3958,oz,39.51,USD
+
+refunded,CJC6822,,2025-03-06 24:00,Rin Moreau,UTC, KR-658042  ,3,store,"2,132.87",lb,"4,325",USD
+pending,HYD-5133,,2025-09-08T01:24:55Z,"Moreau, Gita",JST,JP-539798,6,store, £15593.8  ,lbs,6430,
+paid,ABCD-123,fragile,28.1.2025 0:33,Ines Brandt,UTC,JP-217019,8,web,€4582,OZ,33.314,
+refunded,NPV 0991,"gift, wrap",2025-04-18 18:38:50,도하늘,JST,DE-365271,3,app,4213.15,kg,7.58,USD
+refund,QXW-3186,,2025-12-28 23:20:23,Pax Vey,pdt,US-921469,3,store,£265.825,oz,26.897,
+,WPD-7483,"gift, wrap",2025-03-17 19:02,Mireille Fenwick,,JP-794387,0,,€2431,KG,35.123,
+paid,CCC-2959,"gift, wrap",09.12.2025 20:49,Eun Arrow,CET,DE-214856,02,app,"₩2,244,500.0",g,6982,
+Paid,MLZ9999,fragile,2025-12-01 11:44:40,Oriane Vey,KST,KR-547435,12,phone,"$4,399.48",kg,,USD
+cancelled,GEE-9938,,2025-05-04 10:03:41,Kalani Marwick,UTC-05:30,US-134986,4,app,€1339,OZ,10.072,
+Paid,AB-1234,,2025-07-04T15:50:56Z,Pax Ilves,,GB-201197,12,kiosk,abc,Lb,26.044,GBP
+paid,JAS-3448,,2025-12-11T11:26:47Z,Farid  	Ilves,UTC+15,JP-947282,5,,504470.5,g,15450,KRW,x
+pending,WCX-3425,"gift, wrap",2025-06-14 19:02:22,Rin  	Brandt,KST,jp-226242,,store,1261.06,KG,17.286,GBP
+cancelled,EWV3580,,2025-01-26T17:40,"Okafor, Soren",CEST,GB-598229,-2,app,"2,592.19",Lb,"19,519", gbp  
+shipped,DRS-2563,call first,2025/10/18 01:28,Pax Arrow,kst,JP-154283,6,app,3869.36,KG,16.493,GBP
+paid,AYQ-7897,,2025/08/12 05:33,Joon Halvorsen,KST,KR608148,4,phone,¥315471,OZ,4.861,JPY
+paid, FKK-7316  ,fragile,2025-01-02T22:33,Dax Quist,kst,GB-887260,8,,"₩1,186,960",kg,30.484,
+PAID,UCW-6923,fragile,2025-06-13 13:53,Dax Moreau,UTC+15,KR054151,9,WEB,$4774,kg,,USD
+Paid,KUJ-0211,"gift, wrap",2025-04-06 14:06:46,한가람,UTC+9,GB-568457,5,Store," ₩114,660  ",g,11876,

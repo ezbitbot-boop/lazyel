@@ -1,0 +1,68 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { coverAudit } from '../lib/guards/cover.mjs';
+import { equivalentFact } from '../lib/guards/semantic-facts.mjs';
+import { main } from '../lib/cli.mjs';
+import { sandbox } from '../fixtures/kit.mjs';
+const key=JSON.parse(readFileSync(new URL('../fixtures/semantic-pairs.json',import.meta.url)));
+test('human-keyed subject, unit, duration and paraphrase coverage against literal baseline',()=>{
+  let oldMiss=0;
+  for (const {source,same,wrong} of key) {
+    for (const phrase of same) {
+      if (!coverAudit(`- ${source}`,[{file:'answer',text:phrase}])[0].found) oldMiss++;
+      assert.equal(equivalentFact(source,phrase),true,phrase);
+    }
+    assert.equal(equivalentFact(source,wrong),false,wrong);
+    assert.equal(equivalentFact(source,`${same[0]} 아님`),false);
+  }
+  assert.equal(oldMiss,8);
+  assert.equal(equivalentFact('파일당 최대 3 MiB','파일 하나에 3,145,728바이트까지'),true);
+  assert.equal(equivalentFact('로그를 7일 보관','로그 보관 기간은 8일'),false);
+});
+test('classify five artifact shapes without reclassifying parser implementation as an export',async t=>{
+  const box=sandbox(t);
+  for (const [task,want] of [['보고서를 작성해','report'],['출처를 조사해','research'],['CSV 내보내기','csv'],['이미지 프롬프트를 작성해','image-prompt'],['영상 기획안을 만들어','video-plan'],['fix the CSV parser',null]]) {
+    let text=''; const code=await main(['classify',task,'--json'],{cwd:box.workspace,env:{LAZYEL_HOME:box.home},stdout:{write(s){text+=s;}}});
+    assert.equal(code,0,text);assert.equal(JSON.parse(text).deliverable??null,want,task);
+  }
+});
+
+test('quality CLI compares an independent source and artifact, not itself or an incomplete output',async t=>{
+  const box=sandbox(t), source='- 사용자당 분당 60회\n- 파일당 최대 2 MiB\n';
+  writeFileSync(`${box.workspace}/facts.md`,source);
+  const check=async (...args)=>{
+    let text='';const code=await main(['quality','report','--artifact','answer.md','--source','facts.md',...args],{cwd:box.workspace,env:{LAZYEL_HOME:box.home},stdout:{write(s){text+=s;}}});
+    return {code,text};
+  };
+  writeFileSync(`${box.workspace}/answer.md`,'- 1인 기준 매분 최대 60건\n- 파일 하나에 2,097,152바이트까지\n');
+  assert.equal((await check()).code,0);
+  assert.notEqual((await check('--source','answer.md')).code,0);
+  writeFileSync(`${box.workspace}/answer.md`,'- 1인 기준 매분 최대 60건\n- 각 파일은 2 MB 이하\n');
+  assert.notEqual((await check()).code,0);
+  writeFileSync(`${box.workspace}/facts.md`,'| id | value |\n|---|---|\n| quota | 40 |\n');
+  writeFileSync(`${box.workspace}/answer.md`,'quota');
+  assert.notEqual((await check()).code,0,'row labels alone cannot substantiate full source rows');
+});
+
+test('research cites the requested number of hosts; a plan is checked against its constraints, not its title',async t=>{
+  const box=sandbox(t), env={LAZYEL_HOME:box.home,LAZYEL_HEADLESS:'1'};
+  const cli=async (...args)=>{let text='';const code=await main(args,{cwd:box.workspace,env,stdout:{write(s){text+=s;}}});return {code,text};};
+  writeFileSync(`${box.workspace}/spec.md`,'- audience: adults\n');
+  const open=await cli('open','출처 조사: 호스트 최소 2곳','--artifact','report.md','--source','spec.md');
+  assert.equal(open.code,0,open.text);
+  writeFileSync(`${box.workspace}/report.md`,'- audience: adults\nhttps://a.example/path\nhttps://a.example/other\n');
+  assert.notEqual((await cli('check')).code,0);
+  writeFileSync(`${box.workspace}/report.md`,'- audience: adults\nhttps://a.example/path\nhttps://b.example/other\n');
+  assert.equal((await cli('check')).code,0);
+  writeFileSync(`${box.workspace}/report.md`,'# video plan\n');
+  assert.notEqual((await cli('quality','video-plan','--source','spec.md','--artifact','report.md')).code,0);
+  assert.notEqual((await cli('quality','image-prompt','--artifact','report.md')).code,0);
+});
+
+test('default image artifact check satisfies the named playbook without opting out', async t=>{
+  const box=sandbox(t);let text='';
+  const code=await main(['open','이미지 프롬프트를 작성해','--artifact','prompt.md'],{cwd:box.workspace,env:{LAZYEL_HOME:box.home,LAZYEL_HEADLESS:'1'},stdout:{write(s){text+=s;}}});
+  assert.equal(code,0,text);
+  assert.match(text,/quality image-prompt --artifact/);
+});

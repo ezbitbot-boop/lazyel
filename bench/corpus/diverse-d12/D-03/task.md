@@ -1,0 +1,4 @@
+`src/orders.mjs`, `src/invoices.mjs` and `src/refunds.mjs` each contain their own private cents-to-dollars formatter, and the copies disagree (wrong sign placement, `5` cents shown as `$0.5`, missing thousands separators).
+Create `src/money.mjs` exporting one `formatCents(cents)`: sign first, `$`, comma thousands separators, always two decimals — `-1234` -> `-$12.34`, `5` -> `$0.05`, `100000` -> `$1,000.00`, `0` -> `$0.00`; anything that is not an integer number (e.g. `1.5`, `NaN`, `'100'`) throws `TypeError`.
+Refactor the three modules to `import { formatCents } from './money.mjs'` and use it for every amount; delete their local formatters so no money-formatting code (`toFixed`, `toLocaleString`, dividing by 100, ...) remains in them.
+Keep the exported functions `orderTotalLabel`, `invoiceText` and `refundNotice` with the same names, signatures and text around the amount.

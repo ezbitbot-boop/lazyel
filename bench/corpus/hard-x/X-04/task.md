@@ -1,0 +1,3 @@
+`bin/usage-report` (see `README.md` for the full specification) gives wrong reports for some users. Ticket OPS-311 says page 2 sometimes repeats users from page 1 and the order "jumps around" between machines; `tests/repro.sh` reproduces it on the reporter's settings, and the person who wrote it suspects `lib/paginate.sh`.
+
+Fix the tool so that it meets every rule in `README.md` for any input, not only the repro. It must keep working with macOS `/bin/bash` 3.2 and the stock BSD tools (`awk`, `sort`, `sed`, ...); no other runtimes, no GNU-only flags. Keep the file layout and the command-line interface.

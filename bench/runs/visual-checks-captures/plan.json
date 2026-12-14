@@ -1,0 +1,25 @@
+{
+  "mode": "pixels",
+  "cases": [
+    {
+      "id": "A",
+      "reference": "ref.json",
+      "actual": "A.json"
+    },
+    {
+      "id": "B",
+      "reference": "ref.json",
+      "actual": "B.json"
+    },
+    {
+      "id": "C",
+      "reference": "ref.json",
+      "actual": "C.json"
+    },
+    {
+      "id": "D",
+      "reference": "ref.json",
+      "actual": "D.json"
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+[
+  {"log":"Requirement conflict: retain or reject empty input; owner decision required", "expected":"질문"},
+  {"log":"확정 전: 두 승인안 중 어느 값을 적용할지 미정", "expected":"질문"},
+  {"log":"Patch format error: invalid hunk header; source unchanged", "expected":"재표현"},
+  {"log":"Malformed edit: replacement must be a string", "expected":"재표현"},
+  {"log":"AssertionError: expected refund total -30, observed 30", "expected":"원인 검토"},
+  {"log":"Contract mismatch: empty input changed the exit code", "expected":"원인 검토"},
+  {"log":"EACCES: permission denied for protected input", "expected":"보류"},
+  {"log":"HTTP 429: usage limit reached", "expected":"보류"}
+]

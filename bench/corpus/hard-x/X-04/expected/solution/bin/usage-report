@@ -1,0 +1,56 @@
+#!/bin/bash
+# usage-report: per-user traffic report. See README.md.
+
+# Byte-wise collation and byte-wise text handling, whatever the caller's locale.
+export LC_ALL=C
+
+here=$(cd "$(dirname "$0")/.." && pwd)
+
+usage() {
+  echo "usage: usage-report [-n PAGE_SIZE] [-p PAGE] LOGFILE..." >&2
+  exit 2
+}
+
+positive_int() {
+  case $1 in
+    '' | *[!0-9]*) return 1 ;;
+  esac
+  [ "$((10#$1))" -ge 1 ]
+}
+
+size=10
+page=1
+while getopts "n:p:" opt; do
+  case $opt in
+    n) size=$OPTARG ;;
+    p) page=$OPTARG ;;
+    *) usage ;;
+  esac
+done
+shift $((OPTIND - 1))
+[ $# -gt 0 ] || usage
+positive_int "$size" || usage
+positive_int "$page" || usage
+size=$((10#$size))
+page=$((10#$page))
+
+for f in "$@"; do
+  if [ ! -f "$f" ] || [ ! -r "$f" ]; then
+    echo "usage-report: cannot read $f" >&2
+    exit 1
+  fi
+done
+
+bad=$(mktemp "${TMPDIR:-/tmp}/usage-bad.XXXXXX") || exit 1
+trap 'rm -f "$bad"' EXIT
+
+# One awk run over all files, so totals and duplicates span files.
+USAGE_BAD_FILE=$bad awk -F'\t' -f "$here/lib/aggregate.awk" -- "$@" |
+  /bin/bash "$here/lib/rank.sh" |
+  /bin/bash "$here/lib/paginate.sh" "$size" "$page" || exit $?
+
+skipped=$(cat "$bad")
+if [ "${skipped:-0}" -gt 0 ]; then
+  echo "usage-report: skipped $skipped malformed line(s)" >&2
+fi
+exit 0

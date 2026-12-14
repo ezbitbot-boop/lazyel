@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="Lazyel">
+  <rect x="26" y="26" width="204" height="204" rx="18" fill="#0B1020" stroke="#CFC4FF" stroke-width="6"/>
+  <text x="46" y="70" font-family="Helvetica, Arial, sans-serif" font-size="26" fill="#CFC4FF">0.1</text>
+  <text x="128" y="162" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="104" font-weight="700" fill="#FFFFFF">Lz</text>
+  <text x="128" y="206" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="22" fill="#CFC4FF">Lazyel</text>
+  <path d="M196 44 l12 14 l-12 14 l-12 -14 z" fill="#FF4E1A"/>
+</svg>

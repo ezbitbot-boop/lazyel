@@ -1,0 +1,8 @@
+date,region,product,qty,unit_price
+2026-01-03,North,Pencil,10,0.75
+2026-01-03,South,"Widget, large",2,19.99
+2026-01-04,North,Notebook,3,4.50
+
+2026-01-05,East,Stapler,abc,7.25
+2026-01-05,South,Pencil,4,0.75
+2026-01-06,East,"Desk lamp, LED",1,32.00

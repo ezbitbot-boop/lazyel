@@ -1,0 +1,12 @@
+order_id,customer,order_ts,tz,amount,currency,weight,weight_unit,qty,sku,status,channel
+QS-000001,A,2025-01-01 00:01,,1,EUR,,,007,abc-1234,paid,web
+QS-000002,B,2025-01-01 00:02,,1,EUR,,,1.0,AAA-0002,paid,web
+QS-000003,C,2025-01-01 00:03,,1,EUR,,,0,AAA-0003,paid,web
+QS-000004,D,2025-01-01 00:04,,1,EUR,,,000,AAA-0004,paid,web
+QS-000005,E,2025-01-01 00:05,,1,EUR,,,+2,AAA-0005,paid,web
+QS-000006,F,2025-01-01 00:06,,1,EUR,,,2,a b-c 1 2-34,paid,web
+QS-000007,G,2025-01-01 00:07,,1,EUR,,,2,ABCD-123,paid,web
+QS-000008,H,2025-01-01 00:08,,1,EUR,,,2,AB-12345,paid,web
+QS-000009,I,2025-01-01 00:09,,1,EUR,,,2,xyz9999,paid,web
+QS-000010,J,2025-01-01 00:10,,1,EUR,,,2,XYZ_9999,paid,web
+QS-000011,K,2025-01-01 00:11,,1,EUR,,,2,ÄBC-1234,paid,web

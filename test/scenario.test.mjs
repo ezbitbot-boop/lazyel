@@ -1,0 +1,26 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdirSync,readFileSync,writeFileSync,existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { ROOT,sandbox } from '../fixtures/kit.mjs';
+const cli=(box,...argv)=>spawnSync(process.execPath,[join(ROOT,'bin/lazyel'),...argv],{cwd:box.workspace,env:{...process.env,LAZYEL_HOME:box.home,LAZYEL_HEADLESS:'1',NODE_TEST_CONTEXT:undefined},encoding:'utf8'});
+test('a pinned scenario supplements the existing test, rejects wrong output and never replays an edited manifest',t=>{
+  const box=sandbox(t), scenarios=join(box.workspace,'.lazyel/scenarios');mkdirSync(scenarios,{recursive:true});
+  const fixture=join(scenarios,'total.md');writeFileSync(fixture,'# Total\n```scenario\nrun node total.mjs\nexpect total: 3\n```\n');
+  writeFileSync(join(box.workspace,'total.mjs'),`import fs from 'node:fs';fs.writeFileSync('ran','yes');console.log('total: 0');`);
+  const pending=cli(box,'scenario','run','--json');assert.equal(pending.status,4,pending.stdout);assert.equal(existsSync(join(box.workspace,'ran')),false);
+  const {pin}=JSON.parse(pending.stdout);assert.match(pin,/^[a-f0-9]{64}$/);
+  writeFileSync(join(box.home,'scenario-approvals.json'),JSON.stringify({approvals:[{workspace:box.workspace,pin}]}));
+  const open=cli(box,'open','fix total calculation','--goal','total','--scope','total.mjs','--done','node unit.mjs');assert.equal(open.status,0,open.stdout);
+  const id=/실행 (\S+) 열림/.exec(open.stdout)[1];
+  writeFileSync(join(box.workspace,'unit.mjs'),"import assert from 'node:assert/strict';assert.equal(1+2,3);");
+  const failed=cli(box,'check');assert.notEqual(failed.status,0,failed.stdout);
+  writeFileSync(join(box.workspace,'total.mjs'),"console.error('diagnostic only');console.log('total: 3');");
+  const ok=cli(box,'check');assert.equal(ok.status,0,ok.stdout);
+  const ledger=readFileSync(join(box.workspace,'.lazyel/runs',id,'steps.jsonl'),'utf8').trim().split('\n').map(JSON.parse);
+  assert.equal(ledger.filter(s=>s.type==='check'&&s.verdict==='verified'&&s.cmd.includes('scenario run')).length,1);
+  assert.ok(ledger.some(s=>s.type==='check'&&s.cmd==='node unit.mjs'));
+  writeFileSync(fixture,'```scenario\nrun node changed.mjs\nexpect other\n```\n');
+  assert.notEqual(cli(box,'check').status,0);
+});

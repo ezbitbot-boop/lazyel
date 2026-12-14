@@ -1,0 +1,61 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
+import {mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {join} from 'node:path';
+import {main} from '../lib/cli.mjs';
+import {context, sandbox} from '../fixtures/kit.mjs';
+import {openRun, writeBrief, checkRun, reportRun, readReport} from '../lib/run.mjs';
+
+const invoke = async (b,...argv) => {
+  let text=''; const code=await main(argv,{cwd:b.workspace,env:{LAZYEL_HOME:b.home,LAZYEL_ADDONS_DIR:b.dir},stdout:{write:s=>{text+=s;}}});
+  assert.equal(code,0,text); return JSON.parse(text);
+};
+
+test('handoff separates index/work/untracked paths from cached upstream reachability without changing them', async t => {
+  const b=sandbox(t), put=(name,s)=>writeFileSync(join(b.workspace,name),s);
+  const git=(...args)=>execFileSync('git',['-c','user.name=Fixture','-c','user.email=fixture@example.org',...args],{cwd:b.workspace,encoding:'utf8'}).trim();
+  git('init','-qb','main');put('file','seed');git('add','file');git('commit','-qm','seed');
+  const seed=git('rev-parse','HEAD');
+  assert.equal((await invoke(b,'handoff','--json')).ahead,null);
+  git('remote','add','origin','https://invalid.example/never');git('update-ref','refs/remotes/origin/main',seed);git('branch','--set-upstream-to=origin/main');
+  put('committed','local');git('add','committed');git('commit','-qm','local');
+  put('file','stage');git('add','file');put('file','work');put('new\nname','new');mkdirSync(join(b.workspace,'.lazyel'));put('.lazyel/data','internal');
+  const state=await invoke(b,'handoff','--json');
+  assert.deepEqual([state.trackedChanges,state.untracked,state.upstream,state.ahead],[1,1,'origin/main',1]);
+  assert.equal(git('show',':file'),'stage');assert.equal(git('rev-parse','refs/remotes/origin/main'),seed);
+});
+
+test('spend totals retained estimates without a pool snapshot; a torn or repeated row is not cheap usage', async t => {
+  const b=sandbox(t), p=join(b.home,'pool-ledger.jsonl');
+  const row=(id,low,high)=>JSON.stringify({ts:'2026-12-12T00:00:00Z',id,low,high,assumed:true});
+  const rows=[row('r1',0.25,1.5),row('r2',2,3.5)].join('\n');writeFileSync(p,rows+'\n');
+  let r=await invoke(b,'spend','--json');assert.deepEqual([r.runs,r.low,r.high,r.actual,r.complete],[2,2.25,5,null,true]);
+  for (const bad of ['{"ts":',row('r1',0.25,1.5),row('r3',5,1)]) {
+    writeFileSync(p,rows+'\n'+bad+'\n');r=await invoke(b,'spend','--json');assert.deepEqual([r.low,r.high,r.complete],[null,null,false]);
+  }
+});
+
+for (const scenario of ['outside','inside','unknown']) test(`explicit path scope compares against opening bytes: ${scenario}`, t=>{
+  const b=sandbox(t),ctx=context(b,{realTree:true}), put=(n,v)=>writeFileSync(join(b.workspace,n),v);
+  put('previous','existing dirty file');mkdirSync(join(b.workspace,'src'));put('old','before');
+  const {dir,run}=openRun(ctx,{task:'작은 설정 파일 고쳐 줘'});
+  const brief={goal:'설정 수정',done:[{cmd:'test -s src/ok'}],scope:'paths:["src"]'};
+  writeBrief(ctx,brief);put('src/ok','result');
+  if(scenario==='outside'){rmSync(join(b.workspace,'old'));put('src2','not src/');}
+  if(scenario==='unknown')writeFileSync(join(dir,'tree-open.json'),'{}');
+  checkRun(ctx);const {report}=reportRun(ctx);
+  assert.equal(report.outcome.verdict,scenario==='inside'?'verified':'inconclusive');
+  const stored=readReport(b.workspace,run.id);
+  if(scenario==='outside'){
+    const issue=stored.report.json.unverified.find(x=>x.name==='범위 밖 변경');assert.ok(issue);assert.match(issue.reason,/src2/);assert.match(issue.reason,/old/);assert.doesNotMatch(issue.reason,/previous/);assert.match(readFileSync(join(dir,'report.md'),'utf8'),/범위 밖 변경/);
+  }
+});
+
+test('explicit scope rejects traversal and cannot be broadened during a rebrief', t=>{
+  const b=sandbox(t),ctx=context(b,{realTree:true});openRun(ctx,{task:'작은 파일 고쳐 줘'});
+  const brief={goal:'수정',done:[{cmd:'test -s ok'}]};
+  for (const scope of ['paths:["../elsewhere"]','paths:[]','paths:["/tmp"]','paths:["."]']) assert.throws(()=>writeBrief(ctx,{...brief,scope}),/범위/);
+  writeBrief(ctx,{...brief,scope:'paths:["ok"]'});
+  assert.throws(()=>writeBrief(ctx,{...brief,scope:'anywhere'}),/범위/);
+});

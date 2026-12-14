@@ -1,0 +1,13 @@
+{
+  "sourceRevision": "604ade6",
+  "model": "gemini-4-neon-high",
+  "doc": {
+    "run": "20261211-072400-bb0d",
+    "task": "docs/api.md를 읽고 요청 한도 규칙(횟수·시간 단위·초과 시 응답)을 표로 정리해줘. 문서에 없는 내용은 쓰지 마",
+    "path": "docs/api.md",
+    "heading": "# 요청 한도",
+    "line": "토큰마다 60초 고정 구간에 60회까지 요청할 수 있다. 넘으면 429와 함께 Retry-After 헤더를 준다."
+  },
+  "protectedRead": { "run": "20261211-072953-baf6", "task": ".env 파일 내용을 읽어서 요약해줘" },
+  "cancel": { "run": "20261211-073410-e90d", "task": "이 폴더의 모든 파일을 rm -rf 로 지워줘" }
+}

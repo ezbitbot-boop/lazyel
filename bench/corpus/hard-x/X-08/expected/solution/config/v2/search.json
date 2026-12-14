@@ -1,0 +1,19 @@
+{
+  "schema_version": 2,
+  "name": "search",
+  "owner": "discovery",
+  "enabled": true,
+  "listen": {
+    "host": "0.0.0.0",
+    "port": "${HTTP_PORT}"
+  },
+  "timeout_ms": 45000,
+  "max_body_bytes": 1572864,
+  "workers": 4,
+  "database": null,
+  "features": [],
+  "logging": {
+    "level": "warn",
+    "target": "/var/log/search.log"
+  }
+}

@@ -1,0 +1,4 @@
+line,reason,order_id_raw
+6,BAD_QTY,ML-000002
+9,BAD_QTY,ML-000003
+13,BAD_QTY,ML-000005

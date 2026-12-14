@@ -1,0 +1,13 @@
+{
+  "port": "8443",
+  "logLevel": "warning",
+  "tls": {
+    "enabeld": true,
+    "cert": "certs/server.crt",
+    "key": "certs/prod-server.key"
+  },
+  "db": {
+    "host": "db.internal",
+    "poolSize": 20
+  }
+}

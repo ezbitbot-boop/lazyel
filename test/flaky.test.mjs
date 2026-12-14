@@ -1,0 +1,71 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { checkRun, openRun, writeBrief } from '../lib/run.mjs';
+import { context, sandbox } from '../fixtures/kit.mjs';
+
+const BRIEF = { goal: '테스트가 통과한다', done: [{ cmd: 'node --test', expect: 0 }], scope: 'src/' };
+const PASS = { exit: 0, output: 'ok 1\n' };
+const FAIL = { exit: 1, output: 'not ok 1 - sometimes\n' };
+
+// A run opened and briefed with the done check red, then a script of what each later call returns.
+function briefed(t, fingerprints) {
+  const box = sandbox(t);
+  const exec = () => ({ signal: null, timedOut: false, error: null, ms: 1, ...(exec.script.shift() ?? FAIL) });
+  exec.script = [];
+  const ctx = context(box, { exec, fingerprints });
+  openRun(ctx, { task: '실패하는 테스트를 고쳐 줘' });
+  writeBrief(ctx, BRIEF);
+  return { box, ctx, exec };
+}
+
+test('a check that failed and then passes on the same tree is run twice more; all green stays verified and says so', (t) => {
+  const { ctx, exec } = briefed(t, ['A', 'A']);
+  exec.script = [FAIL];
+  assert.equal(checkRun(ctx).results[0].verdict, 'failed');
+  exec.script = [PASS, PASS, PASS];
+  const second = checkRun(ctx);
+  assert.equal(exec.script.length, 0, 'two reruns were taken from the script');
+  assert.equal(second.results[0].verdict, 'verified');
+  assert.deepEqual(second.results[0].flaky, { reruns: 2, passes: 2 });
+  assert.equal(second.run.state, 'verified');
+  assert.match(second.warnings.join('\n'), /완료 확인 1: 같은 작업 폴더에서 앞서 실패한 확인이 통과했다\. 다시 2번 돌려 모두 통과했다/);
+});
+
+test('mixed results on the same tree prove nothing: the check is inconclusive and the log keeps the reruns', (t) => {
+  const { ctx, exec } = briefed(t, ['A', 'A']);
+  exec.script = [FAIL];
+  checkRun(ctx);
+  exec.script = [PASS, PASS, FAIL];
+  const second = checkRun(ctx);
+  const step = second.results[0];
+  assert.equal(step.verdict, 'inconclusive');
+  assert.match(step.reason, /같은 작업 폴더에서 통과와 실패가 섞였다 \(다시 2번 중 1번 통과\)/);
+  assert.deepEqual(step.flaky, { reruns: 2, passes: 1 });
+  assert.equal(second.run.state, 'working');
+  assert.match(readFileSync(join(second.dir, step.log), 'utf8'), /# flaky rerun exits: 0, 1/);
+});
+
+test('an edit between the failure and the pass is a fix, not a flip: nothing runs again', (t) => {
+  const { ctx, exec } = briefed(t, ['A', 'B']);
+  exec.script = [FAIL];
+  checkRun(ctx);
+  exec.script = [PASS, FAIL, FAIL];
+  const second = checkRun(ctx);
+  assert.equal(exec.script.length, 2, 'only the check itself ran');
+  assert.equal(second.results[0].verdict, 'verified');
+  assert.equal(second.results[0].flaky, undefined);
+  assert.deepEqual(second.warnings, []);
+});
+
+test('a check that passed and now fails on the same tree stays failed and is named as unstable', (t) => {
+  const { ctx, exec } = briefed(t, ['A', 'A']);
+  exec.script = [PASS];
+  assert.equal(checkRun(ctx).results[0].verdict, 'verified');
+  exec.script = [FAIL, PASS, PASS];
+  const second = checkRun(ctx);
+  assert.equal(exec.script.length, 2, 'a failure is not rerun into a pass');
+  assert.equal(second.results[0].verdict, 'failed');
+  assert.match(second.warnings.join('\n'), /완료 확인 1: 같은 작업 폴더에서 앞서 통과한 확인이 실패했다/);
+});

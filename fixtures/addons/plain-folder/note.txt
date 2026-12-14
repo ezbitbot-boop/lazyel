@@ -1,0 +1,1 @@
+A sibling folder without a manifest is not an add-on.

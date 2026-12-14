@@ -1,0 +1,229 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { appendFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { renderDoctor, runDoctor } from '../lib/doctor.mjs';
+import { handle } from '../lib/hooks.mjs';
+import { LIMITS, frontmatter, measure } from '../lib/budget.mjs';
+import { FIXTURES, ROOT, sandbox } from '../fixtures/kit.mjs';
+
+const levelOf = (result, id) => result.checks.find((check) => check.id === id)?.level;
+
+// A private copy of the plugin so a test can break one thing and see the doctor name it.
+function copyOf(t, mutate) {
+  const dir = mkdtempSync(join(tmpdir(), 'lazyel-doctor-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const root = join(dir, 'lazyel');
+  cpSync(ROOT, root, {
+    recursive: true,
+    filter: (source) => !/[\\/](\.git|node_modules|bench|test|fixtures|\.lazyel)([\\/]|$)/.test(source.slice(ROOT.length)),
+  });
+  mutate(root);
+  return { dir, root };
+}
+
+function brokenCopy(t, mutate) {
+  const { dir, root } = copyOf(t, mutate);
+  return runDoctor({ root, home: join(dir, 'home'), workspace: dir });
+}
+
+const edit = (root, file, change) => writeFileSync(join(root, file), change(readFileSync(join(root, file), 'utf8')));
+const editJson = (root, file, change) => edit(root, file, (text) => JSON.stringify(change(JSON.parse(text)), null, 2));
+
+test('the shipped checkout passes the offline doctor', (t) => {
+  const box = sandbox(t);
+  const result = runDoctor({ home: box.home, workspace: box.workspace });
+  assert.deepEqual(result.checks.filter((check) => check.level === 'FAIL'), []);
+  assert.equal(result.ok, true);
+  const ids = result.checks.map((check) => check.id);
+  for (const id of ['plugin.schema', 'hooks.shape', 'skills', 'rules.reasons', 'config.core', 'config.user', 'safety.defaults', 'budget.always-on', 'safety.static', 'addons']) {
+    assert.ok(ids.includes(id), id);
+  }
+  assert.match(renderDoctor(result), /결과: FAIL 0, WARN \d+ \(통과\)/);
+  assert.match(renderDoctor(result), /가정값/);
+});
+
+test('a broken user config fails the doctor and says the gates are shut', (t) => {
+  const box = sandbox(t, { userConfig: { lz: { workers: 'swarm' } } });
+  const result = runDoctor({ home: box.home, workspace: box.workspace });
+  assert.equal(result.ok, false);
+  assert.equal(levelOf(result, 'config.user'), 'FAIL');
+  assert.match(result.checks.find((check) => check.id === 'config.user').message, /보호 게이트는 닫힌다/);
+});
+
+test('turning subagents on is allowed but called out', (t) => {
+  const box = sandbox(t, { userConfig: { lz: { workers: 'parallel' } } });
+  const result = runDoctor({ home: box.home, workspace: box.workspace });
+  assert.equal(result.ok, true);
+  assert.equal(levelOf(result, 'safety.workers'), 'WARN');
+});
+
+test('turning lz.auto to table warns with safety.auto', (t) => {
+  const box = sandbox(t, { userConfig: { lz: { auto: 'table' } } });
+  const result = runDoctor({ home: box.home, workspace: box.workspace });
+  assert.equal(result.ok, true);
+  assert.equal(levelOf(result, 'safety.auto'), 'WARN');
+});
+
+const breakages = {
+  'a key outside the official plugin schema': ['plugin.schema', (root) => editJson(root, 'plugin.json', (m) => ({ ...m, hooks: './hooks.json' }))],
+  'a fourth suggested prompt': ['plugin.schema', (root) => editJson(root, 'plugin.json', (m) => ({ ...m, suggestedPrompts: [...m.suggestedPrompts, '/lz 하나 더'] }))],
+  'a suggested prompt that is not /lz': ['plugin.fields', (root) => editJson(root, 'plugin.json', (m) => ({ ...m, suggestedPrompts: ['/ulw 예전 방식으로'] }))],
+  'hooks.json wrapped in a "hooks" key': ['hooks.shape', (root) => editJson(root, 'hooks.json', (h) => ({ hooks: h['lazyel-core'] }))],
+  'a hook command using ${PLUGIN_ROOT}': ['hooks.shape', (root) => edit(root, 'hooks.json', (text) => text.replace('node ./scripts/hook.mjs Stop', 'node ${PLUGIN_ROOT}/scripts/hook.mjs Stop'))],
+  'an event the host does not have': ['hooks.shape', (root) => editJson(root, 'hooks.json', (h) => ({ 'lazyel-core': { ...h['lazyel-core'], UserPromptSubmit: h['lazyel-core'].Stop } }))],
+  'a skill the model could trigger on its own': ['skills', (root) => edit(root, 'skills/lz/SKILL.md', (text) => text.replace('disable-model-invocation: true\n', ''))],
+  'a rule without a reason': ['rules.reasons', (root) => appendFileSync(join(root, 'rules/AGENTS.md'), '- R6 Always answer in formal Korean.\n')],
+  'a rule missing from the ledger': ['rules.reasons', (root) => appendFileSync(join(root, 'rules/AGENTS.md'), '- R9 Never guess a file path. Why: guesses were wrong.\n')],
+  'rules over the byte budget': ['budget.always-on', (root) => appendFileSync(join(root, 'rules/AGENTS.md'), `${'<!-- padding -->\n'.repeat(120)}`)],
+  'a repeating timer in the core': ['safety.static', (root) => appendFileSync(join(root, 'lib/pool.mjs'), '\nsetInterval(() => {}, 60000);\n')],
+  'a network import in the core': ['safety.static', (root) => appendFileSync(join(root, 'lib/pool.mjs'), "\nimport https from 'node:https';\n")],
+  'unsafe shipped defaults': ['safety.defaults', (root) => editJson(root, 'config/defaults.json', (d) => ({ ...d, lz: { ...d.lz, workers: 'parallel' } }))],
+  'unsafe shipped default auto': ['safety.defaults', (root) => editJson(root, 'config/defaults.json', (d) => ({ ...d, lz: { ...d.lz, auto: 'table' } }))],
+  'a pro seat held by an unverified element': ['config.core', (root) => editJson(root, 'config/elements.json', (e) => ({ ...e, seats: { ...e.seats, pro: 'hydrogen' } }))],
+  'a model name branched on in code': ['model.names', (root) => appendFileSync(join(root, 'lib/classify.mjs'), "\nexport const pick = (seat) => (seat === 'hydrogen' ? 'flash' : 'pro');\n")],
+  'the model family written into a pattern': ['model.names', (root) => appendFileSync(join(root, 'lib/elements.mjs'), "\nexport const ID = 'gemini';\n")],
+  'a second rules file that takes the rules past their budget': ['budget.always-on', (root) => writeFileSync(join(root, 'rules/STYLE.md'), `${'- prefer small diffs\n'.repeat(30)}`)],
+  'a new skill whose body is past the skill limit': ['skills', (root) => {
+    mkdirSync(join(root, 'skills/big'));
+    writeFileSync(join(root, 'skills/big/SKILL.md'), `---\nname: big\ndescription: A big one.\ndisable-model-invocation: true\n---\n\n${'긴 본문 '.repeat(800)}\n`);
+  }],
+  'a plugin agent shipped in the core': ['agents.custom', (root) => {
+    mkdirSync(join(root, 'agents'));
+    writeFileSync(join(root, 'agents/reviewer.md'), '---\nname: reviewer\n---\nReview the diff.\n');
+  }],
+  'a skill that tells the model to pass --agent': ['agents.custom', (root) => appendFileSync(join(root, 'skills/ulw/SKILL.md'), '\nRun the review with `agy -p --agent reviewer`.\n')],
+  'a rule that sends work to define_subagent': ['agents.custom', (root) => appendFileSync(join(root, 'rules/AGENTS.md'), '- R1 Call define_subagent for reviews. Why: speed.\n')],
+  'a matcher that no longer hands the definition tools to the guard': ['hooks.routes', (root) => edit(root, 'hooks.json', (text) => {
+    assert.ok(text.includes('|define_subagent|manage_subagents'));
+    return text.replace('|define_subagent|manage_subagents', '');
+  })],
+  'a matcher that no longer hands shell commands to the guard': ['hooks.routes', (root) => edit(root, 'hooks.json', (text) => text.replace('"run_command|', '"'))],
+};
+
+for (const [name, [id, mutate]] of Object.entries(breakages)) {
+  test(`doctor catches: ${name}`, (t) => {
+    const result = brokenCopy(t, mutate);
+    assert.equal(levelOf(result, id), 'FAIL', renderDoctor(result));
+    assert.equal(result.ok, false);
+  });
+}
+
+// The byte audit of the hooks measures the copy's own code, so it is run as that copy's CLI.
+test('doctor catches: a hook that adds text to every allowed tool call', (t) => {
+  const { dir, root } = copyOf(t, (at) => edit(at, 'lib/hooks.mjs', (text) => {
+    const quiet = "const ALLOW = Object.freeze({ decision: 'allow' });";
+    assert.ok(text.includes(quiet));
+    return text.replace(quiet, "const ALLOW = Object.freeze({ decision: 'allow', reason: 'Lazyel: 완료라고 하기 전에 lazyel check를 돌린다' });");
+  }));
+  const result = spawnSync(process.execPath, [join(root, 'bin/lazyel'), 'doctor'], { cwd: dir, encoding: 'utf8', env: { ...process.env, LAZYEL_HOME: join(dir, 'home') } });
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stdout, /^FAIL\s+budget\.hooks\s/m);
+});
+
+test('doctor passes the shipped copy on custom agents and names the ones a workspace or an add-on carries', (t) => {
+  const box = sandbox(t);
+  const clean = runDoctor({ home: box.home, workspace: box.workspace });
+  assert.equal(levelOf(clean, 'agents.custom'), 'PASS');
+  assert.equal(levelOf(clean, 'hooks.routes'), 'PASS');
+  assert.equal(levelOf(clean, 'agents.workspace'), undefined);
+
+  mkdirSync(join(box.workspace, '.agents/agents'), { recursive: true });
+  writeFileSync(join(box.workspace, '.agents/agents/reviewer.md'), '---\nname: reviewer\n---\n');
+  const defined = runDoctor({ home: box.home, workspace: box.workspace });
+  assert.equal(levelOf(defined, 'agents.workspace'), 'WARN');
+  assert.match(defined.checks.find((check) => check.id === 'agents.workspace').message, /\.agents\/agents\/reviewer\.md/);
+  assert.equal(defined.ok, true);
+
+  const withAddon = brokenCopy(t, (root) => {
+    cpSync(join(FIXTURES, 'addons/good-pack'), join(root, '../good-pack'), { recursive: true });
+    mkdirSync(join(root, '../good-pack/agents'));
+    writeFileSync(join(root, '../good-pack/agents/judge.md'), '---\nname: judge\n---\n');
+  });
+  assert.equal(levelOf(withAddon, 'agents.addons'), 'WARN', renderDoctor(withAddon));
+  assert.match(withAddon.checks.find((check) => check.id === 'agents.addons').message, /good-pack/);
+});
+
+// What the host was measured to drop without a word (hol.org, 210 plugins on agy 1.5.6).
+test('doctor warns about a skill past the host read limit and a rule the host will not read', (t) => {
+  const result = brokenCopy(t, (root) => {
+    appendFileSync(join(root, 'skills/ulw/SKILL.md'), `\n${'긴 본문 '.repeat(2500)}\n`);
+    writeFileSync(join(root, 'AGENTS.md'), '- always answer in Korean\n');
+    writeFileSync(join(root, 'docs/GEMINI.md'), '- prefer small diffs\n');
+  });
+  assert.equal(levelOf(result, 'skills.host-limit'), 'WARN');
+  assert.match(result.checks.find((check) => check.id === 'skills.host-limit').message, /ulw \d{5} B/);
+  assert.equal(levelOf(result, 'rules.location'), 'WARN');
+  assert.match(result.checks.find((check) => check.id === 'rules.location').message, /AGENTS\.md, docs\/GEMINI\.md/);
+});
+
+test('doctor distinguishes the on-demand file read from preloaded Markdown', (t) => {
+  const { root, dir } = copyOf(t, () => {});
+  const file = join(root, 'skills/ulw/SKILL.md');
+  const header = (padding = '') => `---\nname: ulw\ndescription: alias\ndisable-model-invocation: true\n#${padding}\n---\n`;
+  const check = (text) => {
+    writeFileSync(file, text);
+    return runDoctor({ root, home: join(dir, 'home'), workspace: dir }).checks.find(c => c.id === 'skills.host-limit');
+  };
+  const atLineLimit = header() + 'x\r\n'.repeat(794);
+  assert.equal(check(atLineLimit).level, 'PASS');
+  assert.match(check(atLineLimit + 'x').message, /ulw.*801줄/);
+  assert.equal(check(header() + '한'.repeat(8000)).level, 'PASS');
+  assert.match(check(header() + '한'.repeat(8000) + 'x').message, /ulw 24001 B/);
+  const padded = header('x'.repeat(46080 - header().length));
+  assert.equal(check(padded).level, 'PASS');
+  assert.match(check(padded + 'x').message, /ulw.*46081 B/);
+});
+
+test('hook firing is read from what the hooks left behind, never assumed', (t) => {
+  const box = sandbox(t);
+  const fired = () => runDoctor({ home: box.home, workspace: box.workspace }).checks.filter((check) => ['hooks.shape', 'hooks.fired', 'hooks.copy'].includes(check.id));
+  assert.deepEqual(fired().map((check) => [check.id, check.level]), [['hooks.shape', 'PASS'], ['hooks.fired', 'WARN']]);
+  assert.match(fired()[1].message, /한 번도 불린 기록이 없다/);
+
+  const env = { LAZYEL_HOME: box.home };
+  handle('SessionStart', { cwd: box.workspace }, env);
+  assert.match(fired()[1].message, /불린 기록이 없는 훅: PreToolUse, Stop/);
+  handle('PreToolUse', { cwd: box.workspace, toolCall: { name: 'run_command', args: { CommandLine: 'ls' } } }, env);
+  handle('Stop', { cwd: box.workspace }, env);
+  assert.deepEqual(fired().map((check) => [check.id, check.level]), [['hooks.shape', 'PASS'], ['hooks.fired', 'PASS']]);
+
+  writeFileSync(join(box.home, 'hooks-seen.json'), JSON.stringify(Object.fromEntries(['SessionStart', 'PreToolUse', 'Stop'].map((event) => [event, { at: '2026-12-08T00:00:00Z', root: '/elsewhere/lazyel' }]))));
+  assert.match(fired().find((check) => check.id === 'hooks.copy').message, /\/elsewhere\/lazyel/);
+});
+
+test('always-loaded core text stays inside the 2,500 B budget', () => {
+  const m = measure();
+  assert.ok(m.alwaysOn.rules > 0 && m.alwaysOn.rules <= LIMITS.rules, `rules ${m.alwaysOn.rules}`);
+  assert.ok(m.alwaysOn.session > 0 && m.alwaysOn.session <= LIMITS.session, `session ${m.alwaysOn.session}`);
+  assert.equal(m.alwaysOn.total, m.alwaysOn.rules + m.alwaysOn.descriptions + m.alwaysOn.session);
+  assert.ok(m.alwaysOn.total <= LIMITS.alwaysOn, `total ${m.alwaysOn.total}`);
+  assert.ok(m.lz.skill > 0 && m.lz.skill <= LIMITS.skill, `skill ${m.lz.skill}`);
+});
+
+test('the budget holds at the longest session block, and every always-on byte is listed by its file', () => {
+  const m = measure();
+  assert.ok(m.worst.session > m.alwaysOn.session, `ceiling ${m.worst.session}`);
+  assert.equal(m.worst.total, m.alwaysOn.rules + m.alwaysOn.descriptions + m.worst.session);
+  assert.ok(m.worst.total <= LIMITS.alwaysOn, `worst total ${m.worst.total}`);
+  const sum = (kind) => m.items.filter((item) => item.kind === kind).reduce((total, item) => total + item.bytes, 0);
+  assert.equal(sum('rules'), m.alwaysOn.rules);
+  assert.equal(sum('description'), m.alwaysOn.descriptions);
+  assert.deepEqual(m.items.map((item) => item.path), ['rules/AGENTS.md', 'skills/lz/SKILL.md', 'skills/lz-research/SKILL.md', 'skills/ulw/SKILL.md']);
+});
+
+test('a tool call the guard allows and an idle stop carry no text; the stop nudge is short', () => {
+  const { hooks } = measure();
+  assert.equal(hooks.toolCall, Buffer.byteLength(JSON.stringify({ decision: 'allow' })));
+  assert.equal(hooks.fileWrite, hooks.toolCall);
+  assert.equal(hooks.stop, Buffer.byteLength('{}'));
+  assert.ok(hooks.nudge > 0 && hooks.nudge <= LIMITS.hookNudge, `nudge ${hooks.nudge}`);
+});
+
+test('frontmatter reader handles folded descriptions', () => {
+  const { fields, body } = frontmatter('---\nname: lz\ndescription: >-\n  first line\n  second line\ndisable-model-invocation: true\n---\n\n# Body\n');
+  assert.deepEqual(fields, { name: 'lz', description: 'first line second line', 'disable-model-invocation': 'true' });
+  assert.equal(body, '\n# Body\n');
+});

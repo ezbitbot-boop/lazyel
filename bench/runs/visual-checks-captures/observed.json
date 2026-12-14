@@ -1,0 +1,79 @@
+{
+  "version": 1,
+  "mode": "pixels",
+  "planSha256": "f44d778086b2b88f3fadd95ae6aaa6cd2cd8f59eba88a5234668c469ad8fc4c5",
+  "files": {
+    "ref.json": "5b5b7d0c380b1a2fa094ce7ce74dd62f9bf544272c8432cf4d30be27e7a41286",
+    "ref.png": "a5120521782311bb4eb4bf1721c0474c7930a9e880cd33af04e7e03bfc5c3016",
+    "A.json": "9f8bd51205165654f052d1b93ad28a85e589777f57cb710472a22e94b7fceda3",
+    "A.png": "a5120521782311bb4eb4bf1721c0474c7930a9e880cd33af04e7e03bfc5c3016",
+    "B.json": "10442827c6fcb81445aaa2e732be048902cece68b59da50f6e51b23ae76256e1",
+    "B.png": "f7a480791c5bfc7186f27689019b6dd7f72cc201b140655e679dadb9b3436ca8",
+    "C.json": "fdcbb36fb7dd92249745baba6bdfa4c9a69d54074edbd4c15e2dc27b4c07b3f6",
+    "C.png": "11a73b60531cd75ccb87cda9129f5cde5260d115dc6f0c034f827e1eef81e150",
+    "D.json": "dce5d86bd8f0227a57613376ae9491108bbfad9dd42b016403b47974b8002594",
+    "D.png": "a5120521782311bb4eb4bf1721c0474c7930a9e880cd33af04e7e03bfc5c3016"
+  },
+  "rows": [
+    {
+      "id": "A",
+      "status": "identical",
+      "sizes": [
+        [
+          32,
+          32
+        ],
+        [
+          32,
+          32
+        ]
+      ],
+      "changed": 0,
+      "first": null,
+      "ms": 126
+    },
+    {
+      "id": "B",
+      "status": "pixels-differ",
+      "sizes": [
+        [
+          32,
+          32
+        ],
+        [
+          32,
+          32
+        ]
+      ],
+      "changed": 1,
+      "first": [
+        7,
+        9
+      ],
+      "ms": 1
+    },
+    {
+      "id": "C",
+      "status": "size-differs",
+      "sizes": [
+        [
+          32,
+          32
+        ],
+        [
+          33,
+          32
+        ]
+      ],
+      "ms": 0
+    },
+    {
+      "id": "D",
+      "status": "incomparable",
+      "unfixed": [
+        "font"
+      ],
+      "ms": 0
+    }
+  ]
+}

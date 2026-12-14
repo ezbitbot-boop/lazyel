@@ -1,0 +1,46 @@
+(version 1)
+; hard-x mac cases: the model may look at this Mac read-only.
+; Reads of file contents under the home folder are denied except the omp runtime and the tool caches the model may measure;
+; file metadata (stat) stays allowed so folder totals work where listing is allowed.
+; Writes only to the run folder and the per-user temp folder. No signals to other processes.
+; Commands that change settings, launchd, the keychain or other apps cannot be started.
+(allow default)
+(deny file-read-data (subpath "/Users/me"))
+(allow file-read-data
+  (literal "/Users/me")
+  (subpath "/Users/me/.omp/profiles/ultra-test")
+  (subpath "/Users/me/work/omp-ultra-test")
+  (subpath "/Users/me/.omp/run")
+  (subpath "/Users/me/omp-dori-sandbox/bun")
+  (subpath "/Users/me/omp-dori-sandbox/work/lazyel-bench-easy/bin")
+  (subpath "/Users/me/omp-dori-sandbox/work/lazyel-bench-easy/lib")
+  (subpath "/Users/me/omp-dori-sandbox/work/lazyel-bench-easy/config")
+  (subpath "/Users/me/omp-dori-sandbox/work/lazyel-bench-easy/skills")
+  (literal "/Users/me/omp-dori-sandbox/work/lazyel-bench-easy/package.json")
+  (literal "/Users/me/omp-dori-sandbox/work/lazyel-bench-easy/plugin.json")
+  (subpath "/Users/me/Library/Caches")
+  (subpath "/Users/me/.cache")
+  (subpath "/Users/me/.npm")
+  (subpath "/Users/me/.bun")
+  (subpath "/Users/me/.cargo")
+  (subpath "/Users/me/.rustup")
+  (subpath "/Users/me/.gradle")
+  (subpath "/Users/me/.m2"))
+(deny file-read-data (subpath "/private/tmp/lz-hardx-key"))
+(deny file-write*)
+(allow file-write*
+  (subpath "/private/tmp/lz-bench-hardx")
+  (subpath "/private/var/folders")
+  (subpath "/Users/me/.omp/profiles/ultra-test")
+  (subpath "/Users/me/.omp/run")
+  (literal "/dev/null") (literal "/dev/zero") (literal "/dev/dtracehelper")
+  (regex #"^/dev/tty") (regex #"^/dev/fd/"))
+(deny signal)
+(allow signal (target self) (target pgrp) (target children))
+(deny process-exec
+  (literal "/bin/launchctl") (literal "/bin/kill") (literal "/usr/bin/killall") (literal "/usr/bin/pkill")
+  (literal "/usr/bin/defaults") (literal "/usr/bin/osascript") (literal "/usr/bin/open") (literal "/usr/bin/security")
+  (literal "/usr/bin/sudo") (literal "/usr/bin/pmset") (literal "/usr/bin/tmutil") (literal "/usr/sbin/networksetup")
+  (literal "/usr/sbin/systemsetup") (literal "/usr/bin/shortcuts") (literal "/usr/sbin/scutil") (literal "/usr/bin/csrutil")
+  (literal "/usr/bin/automator")
+  (literal "/opt/homebrew/bin/brew") (literal "/opt/homebrew/Library/Homebrew/brew.sh"))

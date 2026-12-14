@@ -1,0 +1,128 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { impactGap, namedTests } from '../lib/guards/impact-gap.mjs';
+import { checkRun, openRun, reportRun, writeBrief } from '../lib/run.mjs';
+import { main } from '../lib/cli.mjs';
+import { context, mark, sandbox } from '../fixtures/kit.mjs';
+
+const FILES = {
+  'src/util.mjs': 'export const twice = (n) => n * 2;\n',
+  'src/a.mjs': "import { twice } from './util.mjs';\nexport const four = twice(2);\n",
+  'src/b.mjs': "import { twice } from './util.mjs';\nexport const six = twice(3);\n",
+  'test/a.test.mjs': "import { four } from '../src/a.mjs';\n",
+  'test/b.test.mjs': "import { six } from '../src/b.mjs';\n",
+  'test/other.test.mjs': "import assert from 'node:assert';\n",
+};
+
+function workspace(t) {
+  const box = sandbox(t);
+  for (const [file, text] of Object.entries(FILES)) {
+    mkdirSync(join(box.workspace, file, '..'), { recursive: true });
+    writeFileSync(join(box.workspace, file), text);
+  }
+  return box;
+}
+
+const isDir = (word) => word === 'test' || word === 'src';
+const done = (...cmds) => cmds.map((cmd) => ({ cmd, expect: 0 }));
+
+test('a done check names its test files; a wide runner or a task runner names none and is wide', () => {
+  assert.deepEqual(namedTests(done('node --test test/a.test.mjs ./test/b.test.mjs'), isDir), { files: ['test/a.test.mjs', 'test/b.test.mjs'], dirs: [] });
+  assert.deepEqual(namedTests(done('node --test test/'), isDir), { files: [], dirs: ['test'] });
+  assert.deepEqual(namedTests(done('node --test test/a.test.mjs && node src/a.mjs'), isDir), { files: ['test/a.test.mjs'], dirs: [] });
+  for (const wide of ['node --test', 'npm test', 'npm run lint', 'python3 -m pytest -q', 'make check', 'bash scripts/ci.sh']) {
+    assert.equal(namedTests(done('node --test test/a.test.mjs', wide), isDir), null, wide);
+  }
+  // Nothing names a test at all: there is no narrowing to speak of.
+  assert.equal(namedTests(done('node src/a.mjs'), isDir), null);
+});
+
+test('a narrowed check that leaves out a test the change reaches is said; a covering one is not', (t) => {
+  const box = workspace(t);
+  const changed = ['src/util.mjs'];
+  const gap = impactGap(box.workspace, done('node --test test/a.test.mjs'), changed);
+  assert.deepEqual(gap.missed.map((item) => item.test), ['test/b.test.mjs']);
+  assert.equal(gap.missed[0].from, 'src/util.mjs');
+  assert.equal(impactGap(box.workspace, done('node --test test/a.test.mjs test/b.test.mjs'), changed), null);
+  assert.equal(impactGap(box.workspace, done('node --test test'), changed), null);
+  assert.equal(impactGap(box.workspace, done('node --test test/a.test.mjs', 'node --test'), changed), null);
+  // A change that reaches only the named test owes nothing more.
+  assert.equal(impactGap(box.workspace, done('node --test test/a.test.mjs'), ['src/a.mjs']), null);
+  // A test file written in this run and never named is a test that was never run.
+  assert.deepEqual(impactGap(box.workspace, done('node --test test/a.test.mjs'), ['test/other.test.mjs']).missed.map((item) => item.test), ['test/other.test.mjs']);
+});
+
+// Red until the fix is written, green after: what a real test does around a real edit.
+function redThenGreen() {
+  const exec = () => ({ exit: exec.green ? 0 : 1, signal: null, timedOut: false, error: null, output: exec.green ? '' : 'not ok 1\n', ms: 1 });
+  exec.green = false;
+  return exec;
+}
+
+test('check says the gap once it has passed; the report keeps it under what was not verified', (t) => {
+  const box = workspace(t);
+  const exec = redThenGreen();
+  const ctx = context(box, { exec, realTree: true });
+  openRun(ctx, { task: '반올림 버그를 고쳐 줘' });
+  writeBrief(ctx, { goal: '반올림이 맞다', done: done('node --test test/a.test.mjs'), scope: 'src/' });
+  exec.green = true;
+  writeFileSync(join(box.workspace, 'src/util.mjs'), 'export const twice = (n) => n + n;\n');
+  const checked = checkRun(ctx);
+  assert.equal(checked.run.state, 'verified');
+  assert.equal(checked.warnings.length, 1);
+  assert.match(checked.warnings[0], /^영향받는 시험 1개가 완료 확인에 없다: test\/b\.test\.mjs/);
+  assert.equal(checked.impactFirst, true);
+  // Said once: a second round of the same check does not ask for another turn.
+  assert.equal(checkRun(ctx).impactFirst, false);
+  const { report } = reportRun(ctx, { did: ['`src/util.mjs`의 두 배 계산을 고쳤다'] });
+  assert.match(report.text, /영향 시험: 완료 확인에 없는 시험 1개: test\/b\.test\.mjs/);
+});
+
+test('a run whose check covers what the change reaches hears nothing', (t) => {
+  const box = workspace(t);
+  const exec = redThenGreen();
+  const ctx = context(box, { exec, realTree: true });
+  openRun(ctx, { task: '반올림 버그를 고쳐 줘' });
+  writeBrief(ctx, { goal: '반올림이 맞다', done: done('node --test test/a.test.mjs'), scope: 'src/' });
+  exec.green = true;
+  writeFileSync(join(box.workspace, 'src/a.mjs'), "import { twice } from './util.mjs';\nexport const four = twice(1) * 2;\n");
+  const checked = checkRun(ctx);
+  assert.deepEqual([checked.run.state, checked.warnings, checked.impactFirst], ['verified', [], false]);
+  assert.doesNotMatch(reportRun(ctx, { did: ['`src/a.mjs`를 고쳤다'] }).report.text, /영향 시험/);
+});
+
+test('finish stops once at the gap with exit 4 and closes on the second call', (t) => {
+  const box = sandbox(t);
+  const files = {
+    'src/util.mjs': 'export const twice = (n) => n * 3;\n',
+    'src/a.mjs': "import { twice } from './util.mjs';\nexport const four = twice(2);\n",
+    'src/b.mjs': "import { twice } from './util.mjs';\nexport const six = twice(3);\n",
+    'test/a.test.mjs': "import assert from 'node:assert/strict';\nimport { four } from '../src/a.mjs';\nassert.equal(four, 4);\n",
+    'test/b.test.mjs': "import assert from 'node:assert/strict';\nimport { six } from '../src/b.mjs';\nassert.equal(six, 6);\n",
+  };
+  for (const [file, text] of Object.entries(files)) {
+    mkdirSync(join(box.workspace, file, '..'), { recursive: true });
+    writeFileSync(join(box.workspace, file), text);
+  }
+  const cli = (args) => {
+    let out = '';
+    mark(box, args[0]);
+    const code = main(args, {
+      cwd: box.workspace,
+      env: { ...process.env, LAZYEL_HOME: box.home, LAZYEL_ADDONS_DIR: join(box.dir, 'none'), LAZYEL_CHECK: '' },
+      stdout: { isTTY: false, write(chunk) { out += String(chunk); return true; } },
+    });
+    return { code, out };
+  };
+  const opened = cli(['open', '두 배 계산 버그를 고쳐 줘', '--goal', '두 배가 맞다', '--done', 'node test/a.test.mjs', '--scope', 'src/']);
+  assert.equal(opened.code, 0, opened.out);
+  writeFileSync(join(box.workspace, 'src/util.mjs'), 'export const twice = (n) => n * 2;\n');
+  const first = cli(['finish', '--did', '`src/util.mjs`의 곱을 고쳤다']);
+  assert.equal(first.code, 4, first.out);
+  assert.match(first.out, /알림: 영향받는 시험 1개가 완료 확인에 없다: test\/b\.test\.mjs/);
+  const second = cli(['finish', '--did', '`src/util.mjs`의 곱을 고쳤다']);
+  assert.equal(second.code, 0, second.out);
+  assert.match(second.out, /결과: 확인됨/);
+});
