@@ -33,9 +33,9 @@ test('agy doctor distinguishes old, missing and observed model paths without tru
   const seen = join(box.home, 'hooks-seen.json');
   const old = Object.fromEntries(fixture('agy-round2.json').seenKeys.map(k => [k, 'legacy']));
   writeFileSync(seen, JSON.stringify({ PreToolUse: old }));
-  const check = () => runDoctor({ home: box.home, workspace: box.workspace }).checks.find(c => c.id === 'hooks.model');
+  const check = () => runDoctor({ home: box.home, workspace: box.workspace, sessionId: 'fixture-current' }).checks.find(c => c.id === 'hooks.model');
   assert.equal(check()?.level, 'WARN');
-  const invoke = host => handle('PreToolUse', { cwd: box.workspace, ...host,
+  const invoke = host => handle('PreToolUse', { cwd: box.workspace, conversationId: 'fixture-current', ...host,
     toolCall: { name: 'run_command', args: { CommandLine: 'lazyel open demo', modelName: 'untrusted' } } }, { LAZYEL_HOME: box.home });
   invoke({ modelName: 'fixture-host-model' });
   assert.equal(takeSession(box.home, 'open').model, 'fixture-host-model');
