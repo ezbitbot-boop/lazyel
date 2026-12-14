@@ -27,9 +27,9 @@ function measured(t, name, args, { marker, lastUserInput } = {}) {
   return { decision: JSON.parse(run.stdout).decision, files };
 }
 
-test('idle read loads no project dependency; ordinary shell loads only its destructive guard', t => {
-  assert.deepEqual(measured(t, 'read_file', {}), { decision: 'allow', files: [] });
-  assert.deepEqual(measured(t, 'run_command', { CommandLine: 'git status' }), { decision: 'allow', files: ['lib/guards/destructive.mjs'] });
+test('idle read loads only diagnostics; ordinary shell also loads its destructive guard', t => {
+  assert.deepEqual(measured(t, 'read_file', {}), { decision: 'allow', files: ['lib/hook-observation.mjs'] });
+  assert.deepEqual(measured(t, 'run_command', { CommandLine: 'git status' }), { decision: 'allow', files: ['lib/hook-observation.mjs', 'lib/guards/destructive.mjs'] });
 });
 
 test('either open marker and Lazyel CLI select full handling; multi-request deny precedes idle read', t => {
