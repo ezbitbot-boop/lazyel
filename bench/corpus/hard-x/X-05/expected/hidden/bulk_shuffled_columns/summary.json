@@ -1,0 +1,24 @@
+{
+  "rows_read": 180,
+  "clean": 87,
+  "rejected": 93,
+  "skipped_blank": 4,
+  "by_reason": {
+    "BAD_AMOUNT": 5,
+    "BAD_DATE": 14,
+    "BAD_ID": 5,
+    "BAD_QTY": 4,
+    "BAD_SHAPE": 5,
+    "BAD_SKU": 11,
+    "BAD_STATUS": 5,
+    "BAD_TZ": 18,
+    "BAD_UNIT": 5,
+    "BAD_WEIGHT": 1,
+    "CURRENCY_MISMATCH": 1,
+    "DUPLICATE": 1,
+    "MISSING_FIELD": 11,
+    "NEGATIVE_AMOUNT": 7
+  },
+  "total_eur_paid": "219640.68",
+  "total_weight_g": 663412
+}

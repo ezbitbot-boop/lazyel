@@ -1,0 +1,457 @@
+{
+  "version": 1,
+  "provisional": true,
+  "note": "임시 등급표. Role to tier follows the plan's v1 table (notation only); change it only with a new measurement.",
+  "levels": [
+    "low",
+    "medium",
+    "high",
+    "xhigh"
+  ],
+  "roles": {
+    "default": {
+      "tier": "pro",
+      "level": "high",
+      "gate": false,
+      "delegation": "allowed"
+    },
+    "plan": {
+      "tier": "pro",
+      "level": "high",
+      "gate": false,
+      "delegation": "allowed"
+    },
+    "implement": {
+      "tier": "pro",
+      "level": "high",
+      "gate": false,
+      "delegation": "allowed"
+    },
+    "mechanical": {
+      "tier": "pro",
+      "level": "medium",
+      "gate": false,
+      "delegation": "allowed"
+    },
+    "long_run": {
+      "tier": "flash",
+      "level": "high",
+      "gate": false,
+      "delegation": "allowed"
+    },
+    "worker": {
+      "tier": "flash",
+      "level": "high",
+      "gate": false,
+      "delegation": "allowed"
+    },
+    "long_context": {
+      "tier": "pro",
+      "level": "high",
+      "gate": false,
+      "delegation": "allowed",
+      "fallbackSeat": "other.long_context"
+    },
+    "review": {
+      "tier": "pro",
+      "level": "high",
+      "gate": true,
+      "delegation": "forbidden"
+    },
+    "security": {
+      "tier": "pro",
+      "level": "high",
+      "gate": true,
+      "delegation": "forbidden"
+    },
+    "protected": {
+      "tier": "pro",
+      "level": "high",
+      "gate": true,
+      "delegation": "forbidden"
+    }
+  },
+  "kinds": {
+    "implement": {
+      "role": "implement",
+      "ko": [
+        "구현",
+        "고쳐",
+        "고치",
+        "수정",
+        "버그",
+        "추가해",
+        "만들어",
+        "작성해",
+        "개발",
+        "리팩터링",
+        "리팩토링"
+      ],
+      "en": [
+        "fix",
+        "implement",
+        "add",
+        "build",
+        "bug",
+        "feature",
+        "write",
+        "create",
+        "patch",
+        "refactor"
+      ]
+    },
+    "mechanical": {
+      "role": "mechanical",
+      "ko": [
+        "이름 바꾸",
+        "이름을 바꾸",
+        "일괄",
+        "포맷",
+        "치환",
+        "버전 올"
+      ],
+      "en": [
+        "rename",
+        "reformat",
+        "bulk",
+        "find and replace",
+        "bump",
+        "sort imports"
+      ]
+    },
+    "plan": {
+      "role": "plan",
+      "ko": [
+        "계획",
+        "설계",
+        "방안",
+        "로드맵",
+        "아키텍처"
+      ],
+      "en": [
+        "plan",
+        "design",
+        "architecture",
+        "roadmap",
+        "proposal"
+      ]
+    },
+    "review": {
+      "role": "review",
+      "ko": [
+        "검토",
+        "리뷰",
+        "점검",
+        "감수"
+      ],
+      "en": [
+        "review",
+        "critique",
+        "proofread"
+      ]
+    },
+    "long_context": {
+      "role": "long_context",
+      "ko": [
+        "긴 문서",
+        "전체 로그",
+        "대용량",
+        "방대한"
+      ],
+      "en": [
+        "long document",
+        "whole log",
+        "entire log",
+        "large file",
+        "transcript"
+      ]
+    },
+    "long_run": {
+      "role": "long_run",
+      "ko": [
+        "오래 걸리",
+        "장시간",
+        "밤새"
+      ],
+      "en": [
+        "long-running",
+        "long running",
+        "overnight"
+      ]
+    },
+    "security": {
+      "role": "security",
+      "ko": [
+        "보안",
+        "취약점",
+        "침투",
+        "인증 우회",
+        "권한 상승"
+      ],
+      "en": [
+        "security",
+        "vulnerability",
+        "vulnerabilities",
+        "cve",
+        "exploit",
+        "pentest",
+        "threat model"
+      ]
+    },
+    "pii": {
+      "role": "protected",
+      "ko": [
+        "개인정보",
+        "주민등록번호",
+        "주민번호",
+        "여권번호",
+        "운전면허번호",
+        "계좌번호",
+        "카드번호",
+        "고객 명단",
+        "환자",
+        "진료 기록",
+        "의무기록"
+      ],
+      "en": [
+        "pii",
+        "personal data",
+        "personal information",
+        "ssn",
+        "social security",
+        "passport number",
+        "account number",
+        "card number",
+        "customer list",
+        "patient",
+        "medical record",
+        "date of birth"
+      ]
+    }
+  },
+  "protected": {
+    "kinds": [
+      "pii",
+      "security"
+    ],
+    "signals": {
+      "ko": [
+        "비밀 키",
+        "비밀키",
+        "시크릿",
+        "자격 증명",
+        "자격증명",
+        "보안 감사",
+        "침투 테스트"
+      ],
+      "en": [
+        "secret",
+        "secrets",
+        "credential",
+        "credentials",
+        "api key",
+        "private key",
+        "access token",
+        "security audit"
+      ]
+    },
+    "patterns": {
+      "kr-rrn": "(?<!\\d)\\d{6}-[1-4]\\d{6}(?!\\d)",
+      "kr-mobile": "(?<!\\d)01[016789][- ]?\\d{3,4}[- ]?\\d{4}(?!\\d)",
+      "card-number": "(?<!\\d)(?:\\d{4}[- ]){3}\\d{4}(?!\\d)",
+      "aws-key": "AKIA[0-9A-Z]{16}",
+      "private-key": "-----BEGIN [A-Z ]*PRIVATE KEY-----",
+      "github-token": "gh[pousr]_[A-Za-z0-9]{30,}",
+      "slack-token": "xox[baprs]-[A-Za-z0-9-]{10,}"
+    },
+    "paths": [
+      ".env",
+      "secrets/",
+      "id_rsa",
+      "id_ed25519",
+      ".pem",
+      ".p12",
+      "credentials.json",
+      ".netrc"
+    ]
+  },
+  "risk": {
+    "irreversible": {
+      "ko": [
+        "삭제해",
+        "지워",
+        "드롭",
+        "초기화해",
+        "마이그레이션",
+        "배포해",
+        "릴리스해",
+        "강제 푸시",
+        "덮어써",
+        "운영 서버",
+        "운영 DB",
+        "프로덕션"
+      ],
+      "en": [
+        "delete",
+        "drop table",
+        "wipe",
+        "purge",
+        "migrate",
+        "migration",
+        "deploy",
+        "release",
+        "force push",
+        "force-push",
+        "overwrite",
+        "production",
+        "irreversible"
+      ]
+    },
+    "outbound": {
+      "ko": [
+        "제출",
+        "발송",
+        "메일 보내",
+        "전송해",
+        "게시해",
+        "고객에게",
+        "외부로"
+      ],
+      "en": [
+        "send",
+        "submit",
+        "email",
+        "publish",
+        "announce",
+        "customer-facing"
+      ]
+    },
+    "money": {
+      "ko": [
+        "정산",
+        "결제",
+        "청구",
+        "송금",
+        "환불",
+        "세금",
+        "급여",
+        "회계"
+      ],
+      "en": [
+        "payment",
+        "billing",
+        "invoice",
+        "payroll",
+        "refund",
+        "tax",
+        "settlement",
+        "accounting"
+      ]
+    }
+  },
+  "size": {
+    "fileThreshold": 8,
+    "charThreshold": 1500,
+    "itemThreshold": 5,
+    "heavy": {
+      "ko": [
+        "모든 파일",
+        "전수",
+        "대규모",
+        "통째",
+        "저장소 전반",
+        "전체 저장소",
+        "코드베이스 전체",
+        "리팩터링",
+        "리팩토링",
+        "마이그레이션",
+        "밤새",
+        "장시간"
+      ],
+      "en": [
+        "entire repo",
+        "whole repo",
+        "whole codebase",
+        "entire codebase",
+        "all files",
+        "every file",
+        "across the repo",
+        "large-scale",
+        "refactor",
+        "rewrite",
+        "migrate",
+        "migration",
+        "overnight"
+      ]
+    }
+  },
+  "shape": {
+    "note": "작업 모양: small(작은 일), hard(어려운 단일), split(나눠지는 큰 일). 방식 선택표의 열쇠다.",
+    "hardKinds": [
+      "plan",
+      "review",
+      "security",
+      "long_context"
+    ],
+    "hard": {
+      "ko": [
+        "어려운",
+        "복잡",
+        "원인",
+        "디버그",
+        "디버깅",
+        "추적",
+        "동시성",
+        "경쟁 조건",
+        "성능",
+        "최적화",
+        "알고리즘",
+        "리팩터링",
+        "리팩토링",
+        "마이그레이션",
+        "규칙",
+        "조사"
+      ],
+      "en": [
+        "hard",
+        "complex",
+        "tricky",
+        "root cause",
+        "debug",
+        "race condition",
+        "concurrency",
+        "performance",
+        "optimize",
+        "algorithm",
+        "refactor",
+        "rewrite",
+        "migrate",
+        "migration",
+        "investigate",
+        "research"
+      ]
+    },
+    "split": {
+      "ko": [
+        "모든 파일",
+        "파일마다",
+        "전수",
+        "저장소 전반",
+        "전체 저장소",
+        "코드베이스 전체",
+        "각각"
+      ],
+      "en": [
+        "all files",
+        "every file",
+        "each file",
+        "entire repo",
+        "whole repo",
+        "whole codebase",
+        "entire codebase",
+        "across the repo",
+        "for each"
+      ]
+    }
+  }
+}

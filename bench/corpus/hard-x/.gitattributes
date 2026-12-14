@@ -1,0 +1,2 @@
+# Fixtures keep their exact bytes (CRLF, BOM inputs are part of the cases).
+* -text

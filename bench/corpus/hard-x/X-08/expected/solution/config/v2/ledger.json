@@ -1,0 +1,26 @@
+{
+  "schema_version": 2,
+  "name": "ledger",
+  "owner": "payments",
+  "enabled": true,
+  "listen": {
+    "host": "10.20.0.5",
+    "port": 8500
+  },
+  "timeout_ms": 90000,
+  "max_body_bytes": 2048,
+  "workers": 1,
+  "database": {
+    "host": "db-ledger.internal.invalid",
+    "port": 6432,
+    "pool_size": 12
+  },
+  "features": [
+    "audit_trail",
+    "ledger_v2"
+  ],
+  "logging": {
+    "level": "debug",
+    "target": "/var/log/payments/common.log"
+  }
+}

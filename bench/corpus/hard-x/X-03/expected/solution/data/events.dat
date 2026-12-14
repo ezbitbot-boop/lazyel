@@ -1,0 +1,9 @@
+id,ts,kind,amount_cents,note
+1,2026-11-02T09:15:00Z,sale,1250,first order
+2,2026-11-02T09:15:05Z,fee,29,
+3,2026-11-03T14:00:00Z,refund,-420,"damaged, partial"
+5,2026-11-03T23:59:59Z,fee,115,"card ""premium"" surcharge"
+6,2026-11-04T00:00:00Z,sale,100010,café supplies
+9,2026-11-05T08:00:00Z,sale,435,
+10,2026-11-05T08:00:01Z,adjust,-7, rounding 
+12,2026-11-06T12:30:00Z,fee,300,

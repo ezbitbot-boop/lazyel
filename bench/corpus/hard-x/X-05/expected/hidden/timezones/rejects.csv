@@ -1,0 +1,4 @@
+line,reason,order_id_raw
+8,BAD_TZ,TZ-000007
+9,BAD_TZ,TZ-000008
+15,BAD_TZ,TZ-000014

@@ -1,0 +1,54 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { context, sandbox } from '../fixtures/kit.mjs';
+import { mutate } from '../lib/mutate.mjs';
+import { sha256 } from '../lib/util.mjs';
+
+const unit = name => `import test from 'node:test';import assert from 'node:assert/strict';import {add} from './add.mjs';test('${name}',()=>{`;
+function project(t) {
+  const ctx = context(sandbox(t), { exec: null });
+  const put = (name, text) => writeFileSync(join(ctx.workspace, name), text);
+  put('add.mjs', 'export const add=(a,b)=>a+b;\n');
+  put('keep.test.mjs', unit('sum') + 'assert.equal(add(2,3),5);});\n');
+  put('weak.test.mjs', unit('exists') + "assert.equal(typeof add,'function');});\n");
+  return { ctx, put };
+}
+const checks = [{ name: 'keep', cmd: 'node --test keep.test.mjs' }, { name: 'weak', cmd: 'node --test weak.test.mjs' }];
+const base = { file: 'add.mjs', find: 'a+b', replace: 'a-b', checks, expect: 'Expected values to be strictly equal', timeoutSec: 60 };
+
+test('separates the check that catches a behavior break for the expected reason from one that misses it; the workspace is never written', t => {
+  const { ctx } = project(t);
+  const before = sha256(readFileSync(join(ctx.workspace, 'add.mjs')));
+  const out = mutate(ctx, base);
+  assert.deepEqual(out.checks.map(c => [c.name, c.result]), [['keep', 'caught'], ['weak', 'missed']]);
+  assert.equal(out.status, 'verified');
+  assert.equal(out.restoredSha256, before);
+  assert.equal(sha256(readFileSync(join(ctx.workspace, 'add.mjs'))), before);
+  assert.equal(mutate(ctx, { ...base, require: ['weak'] }).status, 'failed');
+  assert.equal(mutate(ctx, { ...base, require: ['keep'] }).status, 'verified');
+});
+
+test('a failure for another reason, a mutant that does not parse, or a red start is not detection', t => {
+  const { ctx, put } = project(t);
+  const other = mutate(ctx, { ...base, expect: 'no such failure text' });
+  assert.equal(other.status, 'failed');
+  assert.equal(other.checks[0].result, 'other-failure');
+  const broken = mutate(ctx, { ...base, replace: 'a+' });
+  assert.equal(broken.status, 'inconclusive');
+  assert.match(broken.reason, /parse/);
+  assert.ok(broken.checks.every(c => c.result !== 'caught'));
+  put('add.mjs', 'export const add=(a,b)=>a+b+1;\n');
+  const red = mutate(ctx, { ...base, find: 'a+b+1' });
+  assert.equal(red.status, 'inconclusive');
+  assert.match(red.reason, /baseline/);
+});
+
+test('refuses an ambiguous edit, a no-op, an unknown required check or a path outside the workspace before running anything', t => {
+  const { ctx } = project(t);
+  for (const bad of [{ find: 'a' }, { replace: 'a+b' }, { find: '' }, { require: ['nope'] }, { file: '../add.mjs' }, { file: '.lazyel/x' },
+    { checks: [{ name: 'keep', cmd: 'node --test keep.test.mjs' }, { name: 'keep', cmd: 'node --test weak.test.mjs' }] }, { expect: '' }]) {
+    assert.throws(() => mutate(ctx, { ...base, ...bad }), /mutate/);
+  }
+});

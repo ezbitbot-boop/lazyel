@@ -1,0 +1,107 @@
+{
+  "migrated": [
+    {
+      "source": "legacy/auth.conf",
+      "target": "config/v2/auth.json"
+    },
+    {
+      "source": "legacy/billing-api.conf",
+      "target": "config/v2/billing-api.json"
+    },
+    {
+      "source": "legacy/billing-worker.conf",
+      "target": "config/v2/billing-worker.json"
+    },
+    {
+      "source": "legacy/catalog.conf",
+      "target": "config/v2/catalog-svc.json"
+    },
+    {
+      "source": "legacy/export.conf",
+      "target": "config/v2/export.json"
+    },
+    {
+      "source": "legacy/gateway.conf",
+      "target": "config/v2/gateway.json"
+    },
+    {
+      "source": "legacy/ledger.conf",
+      "target": "config/v2/ledger.json"
+    },
+    {
+      "source": "legacy/metrics.conf",
+      "target": "config/v2/metrics.json"
+    },
+    {
+      "source": "legacy/notify.conf",
+      "target": "config/v2/notify.json"
+    },
+    {
+      "source": "legacy/reports.conf",
+      "target": "config/v2/reports.json"
+    },
+    {
+      "source": "legacy/search.conf",
+      "target": "config/v2/search.json"
+    },
+    {
+      "source": "legacy/webhooks.conf",
+      "target": "config/v2/webhooks.json"
+    }
+  ],
+  "skipped": [
+    {
+      "source": "legacy/legacy-ftp.conf",
+      "reason": "deprecated"
+    },
+    {
+      "source": "legacy/reports-v2.conf",
+      "reason": "superseded"
+    },
+    {
+      "source": "legacy/reports~old.conf",
+      "reason": "deprecated"
+    }
+  ],
+  "dropped": {
+    "billing-api": [
+      "http.keepalive"
+    ],
+    "billing-worker": [
+      "http.keepalive",
+      "legacy.queue_dir",
+      "legacy.retry_mode"
+    ],
+    "gateway": [
+      "http.keepalive"
+    ],
+    "ledger": [
+      "http.keepalive"
+    ],
+    "metrics": [
+      "legacy.old_port"
+    ]
+  },
+  "unknown": {
+    "auth": [
+      "features.experimental"
+    ],
+    "catalog-svc": [
+      "http.gzip"
+    ]
+  },
+  "env_refs": {
+    "billing-worker": [
+      "db.host"
+    ],
+    "metrics": [
+      "http.max_body"
+    ],
+    "notify": [
+      "db.host"
+    ],
+    "search": [
+      "http.port"
+    ]
+  }
+}

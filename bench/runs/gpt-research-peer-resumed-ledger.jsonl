@@ -1,0 +1,8 @@
+{"ts":"2026-12-11T02:52:33.958Z","model":"openai-codex/gpt-6.2-astra","seat":"flash","part":"execute","wallSec":653.836,"calls":50,"tokens":1170698,"sessions":2,"exit":0,"rate":null}
+{"ts":"2026-12-11T03:00:51.517Z","model":"openai-codex/gpt-6.2-astra","seat":"flash","part":"execute","wallSec":497.358,"calls":32,"tokens":667093,"sessions":2,"exit":0,"rate":null}
+{"ts":"2026-12-11T03:21:17.922Z","model":"openai-codex/gpt-6.2-astra","seat":"flash","part":"execute","wallSec":1226.193,"calls":47,"tokens":1252895,"sessions":2,"exit":0,"rate":null}
+{"ts":"2026-12-11T03:35:03.882Z","model":"openai-codex/gpt-6.2-astra","seat":"flash","part":"execute","wallSec":825.726,"calls":40,"tokens":1018860,"sessions":2,"exit":0,"rate":null}
+{"ts":"2026-12-11T03:46:39.685Z","model":"openai-codex/gpt-6.2-astra","seat":"flash","part":"execute","wallSec":695.589,"calls":34,"tokens":666000,"sessions":2,"exit":0,"rate":null}
+{"ts":"2026-12-11T03:55:45.375Z","model":"openai-codex/gpt-6.2-astra","seat":"flash","part":"execute","wallSec":545.456,"calls":35,"tokens":752545,"sessions":2,"exit":0,"rate":null}
+{"ts":"2026-12-11T04:12:17.041Z","model":"openai-codex/gpt-6.2-astra","seat":"flash","part":"execute","wallSec":991.35,"calls":54,"tokens":1433777,"sessions":2,"exit":0,"rate":null}
+{"ts":"2026-12-11T04:24:59.546Z","model":"openai-codex/gpt-6.2-astra","seat":"flash","part":"execute","wallSec":761.627,"calls":45,"tokens":1013967,"sessions":2,"exit":0,"rate":null}

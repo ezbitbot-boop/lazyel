@@ -1,0 +1,19 @@
+{
+  "note": "Model command and seat bindings for bench methods-run.",
+  "command": [
+    "/Users/me/work/omp-ultra-test/node_modules/.bin/omp",
+    "--profile",
+    "ultra-test",
+    "--mode",
+    "json",
+    "--no-session"
+  ],
+  "seats": {
+    "flash-lite": "google-ai-ultra/gemini-3.5-flash-lite",
+    "flash": "google-ai-ultra/gemini-4-hydrogen",
+    "pro": "google-ai-ultra/gemini-4-neon",
+    "other.second_pass": "google-ai-ultra/gemini-4-carbon"
+  },
+  "stageTimeoutMin": 25,
+  "stopFile": "/tmp/lazyel-stop"
+}

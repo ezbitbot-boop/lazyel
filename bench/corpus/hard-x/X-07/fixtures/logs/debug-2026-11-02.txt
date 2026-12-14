@@ -1,0 +1,7 @@
+2026-11-02T09:14:03Z INFO  orders-service 1.3.2 starting on :8080
+2026-11-02T09:14:03Z DEBUG db connect postgres://orders_app:FAKE-pg-Wq83zLx@db.internal.invalid:5432/orders
+2026-11-02T09:15:41Z DEBUG POST https://payments.example.invalid/v1/charges status=201 ms=184
+2026-11-02T09:15:41Z DEBUG request headers: Authorization=Bearer sk_test_FAKE51Hc9xQeZr7TnK2mVb8LpW4yD Idempotency-Key=order-1042
+2026-11-02T09:16:07Z INFO  webhook evt_FAKE001 verified
+2026-11-02T09:20:12Z WARN  smtp retry 1/3 host=smtp.example.invalid
+2026-11-02T09:20:13Z DEBUG smtp auth header Authorization: Basic b3JkZXJzLW1haWxlcjpGQUtFLXNtdHAtSHk3Mktk

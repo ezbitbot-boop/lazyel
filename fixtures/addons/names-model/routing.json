@@ -1,0 +1,4 @@
+{
+  "task_kinds": { "fast": { "signals": { "keywords": ["neon only"] }, "role": "fast" } },
+  "roles": { "fast": { "tier": "pro" } }
+}

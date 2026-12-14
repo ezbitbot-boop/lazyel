@@ -1,0 +1,18 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "lazyel",
+  "displayName": "Lazyel",
+  "version": "0.1.0",
+  "description": "/lz <업무> 하나로 분류, 실행, 증거 확인, 보고까지. One task, one worker on the cheapest adequate Gemini tier, proof before done.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "/lz 실패하는 테스트를 고치고 통과 로그를 남겨 줘",
+    "/lz README의 설치 절차가 실제로 되는지 확인하고 틀린 곳을 고쳐 줘",
+    "/lz 이 변경이 안전한지 검토하고 확인하지 못한 것을 따로 적어 줘"
+  ],
+  "author": { "name": "ezbitbot-boop", "url": "https://github.com/ezbitbot-boop" },
+  "keywords": ["lazyel", "runner", "routing", "guards", "korean"],
+  "extensions": {
+    "lazyel": { "contract": 1, "role": "core" }
+  }
+}

@@ -1,0 +1,4 @@
+order_id,sku,ordered_at_utc,customer,qty,amount_eur,currency,weight_g,status,channel
+AB-000001,ABC-0001,2025-03-01T00:00:00Z,Ana Vey,2,10.00,EUR,1500,PAID,app
+EF-000003,QQQ-0003,2025-03-01T07:30:00Z,Cyra Moreau,3,5.85,GBP,,PENDING,store
+CD-000002,XYZ-0002,2025-03-01T08:00:00Z,"Bo, Quist",1,18.40,USD,250,PAID,web

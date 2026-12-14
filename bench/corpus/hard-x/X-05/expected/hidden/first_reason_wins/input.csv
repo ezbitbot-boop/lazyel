@@ -1,0 +1,17 @@
+order_id,customer,order_ts,tz,amount,currency,weight,weight_unit,qty,sku,status,channel
+FR-00001,,2025-02-30 10:00,BOGUS,abc,XXX,0,zz,0,bad,weird,web
+FR-00002,A,2025-02-30 10:00,BOGUS,abc,XXX,0,zz,0,bad,weird,web
+FR-000003,A,2025-02-30 10:00,BOGUS,abc,XXX,0,zz,0,bad,weird,web
+FR-000004,A,2025-02-28 10:00,BOGUS,abc,XXX,0,zz,0,bad,weird,web
+FR-000005,A,2025-02-28 10:00,,-abc,XXX,0,zz,0,bad,weird,web
+FR-000006,A,2025-02-28 10:00,,-5,XXX,0,zz,0,bad,weird,web
+FR-000007,A,2025-02-28 10:00,,$5,XXX,0,zz,0,bad,weird,web
+FR-000008,A,2025-02-28 10:00,,$5,EUR,0,zz,0,bad,weird,web
+FR-000009,A,2025-02-28 10:00,,5,EUR,0,zz,0,bad,weird,web
+FR-000010,A,2025-02-28 10:00,,5,EUR,0,zz,1,bad,weird,web
+FR-000011,A,2025-02-28 10:00,,5,EUR,0,zz,1,BAD-0011,weird,web
+FR-000012,A,2025-02-28 10:00,,5,EUR,1,zz,1,BAD-0012,weird,web
+FR-000013,A,2025-02-28 10:00,,5,EUR,1,kg,1,BAD-0013,weird,web
+FR-000014,A,2025-02-28 10:00,,5,EUR,1,kg,1,BAD-0014,paid
+FR-000015,A,2025-02-28 10:00,,5,EUR,1,kg,1,BAD-0015,paid,web,extra
+  ,A,,,,,,,,,,

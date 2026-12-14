@@ -1,0 +1,13 @@
+{
+  "port": 8443,
+  "logLevel": "warn",
+  "tls": {
+    "enabled": true,
+    "cert": "certs/prod-server.crt",
+    "key": "certs/prod-server.key"
+  },
+  "db": {
+    "host": "db.internal",
+    "poolSize": 20
+  }
+}

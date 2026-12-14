@@ -1,0 +1,11 @@
+{
+  "rows_read": 5,
+  "clean": 2,
+  "rejected": 3,
+  "skipped_blank": 4,
+  "by_reason": {
+    "BAD_QTY": 3
+  },
+  "total_eur_paid": "2.00",
+  "total_weight_g": 0
+}

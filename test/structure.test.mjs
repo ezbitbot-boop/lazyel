@@ -1,0 +1,58 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { lintJson, lintMarkdown } from '../lib/guards/structure.mjs';
+import { checkRun, openRun, reportRun, writeBrief } from '../lib/run.mjs';
+import { context, fakeExec, sandbox } from '../fixtures/kit.mjs';
+
+test('markdown structure: empty heading, empty link text, short table row, unclosed fence', () => {
+  const md = [
+    '# 제목',
+    '##',
+    '[](https://example.com) 와 ![](img.png) 와 [글](a.md)',
+    '',
+    '| a | b | `x|y` |',
+    '| --- | --- | --- |',
+    '| 1 | 2 | 3 |',
+    '| 1 | 2 |',
+    '',
+    '```js',
+    '| 이것은 | 표가 아니다 |',
+    '##',
+    '```',
+    '~~~',
+    'never closed',
+  ].join('\n');
+  assert.deepEqual(lintMarkdown(md).map((h) => [h.line, h.rule]), [
+    [2, 'heading-empty'], [3, 'link-empty'], [8, 'table-cells'], [14, 'fence-unclosed'],
+  ]);
+  assert.deepEqual(lintMarkdown('# ok\n\n| a |\n|---|\n| 1 |\n\n```\ncode\n```\n'), []);
+});
+
+test('json structure: empty and broken files only', () => {
+  assert.deepEqual(lintJson('{"a": 1}'), []);
+  assert.deepEqual(lintJson('  \n').map((h) => h.rule), ['json-empty']);
+  assert.deepEqual(lintJson('{"a": 1,}').map((h) => h.rule), ['json-broken']);
+});
+
+test('the report checks the Markdown and JSON files the run changed', (t) => {
+  const box = sandbox(t);
+  writeFileSync(join(box.workspace, 'README.md'), '# app\n');
+  const git = (...args) => assert.equal(spawnSync('git', ['-c', 'user.email=t@example.com', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...args], { cwd: box.workspace }).status, 0);
+  git('init', '-q');
+  git('add', '-A');
+  git('commit', '-qm', 'init');
+
+  const ctx = context(box, { exec: fakeExec([{ exit: 0, output: 'ok\n' }]) });
+  openRun(ctx, { task: '실패하는 테스트를 고쳐 줘' });
+  writeBrief(ctx, { goal: '문서가 맞다', done: [{ cmd: 'node --test', expect: 0 }], scope: 'README.md' });
+  writeFileSync(join(box.workspace, 'README.md'), '# app\n\n```sh\nnpm test\n');
+  writeFileSync(join(box.workspace, 'data.json'), '{"a": }');
+  checkRun(ctx);
+  assert.equal(reportRun(ctx, { did: ['README.md를 고쳤다'] }).status, 'gate');
+  const { report } = reportRun(ctx, { did: ['README.md를 고쳤다'] });
+  assert.match(report.text, /, 글 구조 2건\n/);
+  assert.match(report.text, /\n- 글 구조 README\.md:3 fence-unclosed: 닫히지 않은 코드 울타리\n- 글 구조 data\.json:1 json-broken: /);
+});

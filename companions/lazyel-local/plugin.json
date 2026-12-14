@@ -1,0 +1,9 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "lazyel-local",
+  "displayName": "Lazyel Local",
+  "version": "0.1.0",
+  "description": "Optional advisory review of a Lazyel request file using an explicitly configured loopback model.",
+  "author": { "name": "ezbitbot-boop" },
+  "extensions": { "lazyel": { "contract": 1, "role": "addon" } }
+}

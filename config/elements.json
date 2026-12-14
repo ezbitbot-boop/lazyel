@@ -1,0 +1,64 @@
+{
+  "version": 1,
+  "asOf": "2026-12-11",
+  "note": "Tier to element is decided here and nowhere else. When a model changes, edit this file only.",
+  "tiers": ["flash-lite", "flash", "pro"],
+  "background": "#0B1020",
+  "tails": ["tiered"],
+  "names": {
+    "family": "gemini",
+    "composite": "orchestrator",
+    "tierWords": { "flash-lite": "lite", "flash": "flash", "pro": "pro" },
+    "sample": "gemini-4-neon-high"
+  },
+  "unknown": { "symbol": "?", "color": "#8A93A6" },
+  "seats": {
+    "pro": "neon",
+    "flash": "hydrogen",
+    "flash-lite": null,
+    "other.long_context": "carbon",
+    "other.second_pass": "carbon"
+  },
+  "elements": {
+    "sol": {
+      "symbol": "So", "color": "#FFD166", "tier": "pro", "verified": true,
+      "modelId": "openai-codex/gpt-6.2-sol", "evidence": "Owner-assigned pro seat; GPT bench models.codex.json seats.pro."
+    },
+    "astra": {
+      "symbol": "As", "color": "#79B8FF", "tier": "flash", "verified": true,
+      "modelId": "openai-codex/gpt-6.2-astra", "evidence": "Owner-assigned flash seat; GPT bench models.codex.json seats.flash."
+    },
+    "luna": {
+      "symbol": "Lu", "color": "#B2A4FF", "tier": "flash-lite", "verified": true,
+      "modelId": "openai-codex/gpt-6.2-luna", "evidence": "Owner-assigned lite seat; GPT bench models.codex.json seats.flash-lite."
+    },
+    "neon": {
+      "symbol": "Ne", "color": "#FF4E1A", "tier": "pro", "verified": true,
+      "evidence": "https://antigravity.google/docs/models; lazyel-lab benches/app-r7-r9"
+    },
+    "hydrogen": {
+      "symbol": "H", "color": "#FF5FA2", "tier": "flash", "verified": true,
+      "evidence": "https://antigravity.google/docs/models; lazyel-lab benches/app-r7-r9"
+    },
+    "carbon": {
+      "symbol": "C", "color": "#4A5160", "tier": "other", "verified": true,
+      "evidence": "lazyel-lab decisions/carbon-long-context.md",
+      "note": "Long context and second pass only. Reached through a session the user opens, never through a subagent tier."
+    },
+    "argon": {
+      "symbol": "Ar", "color": "#B66BFF", "tier": "other", "verified": false,
+      "note": "Legacy. Listed as Enterprise only in the model docs."
+    },
+    "lite": {
+      "symbol": "Lt", "color": "#B8E0C2", "tier": "flash-lite", "verified": false,
+      "note": "Not seen in the model picker."
+    },
+    "gluon": { "symbol": "Gl", "color": "#3DDC84", "tier": "other", "verified": false, "note": "No source found." },
+    "cobalt": { "symbol": "Co", "color": "#2A5BD7", "tier": "other", "verified": false, "note": "No source found." },
+    "krypton": { "symbol": "Kr", "color": "#CFC4FF", "tier": "other", "verified": false, "note": "No source found." },
+    "ultra": {
+      "symbol": "Ul", "color": "#F5C542", "tier": "other", "verified": false,
+      "note": "May be a plan name rather than a model."
+    }
+  }
+}

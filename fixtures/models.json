@@ -1,0 +1,15 @@
+[
+  { "name": "gemini-4-neon-high", "kind": "element", "element": "neon", "tier": "pro", "verified": true, "level": "high" },
+  { "name": "GEMINI-4-NEON-HIGH", "kind": "element", "element": "neon", "tier": "pro", "verified": true, "level": "high" },
+  { "name": "4-neon-medium", "kind": "element", "element": "neon", "tier": "pro", "verified": true, "level": "medium" },
+  { "name": "gemini-4-hydrogen-tiered-xhigh", "kind": "element", "element": "hydrogen", "tier": "flash", "verified": true, "level": "xhigh" },
+  { "name": "gemini-4-carbon-medium", "kind": "element", "element": "carbon", "tier": "other", "verified": true, "level": "medium" },
+  { "name": "gemini-5-krypton-high", "kind": "element", "element": "krypton", "tier": "other", "verified": false, "level": "high" },
+  { "name": "gemini-3.6-flash-medium", "kind": "unknown", "element": "flash", "tier": "flash", "verified": false, "level": "medium" },
+  { "name": "gemini-9-quark-lite-low", "kind": "unknown", "element": "quark", "tier": "flash-lite", "verified": false, "level": "low" },
+  { "name": "gemini-9-pro-high", "kind": "unknown", "element": "pro", "tier": "pro", "verified": false, "level": "high" },
+  { "name": "neon", "kind": "unknown", "element": null, "tier": "other", "verified": false, "level": null },
+  { "name": "Orchestrator (Neon)", "kind": "composite", "element": null, "tier": "other", "verified": false, "level": null },
+  { "name": "", "kind": "missing", "element": null, "tier": "other", "verified": false, "level": null },
+  { "name": null, "kind": "missing", "element": null, "tier": "other", "verified": false, "level": null }
+]

@@ -1,0 +1,130 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import { validate } from '../lib/schema.mjs';
+import { readSkills } from '../lib/budget.mjs';
+import { GUARDED_TOOLS } from '../lib/hooks.mjs';
+import { ROOT } from '../fixtures/kit.mjs';
+
+const read = (file) => readFileSync(join(ROOT, file), 'utf8');
+const json = (file) => JSON.parse(read(file));
+const schema = json('contract/plugin.schema.json');
+const manifest = json('plugin.json');
+
+// Allowed top-level keys per https://antigravity.google/docs/build-plugins ("Full JSON schema").
+const OFFICIAL_KEYS = [
+  '$schema', 'name', 'displayName', 'description', 'version', 'disabled', 'logo', 'suggestedPrompts',
+  'skills', 'author', 'homepage', 'repository', 'license', 'keywords', 'extensions',
+];
+
+function trackedTextFiles() {
+  const out = [];
+  const visit = (dir) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      if (['.git', 'node_modules', '.lazyel'].includes(entry.name)) continue;
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) visit(path);
+      else if (/\.(md|mjs|json|jsonl|svg|txt)$/.test(entry.name) || entry.name === 'lazyel') out.push(path);
+    }
+  };
+  visit(ROOT);
+  return out;
+}
+
+test('plugin.json follows the official schema exactly', () => {
+  assert.deepEqual(validate(schema, manifest), []);
+  assert.deepEqual(Object.keys(schema.properties).sort(), OFFICIAL_KEYS.slice().sort());
+  assert.equal(schema.additionalProperties, false);
+  for (const key of Object.keys(manifest)) assert.ok(OFFICIAL_KEYS.includes(key), key);
+  assert.equal(manifest.name, 'lazyel');
+  assert.ok(existsSync(join(ROOT, manifest.logo)));
+});
+
+test('the schema checker rejects what the official schema rejects', () => {
+  const errors = (extra) => validate(schema, { ...manifest, ...extra }).map((e) => `${e.path}: ${e.message}`);
+  assert.deepEqual(errors({ hooks: {} }), ['$: unknown key "hooks"']);
+  assert.deepEqual(errors({ mcpServers: {} }), ['$: unknown key "mcpServers"']);
+  assert.deepEqual(errors({ name: 'Lazy_El' }), ['$.name: does not match ^[a-z0-9]+(-[a-z0-9]+)*$']);
+  assert.equal(errors({ suggestedPrompts: ['a', 'b', 'c', 'd'] }).length, 1);
+  assert.equal(errors({ suggestedPrompts: ['  '] }).length, 1);
+  assert.equal(errors({ author: { name: 'x', twitter: '@x' } }).length, 1);
+  assert.equal(errors({ extensions: { lazyel: 'core' } }).length, 1);
+  assert.deepEqual(errors({ skills: ['./extra-skills'], author: 'someone' }), []);
+  assert.equal(validate(schema, {}).length, 1);
+});
+
+test('Lazyel-specific data sits under extensions.lazyel and nowhere else', () => {
+  assert.deepEqual(manifest.extensions, { lazyel: { contract: 1, role: 'core' } });
+});
+
+test('suggested prompts all start with /lz', () => {
+  assert.ok(manifest.suggestedPrompts.length <= 3);
+  for (const prompt of manifest.suggestedPrompts) assert.match(prompt, /^\/lz \S/);
+});
+
+test('explicit research and legacy entry points reuse /lz and remain user-invoked', () => {
+  const skills = readSkills(ROOT);
+  assert.deepEqual(skills.map((skill) => skill.dir).sort(), ['lz', 'lz-research', 'ulw']);
+  for (const skill of skills) {
+    assert.equal(skill.fields.name, skill.dir);
+    assert.equal(skill.fields['disable-model-invocation'], 'true');
+  }
+  const alias = skills.find((skill) => skill.dir === 'ulw');
+  assert.ok(Buffer.byteLength(alias.fields.description) <= 60);
+  assert.ok(alias.body.trim().split('\n').length <= 3);
+  assert.match(alias.body, /\.\.\/lz\/SKILL\.md/);
+});
+
+test('the old command name appears nowhere a user would read it', () => {
+  for (const file of ['README.md', 'rules/AGENTS.md', 'skills/lz/SKILL.md', 'plugin.json']) {
+    assert.doesNotMatch(read(file), /\/ulw|ultrawork/i, file);
+  }
+});
+
+test('the /lz skill names every CLI step it relies on, and the CLI has them', () => {
+  const skill = read('skills/lz/SKILL.md');
+  const cli = read('lib/cli.mjs');
+  for (const command of ['open', 'brief', 'check', 'step', 'finish', 'report']) {
+    assert.match(skill, new RegExp(`\`lazyel ${command}\\b`), command);
+    assert.match(cli, new RegExp(`case '${command}':`), command);
+  }
+  for (const word of ['확인됨', '실패', '판정불가']) assert.ok(skill.includes(word), word);
+  // 3000 B held astra's shortened skill (2992 B) and, separately, nothing of cataly-sa's
+  // owner-check, handoff and spend lines (+437 B). Both are in now; the pin covers the two.
+  assert.ok(Buffer.byteLength(skill, 'utf8') <= 3500, `SKILL.md is ${Buffer.byteLength(skill, 'utf8')} bytes`);
+});
+
+test('no core, hook or CLI file starts a run on its own or reaches the network', () => {
+  for (const file of ['lib/hooks.mjs', 'scripts/hook.mjs']) {
+    assert.doesNotMatch(read(file), /openRun|answerRun|reportRun/, file);
+  }
+  // Programs are started in three files only: the run (the done check, and `git ls-files` to list
+  // the tree), the runner that holds a done check to its time limit, and the handoff reader, which
+  // starts git alone, with every transport switched off.
+  const usesChildProcess = readdirSync(join(ROOT, 'lib'), { recursive: true })
+    .filter((file) => file.endsWith('.mjs') && /node:child_process/.test(read(join('lib', file))));
+  assert.deepEqual(usesChildProcess.sort(), ['exec-check.mjs', 'handoff.mjs', 'run.mjs']);
+  const named = (file) => [...read(file).matchAll(/spawn(?:Sync)?\(\s*['"`]([\w-]+)/g)].map((match) => match[1]);
+  assert.deepEqual(named('lib/run.mjs'), ['git']);
+  assert.deepEqual(named('lib/exec-check.mjs'), ['taskkill']);
+  assert.deepEqual(named('lib/handoff.mjs'), ['git']);
+  assert.match(read('lib/handoff.mjs'), /'-c','protocol\.allow=never'/);
+  assert.match(read('lib/run.mjs'), /spawnSync\('git', \['-c', 'core\.fsmonitor=false', 'ls-files'/);
+});
+
+test('hooks.json registers three events through one script', () => {
+  const hooks = json('hooks.json');
+  assert.deepEqual(Object.keys(hooks), ['lazyel-core']);
+  assert.deepEqual(Object.keys(hooks['lazyel-core']).sort(), ['PreToolUse', 'SessionStart', 'Stop']);
+  assert.deepEqual(new Set(hooks['lazyel-core'].PreToolUse[0].matcher.split('|')), new Set(GUARDED_TOOLS));
+  assert.ok(statSync(join(ROOT, 'scripts/hook.mjs')).mode & 0o100);
+  assert.ok(statSync(join(ROOT, 'bin/lazyel')).mode & 0o100);
+});
+
+test('no emoji in any shipped text file', () => {
+  for (const file of trackedTextFiles()) {
+    const hit = /\p{Extended_Pictographic}/u.exec(readFileSync(file, 'utf8'));
+    assert.equal(hit, null, `${relative(ROOT, file)}: ${hit?.[0]}`);
+  }
+});

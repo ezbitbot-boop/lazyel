@@ -1,0 +1,4 @@
+﻿ SKU ,Channel,STATUS,qty,Weight_Unit,weight,Currency,Amount,TZ,Order_TS,Customer,Order_ID,note
+abc-0001,app,paid,2,kg,1.5,EUR,10.00,KST,2025-03-01 09:00,Ana Vey,ab-000001,hello
+XYZ 0002,,settled,1,g,250,usd,$20.00,,2025-03-01 08:00,"Bo, Quist",CD-000002,"x, y"
+QQQ0003,STORE,,3,,,GBP,5,UTC,2025-03-01T07:30:00,Cyra Moreau,ef-000003,

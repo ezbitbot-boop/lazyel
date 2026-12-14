@@ -1,0 +1,54 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { gateStats, statsLines } from '../lib/stats.mjs';
+import { checkRun, openRun, reportRun, writeBrief } from '../lib/run.mjs';
+import { context, fakeExec, sandbox } from '../fixtures/kit.mjs';
+
+const BRIEF = { goal: '테스트가 통과한다', done: [{ cmd: 'node --test', expect: 0 }], scope: 'src/' };
+const FAIL = { exit: 1, output: 'not ok 1 - parser keeps the tail\n' };
+
+// One run from open to closed. `reports` are the --did lines of each report call, in order.
+function oneRun(box, results, reports, fingerprints = null) {
+  const ctx = context(box, { exec: fakeExec(results), fingerprints });
+  openRun(ctx, { task: '실패하는 테스트를 고쳐 줘' });
+  writeBrief(ctx, BRIEF);
+  for (let i = 0; i < results.length; i += 1) checkRun(ctx);
+  let out;
+  for (const did of reports) out = reportRun(ctx, { did });
+  assert.equal(out.status, 'reported');
+}
+
+test('stats counts how each closed run ended and, per gate, how many returned reports came back corrected', (t) => {
+  const box = sandbox(t);
+  oneRun(box, [{ exit: 0 }], [['파서의 꼬리 처리를 바꿨다']]);
+  // Sent back for a claim with no receipt, then closed with the same claim: not corrected.
+  oneRun(box, [FAIL], [['파서를 고쳤다'], ['파서를 고쳤다']]);
+  // Sent back for the same reason, then closed without the claim: corrected.
+  oneRun(box, [FAIL], [['파서를 고쳤다'], ['원인을 찾지 못했다']]);
+  const stats = gateStats(box.workspace);
+  assert.equal(stats.closed, 3);
+  assert.deepEqual(stats.outcomes, { verified: 1, failed: 2 });
+  assert.deepEqual(stats.gates.claims, { returned: 2, corrected: 1 });
+  assert.deepEqual(stats.gates.docFacts, { returned: 0, corrected: 0 });
+  assert.deepEqual([stats.checks.rounds, stats.checks.failed, stats.checks.flaky], [3, 2, 0]);
+  const text = statsLines(stats).join('\n');
+  assert.match(text, /닫힌 실행 3개: 확인됨 1, 실패 2/);
+  assert.match(text, /영수증 없는 주장: 되돌림 2번 중 1번 고쳐서 닫음/);
+  assert.match(text, /비용은 세지 않는다/);
+});
+
+test('a flaky verdict and a same-tree rerun are counted; an open run is not', (t) => {
+  const box = sandbox(t);
+  oneRun(box, [FAIL, { exit: 0 }, { exit: 0 }, { exit: 1 }], [['원인을 찾지 못했다']], ['A', 'A', 'A', 'A']);
+  const ctx = context(box);
+  openRun(ctx, { task: '실패하는 테스트를 고쳐 줘' });
+  const stats = gateStats(box.workspace);
+  assert.equal(stats.closed, 1);
+  assert.equal(stats.checks.flaky, 1);
+});
+
+test('a workspace with no runs has nothing to count', (t) => {
+  const stats = gateStats(sandbox(t).workspace);
+  assert.equal(stats.closed, 0);
+  assert.match(statsLines(stats).join('\n'), /닫힌 실행이 없다/);
+});

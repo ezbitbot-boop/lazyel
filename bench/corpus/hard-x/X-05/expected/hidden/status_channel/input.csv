@@ -1,0 +1,9 @@
+order_id,customer,order_ts,tz,amount,currency,weight,weight_unit,qty,sku,status,channel
+SC-000001,A,2025-01-01 00:01,,1,EUR,,,1,AAA-0001,Settled,WEB
+SC-000002,B,2025-01-01 00:02,,1,EUR,,,1,AAA-0002,REFUND,App
+SC-000003,C,2025-01-01 00:03,,1,EUR,,,1,AAA-0003,,
+SC-000004,D,2025-01-01 00:04,,1,EUR,,,1,AAA-0004,Canceled,kiosk
+SC-000005,E,2025-01-01 00:05,,1,EUR,,,1,AAA-0005,shipped,web
+SC-000006,F,2025-01-01 00:06,,1,EUR,,,1,AAA-0006,  pending  ,  store 
+SC-000007,G,2025-01-01 00:07,,1,EUR,,,1,AAA-0007,cancelled,phone
+SC-000008,H,2025-01-01 00:08,,1,EUR,,,1,AAA-0008,void,web

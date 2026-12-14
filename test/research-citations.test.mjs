@@ -1,0 +1,18 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { researchCitations } from '../lib/guards/research-citations.mjs';
+
+test('source floors belong to their noun, not a neighboring perspective, ceiling or example count', () => {
+  for (const [task, urls, hosts] of [
+    ['읽은 출처 8개·호스트 5곳에서 인용 9개를 포함.', 9, 5],
+    ['최소 8개의 출처와 서로 다른 5개 이상의 도메인에서 조사.', 8, 5],
+    ['Cite at least 8 fetched sources from 5 distinct hosts.', 8, 5],
+    ['최소 세 관점에서 조사. 출처 8개 이하, 호스트 최대 5곳. 호출 간격 20초.', null, null],
+    ['최대 출처 8개, 많아야 사이트 5곳.', null, null],
+    ['출처 최대 8개, 호스트 5곳 이내. Compare up to 5 distinct websites.', null, null],
+    ['Cite at least 3 references; assess 5 proposals.', 3, null],
+  ]) {
+    const counts = researchCitations(task, '');
+    assert.deepEqual([counts.minUrls, counts.minHosts], [urls, hosts], task);
+  }
+});

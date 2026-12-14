@@ -1,0 +1,1 @@
+{ "contract": 1, "id": "extra-key", "version": "1.0.0", "hooks": { "run": "node ./x.mjs" } }

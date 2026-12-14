@@ -1,0 +1,23 @@
+{
+  "schema_version": 2,
+  "name": "notify",
+  "owner": "messaging",
+  "enabled": false,
+  "listen": {
+    "host": "0.0.0.0",
+    "port": 8085
+  },
+  "timeout_ms": 20000,
+  "max_body_bytes": 262144,
+  "workers": 1,
+  "database": {
+    "host": "${DB_HOST}",
+    "port": 5432,
+    "pool_size": 20
+  },
+  "features": [],
+  "logging": {
+    "level": "error",
+    "target": "/var/log/notify #2.log"
+  }
+}

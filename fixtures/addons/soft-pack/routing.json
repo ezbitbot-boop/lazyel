@@ -1,0 +1,4 @@
+{
+  "task_kinds": { "soft": { "signals": { "keywords": ["review"] }, "role": "soft" } },
+  "roles": { "soft": { "tier": "pro", "level": "xhigh", "delegation": "forbidden" } }
+}

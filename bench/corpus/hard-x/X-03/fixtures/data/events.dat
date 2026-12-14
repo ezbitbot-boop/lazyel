@@ -1,0 +1,8 @@
+{"amount": "12.50", "id": 1, "kind": "sale", "note": "first order", "ts": "2026-11-02T09:15:00Z"}
+{"amount": "0.29", "id": 2, "kind": "fee", "ts": "2026-11-02T09:15:05Z"}
+{"amount": "-4.20", "id": 3, "kind": "refund", "note": "damaged, partial", "ts": "2026-11-03T14:00:00Z"}
+{"amount": "1.15", "id": 5, "kind": "fee", "note": "card \"premium\" surcharge", "ts": "2026-11-03T23:59:59Z"}
+{"amount": "1000.10", "id": 6, "kind": "sale", "note": "café supplies", "ts": "2026-11-04T00:00:00Z"}
+{"amount": "4.35", "id": 9, "kind": "sale", "ts": "2026-11-05T08:00:00Z"}
+{"amount": "-0.07", "id": 10, "kind": "adjust", "note": " rounding ", "ts": "2026-11-05T08:00:01Z"}
+{"amount": "3.00", "id": 12, "kind": "fee", "note": "", "ts": "2026-11-06T12:30:00Z"}

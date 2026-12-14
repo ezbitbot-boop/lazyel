@@ -1,0 +1,7 @@
+order_id,customer,order_ts,tz,amount,currency,weight,weight_unit,qty,sku,status,channel
+ZZ-000009,A,2025-04-01 12:00,KST,1,EUR,,,1,AAA-0002,paid,web
+AA-000001,B,2025-04-01 03:00,,1,EUR,,,1,AAA-0002,paid,web
+AA-000001,C,2025-04-01 03:00,,1,EUR,,,1,AAA-0001,paid,web
+MM-000005,D,2025-03-31T22:00:00-05:00,,1,EUR,,,1,AAA-0001,paid,web
+BB-000002,E,01.04.2025 02:59,,1,EUR,,,1,AAA-0001,paid,web
+aa-000000,F,2025-04-01 12:00,KST,1,EUR,,,1,AAA-0001,paid,web

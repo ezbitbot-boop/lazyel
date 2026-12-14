@@ -1,0 +1,2 @@
+order_id,customer,order_ts,tz,amount,currency,weight,weight_unit,qty,sku,status,channel
+XX-1,A,2025-01-01 00:00,,1,EUR,,,1,AAA-0001,paid,web

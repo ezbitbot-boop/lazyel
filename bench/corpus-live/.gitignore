@@ -1,0 +1,3 @@
+# Made by bench/mac/prep.mjs before every run; holds data from this Mac. Never commit.
+mac-m4/*/fixtures/
+mac-m4/*/expected/key.json

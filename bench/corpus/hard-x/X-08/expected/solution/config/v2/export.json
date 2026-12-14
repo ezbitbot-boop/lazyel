@@ -1,0 +1,19 @@
+{
+  "schema_version": 2,
+  "name": "export",
+  "owner": "analytics",
+  "enabled": false,
+  "listen": {
+    "host": "0.0.0.0",
+    "port": 8400
+  },
+  "timeout_ms": 600000,
+  "max_body_bytes": 1073741824,
+  "workers": 1,
+  "database": null,
+  "features": [],
+  "logging": {
+    "level": "info",
+    "target": "stdout"
+  }
+}

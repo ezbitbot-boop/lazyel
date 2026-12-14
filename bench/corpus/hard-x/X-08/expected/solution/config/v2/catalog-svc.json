@@ -1,0 +1,25 @@
+{
+  "schema_version": 2,
+  "name": "catalog-svc",
+  "owner": "catalog",
+  "enabled": true,
+  "listen": {
+    "host": "0.0.0.0",
+    "port": 8200
+  },
+  "timeout_ms": 1500,
+  "max_body_bytes": 524288,
+  "workers": 1,
+  "database": {
+    "host": "db-catalog.internal.invalid",
+    "port": 5432,
+    "pool_size": 5
+  },
+  "features": [
+    "images_v2"
+  ],
+  "logging": {
+    "level": "info",
+    "target": "stdout"
+  }
+}

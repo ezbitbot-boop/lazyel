@@ -1,0 +1,57 @@
+# 배포 설정. 서비스에 항목이 없으면 defaults 값을 따른다.
+# 이 파일에 아예 없는 서비스는 모든 항목이 defaults 값이다.
+# replicas: 0 은 휴면(배포는 남겨 두었지만 실행하지 않음)이다.
+defaults:
+  replicas: 2
+  memory: 512Mi
+  strategy: rolling
+
+services:
+  gateway:
+    replicas: 4
+    memory: 1Gi
+    strategy: bluegreen
+  auth:
+    replicas: 3
+    memory: 768Mi
+  ledger-api:
+    replicas: 6
+    memory: "1.5Gi"
+    strategy: canary
+  payout:
+    replicas: 4
+    memory: 2Gi
+    strategy: bluegreen
+  ledger-batch:
+    replicas: 1
+    memory: 3Gi
+  fx-rates:
+    memory: 256Mi
+  fx-hist:
+    # 2026-11 부터 휴면. 조회는 환율 조회로 통합됨.
+    replicas: 0
+    memory: 256Mi
+  audit-log:
+    replicas: 2
+    memory: 0.75Gi
+  recon:
+    replicas: 1
+    memory: 2.5Gi
+    strategy: rolling
+  webhook:
+    replicas: 3
+    strategy: "canary"
+  notify:
+    replicas: 2
+    memory: 384Mi
+  report: {}
+  search:
+    # 연말 조회량 대응으로 2 -> 3
+    replicas: 3
+    memory: 1Gi
+  legacy-sftp:
+    replicas: 1
+    memory: 128Mi
+    strategy: rolling
+  old-report:
+    replicas: 1

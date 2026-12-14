@@ -1,0 +1,3 @@
+order_id,sku,ordered_at_utc,customer,qty,amount_eur,currency,weight_g,status,channel
+ML-000001,AAA-0001,2025-01-01T00:01:00Z,Kim Ara,1,1.00,EUR,,PAID,web
+ML-000004,AAA-0004,2025-01-01T00:04:00Z,Tab Tab,1,1.00,EUR,,PAID,web

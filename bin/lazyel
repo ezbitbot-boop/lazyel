@@ -1,0 +1,10 @@
+#!/usr/bin/env node
+// Launcher. Kept free of syntax that depends on the module type so `node bin/lazyel` works anywhere.
+import('../lib/cli.mjs')
+  .then(async ({ main }) => {
+    process.exitCode = await main(process.argv.slice(2));
+  })
+  .catch((error) => {
+    process.stderr.write(`lazyel: ${error.stack ?? error}\n`);
+    process.exitCode = 70;
+  });

@@ -1,0 +1,61 @@
+{
+  "$id": "lazyel.addon.json contract v1",
+  "title": "Lazyel add-on manifest",
+  "type": "object",
+  "required": ["contract", "id", "version"],
+  "additionalProperties": false,
+  "properties": {
+    "contract": { "const": 1 },
+    "id": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$", "maxLength": 48 },
+    "version": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+" },
+    "requires": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "lazyel": { "type": "string", "maxLength": 64 },
+        "optional": { "type": "boolean" }
+      }
+    },
+    "provides": { "$ref": "#/$defs/capabilities" },
+    "uses": { "$ref": "#/$defs/capabilities" },
+    "routing": { "type": "string", "pattern": "^\\./[^\\\\]+\\.json$", "maxLength": 200 },
+    "protected": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kinds": { "$ref": "#/$defs/words" },
+        "signals": { "$ref": "#/$defs/words" },
+        "paths": { "$ref": "#/$defs/words" }
+      }
+    },
+    "state": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "dir": { "type": "string", "pattern": "^\\.lazyel-[a-z0-9-]+$" },
+        "env": { "type": "string", "pattern": "^LAZYEL_[A-Z0-9]+_$" }
+      }
+    },
+    "alwaysOn": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "rulesBytes": { "type": "integer", "minimum": 0, "maximum": 1500 },
+        "sessionLine": { "type": "string", "maxLength": 120 }
+      }
+    },
+    "evidence": { "type": "array", "maxItems": 16, "items": { "type": "string", "maxLength": 200 } }
+  },
+  "$defs": {
+    "capabilities": {
+      "type": "array",
+      "maxItems": 32,
+      "items": { "type": "string", "pattern": "^[a-z0-9]+(\\.[a-z0-9_]+)+$", "maxLength": 64 }
+    },
+    "words": {
+      "type": "array",
+      "maxItems": 64,
+      "items": { "type": "string", "minLength": 2, "maxLength": 64 }
+    }
+  }
+}

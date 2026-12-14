@@ -1,0 +1,4 @@
+order_id,sku,ordered_at_utc,customer,qty,amount_eur,currency,weight_g,status,channel
+QS-000001,ABC-1234,2025-01-01T00:01:00Z,A,7,1.00,EUR,,PAID,web
+QS-000006,ABC-1234,2025-01-01T00:06:00Z,F,2,1.00,EUR,,PAID,web
+QS-000009,XYZ-9999,2025-01-01T00:09:00Z,I,2,1.00,EUR,,PAID,web

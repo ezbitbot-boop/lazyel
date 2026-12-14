@@ -1,0 +1,9 @@
+{
+  "name": "stockroom",
+  "private": true,
+  "type": "module",
+  "bin": { "inv": "bin/inv.mjs" },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  }
+}

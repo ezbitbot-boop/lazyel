@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "playbooks": {
+    "image-prompt": {
+      "title": "이미지 프롬프트",
+      "from": "LAZYANTIGRAVITY skills/image-prompt (LAT-PARITY L19)",
+      "file": "playbooks/image-prompt.md",
+      "helper": "prompt-lint",
+      "ko": [
+        "이미지 프롬프트",
+        "그림 프롬프트",
+        "포스터 프롬프트",
+        "이미지 생성 프롬프트",
+        "이미지 모델",
+        "이미지 생성 모델"
+      ],
+      "en": [
+        "image prompt",
+        "image generation prompt",
+        "image model",
+        "image generation model",
+        "image generator",
+        "text-to-image",
+        "gpt-image",
+        "imagegen"
+      ]
+    },
+    "text-reflow": {
+      "title": "본문 리플로",
+      "file": "playbooks/text-reflow.md",
+      "ko": ["화면 잘림 검사", "모바일 잘림 검사", "본문 리플로 검사"],
+      "en": ["text reflow check", "check mobile clipping", "text clipping check"]
+    }
+  }
+}

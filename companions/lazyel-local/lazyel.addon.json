@@ -1,0 +1,7 @@
+{
+  "contract": 1,
+  "id": "lazyel-local",
+  "version": "0.1.0",
+  "requires": { "lazyel": ">=0.1.0 <1.0.0", "optional": true },
+  "provides": ["local.review"]
+}

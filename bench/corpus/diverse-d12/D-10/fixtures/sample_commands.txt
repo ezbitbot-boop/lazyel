@@ -1,0 +1,5 @@
+# sample stock
+add widget 10 2.50
+add gadget 3 10
+remove widget 4
+add bolt 100 0.05

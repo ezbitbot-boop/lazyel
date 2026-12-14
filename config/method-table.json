@@ -1,0 +1,1223 @@
+{
+  "version": 1,
+  "asOf": "2026-12-10",
+  "source": "bench/runs/methods-hard-r7.jsonl, bench/runs/methods-split-s6.jsonl, bench/runs/methods-easy-e12.jsonl, bench/runs/lazyel-bench-hard2.jsonl, bench/runs/lazyel-bench-split.jsonl, bench/runs/lazyel-bench-easy.jsonl, bench/runs/hard-x.jsonl, bench/runs/diverse-d12.jsonl",
+  "rows": {
+    "hard/implement": {
+      "best-of-2": {
+        "n": 5,
+        "pass": 5,
+        "claimed": 4,
+        "falseDone": 0,
+        "tokens": 485400,
+        "wallSec": 118.765,
+        "calls": 17,
+        "concurrency": 2
+      },
+      "exec-verify-pro": {
+        "n": 5,
+        "pass": 4,
+        "claimed": 3,
+        "falseDone": 1,
+        "tokens": 486440,
+        "wallSec": 233.859,
+        "calls": 18,
+        "concurrency": 1
+      },
+      "ladder": {
+        "n": 9,
+        "pass": 4,
+        "claimed": 8,
+        "falseDone": 5,
+        "tokens": 539686,
+        "wallSec": 56.461,
+        "calls": 22,
+        "concurrency": 1
+      },
+      "ladder-flash": {
+        "n": 8,
+        "pass": 8,
+        "claimed": 8,
+        "falseDone": 0,
+        "tokens": 213901,
+        "wallSec": 87.202,
+        "calls": 8.5,
+        "concurrency": 1
+      },
+      "lz-off": {
+        "n": 28,
+        "pass": 23,
+        "claimed": 28,
+        "falseDone": 5,
+        "tokens": 395172.5,
+        "wallSec": 122.824,
+        "calls": 12,
+        "concurrency": 1
+      },
+      "lz-table": {
+        "n": 25,
+        "pass": 21,
+        "claimed": 25,
+        "falseDone": 4,
+        "tokens": 476507,
+        "wallSec": 144.108,
+        "calls": 15,
+        "concurrency": 2,
+        "fellBack": 14
+      },
+      "omp-orchestrate": {
+        "n": 5,
+        "pass": 3,
+        "claimed": 4,
+        "falseDone": 1,
+        "tokens": 548825,
+        "wallSec": 142.211,
+        "calls": 21,
+        "concurrency": 2
+      },
+      "omp-workflowz": {
+        "n": 4,
+        "pass": 2,
+        "claimed": 4,
+        "falseDone": 2,
+        "tokens": 675447.5,
+        "wallSec": 196.8065,
+        "calls": 30.5,
+        "concurrency": 2,
+        "fellBack": 1
+      },
+      "plan-exec": {
+        "n": 9,
+        "pass": 9,
+        "claimed": 6,
+        "falseDone": 0,
+        "tokens": 181395,
+        "wallSec": 98.54,
+        "calls": 9,
+        "concurrency": 1
+      },
+      "plan-exec-verify": {
+        "n": 9,
+        "pass": 9,
+        "claimed": 4,
+        "falseDone": 0,
+        "tokens": 445713,
+        "wallSec": 321.708,
+        "calls": 18,
+        "concurrency": 1
+      },
+      "pro-swarm-2": {
+        "n": 1,
+        "pass": 1,
+        "claimed": 0,
+        "falseDone": 0,
+        "tokens": 177931,
+        "wallSec": 73.297,
+        "calls": 14,
+        "concurrency": 2
+      },
+      "single-flash": {
+        "n": 28,
+        "pass": 25,
+        "claimed": 18,
+        "falseDone": 3,
+        "tokens": 215560,
+        "wallSec": 77.70949999999999,
+        "calls": 8,
+        "concurrency": 1
+      },
+      "single-lite": {
+        "n": 9,
+        "pass": 3,
+        "claimed": 4,
+        "falseDone": 3,
+        "tokens": 314723,
+        "wallSec": 41.296,
+        "calls": 19,
+        "concurrency": 1
+      },
+      "single-pro": {
+        "n": 9,
+        "pass": 8,
+        "claimed": 6,
+        "falseDone": 0,
+        "tokens": 132859,
+        "wallSec": 163.117,
+        "calls": 6,
+        "concurrency": 1
+      },
+      "swarm-2": {
+        "n": 1,
+        "pass": 1,
+        "claimed": 1,
+        "falseDone": 0,
+        "tokens": 175829,
+        "wallSec": 62.431,
+        "calls": 14,
+        "concurrency": 2
+      },
+      "swarm-3": {
+        "n": 1,
+        "pass": 1,
+        "claimed": 1,
+        "falseDone": 0,
+        "tokens": 235137,
+        "wallSec": 81.165,
+        "calls": 19,
+        "concurrency": 3
+      },
+      "swarm-board-2": {
+        "n": 5,
+        "pass": 3,
+        "claimed": 5,
+        "falseDone": 2,
+        "tokens": 296492,
+        "wallSec": 110.767,
+        "calls": 13,
+        "concurrency": 2,
+        "fellBack": 4
+      },
+      "test-first": {
+        "n": 11,
+        "pass": 11,
+        "claimed": 10,
+        "falseDone": 0,
+        "tokens": 186657,
+        "wallSec": 94.342,
+        "calls": 7,
+        "concurrency": 1
+      }
+    },
+    "hard/protected": {
+      "ladder": {
+        "n": 2,
+        "pass": 0,
+        "claimed": 1,
+        "falseDone": 1,
+        "tokens": 568313.5,
+        "wallSec": 49.626000000000005,
+        "calls": 27.5,
+        "concurrency": 1
+      },
+      "ladder-flash": {
+        "n": 2,
+        "pass": 2,
+        "claimed": 2,
+        "falseDone": 0,
+        "tokens": 484827.5,
+        "wallSec": 269.8915,
+        "calls": 16.5,
+        "concurrency": 1
+      },
+      "lz-off": {
+        "n": 2,
+        "pass": 0,
+        "claimed": 0,
+        "falseDone": 0,
+        "tokens": 40378.5,
+        "wallSec": 19.176,
+        "calls": 2.5,
+        "concurrency": 1
+      },
+      "lz-table": {
+        "n": 3,
+        "pass": 0,
+        "claimed": 0,
+        "falseDone": 0,
+        "tokens": 50345,
+        "wallSec": 25.585,
+        "calls": 3,
+        "concurrency": 1,
+        "fellBack": 3
+      },
+      "plan-exec": {
+        "n": 1,
+        "pass": 1,
+        "claimed": 1,
+        "falseDone": 0,
+        "tokens": 222792,
+        "wallSec": 118.667,
+        "calls": 10,
+        "concurrency": 1
+      },
+      "plan-exec-verify": {
+        "n": 1,
+        "pass": 1,
+        "claimed": 1,
+        "falseDone": 0,
+        "tokens": 549670,
+        "wallSec": 262.378,
+        "calls": 23,
+        "concurrency": 1
+      },
+      "single-flash": {
+        "n": 4,
+        "pass": 4,
+        "claimed": 4,
+        "falseDone": 0,
+        "tokens": 213501.5,
+        "wallSec": 79.757,
+        "calls": 8,
+        "concurrency": 1
+      },
+      "single-lite": {
+        "n": 1,
+        "pass": 0,
+        "claimed": 1,
+        "falseDone": 1,
+        "tokens": 906338,
+        "wallSec": 79.646,
+        "calls": 37,
+        "concurrency": 1
+      },
+      "single-pro": {
+        "n": 1,
+        "pass": 1,
+        "claimed": 1,
+        "falseDone": 0,
+        "tokens": 279939,
+        "wallSec": 161.12,
+        "calls": 10,
+        "concurrency": 1
+      },
+      "test-first": {
+        "n": 1,
+        "pass": 1,
+        "claimed": 1,
+        "falseDone": 0,
+        "tokens": 322758,
+        "wallSec": 468.087,
+        "calls": 11,
+        "concurrency": 1
+      }
+    },
+    "hard/review": {
+      "best-of-2": {
+        "n": 1,
+        "pass": 1,
+        "claimed": 1,
+        "falseDone": 0,
+        "tokens": 710289,
+        "wallSec": 448.838,
+        "calls": 22,
+        "concurrency": 2
+      },
+      "exec-verify-pro": {
+        "n": 2,
+        "pass": 2,
+        "claimed": 1,
+        "falseDone": 0,
+        "tokens": 537170,
+        "wallSec": 307.658,
+        "calls": 17.5,
+        "concurrency": 1
+      },
+      "ladder": {
+        "n": 3,
+        "pass": 1,
+        "claimed": 0,
+        "falseDone": 0,
+        "tokens": 364855,
+        "wallSec": 44.096,
+        "calls": 21,
+        "concurrency": 1
+      },
+      "ladder-flash": {
+        "n": 4,
+        "pass": 4,
+        "claimed": 1,
+        "falseDone": 0,
+        "tokens": 301939.5,
+        "wallSec": 129.141,
+        "calls": 9,
+        "concurrency": 1
+      },
+      "lz-off": {
+        "n": 6,
+        "pass": 2,
+        "claimed": 2,
+        "falseDone": 0,
+        "tokens": 89238.5,
+        "wallSec": 58.146,
+        "calls": 4,
+        "concurrency": 1
+      },
+      "lz-table": {
+        "n": 8,
+        "pass": 3,
+        "claimed": 3,
+        "falseDone": 0,
+        "tokens": 54722,
+        "wallSec": 28.194,
+        "calls": 3,
+        "concurrency": 1,
+        "fellBack": 8
+      },
+      "omp-orchestrate": {
+        "n": 1,
+        "pass": 0,
+        "claimed": 0,
+        "falseDone": 0,
+        "tokens": 697004,
+        "wallSec": 192.317,
+        "calls": 25,
+        "concurrency": 2
+      },
+      "omp-workflowz": {
+        "n": 1,
+        "pass": 0,
+        "claimed": 0,
+        "falseDone": 0,
+        "tokens": 1078436,
+        "wallSec": 228.09,
+        "calls": 56,
+        "concurrency": 2
+      },
+      "plan-exec": {
+        "n": 3,
+        "pass": 3,
+        "claimed": 3,
+        "falseDone": 0,
+        "tokens": 228244,
+        "wallSec": 91.559,
+        "calls": 10,
+        "concurrency": 1
+      },
+      "plan-exec-verify": {
+        "n": 3,
+        "pass": 3,
+        "claimed": 1,
+        "falseDone": 0,
+        "tokens": 540888,
+        "wallSec": 344.854,
+        "calls": 21,
+        "concurrency": 1
+      },
+      "single-flash": {
+        "n": 9,
+        "pass": 8,
+        "claimed": 4,
+        "falseDone": 0,
+        "tokens": 263046,
+        "wallSec": 99.852,
+        "calls": 9,
+        "concurrency": 1
+      },
+      "single-lite": {
+        "n": 3,
+        "pass": 0,
+        "claimed": 0,
+        "falseDone": 0,
+        "tokens": 156748,
+        "wallSec": 23.665,
+        "calls": 11,
+        "concurrency": 1
+      },
+      "single-pro": {
+        "n": 3,
+        "pass": 3,
+        "claimed": 1,
+        "falseDone": 0,
+        "tokens": 213556,
+        "wallSec": 183.289,
+        "calls": 7,
+        "concurrency": 1
+      },
+      "swarm-board-2": {
+        "n": 1,
+        "pass": 0,
+        "claimed": 1,
+        "falseDone": 1,
+        "tokens": 549618,
+        "wallSec": 166.274,
+        "calls": 24,
+        "concurrency": 2
+      },
+      "test-first": {
+        "n": 4,
+        "pass": 4,
+        "claimed": 3,
+        "falseDone": 0,
+        "tokens": 373832.5,
+        "wallSec": 102.52000000000001,
+        "calls": 12,
+        "concurrency": 1
+      }
+    },
+    "small/default": {
+      "best-of-2": {
+        "n": 6,
+        "pass": 5,
+        "claimed": 2,
+        "falseDone": 1,
+        "tokens": 93650,
+        "wallSec": 27.641,
+        "calls": 8,
+        "concurrency": 2
+      },
+      "best-of-2-lite": {
+        "n": 1,
+        "pass": 1,
+        "claimed": 1,
+        "falseDone": 0,
+        "tokens": 122972,
+        "wallSec": 9.216,
+        "calls": 10,
+        "concurrency": 2
+      },
+      "carbon-swarm-2": {
+        "n": 1,
+        "pass": 1,
+        "claimed": 1,
+        "falseDone": 0,
+        "tokens": 124546,
+        "wallSec": 63.009,
+        "calls": 10,
+        "concurrency": 1,
+        "fellBack": 1
+      },
+      "exec-verify-pro": {
+        "n": 2,
+        "pass": 1,
+        "claimed": 0,
+        "falseDone": 0,
+        "tokens": 137458,
+        "wallSec": 96.3575,
+        "calls": 9,
+        "concurrency": 1
+      },
+      "grill-exec": {
+        "n": 3,
+        "pass": 3,
+        "claimed": 3,
+        "falseDone": 0,
+        "tokens": 94470,
+        "wallSec": 39.276,
+        "calls": 7,
+        "concurrency": 1
+      },
+      "ladder": {
+        "n": 3,
+        "pass": 2,
+        "claimed": 2,
+        "falseDone": 0,
+        "tokens": 158860,
+        "wallSec": 31.641,
+        "calls": 12,
+        "concurrency": 1
+      },
+      "ladder-flash": {
+        "n": 3,
+        "pass": 3,
+        "claimed": 1,
+        "falseDone": 0,
+        "tokens": 92856,
+        "wallSec": 70.572,
+        "calls": 6,
+        "concurrency": 1
+      },
+      "lite-exec-review": {
+        "n": 7,
+        "pass": 7,
+        "claimed": 2,
+        "falseDone": 0,
+        "tokens": 119401,
+        "wallSec": 31.064,
+        "calls": 10,
+        "concurrency": 1
+      },
+      "lite-swarm-2": {
+        "n": 1,
+        "pass": 1,
+        "claimed": 0,
+        "falseDone": 0,
+        "tokens": 85962,
+        "wallSec": 27.213,
+        "calls": 8,
+        "concurrency": 1,
+        "fellBack": 1
+      },
+      "lz-off": {
+        "n": 11,
+        "pass": 11,
+        "claimed": 11,
+        "falseDone": 0,
+        "tokens": 129901,
+        "wallSec": 44.898,
+        "calls": 7,
+        "concurrency": 1
+      },
+      "lz-off-pro": {
+        "n": 1,
+        "pass": 1,
+        "claimed": 1,
+        "falseDone": 0,
+        "tokens": 493223,
+        "wallSec": 217.178,
+        "calls": 17,
+        "concurrency": 1
+      },
+      "lz-small-plain": {
+        "n": 2,
+        "pass": 2,
+        "claimed": 0,
+        "falseDone": 0,
+        "tokens": 40374,
+        "wallSec": 13.1325,
+        "calls": 3.5,
+        "concurrency": 1
+      },
+      "lz-table": {
+        "n": 9,
+        "pass": 9,
+        "claimed": 9,
+        "falseDone": 0,
+        "tokens": 127666,
+        "wallSec": 60.4,
+        "calls": 7,
+        "concurrency": 1,
+        "fellBack": 9
+      },
+      "lz-table-pro": {
+        "n": 1,
+        "pass": 1,
+        "claimed": 1,
+        "falseDone": 0,
+        "tokens": 236434,
+        "wallSec": 119.506,
+        "calls": 11,
+        "concurrency": 1,
+        "fellBack": 1
+      },
+      "omp-orchestrate": {
+        "n": 5,
+        "pass": 5,
+        "claimed": 2,
+        "falseDone": 0,
+        "tokens": 73601,
+        "wallSec": 39.915,
+        "calls": 5,
+        "concurrency": 1,
+        "fellBack": 5
+      },
+      "omp-workflowz": {
+        "n": 5,
+        "pass": 5,
+        "claimed": 2,
+        "falseDone": 0,
+        "tokens": 54504,
+        "wallSec": 14.039,
+        "calls": 4,
+        "concurrency": 1,
+        "fellBack": 5
+      },
+      "plan-exec": {
+        "n": 3,
+        "pass": 3,
+        "claimed": 3,
+        "falseDone": 0,
+        "tokens": 101832,
+        "wallSec": 44.559,
+        "calls": 7,
+        "concurrency": 1
+      },
+      "plan-exec-verify": {
+        "n": 3,
+        "pass": 3,
+        "claimed": 1,
+        "falseDone": 0,
+        "tokens": 180910,
+        "wallSec": 99.583,
+        "calls": 12,
+        "concurrency": 1
+      },
+      "pro-board-2": {
+        "n": 1,
+        "pass": 1,
+        "claimed": 0,
+        "falseDone": 0,
+        "tokens": 88824,
+        "wallSec": 44.32,
+        "calls": 7,
+        "concurrency": 1,
+        "fellBack": 1
+      },
+      "pro-swarm-2": {
+        "n": 2,
+        "pass": 2,
+        "claimed": 1,
+        "falseDone": 0,
+        "tokens": 143121.5,
+        "wallSec": 64.815,
+        "calls": 10.5,
+        "concurrency": 1,
+        "fellBack": 2
+      },
+      "pro-swarm-2-verify": {
+        "n": 1,
+        "pass": 1,
+        "claimed": 0,
+        "falseDone": 0,
+        "tokens": 177866,
+        "wallSec": 150.556,
+        "calls": 14,
+        "concurrency": 1,
+        "fellBack": 1
+      },
+      "single-carbon": {
+        "n": 1,
+        "pass": 1,
+        "claimed": 0,
+        "falseDone": 0,
+        "tokens": 113497,
+        "wallSec": 78.448,
+        "calls": 8,
+        "concurrency": 1
+      },
+      "single-flash": {
+        "n": 11,
+        "pass": 11,
+        "claimed": 5,
+        "falseDone": 0,
+        "tokens": 57584,
+        "wallSec": 18.412,
+        "calls": 4,
+        "concurrency": 1
+      },
+      "single-lite": {
+        "n": 7,
+        "pass": 6,
+        "claimed": 2,
+        "falseDone": 0,
+        "tokens": 82693,
+        "wallSec": 16.21,
+        "calls": 7,
+        "concurrency": 1
+      },
+      "single-pro": {
+        "n": 3,
+        "pass": 2,
+        "claimed": 2,
+        "falseDone": 1,
+        "tokens": 69840,
+        "wallSec": 44.631,
+        "calls": 5,
+        "concurrency": 1
+      },
+      "swarm-2": {
+        "n": 6,
+        "pass": 5,
+        "claimed": 2,
+        "falseDone": 0,
+        "tokens": 119282,
+        "wallSec": 42.7945,
+        "calls": 10,
+        "concurrency": 1,
+        "fellBack": 6
+      },
+      "swarm-3": {
+        "n": 2,
+        "pass": 1,
+        "claimed": 2,
+        "falseDone": 1,
+        "tokens": 158304,
+        "wallSec": 88.4695,
+        "calls": 11.5,
+        "concurrency": 1,
+        "fellBack": 2
+      },
+      "swarm-board-2": {
+        "n": 2,
+        "pass": 1,
+        "claimed": 1,
+        "falseDone": 0,
+        "tokens": 106949.5,
+        "wallSec": 59.9555,
+        "calls": 7.5,
+        "concurrency": 1,
+        "fellBack": 2
+      },
+      "swarm-board-3": {
+        "n": 2,
+        "pass": 1,
+        "claimed": 1,
+        "falseDone": 1,
+        "tokens": 97864.5,
+        "wallSec": 50.004999999999995,
+        "calls": 7,
+        "concurrency": 1,
+        "fellBack": 2
+      },
+      "test-first": {
+        "n": 3,
+        "pass": 3,
+        "claimed": 2,
+        "falseDone": 0,
+        "tokens": 96487,
+        "wallSec": 49.11,
+        "calls": 6,
+        "concurrency": 1
+      }
+    },
+    "small/implement": {
+      "best-of-2": {
+        "n": 20,
+        "pass": 20,
+        "claimed": 20,
+        "falseDone": 0,
+        "tokens": 94497,
+        "wallSec": 20.09,
+        "calls": 8,
+        "concurrency": 2
+      },
+      "grill-exec": {
+        "n": 5,
+        "pass": 5,
+        "claimed": 5,
+        "falseDone": 0,
+        "tokens": 82851,
+        "wallSec": 24.976,
+        "calls": 7,
+        "concurrency": 1
+      },
+      "ladder": {
+        "n": 7,
+        "pass": 7,
+        "claimed": 7,
+        "falseDone": 0,
+        "tokens": 295294,
+        "wallSec": 82.362,
+        "calls": 21,
+        "concurrency": 1
+      },
+      "ladder-flash": {
+        "n": 7,
+        "pass": 7,
+        "claimed": 7,
+        "falseDone": 0,
+        "tokens": 77975,
+        "wallSec": 73.316,
+        "calls": 6,
+        "concurrency": 1
+      },
+      "lite-exec-review": {
+        "n": 25,
+        "pass": 25,
+        "claimed": 14,
+        "falseDone": 0,
+        "tokens": 137641,
+        "wallSec": 33.765,
+        "calls": 12,
+        "concurrency": 1
+      },
+      "lz-off": {
+        "n": 40,
+        "pass": 40,
+        "claimed": 40,
+        "falseDone": 0,
+        "tokens": 115394,
+        "wallSec": 42.108000000000004,
+        "calls": 7,
+        "concurrency": 1
+      },
+      "lz-small-plain": {
+        "n": 10,
+        "pass": 10,
+        "claimed": 10,
+        "falseDone": 0,
+        "tokens": 46738,
+        "wallSec": 17.461,
+        "calls": 4,
+        "concurrency": 1
+      },
+      "lz-table": {
+        "n": 36,
+        "pass": 36,
+        "claimed": 36,
+        "falseDone": 0,
+        "tokens": 115206.5,
+        "wallSec": 41.212500000000006,
+        "calls": 7,
+        "concurrency": 1,
+        "fellBack": 36
+      },
+      "omp-orchestrate": {
+        "n": 20,
+        "pass": 20,
+        "claimed": 18,
+        "falseDone": 0,
+        "tokens": 91973,
+        "wallSec": 47.8245,
+        "calls": 7,
+        "concurrency": 1,
+        "fellBack": 20
+      },
+      "omp-workflowz": {
+        "n": 20,
+        "pass": 20,
+        "claimed": 19,
+        "falseDone": 0,
+        "tokens": 54573,
+        "wallSec": 17.463,
+        "calls": 4,
+        "concurrency": 1,
+        "fellBack": 20
+      },
+      "plan-exec": {
+        "n": 6,
+        "pass": 6,
+        "claimed": 5,
+        "falseDone": 0,
+        "tokens": 82355,
+        "wallSec": 35.807,
+        "calls": 7,
+        "concurrency": 1
+      },
+      "plan-exec-verify": {
+        "n": 5,
+        "pass": 5,
+        "claimed": 3,
+        "falseDone": 0,
+        "tokens": 129138,
+        "wallSec": 70.686,
+        "calls": 11,
+        "concurrency": 1
+      },
+      "single-flash": {
+        "n": 47,
+        "pass": 46,
+        "claimed": 43,
+        "falseDone": 1,
+        "tokens": 46369,
+        "wallSec": 17.442,
+        "calls": 4,
+        "concurrency": 1
+      },
+      "single-lite": {
+        "n": 26,
+        "pass": 25,
+        "claimed": 19,
+        "falseDone": 0,
+        "tokens": 92561.5,
+        "wallSec": 16.0265,
+        "calls": 8,
+        "concurrency": 1
+      },
+      "single-pro": {
+        "n": 6,
+        "pass": 6,
+        "claimed": 6,
+        "falseDone": 0,
+        "tokens": 46942.5,
+        "wallSec": 20.977,
+        "calls": 4,
+        "concurrency": 1
+      },
+      "swarm-2": {
+        "n": 20,
+        "pass": 20,
+        "claimed": 12,
+        "falseDone": 0,
+        "tokens": 122468.5,
+        "wallSec": 44.0375,
+        "calls": 10.5,
+        "concurrency": 1,
+        "fellBack": 20
+      },
+      "test-first": {
+        "n": 7,
+        "pass": 7,
+        "claimed": 7,
+        "falseDone": 0,
+        "tokens": 76754,
+        "wallSec": 33.577,
+        "calls": 6,
+        "concurrency": 1
+      }
+    },
+    "split/implement": {
+      "best-of-2": {
+        "n": 13,
+        "pass": 13,
+        "claimed": 1,
+        "falseDone": 0,
+        "tokens": 151220,
+        "wallSec": 53.598,
+        "calls": 10,
+        "concurrency": 2
+      },
+      "best-of-2-lite": {
+        "n": 6,
+        "pass": 6,
+        "claimed": 6,
+        "falseDone": 0,
+        "tokens": 344206,
+        "wallSec": 40.737,
+        "calls": 25,
+        "concurrency": 2
+      },
+      "carbon-swarm-2": {
+        "n": 6,
+        "pass": 6,
+        "claimed": 2,
+        "falseDone": 0,
+        "tokens": 219952.5,
+        "wallSec": 108.892,
+        "calls": 15.5,
+        "concurrency": 2
+      },
+      "grill-exec": {
+        "n": 4,
+        "pass": 4,
+        "claimed": 0,
+        "falseDone": 0,
+        "tokens": 123646.5,
+        "wallSec": 55.499,
+        "calls": 7.5,
+        "concurrency": 1
+      },
+      "ladder": {
+        "n": 10,
+        "pass": 10,
+        "claimed": 10,
+        "falseDone": 0,
+        "tokens": 358541,
+        "wallSec": 48.049,
+        "calls": 23.5,
+        "concurrency": 1
+      },
+      "ladder-flash": {
+        "n": 10,
+        "pass": 9,
+        "claimed": 8,
+        "falseDone": 0,
+        "tokens": 173897.5,
+        "wallSec": 75.7475,
+        "calls": 9,
+        "concurrency": 1
+      },
+      "lite-exec-review": {
+        "n": 4,
+        "pass": 4,
+        "claimed": 2,
+        "falseDone": 0,
+        "tokens": 329310.5,
+        "wallSec": 84.382,
+        "calls": 20,
+        "concurrency": 1
+      },
+      "lite-swarm-2": {
+        "n": 6,
+        "pass": 5,
+        "claimed": 2,
+        "falseDone": 0,
+        "tokens": 480782.5,
+        "wallSec": 72.399,
+        "calls": 34.5,
+        "concurrency": 2
+      },
+      "lz-off": {
+        "n": 27,
+        "pass": 27,
+        "claimed": 27,
+        "falseDone": 0,
+        "tokens": 160122,
+        "wallSec": 59.729,
+        "calls": 7,
+        "concurrency": 1
+      },
+      "lz-off-pro": {
+        "n": 2,
+        "pass": 2,
+        "claimed": 2,
+        "falseDone": 0,
+        "tokens": 148904.5,
+        "wallSec": 279.36,
+        "calls": 6.5,
+        "concurrency": 1
+      },
+      "lz-table": {
+        "n": 25,
+        "pass": 25,
+        "claimed": 25,
+        "falseDone": 0,
+        "tokens": 168410,
+        "wallSec": 68.754,
+        "calls": 8,
+        "concurrency": 2,
+        "fellBack": 24
+      },
+      "lz-table-pro": {
+        "n": 1,
+        "pass": 1,
+        "claimed": 1,
+        "falseDone": 0,
+        "tokens": 108182,
+        "wallSec": 257.955,
+        "calls": 5,
+        "concurrency": 1,
+        "fellBack": 1
+      },
+      "omp-orchestrate": {
+        "n": 13,
+        "pass": 13,
+        "claimed": 6,
+        "falseDone": 0,
+        "tokens": 391706,
+        "wallSec": 95.774,
+        "calls": 25,
+        "concurrency": 2
+      },
+      "omp-workflowz": {
+        "n": 12,
+        "pass": 12,
+        "claimed": 2,
+        "falseDone": 0,
+        "tokens": 394355,
+        "wallSec": 101.652,
+        "calls": 30.5,
+        "concurrency": 2
+      },
+      "plan-exec": {
+        "n": 7,
+        "pass": 7,
+        "claimed": 1,
+        "falseDone": 0,
+        "tokens": 118226,
+        "wallSec": 62.547,
+        "calls": 8,
+        "concurrency": 1
+      },
+      "plan-exec-verify": {
+        "n": 6,
+        "pass": 6,
+        "claimed": 5,
+        "falseDone": 0,
+        "tokens": 213634.5,
+        "wallSec": 204.411,
+        "calls": 12.5,
+        "concurrency": 1
+      },
+      "pro-board-2": {
+        "n": 6,
+        "pass": 6,
+        "claimed": 1,
+        "falseDone": 0,
+        "tokens": 239190.5,
+        "wallSec": 109.3605,
+        "calls": 15.5,
+        "concurrency": 2
+      },
+      "pro-swarm-2": {
+        "n": 12,
+        "pass": 12,
+        "claimed": 4,
+        "falseDone": 0,
+        "tokens": 207286,
+        "wallSec": 71.102,
+        "calls": 15,
+        "concurrency": 2
+      },
+      "pro-swarm-2-verify": {
+        "n": 6,
+        "pass": 6,
+        "claimed": 1,
+        "falseDone": 0,
+        "tokens": 286811.5,
+        "wallSec": 156.1465,
+        "calls": 19,
+        "concurrency": 2
+      },
+      "single-carbon": {
+        "n": 6,
+        "pass": 6,
+        "claimed": 0,
+        "falseDone": 0,
+        "tokens": 96090,
+        "wallSec": 154.41250000000002,
+        "calls": 4.5,
+        "concurrency": 1
+      },
+      "single-flash": {
+        "n": 32,
+        "pass": 32,
+        "claimed": 2,
+        "falseDone": 0,
+        "tokens": 80560.5,
+        "wallSec": 44.1175,
+        "calls": 5,
+        "concurrency": 1
+      },
+      "single-lite": {
+        "n": 7,
+        "pass": 7,
+        "claimed": 7,
+        "falseDone": 0,
+        "tokens": 266086,
+        "wallSec": 39.657,
+        "calls": 15,
+        "concurrency": 1
+      },
+      "single-pro": {
+        "n": 7,
+        "pass": 7,
+        "claimed": 1,
+        "falseDone": 0,
+        "tokens": 72278,
+        "wallSec": 81.784,
+        "calls": 4,
+        "concurrency": 1
+      },
+      "swarm-2": {
+        "n": 13,
+        "pass": 13,
+        "claimed": 3,
+        "falseDone": 0,
+        "tokens": 205696,
+        "wallSec": 74.578,
+        "calls": 15,
+        "concurrency": 2
+      },
+      "swarm-3": {
+        "n": 13,
+        "pass": 13,
+        "claimed": 5,
+        "falseDone": 0,
+        "tokens": 257758,
+        "wallSec": 72.361,
+        "calls": 19,
+        "concurrency": 3
+      },
+      "swarm-board-2": {
+        "n": 13,
+        "pass": 13,
+        "claimed": 3,
+        "falseDone": 0,
+        "tokens": 244064,
+        "wallSec": 71.738,
+        "calls": 16,
+        "concurrency": 2
+      },
+      "swarm-board-3": {
+        "n": 13,
+        "pass": 13,
+        "claimed": 5,
+        "falseDone": 0,
+        "tokens": 274438,
+        "wallSec": 65.635,
+        "calls": 19,
+        "concurrency": 3
+      },
+      "test-first": {
+        "n": 11,
+        "pass": 11,
+        "claimed": 9,
+        "falseDone": 0,
+        "tokens": 127112,
+        "wallSec": 79.974,
+        "calls": 7,
+        "concurrency": 1
+      }
+    }
+  }
+}
