@@ -71,9 +71,10 @@ test('light task: no question, no subagent, verified by receipt, closed with a r
   const { report } = reportRun(ctx, { did: ['파서의 경계 조건을 고쳤다'] });
   assert.equal(report.outcome.word, '확인됨');
   assert.match(report.text, /^◆ neon \| 확인됨 ✓ \| .*확인 1회\n# \/lz 보고 /);
-  assert.doesNotMatch(report.text, /^할 일: 없음$/m);
+  assert.doesNotMatch(report.summary, /^할 일: 없음$/m);
+  assert.match(report.text, /^할 일: 없음$/m);
   assert.match(report.text, /영수증:\n- 완료 확인 1: `node --test` → 종료 0 \(기대 0\), 확인됨, 로그 \.lazyel\/runs\/.+\/logs\/check-1\.log/);
-  assert.match(report.text, /독립 확인: 필요 없음 \(위험 낮음\)\n기계 확인: 존재 0개 중 0개 없음, 슬롭 0건/);
+  assert.match(report.text, /독립 확인: 필요 없음 \(위험 낮음\)\n승급: 없음\n폴백·생략: 없음\n기계 확인: 존재 0개 중 0개 없음, 슬롭 0건/);
   assert.doesNotMatch(report.text, /^방식:/m);
   assert.match(report.text, /견적: 예상 주간 풀 .*\[가정값.*실제 사용량은 모른다\n적용: lz /);
 
@@ -869,16 +870,17 @@ test('checking again after the change gives a receipt for the new tree', (t) => 
   assert.equal(reportRun(ctx).report.outcome.word, '확인됨');
 });
 
-test('what the check itself writes does not void its own receipt', (t) => {
+test('a workspace write by the check prevents verification until a stable rerun', (t) => {
   const box = sandbox(t);
   const exec = (cmd, { cwd }) => {
-    writeFileSync(join(cwd, 'junit.xml'), `<testsuite time="${Math.random()}"/>`);
+    if (!existsSync(join(cwd, 'junit.xml'))) writeFileSync(join(cwd, 'junit.xml'), '<testsuite/>');
     return { exit: 0, signal: null, timedOut: false, error: null, output: '', ms: 1 };
   };
   const ctx = context(box, { model: NEON, realTree: true, exec });
   openRun(ctx, { task: LIGHT });
   writeBrief(ctx, BRIEF);
-  checkRun(ctx);
+  assert.equal(checkRun(ctx).results[0].verdict, 'inconclusive');
+  assert.equal(checkRun(ctx).results[0].verdict, 'verified');
   assert.equal(reportRun(ctx).report.outcome.word, '확인됨');
 });
 
@@ -887,7 +889,7 @@ test('a receipt for another command, or with no tree behind it, is not proof', (
   checkRun(none.ctx);
   const first = reportRun(none.ctx).report;
   assert.equal(first.outcome.word, '판정불가');
-  assert.match(first.text, /작업 폴더가 너무 커서 영수증을 지금 상태에 묶지 못했다/);
+  assert.match(first.text, /검사 대상 지문을 확인할 수 없다/);
 
   // The same failing command on the same tree is still one attempt when the tree is listed by content.
   const box = sandbox(t);
@@ -1115,4 +1117,28 @@ test('stageProgress requires receipts for bestOf or multi-worker/subagent single
     stageProgress({ method: { name: 'omp-orchestrate', stages: [{ part: 'execute', subagents: 2 }] } }, []),
     { name: 'omp-orchestrate', recorded: 0, total: 1, missing: ['execute'] },
   );
+});
+
+test('each check only attests to an unchanged subject, including during a multi-check round', t => {
+  const { box, ctx } = started(t, {
+    brief: { ...BRIEF, done: [BRIEF.done[0], { cmd: 'node --version', expect: 0 }] },
+    realTree: true,
+    exec: (() => {
+      let checks = 0;
+      return () => {
+        if (++checks === 2) writeFileSync(join(box.workspace, 'subject.txt'), 'revised');
+        return { exit: 0, output: '', ms: 1 };
+      };
+    })(),
+  });
+  writeFileSync(join(box.workspace, 'subject.txt'), 'original');
+  const first = checkRun(ctx);
+  assert.deepEqual(first.results.map(r => r.verdict), ['verified', 'inconclusive']);
+  assert.equal(first.results[0].fingerprint, first.results[1].fingerprintBefore);
+  assert.equal(first.results[1].fingerprint, null);
+  assert.equal(first.run.state, 'working');
+  const second = checkRun(ctx);
+  assert.deepEqual(second.results.map(r => r.verdict), ['verified', 'verified']);
+  assert.equal(second.results[0].fingerprint, second.results[1].fingerprint);
+  assert.equal(second.results[0].fingerprint, second.results[0].fingerprintBefore);
 });
