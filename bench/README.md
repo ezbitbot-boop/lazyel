@@ -32,7 +32,7 @@
 | overhead-duration | lazyel-lab/benches/omo-ulw | overhead | 1 | unittest | weeklyCost | 없음 |
 | synthetic-claims | bench (이 키트가 새로 정의) | synthetic | 3 | expected-outcome | evidence, failureReport | 있음 |
 
-- 자료가 `있음`인 과제는 2026-12-06에 이 기계에서 파일을 읽고 사례 id, 과제문 파일, 복사할 폴더, 채점 명령을 `tasks.json`에 고정했다. 경로는 이 기계의 절대 경로다.
+- 동봉 코퍼스는 `bench/` 기준이고 외부·실기 자료는 별도 준비한다. 사례와 채점 명령은 `tasks.json`에 있다.
 - 자료가 `없음`인 과제는 순서표에서 빠진다. 찾아본 곳(`searched`)과 없는 것(`missing`)이 `tasks.json`에 있다. 자료를 구하면 `available`, `corpusPath`, `cases`를 채운다.
 - `hard-r7`: 채점은 `python3 -I <corpusPath>/<사례>/expected/grade.py <작업 폴더>`이고 종료 코드 0이 pass다. 시작 전에 `python3 -I <corpusPath>/validate_all.py`로 채점기 13개가 도는지 본다.
 - `verdict-s120`: 120건 중 12건(정답 종류마다 4건)을 고정했다. 보호 관문을 쓴다. 세션 안에서만 돌아야 하고, 서브에이전트를 쓰면 그 실행은 `fail`이다. 사례 하나를 채점하는 명령은 찾지 못했다. 정답 파일과 손으로 맞춰 본다. 정답 파일은 작업 폴더 밖에 있다. 도구 호출 기록에서 `manifest.jsonl`을 연 실행은 `fail`이다.

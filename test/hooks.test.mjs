@@ -122,7 +122,11 @@ test('hook process contract: exit 0 and one JSON object, whatever arrives on std
   const addons = join(box.dir, 'addons');
   mkdirSync(addons);
   const env = { LAZYEL_HOME: box.home, LAZYEL_ADDONS_DIR: addons };
-  assert.deepEqual(spawnHook('PreToolUse', 'not json', env), { status: 0, json: { decision: 'allow' }, stderr: '' });
+  for (const payload of ['not json', '{}', '{"toolCall":{"name":" "}}']) {
+    assert.deepEqual(spawnHook('PreToolUse', payload, env), {
+      status: 0, json: { decision: 'ask', reason: 'Lazyel guard could not identify the tool' }, stderr: '',
+    });
+  }
   assert.deepEqual(spawnHook('Stop', '', env), { status: 0, json: {}, stderr: '' });
   assert.deepEqual(spawnHook('PostToolUse', '{}', env), { status: 0, json: {}, stderr: '' });
 
@@ -841,6 +845,7 @@ test('repeat guard asks on the third unchanged run, resets on file change, and i
   const { box, opened } = withRun(t);
   const cli = `node "${ROOT}/bin/lazyel"`;
   const repeatFile = join(box.home, `repeat-${opened.run.id}.json`);
+  mkdirSync(join(box.dir, '.git')); // An incidental marker is not an actual Git worktree.
 
   // Same command three times without file changes -> allow, allow, ask (whitespace-normalised).
   assert.equal(pre(box, 'run_command', { CommandLine: 'npm test' }).decision, 'allow');
