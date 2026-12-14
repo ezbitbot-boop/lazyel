@@ -30,7 +30,7 @@ test('README commands from a blank profile create a verified receipt', t => {
   assert.ok(log && existsSync(join(box.workspace, log)));
 });
 
-test('public doctor CLI binds full and idle hook observations to the named session', t => {
+test('public doctor CLI binds observations from each hook event to the named session', t => {
   const box = sandbox(t);
   const env = { ...process.env, LAZYEL_HOME: box.home, LAZYEL_ADDONS_DIR: join(box.dir, 'empty-addons') };
   const run = (file, args, input) => {

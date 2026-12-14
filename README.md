@@ -220,9 +220,11 @@ Lazyel은 형제 폴더의 `lazyel.addon.json`만 읽는다. 애드온 코드를
 
 시작과 완료 시 같은 입력의 바이트를 대조한다. `refactor compare`에서 나온 변경 지문을 사람이 검토해 홈 `refactor-approvals.json`에 `{"approvals":[{"workspace":"절대 경로","pin":"변경 지문"}]}`으로 고정한 뒤에만 `refactor update <지문>`을 쓴다. 기존 기준은 보존한다. 직전 초록 검사부터 기본 두 파일까지만 바꾼다(`lz.refactorRadius` 1~16). 셸로 변경 파일을 확인할 수 없으면 파일 편집 도구를 쓴다. 영수증의 함수·중복·미참조 export 수는 정적 추정이다. 외부 소비자와 변경 주체는 추정하지 않는다.
 
-`lazyel refactor preview <파일> --before "<원래 줄>" --line N`은 위치를 미리 볼 뿐이다. 원문이 이동했거나 중복·변경된 경우 자동 적용하지 않는다.
+`lazyel refactor preview --snapshot <편집표>`은 위치를 미리 볼 뿐이다. 원문이 이동했거나 중복·변경된 경우 자동 적용하지 않는다.
 
 ## 개발
+
+아래 CLI는 로컬 합성 파일로 점검할 수 있다. `commit-msg`에는 닫힌 실행, `local-review`에는 별도로 설정한 로컬 검토기가 필요하다. `vaccinate`는 지원하는 단일 실패가 담긴 실제 TAP을 요구한다. Antigravity 입력창 명령(`/lz`, `/btw`, `/compact`, `/clear`, `/model`)과 플러그인 로드·권한 화면은 이 CLI 시험의 범위가 아니다.
 
 ```
 node bin/lazyel lint <파일>   # 글의 존재 여부·슬롭·구조 검사
