@@ -27,6 +27,8 @@ A light Antigravity plugin: one task, one worker on the cheapest adequate Gemini
 4. 플러그인을 켠 채 새 대화에서 셸 명령 하나를 시킨 뒤 `doctor`를 다시 돌린다. `hooks.fired`가 PASS면 호스트가 훅을 부른다. 계속 WARN이면 훅이 안 도는 것이다. 그때는 삭제 방지, 세션 모델 표식, 완료 확인 승인, 보류 멈춤이 없고 보호 자료 실행은 열리지 않는다.
    `hooks.model`은 마지막 `PreToolUse`에서 호스트의 `modelName` 경로를 읽었는지 따로 표시한다. 옛 기록이나 누락은 WARN이다. 다른 실행에서 본 모델은 현재 실행의 보호 등급 근거가 아니다.
 
+도구 이름을 읽을 수 없는 `PreToolUse`는 승인 요청을 반환하고 `doctor`에 입력 키 이름만 남긴다. Lazyel 훅은 호스트 권한·파일시스템 격리를 대체하지 않는다. 영수증은 로컬 기록이지 독립 서명이나 외부 작업 성공 증명은 아니다.
+
 `doctor`의 `skills.host-limit`은 두 경우를 구별한다. agy가 미리 삽입하는 스킬은 YAML 헤더를 뺀 본문이 24,000 B를 넘으면 뒤가 잘린다. 필요할 때 읽는 `SKILL.md`는 파일 전체가 800줄 또는 46,080 B를 넘으면 끝까지 보려면 추가 읽기가 필요하다. 둘 다 WARN이며 라젤 자체의 8,000 B 검사는 별개다. 플러그인 안에서 `rules/` 밖에 둔 `GEMINI.md`·`AGENTS.md`도 WARN이다.
 
 상시 문맥은 바이트로 잰다(`lazyel budget`): `rules/`의 모든 파일, 스킬마다 이름과 설명, 세션 블록. 세션 블록이 가장 길 때(표에 없는 모델 이름, 깨진 설정, 열린 실행)의 합계가 2,500 B를 넘으면 doctor의 `budget.always-on`이 FAIL이다. 호스트가 보낸 모델 이름은 60 B에서 자르고 한 줄로 만든다. 훅이 허용된 도구 호출에 글을 붙이거나(20 B 초과) Stop 알림이 300 B를 넘으면 `budget.hooks`가 FAIL이고, 8,000 B를 넘는 스킬 본문은 어느 스킬이든 `skills`가 FAIL이다.

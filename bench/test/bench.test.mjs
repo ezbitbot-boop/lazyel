@@ -96,7 +96,15 @@ test('tasks.json: every task is pinned or marked unavailable with what was searc
   assert.equal(tasksJson.tasks.find((task) => task.id === 'verdict-s120').cases.length, 12);
 });
 
-// 고정한 경로는 이 기계의 것이다. 자료가 있는 기계에서만 파일이 실제로 있는지 본다.
+test('tasks.json: all bundled synthetic corpora resolve inside this checkout', () => {
+  for (const id of ['easy-e12', 'split-s6', 'diverse-d12', 'hard-x']) {
+    const task = tasksJson.tasks.find((item) => item.id === id);
+    assert.equal(task.corpusPath, at(`corpus/${id}`));
+    assert.ok(statSync(task.corpusPath).isDirectory(), id);
+  }
+});
+
+// 외부 자료는 준비된 기계에서만 검사한다. 동봉 자료는 모든 체크아웃에서 검사한다.
 for (const task of tasksJson.tasks.filter((item) => item.available && item.corpus === 'external')) {
   // Live corpora (kind live-*) are generated on this machine just before each run (bench/mac/prep.mjs).
   const skip = (!existsSync(task.corpusPath) && 'corpus not on this machine')
