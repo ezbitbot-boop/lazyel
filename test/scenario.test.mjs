@@ -24,3 +24,27 @@ test('a pinned scenario supplements the existing test, rejects wrong output and 
   writeFileSync(fixture,'```scenario\nrun node changed.mjs\nexpect other\n```\n');
   assert.notEqual(cli(box,'check').status,0);
 });
+
+test('browserless workflow records an unavailable web step and stops before the next step', t => {
+  const box=sandbox(t), dir=join(box.workspace,'.lazyel','scenarios');
+  mkdirSync(dir,{recursive:true});
+  writeFileSync(join(dir,'flow.md'),'\x60\x60\x60scenario\nrun node early.mjs\nexpect prepared\nurl http://127.0.0.1:8400/local\nclick #continue\ntext Ready\nrun node late.mjs\nexpect finished\n\x60\x60\x60\n');
+  writeFileSync(join(box.workspace,'early.mjs'),"import {writeFileSync} from 'node:fs';writeFileSync('early','yes');console.log('prepared');");
+  writeFileSync(join(box.workspace,'late.mjs'),"import {writeFileSync} from 'node:fs';writeFileSync('late','yes');console.log('finished');");
+  const run=(...args)=>spawnSync(process.execPath,[join(ROOT,'bin/lazyel'),'scenario','run','--json',...args],{
+    cwd:box.workspace,env:{...process.env,LAZYEL_HOME:box.home,LAZYEL_HEADLESS:'1',NODE_TEST_CONTEXT:undefined,PW_TEST_CONNECT_WS_ENDPOINT:'disabled-by-policy-test'},encoding:'utf8',
+  });
+  const pending=run();
+  assert.equal(pending.status,4,pending.stderr);
+  const {pin,rows}=JSON.parse(pending.stdout);
+  assert.deepEqual(rows,[]);
+  assert.equal(existsSync(join(box.workspace,'early')),false);
+  writeFileSync(join(box.home,'scenario-approvals.json'),JSON.stringify({approvals:[{workspace:box.workspace,pin}]}));
+  const stopped=run('--pin',pin);
+  assert.equal(stopped.status,4,stopped.stderr);
+  const observed=JSON.parse(stopped.stdout).rows;
+  assert.deepEqual(observed.map(({step,type,verdict})=>[step,type,verdict]),[[1,'cli','verified'],[2,'web','inconclusive']]);
+  assert.match(observed[1].reason,/Remote browser configuration is not supported/);
+  assert.equal(existsSync(join(box.workspace,'early')),true);
+  assert.equal(existsSync(join(box.workspace,'late')),false);
+});
