@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { validate } from '../lib/schema.mjs';
 import { readSkills } from '../lib/budget.mjs';
 import { GUARDED_TOOLS } from '../lib/hooks.mjs';
@@ -118,8 +119,15 @@ test('hooks.json registers three events through one script', () => {
   assert.deepEqual(Object.keys(hooks), ['lazyel-core']);
   assert.deepEqual(Object.keys(hooks['lazyel-core']).sort(), ['PreToolUse', 'SessionStart', 'Stop']);
   assert.deepEqual(new Set(hooks['lazyel-core'].PreToolUse[0].matcher.split('|')), new Set(GUARDED_TOOLS));
-  assert.ok(statSync(join(ROOT, 'scripts/hook.mjs')).mode & 0o100);
-  assert.ok(statSync(join(ROOT, 'bin/lazyel')).mode & 0o100);
+  for (const file of ['scripts/hook.mjs', 'bin/lazyel']) {
+    const stat = statSync(join(ROOT, file));
+    assert.ok(stat.isFile());
+    // NTFS has no POSIX execute bit. Check the shipped mode in Git's index there.
+    if (process.platform === 'win32') {
+      const entry = execFileSync('git', ['ls-files', '--stage', '--', file], {cwd: ROOT, encoding: 'utf8'});
+      assert.match(entry, /^100755 /, file);
+    } else assert.ok(stat.mode & 0o100, file);
+  }
 });
 
 test('no emoji in any shipped text file', () => {
