@@ -2,10 +2,11 @@
 // Hook entry: `node ./scripts/hook.mjs <Event>`. Reads the event JSON on stdin, prints the response
 // JSON, and always exits 0: the host treats a non-zero exit as "no opinion", which would fail open.
 
-import { lstatSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { lstatSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { recordHookObservation } from '../lib/hook-observation.mjs';
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 
@@ -37,19 +38,7 @@ async function idlePreTool(input) {
   }
   // Keep doctor's real-host observation even on this dependency-free path.
   try {
-    const file = join(home, 'hooks-seen.json');
-    let seen;
-    try { seen = JSON.parse(readFileSync(file, 'utf8')); } catch { seen = {}; }
-    const version = JSON.parse(readFileSync(join(root, 'plugin.json'), 'utf8')).version;
-    const modelPath = typeof input.modelName === 'string' && input.modelName.trim() ? 'modelName' : null;
-    const previous = seen.PreToolUse;
-    if (previous?.root === root && previous.version === version && previous.modelPath === modelPath) {
-      const age = Date.now() - Date.parse(previous.at);
-      if (age >= 0 && age < 300_000) return { decision: 'allow' };
-    }
-    seen.PreToolUse = { at: new Date().toISOString(), root, version, modelPath };
-    mkdirSync(home, { recursive: true });
-    writeFileSync(file, `${JSON.stringify(seen)}\n`);
+    recordHookObservation(root, home, 'PreToolUse', input, { coalesce: true });
   } catch { /* Observability is best effort, just as in handle(). */ }
   return { decision: 'allow' };
 }

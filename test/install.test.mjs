@@ -57,7 +57,7 @@ test('clean install, then one /lz from open to 확인됨', (t) => {
   const first = run(['doctor']);
   assert.equal(first.status, 0, first.stdout);
   assert.match(first.stdout, /결과: FAIL 0/);
-  assert.match(first.stdout, /WARN  hooks\.fired +훅이 한 번도 불린 기록이 없다/);
+  assert.match(first.stdout, /WARN  hooks\.fired +현재 호스트 세션 ID 미제공/);
 
   assert.match(hook('SessionStart').injectSteps[0].systemMessage.systemMessage, /^Lazyel 0\.1\.0 \| 원석 ◆ Ne neon/);
   assert.equal(call(['verify-skill', 'init']).status, 0);
@@ -78,8 +78,9 @@ test('clean install, then one /lz from open to 확인됨', (t) => {
   assert.match(reported.stdout, /\.lazyel\/runs\/\S+\/report\.md/);
   assert.equal(hook('Stop', { terminationReason: 'NO_TOOL_CALL' }).decision, undefined);
 
-  const after = run(['doctor']);
-  assert.match(after.stdout, /PASS  hooks\.fired +등록한 훅 3개 모두 불린 기록이 있다/);
+  assert.match(run(['doctor']).stdout, /WARN  hooks\.fired/);
+  const after = run(['doctor', '--session', base.conversationId]);
+  assert.match(after.stdout, /PASS  hooks\.fired +현재 세션·작업 폴더·설치본/);
 });
 
 test('a clean core install discovers six companion contracts and routes their tasks', (t) => {
