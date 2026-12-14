@@ -354,7 +354,8 @@ test('a failing test cannot come out as 확인됨: not through a pipe, || true, 
   writeFileSync(join(box.workspace, 'v.txt'), 'bad\n');
   open(box, '테스트 고쳐 줘');
   const brief = (done) => cli(box, ['brief', '--goal', 'v ok', '--done', done, '--scope', 'v.txt']);
-  for (const done of ['node t.js | tail -5', 'node t.js || true', 'node t.js; exit 0', 'node t.js; true', "sh -c 'exit 0'", 'test 1 = 1', 'node -e 0', 'ls']) {
+  const shellExitZero = process.platform === 'win32' ? 'sh -c "exit 0"' : "sh -c 'exit 0'";
+  for (const done of ['node t.js | tail -5', 'node t.js || true', 'node t.js; exit 0', 'node t.js; true', shellExitZero, 'test 1 = 1', 'node -e 0', 'ls']) {
     const refused = brief(done);
     assert.equal(refused.code, 2, done);
     assert.match(refused.out, /^lazyel: 완료 확인 명령은 /, done);

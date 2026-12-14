@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { createHash, generateKeyPairSync, verify } from 'node:crypto';
 import { chmodSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { windowsPrivate } from '../lib/windows-private.mjs';
 
 const exec = promisify(execFile);
 const script = fileURLToPath(new URL('../bin/review.mjs', import.meta.url));
@@ -20,7 +21,7 @@ const request = { version: 1, id: 'ab'.repeat(16), runId, mode: 'verify', model,
 const put = (file, object) => writeFileSync(file, JSON.stringify(object));
 
 async function fixture(t) {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'lazyel-exchange-')));
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'lazyel-exchange-')));
   const ws = join(root, 'workspace'), home = join(root, 'operator');
   const dir = join(ws, '.lazyel', 'runs', runId, 'local-review');
   const input = join(dir, 'request.json'), output = join(dir, 'response.json');
@@ -32,7 +33,7 @@ async function fixture(t) {
   writeFileSync(key, privateKey.export({ type: 'pkcs8', format: 'pem' }), { mode: 0o600 });
   const f = { root, ws, home, dir, active, input, output, key, config, publicKey, hits: 0,
     invoke: (id = runId, operatorHome = home, workspace = ws) => exec(process.execPath, [script, workspace, id], {
-      env: { LAZYEL_HOME: operatorHome }, timeout: 10000,
+      env: { LAZYEL_HOME: operatorHome, SystemRoot: process.env.SystemRoot }, timeout: 10000,
     }) };
   const server = createServer(async (req, res) => {
     f.hits++;
@@ -62,7 +63,8 @@ test('signs the exact bound body with the synthetic operator key; no replay even
   assert.deepEqual(Object.keys(envelope).sort(), ['body', 'signature']);
   assert.deepEqual(envelope.body, body);
   assert.ok(verify(null, Buffer.from(JSON.stringify(body)), f.publicKey, Buffer.from(envelope.signature, 'base64')));
-  assert.equal(lstatSync(f.output).mode & 0o777, 0o600);
+  if (process.platform === 'win32') assert.ok(windowsPrivate(f.output));
+  else assert.equal(lstatSync(f.output).mode & 0o777, 0o600);
   assert.equal(lstatSync(f.output).nlink, 1);
   await assert.rejects(f.invoke()); rmSync(f.output); await assert.rejects(f.invoke());
   assert.equal(f.hits, 1);
@@ -88,11 +90,21 @@ test('rejects linked or insecure records and keys, symlink ancestors, and worksp
     await assert.rejects(f.invoke()); rmSync(file); renameSync(saved, file);
     linkSync(file, saved); await assert.rejects(f.invoke()); rmSync(saved);
   }
-  for (const mode of [0o644, 0o400]) { chmodSync(f.key, mode); await assert.rejects(f.invoke()); }
+  // chmod on Windows only controls the read-only attribute. Exercise the
+  // equivalent of 0644 by granting Everyone read access to the synthetic key.
+  if (process.platform === 'win32') {
+    execFileSync('icacls.exe', [f.key, '/grant', '*S-1-1-0:R']);
+    assert.equal(windowsPrivate(f.key), false);
+    await assert.rejects(f.invoke());
+    execFileSync('icacls.exe', [f.key, '/remove:g', '*S-1-1-0']);
+  } else {
+    chmodSync(f.key, 0o644); await assert.rejects(f.invoke());
+  }
+  chmodSync(f.key, 0o400); await assert.rejects(f.invoke());
   chmodSync(f.key, 0o600);
-  const moved = join(f.root, 'moved'); renameSync(f.dir, moved); symlinkSync(moved, f.dir);
+  const moved = join(f.root, 'moved'); renameSync(f.dir, moved); symlinkSync(moved, f.dir, 'dir');
   await assert.rejects(f.invoke()); rmSync(f.dir); renameSync(moved, f.dir);
-  const link = join(f.root, 'alias'); symlinkSync(f.ws, link); await assert.rejects(f.invoke(runId, f.home, link));
+  const link = join(f.root, 'alias'); symlinkSync(f.ws, link, 'dir'); await assert.rejects(f.invoke(runId, f.home, link));
   const inside = join(f.ws, 'operator'); renameSync(f.home, inside); await assert.rejects(f.invoke(runId, inside));
   assert.equal(f.hits, 0); assert.equal(existsSync(f.output), false);
 });

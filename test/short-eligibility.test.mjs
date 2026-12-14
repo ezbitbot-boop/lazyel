@@ -1,3 +1,4 @@
+import '../fixtures/isolated-git.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { chmodSync, linkSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -38,6 +39,12 @@ test('a real change is required; pre-existing unrelated work need not match HEAD
   const f = admitted(t,{prepare:f=>{f.put('notes.txt','owner edit\n'); f.put('scratch','already here');}});
   assert.equal(f.current(),false); fix(f); assert.equal(f.current(),true);
   f.put('notes.txt','committed\n'); assert.equal(f.current(),false);
+});
+
+test('a repository filter prevents checkpoints and short admission', t => {
+  const f = fixture(t, {prepare: f => f.git('config', 'filter.lfs.clean', 'git-lfs clean -- %f')});
+  assert.ok(!f.found.run.rollback);
+  assert.equal(f.plan(), null);
 });
 
 test('only one named source and one approved positive local check',t => {
@@ -82,7 +89,9 @@ for (const [name,change] of [
   ['altered opening record', f=>writeFileSync(join(f.found.dir,'tree-open.json'),'{}')],
   ['source replaced with symlink', f=>{const other=join(f.box.dir,'other'); renameSync(f.file(scope),other); symlinkSync(other,f.file(scope));}],
   ['checker linked through directory', f=>{const other=join(f.box.dir,'tests'); renameSync(f.file('test'),other); symlinkSync(other,f.file('test'),'dir');}],
-  ['checker mode changed', f=>chmodSync(f.file(checker),0o755)],
+  // Windows records the executable bit only in the index.
+  ['checker mode changed', f=>process.platform === 'win32'
+    ? f.git('update-index','--chmod=+x',checker) : chmodSync(f.file(checker),0o755)],
   ['approval removed', f=>rmSync(f.pin)],
   ['scenarios added after admission', f=>mkdirSync(f.file('.lazyel/scenarios'))],
 ]) test('before executing, refuse '+name,t => {const f=admitted(t); fix(f); change(f); assert.equal(f.current(),false);});

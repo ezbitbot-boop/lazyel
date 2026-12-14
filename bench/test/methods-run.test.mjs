@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, sep } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { grade, loadModels, parseAgentJson, parseBoard, parseIssues, parsePieces, rateKind, runBestOf, runBoardSwarm, runMethod, stagePrompt, stopFilePath, sumSessionDir, summarizeLz, summarizeMethods } from '../lib/methods-run.mjs';
@@ -972,7 +972,7 @@ test('runBoardSwarm runs workers concurrently in separate copies, blocks mustNot
   assert.equal(seenSessionDirs.length, 5);
   assert.equal(new Set(seenSessionDirs).size, 5);
   for (const s of seenSessionDirs) {
-    assert.equal(s.startsWith(`${caseFolder}.omp-sessions/`), true);
+    assert.equal(s.startsWith(`${caseFolder}.omp-sessions${sep}`), true);
   }
 
   // Two workers overlapped in time and used separate copies.
