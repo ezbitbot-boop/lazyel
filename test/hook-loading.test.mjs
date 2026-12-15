@@ -27,9 +27,18 @@ function measured(t, name, args, { marker, lastUserInput } = {}) {
   return { decision: JSON.parse(run.stdout).decision, files };
 }
 
-test('idle read loads only diagnostics; ordinary shell also loads its destructive guard', t => {
-  assert.deepEqual(measured(t, 'read_file', {}), { decision: 'allow', files: ['lib/hook-observation.mjs'] });
-  assert.deepEqual(measured(t, 'run_command', { CommandLine: 'git status' }), { decision: 'allow', files: ['lib/hook-observation.mjs', 'lib/guards/destructive.mjs'] });
+test('idle read and shell load the same policy entry point', t => {
+  for (const [name, args, verdict] of [
+    ['read_file', { Path: 'notes.txt' }, 'allow'],
+    ['read_file', {}, 'ask'],
+    ['run_command', { CommandLine: 'git status' }, 'allow'],
+    ['run_command', {}, 'ask'],
+  ]) {
+    const actual = measured(t, name, args);
+    assert.equal(actual.decision, verdict, name);
+    assert.ok(actual.files.includes('lib/hooks.mjs'));
+    assert.ok(actual.files.includes('lib/guards/destructive.mjs'));
+  }
 });
 
 test('either open marker and Lazyel CLI select full handling; multi-request deny precedes idle read', t => {
@@ -40,7 +49,7 @@ test('either open marker and Lazyel CLI select full handling; multi-request deny
   assert.equal(measured(t, 'read_file', {}, { lastUserInput: '/lz one\n/lz two' }).decision, 'deny');
 });
 
-test('both entry paths coalesce recent matching observations but refresh stale or changed ones', t => {
+test('read and write events coalesce recent matching observations but refresh stale or changed ones', t => {
   const box = sandbox(t);
   const file = join(box.home, 'hooks-seen.json');
   for (const name of ['read_file', 'edit_file']) {
@@ -61,4 +70,13 @@ test('both entry paths coalesce recent matching observations but refresh stale o
     writeFileSync(file, JSON.stringify({ PreToolUse: { ...initial, at: stale } }));
     assert.notEqual(call('model').at, stale);
   }
+});
+
+test('recognized tool payloads ask instead of treating incomplete input as a known effect', t => {
+  for (const [name, args] of [
+    ['read_file', { StartLine: '1' }],
+    ['view_file', { Path: 'notes.txt', AbsolutePath: null }],
+    ['write_file', { Path: 'notes.txt', AbsolutePath: null, Content: 'sample' }],
+    ['run_command', { CommandLine: ['git', null] }],
+  ]) assert.equal(measured(t, name, args).decision, 'ask', name);
 });
