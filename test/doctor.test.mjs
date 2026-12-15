@@ -177,21 +177,34 @@ test('doctor distinguishes the on-demand file read from preloaded Markdown', (t)
   assert.match(check(padded + 'x').message, /ulw.*46081 B/);
 });
 
-test('hook firing is read from what the hooks left behind, never assumed', (t) => {
+test('hook firing counts only fresh events from this installation, workspace and session', t => {
   const box = sandbox(t);
-  const fired = () => runDoctor({ home: box.home, workspace: box.workspace }).checks.filter((check) => ['hooks.shape', 'hooks.fired', 'hooks.copy'].includes(check.id));
-  assert.deepEqual(fired().map((check) => [check.id, check.level]), [['hooks.shape', 'PASS'], ['hooks.fired', 'WARN']]);
-  assert.match(fired()[1].message, /한 번도 불린 기록이 없다/);
+  const sessionId = 'synthetic-current';
+  const fired = (extra = {}) => runDoctor({ home: box.home, workspace: box.workspace, sessionId, ...extra })
+    .checks.find(check => check.id === 'hooks.fired');
+  assert.equal(fired().level, 'WARN');
 
   const env = { LAZYEL_HOME: box.home };
-  handle('SessionStart', { cwd: box.workspace }, env);
-  assert.match(fired()[1].message, /불린 기록이 없는 훅: PreToolUse, Stop/);
-  handle('PreToolUse', { cwd: box.workspace, toolCall: { name: 'run_command', args: { CommandLine: 'ls' } } }, env);
-  handle('Stop', { cwd: box.workspace }, env);
-  assert.deepEqual(fired().map((check) => [check.id, check.level]), [['hooks.shape', 'PASS'], ['hooks.fired', 'PASS']]);
+  const input = { cwd: box.workspace, conversationId: sessionId };
+  handle('SessionStart', input, env);
+  assert.match(fired().message, /PreToolUse, Stop/);
+  handle('PreToolUse', { ...input, toolCall: { name: 'run_command', args: { CommandLine: 'ls' } } }, env);
+  handle('Stop', input, env);
+  assert.equal(fired().level, 'PASS');
+  for (const extra of [{ sessionId: undefined }, { sessionId: 'elsewhere' }, { workspace: box.dir }]) {
+    assert.equal(fired(extra).level, 'WARN');
+  }
 
-  writeFileSync(join(box.home, 'hooks-seen.json'), JSON.stringify(Object.fromEntries(['SessionStart', 'PreToolUse', 'Stop'].map((event) => [event, { at: '2026-12-08T00:00:00Z', root: '/elsewhere/lazyel' }]))));
-  assert.match(fired().find((check) => check.id === 'hooks.copy').message, /\/elsewhere\/lazyel/);
+  const file = join(box.home, 'hooks-seen.json');
+  const current = JSON.parse(readFileSync(file, 'utf8'));
+  for (const change of [{ root: '/elsewhere/lazyel' }, { build: 'old-build' },
+    { at: '2000-01-01T00:00:00Z' }, { at: '2999-01-01T00:00:00Z' }, { session: undefined }]) {
+    writeFileSync(file, JSON.stringify({ ...current, Stop: { ...current.Stop, ...change } }));
+    assert.equal(fired().level, 'WARN', JSON.stringify(change));
+  }
+  handle('PreToolUse', { ...input, conversationId: 'next', toolCall: { name: 'run_command', args: { CommandLine: 'ls' } } }, env);
+  assert.notEqual(JSON.parse(readFileSync(file, 'utf8')).PreToolUse.session, current.PreToolUse.session);
+  assert.doesNotMatch(readFileSync(file, 'utf8'), /synthetic-current/);
 });
 
 test('always-loaded core text stays inside the 2,500 B budget', () => {

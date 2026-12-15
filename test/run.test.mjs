@@ -17,6 +17,7 @@ const HEAVY = '저장소 전반을 리팩터링해 줘';
 const RISKY = '결제 모듈을 운영 서버에 배포해 줘';
 const PII = '고객 명단에서 주민등록번호를 마스킹해 줘';
 const BRIEF = { goal: '테스트가 통과한다', done: [{ cmd: 'node --test', expect: 0 }], scope: 'src/' };
+const shellArg = text => process.platform === 'win32' ? '"' + text + '"' : "'" + text + "'";
 
 const steps = (found) => readFileSync(join(found.dir, 'steps.jsonl'), 'utf8').trim().split('\n').map((line) => JSON.parse(line));
 
@@ -71,9 +72,10 @@ test('light task: no question, no subagent, verified by receipt, closed with a r
   const { report } = reportRun(ctx, { did: ['파서의 경계 조건을 고쳤다'] });
   assert.equal(report.outcome.word, '확인됨');
   assert.match(report.text, /^◆ neon \| 확인됨 ✓ \| .*확인 1회\n# \/lz 보고 /);
-  assert.doesNotMatch(report.text, /^할 일: 없음$/m);
+  assert.doesNotMatch(report.summary, /^할 일: 없음$/m);
+  assert.match(report.text, /^할 일: 없음$/m);
   assert.match(report.text, /영수증:\n- 완료 확인 1: `node --test` → 종료 0 \(기대 0\), 확인됨, 로그 \.lazyel\/runs\/.+\/logs\/check-1\.log/);
-  assert.match(report.text, /독립 확인: 필요 없음 \(위험 낮음\)\n기계 확인: 존재 0개 중 0개 없음, 슬롭 0건/);
+  assert.match(report.text, /독립 확인: 필요 없음 \(위험 낮음\)\n승급: 없음\n폴백·생략: 없음\n기계 확인: 존재 0개 중 0개 없음, 슬롭 0건/);
   assert.doesNotMatch(report.text, /^방식:/m);
   assert.match(report.text, /견적: 예상 주간 풀 .*\[가정값.*실제 사용량은 모른다\n적용: lz /);
 
@@ -173,7 +175,10 @@ test('the brief refuses checks that change things, wrap the agent CLI, or run lo
   assert.throws(brief('rm -rf ~ && npm test'), /완료 확인 명령은 검사만 한다/);
   assert.throws(brief('git push --force'), /완료 확인 명령은 검사만 한다/);
   assert.throws(brief('agy -p "run the tests"'), /agy를 감싸지 않는다/);
-  assert.throws(brief("'agy' --version"), /agy를 감싸지 않는다/);
+  const quotedAgy = "'agy' --version";
+  assert.throws(brief(shellArg('agy') + ' --version'), /agy를 감싸지 않는다/);
+  assert.throws(() => screenDoneCommand(quotedAgy, ctx, { platform: 'linux' }), /agy를 감싸지 않는다/);
+  assert.throws(() => screenDoneCommand(quotedAgy, ctx, { platform: 'win32' }), /작은따옴표를 쓰지 않는다/);
   assert.throws(brief('npm test && timeout 60 agy -p "check it"'), /agy를 감싸지 않는다/);
   assert.throws(() => writeBrief(ctx, { ...BRIEF, goal: 'x'.repeat(1500) }), /1400 B 이하의 5줄/);
   assert.throws(() => writeBrief(ctx, { goal: 'x', scope: 'y' }), /완료 확인 명령\(--done\)이 있어야 한다/);
@@ -564,12 +569,12 @@ test('a done check that passes by construction is refused', (t) => {
   const { ctx } = started(t, { brief: null });
   const always = [
     'true', 'echo done', 'exit 0', ': && echo ok', 'printf ok', 'ls', 'ls -la', 'test 1 = 1', '[ a = a ]',
-    'node -e 0', 'python3 -c pass', 'node -e "process.exit(0)"', "sh -c 'exit 0'", 'bash -c "true && echo ok"', '! false',
+    'node -e 0', 'python3 -c pass', 'node -e "process.exit(0)"', 'sh -c ' + shellArg('exit 0'), 'bash -c "true && echo ok"', '! false',
   ];
   for (const cmd of always) {
     assert.throws(() => writeBrief(ctx, { ...BRIEF, done: [{ cmd, expect: 0 }] }), /늘 통과하는 명령/, cmd);
   }
-  for (const cmd of ['test -s out.md', 'ls out.md', '[ -f out.md ]', 'test "$(node sum.mjs 2 2)" = 4', "sh -c 'node t.js && echo ok'"]) {
+  for (const cmd of ['test -s out.md', 'ls out.md', '[ -f out.md ]', 'test "$(node sum.mjs 2 2)" = 4', 'sh -c ' + shellArg('node t.js && echo ok')]) {
     assert.doesNotThrow(() => screenDoneCommand(cmd, ctx), cmd);
   }
   assert.equal(writeBrief(ctx, { ...BRIEF, done: [{ cmd: 'test -s out.md && echo ok', expect: 0 }] }).status, 'briefed');
@@ -577,12 +582,15 @@ test('a done check that passes by construction is refused', (t) => {
 
 test('a done check may hold code the guard cannot read, but not a delete or a root', (t) => {
   const { ctx } = started(t, { brief: null });
+  const nodeRequire = "node -e \"require('./t.js')\"";
   // A person sees every done command in the hook before it first runs, so inline code may be a check.
-  for (const cmd of ['python3 -c "import app; assert app.total() == 4"', 'node -e "require(\'./t.js\')"', 'test "$(wc -l < out.md)" -gt 3']) {
-    assert.doesNotThrow(() => screenDoneCommand(cmd, ctx), cmd);
+  for (const cmd of ['python3 -c "import app; assert app.total() == 4"', nodeRequire, 'test "$(wc -l < out.md)" -gt 3']) {
+    assert.doesNotThrow(() => screenDoneCommand(cmd, ctx, { platform: 'linux' }), cmd);
   }
+  assert.throws(() => screenDoneCommand(nodeRequire, ctx, { platform: 'win32' }), /작은따옴표를 쓰지 않는다/);
   for (const cmd of ["python3 -c \"import shutil; shutil.rmtree('/')\"", 'node t.js && rm -rf ~', 'git reset --hard && node t.js', 'node -e "require(\'os\').homedir()"']) {
-    assert.throws(() => screenDoneCommand(cmd, ctx), /완료 확인 명령은 검사만 한다. 막은 이유/, cmd);
+    assert.throws(() => screenDoneCommand(cmd, ctx, { platform: 'linux' }), /완료 확인 명령은 검사만 한다. 막은 이유/, cmd);
+    if (cmd.includes("'")) assert.throws(() => screenDoneCommand(cmd, ctx, { platform: 'win32' }), /작은따옴표를 쓰지 않는다/);
   }
 });
 
@@ -592,7 +600,7 @@ test('a done check cannot be turned upside down or wrapped so that failing passe
   for (const cmd of ['! node t.js', '! grep -q TODO src/a.js', 'npm test && ! node t.js']) {
     assert.throws(() => screenDoneCommand(cmd, ctx), /실패를 통과로 뒤집는다.*--expect/, cmd);
   }
-  assert.throws(() => screenDoneCommand("npm exec -c 'node t.js || true'", ctx), /\|\| 는 앞 명령의 실패를 통과로 바꾼다/);
+  assert.throws(() => screenDoneCommand('npm exec -c ' + shellArg('node t.js || true'), ctx), /\|\| 는 앞 명령의 실패를 통과로 바꾼다/);
   assert.throws(() => screenDoneCommand('xargs true', ctx), /늘 통과하는 명령/);
 });
 
@@ -609,7 +617,7 @@ test('a done check cannot be shaped so that a failing command ends as exit 0', (
   refused('if node t.js; then true; fi', /마지막 명령의 종료 코드만/);
   refused('node t.js &', /종료 코드를 남기지 않는다/);
   refused('node t.js & exit 0', /종료 코드를 남기지 않는다/);
-  refused("sh -c 'node t.js; exit 0'", /마지막 명령의 종료 코드만/);
+  refused('sh -c ' + shellArg('node t.js; exit 0'), /마지막 명령의 종료 코드만/);
   refused('bash -c "node t.js | tail -5"', /파이프는/);
   refused('eval "node t.js || true"', /\|\| 는/);
   refused('timeout 60 sh -c "node t.js || :"', /\|\| 는/);
@@ -663,10 +671,22 @@ test('cutting receipts off the end of the record is detected like editing one', 
 
 test('a check that could not start, or was killed, says nothing about the work', (t) => {
   for (const exit of [126, 127, 137, 143]) {
+    const [posixVerdict, posixReason] = judgeExit({ exit, signal: null, timedOut: false, error: null }, 0, 600, 'linux');
+    assert.equal(posixVerdict, 'inconclusive');
+    assert.match(posixReason, new RegExp(`종료 ${exit}`));
     const { ctx } = started(t, { exec: fakeExec([{ exit }]) });
     const [step] = checkRun(ctx).results;
-    assert.deepEqual([exit, step.verdict], [exit, 'inconclusive']);
-    assert.match(step.reason, new RegExp(`종료 ${exit}`));
+    const verdict = process.platform === 'win32' && exit > 128 ? 'failed' : 'inconclusive';
+    assert.deepEqual([exit, step.verdict], [exit, verdict]);
+    if (verdict === 'inconclusive') assert.match(step.reason, new RegExp(`종료 ${exit}`));
+    else assert.equal(step.reason, undefined);
+  }
+  const { ctx } = started(t, { exec: fakeExec([{ exit: 9009 }]) });
+  const [step] = checkRun(ctx).results;
+  if (process.platform === 'win32') {
+    assert.deepEqual([step.verdict, step.reason], ['inconclusive', '확인 명령을 실행하지 못했다 (종료 9009)']);
+  } else {
+    assert.deepEqual([step.verdict, step.reason], ['inconclusive', '신호로 끝난 것으로 보인다 (종료 9009)']);
   }
   const expected = started(t, { exec: fakeExec([{ exit: 127 }]), brief: { ...BRIEF, done: [{ cmd: 'node probe.js', expect: 127 }] } });
   assert.equal(checkRun(expected.ctx).results[0].verdict, 'verified');
@@ -869,16 +889,17 @@ test('checking again after the change gives a receipt for the new tree', (t) => 
   assert.equal(reportRun(ctx).report.outcome.word, '확인됨');
 });
 
-test('what the check itself writes does not void its own receipt', (t) => {
+test('a workspace write by the check prevents verification until a stable rerun', (t) => {
   const box = sandbox(t);
   const exec = (cmd, { cwd }) => {
-    writeFileSync(join(cwd, 'junit.xml'), `<testsuite time="${Math.random()}"/>`);
+    if (!existsSync(join(cwd, 'junit.xml'))) writeFileSync(join(cwd, 'junit.xml'), '<testsuite/>');
     return { exit: 0, signal: null, timedOut: false, error: null, output: '', ms: 1 };
   };
   const ctx = context(box, { model: NEON, realTree: true, exec });
   openRun(ctx, { task: LIGHT });
   writeBrief(ctx, BRIEF);
-  checkRun(ctx);
+  assert.equal(checkRun(ctx).results[0].verdict, 'inconclusive');
+  assert.equal(checkRun(ctx).results[0].verdict, 'verified');
   assert.equal(reportRun(ctx).report.outcome.word, '확인됨');
 });
 
@@ -887,7 +908,7 @@ test('a receipt for another command, or with no tree behind it, is not proof', (
   checkRun(none.ctx);
   const first = reportRun(none.ctx).report;
   assert.equal(first.outcome.word, '판정불가');
-  assert.match(first.text, /작업 폴더가 너무 커서 영수증을 지금 상태에 묶지 못했다/);
+  assert.match(first.text, /검사 대상 지문을 확인할 수 없다/);
 
   // The same failing command on the same tree is still one attempt when the tree is listed by content.
   const box = sandbox(t);
@@ -1115,4 +1136,28 @@ test('stageProgress requires receipts for bestOf or multi-worker/subagent single
     stageProgress({ method: { name: 'omp-orchestrate', stages: [{ part: 'execute', subagents: 2 }] } }, []),
     { name: 'omp-orchestrate', recorded: 0, total: 1, missing: ['execute'] },
   );
+});
+
+test('each check only attests to an unchanged subject, including during a multi-check round', t => {
+  const { box, ctx } = started(t, {
+    brief: { ...BRIEF, done: [BRIEF.done[0], { cmd: 'node --version', expect: 0 }] },
+    realTree: true,
+    exec: (() => {
+      let checks = 0;
+      return () => {
+        if (++checks === 2) writeFileSync(join(box.workspace, 'subject.txt'), 'revised');
+        return { exit: 0, output: '', ms: 1 };
+      };
+    })(),
+  });
+  writeFileSync(join(box.workspace, 'subject.txt'), 'original');
+  const first = checkRun(ctx);
+  assert.deepEqual(first.results.map(r => r.verdict), ['verified', 'inconclusive']);
+  assert.equal(first.results[0].fingerprint, first.results[1].fingerprintBefore);
+  assert.equal(first.results[1].fingerprint, null);
+  assert.equal(first.run.state, 'working');
+  const second = checkRun(ctx);
+  assert.deepEqual(second.results.map(r => r.verdict), ['verified', 'verified']);
+  assert.equal(second.results[0].fingerprint, second.results[1].fingerprint);
+  assert.equal(second.results[0].fingerprint, second.results[0].fingerprintBefore);
 });
