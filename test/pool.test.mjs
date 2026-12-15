@@ -3,13 +3,18 @@ import assert from 'node:assert/strict';
 import { loadConfig } from '../lib/config.mjs';
 import { SAVINGS, appendLedger, estimatePool, poolGuard, readPool, writePool } from '../lib/pool.mjs';
 import { sandbox } from '../fixtures/kit.mjs';
-import { openSync, closeSync, readFileSync } from 'node:fs';
+import { closeSync, linkSync, openSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 test('a reader opened before a pool update sees the original complete record', t => {
   const {home} = sandbox(t);
   writePool(home, 35);
-  const fd = openSync(join(home,'pool.json'),'r');
+  // NTFS refuses to replace a pathname while that pathname is open. A hard
+  // link gives the reader the same inode snapshot while allowing the published
+  // pool.json name to be atomically replaced on Windows.
+  const reader = process.platform === 'win32' ? join(home, 'pool-reader.json') : join(home, 'pool.json');
+  if (process.platform === 'win32') linkSync(join(home, 'pool.json'), reader);
+  const fd = openSync(reader,'r');
   try {
     writePool(home, 55);
     assert.equal(JSON.parse(readFileSync(fd)).remainingPercent, 35);
