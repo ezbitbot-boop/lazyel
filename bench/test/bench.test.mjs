@@ -105,11 +105,9 @@ test('tasks.json: all bundled synthetic corpora resolve inside this checkout', (
 });
 
 // 외부 자료는 준비된 기계에서만 검사한다. 동봉 자료는 모든 체크아웃에서 검사한다.
-for (const task of tasksJson.tasks.filter((item) => item.available && item.corpus === 'external')) {
-  // Live corpora (kind live-*) are generated on this machine just before each run (bench/mac/prep.mjs).
-  const skip = (!existsSync(task.corpusPath) && 'corpus not on this machine')
-    || (String(task.kind).startsWith('live-') && 'generated just before each run');
-  test(`tasks.json: pinned files of ${task.id} exist on this machine`, { skip }, () => {
+for (const task of tasksJson.tasks.filter((item) => process.env.LAZYEL_TEST_LIVE === '1' && item.available && item.corpus === 'external')) {
+  // A requested live run requires its real materials; default coverage uses reducedExternal below.
+  test(`tasks.json: pinned files of ${task.id} exist on this machine`, () => {
     for (const item of task.cases) {
       assert.ok(statSync(join(task.corpusPath, item.promptFile ?? task.promptFile)).isFile(), `${item.id}: prompt`);
       for (const rule of item.copy) assert.ok(statSync(join(task.corpusPath, rule.from)).isDirectory(), `${item.id}: ${rule.from}`);

@@ -2,47 +2,6 @@
 // Hook entry: `node ./scripts/hook.mjs <Event>`. Reads the event JSON on stdin, prints the response
 // JSON, and always exits 0: the host treats a non-zero exit as "no opinion", which would fail open.
 
-import { lstatSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { recordHookObservation } from '../lib/hook-observation.mjs';
-
-const root = dirname(dirname(fileURLToPath(import.meta.url)));
-
-// Only absence proves an idle workspace. A stale pointer, symlink, or inaccessible
-// parent must go through findOpen and its normal cleanup/error handling.
-function absent(path) {
-  try { return !lstatSync(path, { throwIfNoEntry: false }); }
-  catch { return false; }
-}
-
-async function idlePreTool(input) {
-  const name = input?.toolCall?.name;
-  if (!['view_file', 'read_file', 'run_command'].includes(name)) return null;
-  // Multiple slash requests have a higher-priority gate, even on reads.
-  if (String(input.lastUserInput ?? '').includes('/lz') || String(input.lastUserInput ?? '').includes('/ulw')) return null;
-  const home = process.env.LAZYEL_HOME ? resolve(process.env.LAZYEL_HOME) : join(homedir(), '.lazyel');
-  const cwd = input.cwd || input.workspacePaths?.[0];
-  if (cwd && typeof cwd !== 'string') return null;
-  if (!absent(join(home, 'open-run.json')) || (cwd && !absent(resolve(cwd, '.lazyel/open.json')))) return null;
-  if (name === 'run_command') {
-    const line = input.toolCall.args?.CommandLine;
-    // Literal reader invocations only: no redirections, environment, wrappers,
-    // subcommands with variable effects, or other syntax needing the full policy.
-    if (typeof line !== 'string' || !/^(?:git status|(?:ls|cat|head|tail|wc|stat)(?: [a-zA-Z0-9._/-]+)*)$/.test(line)
-        || /[\r\n]|LAZYEL_|\bagy\b/.test(line)
-        || (input.workspacePaths != null && !(Array.isArray(input.workspacePaths) && input.workspacePaths.every(p => typeof p === 'string')))) return null;
-    const { assessCommand } = await import('../lib/guards/destructive.mjs');
-    if (assessCommand(line, { cwd, workspaces: input.workspacePaths }).decision !== 'allow') return null;
-  }
-  // Keep doctor's real-host observation even on this dependency-free path.
-  try {
-    recordHookObservation(root, home, 'PreToolUse', input, { coalesce: true });
-  } catch { /* Observability is best effort, just as in handle(). */ }
-  return { decision: 'allow' };
-}
-
 const event = process.argv[2] ?? '';
 const fallback = event === 'PreToolUse' ? { decision: 'ask', reason: 'Lazyel guard could not load' } : {};
 
@@ -100,11 +59,8 @@ try {
     const why = cut === 'size' ? `${MAX_BYTES / 1024 / 1024} MiB를 넘었다` : `${WAIT_MS / 1000}초 안에 끝나지 않았다`;
     output = event === 'PreToolUse' ? { decision: 'ask', reason: `Lazyel: 훅 입력이 ${why}. 이 호출은 사람이 확인한다` } : {};
   } else {
-    output = event === 'PreToolUse' ? await idlePreTool(input) : null;
-    if (!output) {
-      const { handle } = await import('../lib/hooks.mjs');
-      output = handle(event, input ?? {}, process.env);
-    }
+    const { handle } = await import('../lib/hooks.mjs');
+    output = handle(event, input ?? {}, process.env);
   }
 } catch {
   output = fallback;

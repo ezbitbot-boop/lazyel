@@ -13,7 +13,7 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs';
-import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { classify } from '../../lib/classify.mjs';
 import { loadCore } from '../../lib/config.mjs';
@@ -975,7 +975,7 @@ export async function runBoardSwarm({
   const boardPath = join(boardDir, 'board.jsonl');
   mkdirSync(boardDir, { recursive: true });
   writeFileSync(boardPath, '');
-  const boardRel = root ? relative(root, boardPath) : relative(dirname(boardDir), boardPath);
+  const boardRel = (root ? relative(root, boardPath) : relative(dirname(boardDir), boardPath)).split(sep).join('/');
   const postBoard = (from, to, text) => {
     appendFileSync(boardPath, `${JSON.stringify({ ts: new Date().toISOString(), from, to, text })}\n`);
   };
