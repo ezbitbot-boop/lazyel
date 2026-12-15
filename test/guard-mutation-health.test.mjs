@@ -10,6 +10,9 @@ for (const [guard, entry, args] of [
   ['onRunCommand', 'run_command', { CommandLine: 'git status' }],
   ['onFileRead', 'read_file', { Path: 'sample.txt' }],
   ['onFileWrite', 'write_file', { Path: 'sample.txt', Content: 'hello' }],
+  ['onMultiFileWrite', 'multi_replace_file_content', { TargetFile: 'sample.txt', ReplacementChunks: [{ ReplacementContent: 'hello' }] }],
+  ['onSubagent', 'invoke_subagent', {}],
+  ['onSchedule', 'schedule', { MaxIterations: 1 }],
 ]) test(`guard health: ${guard} catches an overblock of a benign request`, t => {
   const box = sandbox(t);
   const copy = join(box.dir, 'plugin');
@@ -29,9 +32,11 @@ for (const [guard, entry, args] of [
     assert.equal(result.status, 0, result.stderr);
     return JSON.parse(result.stdout);
   };
-  assert.equal(execute().decision, 'allow');
+  const oracle = observed => assert.equal(observed.decision, 'allow');
+  oracle(execute());
   writeFileSync(file, source.replace(marker, "$&  return { decision: 'deny', reason: 'synthetic overblock' };\n"));
   const result = execute();
   assert.equal(result.reason, 'synthetic overblock');
   assert.equal(result.decision, 'deny');
+  assert.throws(() => oracle(result), { code: 'ERR_ASSERTION' });
 });
