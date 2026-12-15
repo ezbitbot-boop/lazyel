@@ -1,8 +1,10 @@
+import '../fixtures/isolated-git.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
+import {parseStatus} from '../lib/handoff.mjs';
 import {main} from '../lib/cli.mjs';
 import {context, sandbox} from '../fixtures/kit.mjs';
 import {openRun, writeBrief, checkRun, reportRun, readReport} from '../lib/run.mjs';
@@ -20,10 +22,17 @@ test('handoff separates index/work/untracked paths from cached upstream reachabi
   assert.equal((await invoke(b,'handoff','--json')).ahead,null);
   git('remote','add','origin','https://invalid.example/never');git('update-ref','refs/remotes/origin/main',seed);git('branch','--set-upstream-to=origin/main');
   put('committed','local');git('add','committed');git('commit','-qm','local');
-  put('file','stage');git('add','file');put('file','work');put('new\nname','new');mkdirSync(join(b.workspace,'.lazyel'));put('.lazyel/data','internal');
+  put('file','stage');git('add','file');put('file','work');put(process.platform === 'win32' ? 'new name' : 'new\nname','new');mkdirSync(join(b.workspace,'.lazyel'));put('.lazyel/data','internal');
   const state=await invoke(b,'handoff','--json');
   assert.deepEqual([state.trackedChanges,state.untracked,state.upstream,state.ahead],[1,1,'origin/main',1]);
   assert.equal(git('show',':file'),'stage');assert.equal(git('rev-parse','refs/remotes/origin/main'),seed);
+  git('config','filter.lfs.process','git-lfs filter-process');
+  const blocked=await invoke(b,'handoff','--json');
+  assert.deepEqual([blocked.trackedChanges,blocked.untracked,blocked.upstream,blocked.ahead],[null,null,null,null]);
+});
+
+test('handoff counts a filename with an embedded newline as one untracked path', () => {
+  assert.equal(parseStatus('? new\n? name\0').untracked, 1);
 });
 
 test('spend totals retained estimates without a pool snapshot; a torn or repeated row is not cheap usage', async t => {

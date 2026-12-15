@@ -25,6 +25,16 @@ function cli(box, args, env = {}) {
   return code instanceof Promise ? code.then(result) : result(code);
 }
 
+// Compact success must link to the complete audited CLI report.
+function reportText(box, result) {
+  const link = /\.lazyel\/runs\/([\w-]+)\/report\.md/.exec(result.out);
+  if (!link || !/^◆.+확인됨 ✓/m.test(result.out) || /\n결과:/.test(result.out)) return result.out;
+  assert.match(result.out, /영수증: [1-9]\d*개 확인/);
+  const archive = cli(box, ['report', link[1]]);
+  assert.equal(archive.code, 0, archive.out);
+  return archive.out;
+}
+
 // `lazyel open` as it runs under the host: the hook has just noted the session model for this call.
 function open(box, task, model = NEON, env = {}) {
   mark(box, 'open', model);
@@ -344,7 +354,8 @@ test('a failing test cannot come out as 확인됨: not through a pipe, || true, 
   writeFileSync(join(box.workspace, 'v.txt'), 'bad\n');
   open(box, '테스트 고쳐 줘');
   const brief = (done) => cli(box, ['brief', '--goal', 'v ok', '--done', done, '--scope', 'v.txt']);
-  for (const done of ['node t.js | tail -5', 'node t.js || true', 'node t.js; exit 0', 'node t.js; true', "sh -c 'exit 0'", 'test 1 = 1', 'node -e 0', 'ls']) {
+  const shellExitZero = process.platform === 'win32' ? 'sh -c "exit 0"' : "sh -c 'exit 0'";
+  for (const done of ['node t.js | tail -5', 'node t.js || true', 'node t.js; exit 0', 'node t.js; true', shellExitZero, 'test 1 = 1', 'node -e 0', 'ls']) {
     const refused = brief(done);
     assert.equal(refused.code, 2, done);
     assert.match(refused.out, /^lazyel: 완료 확인 명령은 /, done);
@@ -468,7 +479,7 @@ test('implementation briefs reject already-green checks before starting work; a 
   assert.equal(cli(box, ['brief', '--goal', 'x', '--done', 'node t.js', '--scope', 'x']).code, 2);
   const reported = cli(box, ['report', '--did', 'v.txt를 고쳤다']);
   assert.equal(reported.code, 0, reported.out);
-  assert.match(reported.out, /\n결과: 확인됨\n/);
+  assert.match(reportText(box, reported), /\n결과: 확인됨\n/);
 
   // A task that is not a fix (no implement kind) runs no baseline.
   const box3 = sandbox(t);
@@ -699,8 +710,8 @@ test('a sourced investigation cannot close as verified on a file-presence check 
       assert.equal(cli(box, ['stage', 'source-audit', '--audit-id', ticket, '--receipt', 'report.md: 두 원본과 수치·한계 대조']).code, 0);
     }
     const result = cli(box, ['finish']);
-    assert.match(result.out, audited ? /결과: 확인됨/ : /결과: 판정불가/);
-    if (audited) assert.match(result.out, /출처 하한 미추출.*호스트 하한 미추출/, 'do not present missing minima as zero requirements');
+    assert.match(reportText(box, result), audited ? /결과: 확인됨/ : /결과: 판정불가/);
+    if (audited) assert.match(reportText(box, result), /출처 하한 미추출.*호스트 하한 미추출/, 'do not present missing minima as zero requirements');
   }
 });
 
@@ -735,7 +746,7 @@ test('citation audit returns a deficient draft just once and only accepts a re-a
     assert.equal(second.code, repair ? 0 : 3, second.out);
     if (!repair) assert.notEqual(stage('research', 'c-1').code, 0, 'no third research cycle');
     const result = cli(box, ['finish']);
-    assert.match(result.out, repair ? /결과: 확인됨/ : /결과: 판정불가/);
+    assert.match(reportText(box, result), repair ? /결과: 확인됨/ : /결과: 판정불가/);
   }
 });
 
@@ -757,7 +768,7 @@ test('a red-to-green heading check does not vouch for a hard guide’s API examp
   writeFileSync(join(box.workspace, 'guide.md'), '# Usage\nCall `nack(currentJob)`.\n');
   const fixed = cli(box, ['finish']);
   assert.equal(fixed.code, 0, fixed.out);
-  assert.match(fixed.out, /결과: 확인됨/);
+  assert.match(reportText(box, fixed), /결과: 확인됨/);
 });
 
 test('a hard guide must cover declared CLI defaults in the requested document even after its heading check passes', (t) => {
@@ -789,7 +800,7 @@ test('a hard guide must cover declared CLI defaults in the requested document ev
     }
     const closed = cli(box, [repair ? 'finish' : 'report']);
     assert.equal(closed.code, 0, closed.out);
-    assert.match(closed.out, repair ? /결과: 확인됨/ : /결과: 판정불가/);
+    assert.match(reportText(box, closed), repair ? /결과: 확인됨/ : /결과: 판정불가/);
     if (!repair) assert.match(closed.out, /문서 필수 항목[^\n]*--jobs/);
   }
 });
@@ -906,8 +917,8 @@ test('stage CLI records valid method stage, rejects unknown parts with exit 2, a
   const rep = cli(box, ['report']);
   assert.equal(rep.code, 0);
   assert.doesNotMatch(rep.out, /^방식:/m);
-  assert.match(rep.out, /- 방식 단계 execute: check\.mjs/);
-  assert.match(rep.out, /확인하지 못한 것: 없음/);
+  assert.match(reportText(box, rep), /- 방식 단계 execute: check\.mjs/);
+  assert.match(reportText(box, rep), /확인하지 못한 것: 없음/);
 });
 
 test('headless open skips the ask on a heavy task, records headless default, and still stops on pool stop line', (t) => {
@@ -1385,8 +1396,8 @@ test('doc with unfound symbol returns exit 4 once, then closes with 문서 식�
   assert.equal(cli(boxReal, ['check']).code, 0);
   const okReal = cli(boxReal, ['report', '--did', 'doc.md를 썼다']);
   assert.equal(okReal.code, 0, okReal.out);
-  assert.match(okReal.out, /\n결과: 확인됨\n/);
-  assert.doesNotMatch(okReal.out, /문서 식별자/);
+  assert.match(reportText(boxReal, okReal), /\n결과: 확인됨\n/);
+  assert.doesNotMatch(reportText(boxReal, okReal), /문서 식별자/);
 
   // Path-like span alone does not trigger doc-symbols.
   const boxPath = sandbox(t);
@@ -1397,8 +1408,8 @@ test('doc with unfound symbol returns exit 4 once, then closes with 문서 식�
   assert.equal(cli(boxPath, ['check']).code, 0);
   const okPath = cli(boxPath, ['report', '--did', 'doc.md를 썼다']);
   assert.equal(okPath.code, 0, okPath.out);
-  assert.match(okPath.out, /\n결과: 확인됨\n/);
-  assert.doesNotMatch(okPath.out, /문서 식별자/);
+  assert.match(reportText(boxPath, okPath), /\n결과: 확인됨\n/);
+  assert.doesNotMatch(reportText(boxPath, okPath), /문서 식별자/);
 
   // More than 10 missing symbols caps the unverified list at 10 plus …외 N개.
   const boxMany = sandbox(t);

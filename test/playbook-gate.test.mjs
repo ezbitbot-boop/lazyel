@@ -54,7 +54,7 @@ test('a task with a playbook checker cannot be briefed on a done check of the wo
   writeFileSync(join(box.workspace, 'PROMPT.txt'), FREEHAND);
   const refused = brief(box, [OWN_CHECK]);
   assert.equal(refused.code, 2);
-  assert.match(refused.out, /^lazyel: 이 일은 길잡이 image-prompt의 검사를 완료 확인에 넣는다: --done 'node ".*bin\/lazyel" prompt-lint <파일>'/);
+  assert.ok(refused.out.startsWith(`lazyel: 이 일은 길잡이 image-prompt의 검사를 완료 확인에 넣는다: --done '${LAZYEL} prompt-lint <파일>'`), refused.out);
   assert.match(refused.out, /--skip-playbook "<이유>"/);
   assert.match(cli(box, ['status']).out, /\(briefing\)/);
 

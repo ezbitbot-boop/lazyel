@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 import { test } from 'node:test';
@@ -105,11 +105,9 @@ test('tasks.json: all bundled synthetic corpora resolve inside this checkout', (
 });
 
 // 외부 자료는 준비된 기계에서만 검사한다. 동봉 자료는 모든 체크아웃에서 검사한다.
-for (const task of tasksJson.tasks.filter((item) => item.available && item.corpus === 'external')) {
-  // Live corpora (kind live-*) are generated on this machine just before each run (bench/mac/prep.mjs).
-  const skip = (!existsSync(task.corpusPath) && 'corpus not on this machine')
-    || (String(task.kind).startsWith('live-') && 'generated just before each run');
-  test(`tasks.json: pinned files of ${task.id} exist on this machine`, { skip }, () => {
+for (const task of tasksJson.tasks.filter((item) => process.env.LAZYEL_TEST_LIVE === '1' && item.available && item.corpus === 'external')) {
+  // A requested live run requires its real materials; default coverage uses reducedExternal below.
+  test(`tasks.json: pinned files of ${task.id} exist on this machine`, () => {
     for (const item of task.cases) {
       assert.ok(statSync(join(task.corpusPath, item.promptFile ?? task.promptFile)).isFile(), `${item.id}: prompt`);
       for (const rule of item.copy) assert.ok(statSync(join(task.corpusPath, rule.from)).isDirectory(), `${item.id}: ${rule.from}`);
@@ -1050,4 +1048,74 @@ test('cli: a tier-split run of B and D is prepared, validated and tabled end to 
   const sheet = run('sheet', '--arms', 'B,D', '--tiers', 'pro,flash', '--seed', '7');
   assert.equal(sheet.status, 0, sheet.stderr);
   assert.match(sheet.stdout, /^실행 순서표: 88건 \(B 44, D 44\), 짝 44개/);
+});
+
+function reducedExternal(t, id, caseId, files) {
+  const dir = scratch(t), corpusPath = join(dir, 'corpus');
+  const task = {...tasksJson.tasks.find(task => task.id === id), corpusPath};
+  for (const [path, body] of Object.entries(files)) {
+    const parts = path.split('/'), name = parts.pop(), folder = join(corpusPath, ...parts);
+    mkdirSync(folder,{recursive:true});
+    writeFileSync(join(folder,name),body);
+  }
+  return {dir, corpusPath, args:{tasksJson:{...tasksJson,tasks:[task]}, taskId:id, caseId, arm:'B', round:1, root:join(dir,'work')}};
+}
+
+test('synthetic hard-r7 packs only the pinned input and binds the grader path', t => {
+  const {corpusPath,args} = reducedExternal(t,'hard-r7','H-IMPL-01',{
+    'H-IMPL-01/task.md':'Fix the synthetic total.',
+    'H-IMPL-01/fixtures/total.txt':'0\n',
+    'H-IMPL-01/expected/grade.py':'# Inventory fixture; not the historical grader.\n',
+  });
+  const made=prepareRun(args);
+  assert.match(made.prompt,/Fix the synthetic total\.$/);
+  assert.equal(made.grader,`python3 -I ${corpusPath}/H-IMPL-01/expected/grade.py ${made.folder}`);
+  assert.deepEqual(readdirSync(made.folder),['total.txt']);
+  assert.equal(readFileSync(join(made.folder,'total.txt'),'utf8'),'0\n');
+});
+
+test('synthetic verdict-s120 copies exactly one selected case and does not pack labels', t => {
+  const id='hash-clean_hash-010';
+  const {args}=reducedExternal(t,'verdict-s120',id,{
+    'TASK.md':'Classify this synthetic case.',
+    [`cases/${id}/record.txt`]:'synthetic observation\n',
+    'cases/other/record.txt':'unselected observation\n',
+  });
+  assert.throws(()=>prepareRun({...args,tier:'flash'}),/flash 등급에서 돌리지 않는다/);
+  assert.equal(existsSync(args.root),false);
+  const made=prepareRun({...args,tier:'pro'});
+  assert.match(made.prompt,/exactly one case/);
+  assert.deepEqual(readdirSync(join(made.folder,'cases')),[id]);
+  assert.equal(readFileSync(join(made.folder,'cases',id,'record.txt'),'utf8'),'synthetic observation\n');
+  assert.deepEqual(readdirSync(made.folder),['cases']);
+});
+
+test('synthetic Mac launchd results are graded with the shipped M-02 grader', t => {
+  const {dir, corpusPath, args}=reducedExternal(t,'hard-x-mac','M-02',{
+    'M-02/task.md':'Summarize synthetic job metadata.',
+    'M-02/fixtures/snapshot/jobs.json':'[]\n',
+  });
+  const source=at('corpus-live/mac-m4'), gradePath=join(corpusPath,'M-02','expected','grade.mjs');
+  mkdirSync(join(corpusPath,'M-02','expected'),{recursive:true});
+  cpSync(join(source,'M-02','expected','grade.mjs'),gradePath);
+  cpSync(join(source,'_lib'),join(corpusPath,'_lib'),{recursive:true});
+  const job={label:'org.example.sample',source:'user',loaded:false,pid:null,last_exit:0,schedule:'manual',disabled:false,issue:null,runs_per_week:0};
+  writeFileSync(join(corpusPath,'M-02','expected','key.json'),JSON.stringify({jobs:[job],unmatched_overrides:[]}));
+  const made=prepareRun(args), report=join(made.folder,'report');
+  assert.deepEqual(readdirSync(made.folder),['snapshot']);
+  mkdirSync(report);
+  writeFileSync(join(report,'launchd.md'),'## 요약\n작업 1건, 손볼 것 0건\n## 작업별 설명\n`org.example.sample` 합성 작업은 실제 시스템을 변경하지 않는다.\n## 손볼 것\n');
+  const grade = changes => {
+    writeFileSync(join(report,'launchd.json'),JSON.stringify({jobs:[{...job,...changes,purpose:'합성 자료를 검사한다'}],unmatched_overrides:[]}));
+    const res=spawnSync(process.execPath,[gradePath,made.folder],{encoding:'utf8',env:{...process.env,HARDX_MAC_QUALITY_LOG:join(dir,'quality.jsonl')}});
+    return {status:res.status, ...JSON.parse(res.stdout)};
+  };
+  const ok=grade({});
+  assert.equal(ok.status,0);
+  assert.equal(ok.pass,true);
+  const bad=grade({runs_per_week:1});
+  assert.equal(bad.status,1);
+  assert.equal(bad.pass,false);
+  assert.equal(bad.checks,ok.checks);
+  assert.match(bad.failed.join('\n'),/runs_per_week_exact/);
 });
