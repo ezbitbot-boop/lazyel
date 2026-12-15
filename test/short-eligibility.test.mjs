@@ -1,4 +1,5 @@
 import '../fixtures/isolated-git.mjs';
+import '../fixtures/isolated-short-runtime.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { chmodSync, linkSync, mkdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -117,4 +118,18 @@ test('an effectful source change must never reach even the previously approved t
     assert.equal(f.current(),false);
   }
   assert.equal(runGit(f.box.workspace,['ls-files','--others','--exclude-standard','--','side-effect']).stdout,'');
+});
+
+test('a nonempty NODE_PATH still excludes the short path in production policy', t => {
+  const f = fixture(t);
+  assert.equal(f.plan()?.scope, scope);
+  const saved = process.env.NODE_PATH;
+  try {
+    process.env.NODE_PATH = join(f.box.dir, 'synthetic-node-path');
+    assert.equal(f.plan(), null);
+  } finally {
+    if (saved === undefined) delete process.env.NODE_PATH;
+    else process.env.NODE_PATH = saved;
+  }
+  assert.equal(f.plan()?.scope, scope);
 });

@@ -71,3 +71,12 @@ test('read and write events coalesce recent matching observations but refresh st
     assert.notEqual(call('model').at, stale);
   }
 });
+
+test('recognized tool payloads ask instead of treating incomplete input as a known effect', t => {
+  for (const [name, args] of [
+    ['read_file', { StartLine: '1' }],
+    ['view_file', { Path: 'notes.txt', AbsolutePath: null }],
+    ['write_file', { Path: 'notes.txt', AbsolutePath: null, Content: 'sample' }],
+    ['run_command', { CommandLine: ['git', null] }],
+  ]) assert.equal(measured(t, name, args).decision, 'ask', name);
+});

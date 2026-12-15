@@ -1,4 +1,5 @@
 import '../fixtures/isolated-git.mjs';
+import '../fixtures/isolated-short-runtime.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,mkdirSync,readFileSync,readdirSync,writeFileSync} from 'node:fs';
