@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, sep } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { grade, loadModels, parseAgentJson, parseBoard, parseIssues, parsePieces, rateKind, runBestOf, runBoardSwarm, runMethod, stagePrompt, stopFilePath, sumSessionDir, summarizeLz, summarizeMethods } from '../lib/methods-run.mjs';
@@ -719,11 +719,24 @@ test('cli: methods-table merges multiple jsonl files and prints max concurrency 
 
 const hardR7 = loadTasks().tasks.find((task) => task.id === 'hard-r7');
 test(
-  'cli: methods-run --dry-run prints methods and model ids for hard-r7 H-IMPL-01',
-  { skip: !existsSync(hardR7.corpusPath) && 'corpus not on this machine' },
+  'cli: methods-run --dry-run prints methods and model ids for hard-r7 H-IMPL-01 (synthetic on a clean clone)',
   (t) => {
     const dir = scratch(t);
-    const res = runCli(
+    let cli = runCli;
+    if (!existsSync(hardR7.corpusPath)) {
+      const copy = join(dir, 'copy'), bench = join(copy, 'bench');
+      for (const part of ['lib', 'config', 'rules', 'skills', 'playbooks', 'scripts', 'plugin.json']) cpSync(at('../'+part), join(copy, part), { recursive: true });
+      for (const part of ['lib', 'run.mjs', 'models.json', 'arms']) cpSync(at(part), join(bench, part), { recursive: true });
+      const catalog = JSON.parse(readFileSync(at('tasks.json')));
+      catalog.tasks.find(item => item.id === 'hard-r7').corpusPath = 'synthetic-corpus';
+      writeFileSync(join(bench, 'tasks.json'), JSON.stringify(catalog));
+      const example = join(bench, 'synthetic-corpus', 'H-IMPL-01');
+      mkdirSync(join(example, 'fixtures'), { recursive: true });
+      writeFileSync(join(example, 'task.md'), 'Fix a synthetic arithmetic fixture.\n');
+      writeFileSync(join(example, 'fixtures', 'sample.txt'), '1\n');
+      cli = (...args) => spawnSync(process.execPath, [join(bench, 'run.mjs'), ...args], { encoding: 'utf8' });
+    }
+    const res = cli(
       'methods-run',
       '--task', 'hard-r7',
       '--case', 'H-IMPL-01',
@@ -972,7 +985,7 @@ test('runBoardSwarm runs workers concurrently in separate copies, blocks mustNot
   assert.equal(seenSessionDirs.length, 5);
   assert.equal(new Set(seenSessionDirs).size, 5);
   for (const s of seenSessionDirs) {
-    assert.equal(s.startsWith(`${caseFolder}.omp-sessions/`), true);
+    assert.equal(s.startsWith(`${caseFolder}.omp-sessions${sep}`), true);
   }
 
   // Two workers overlapped in time and used separate copies.

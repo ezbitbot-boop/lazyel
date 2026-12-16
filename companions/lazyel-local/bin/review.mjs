@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { windowsPrivate } from '../lib/windows-private.mjs';
 import { createHash, createPrivateKey, randomBytes, sign } from 'node:crypto';
 import { closeSync, constants, fchmodSync, fstatSync, linkSync, lstatSync, mkdirSync, openSync, readSync, realpathSync, unlinkSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
@@ -37,11 +38,15 @@ function readBound(path, limit, access = () => true) {
   } finally { closeSync(fd); }
 }
 
-const owned = s => s.uid === BigInt(process.getuid()) && !(s.mode & 0o022n);
-function ensureOutside(workspace, dir) {
-  canonical(dir);
-  const s = stat(dir);
-  requireSafe(!beneath(workspace, dir) && s.isDirectory() && owned(s));
+const windows = process.platform === 'win32';
+const owned = (path, s) => windows ? windowsPrivate(path) : s.uid === BigInt(process.getuid()) && !(s.mode & 0o022n);
+function ensureOutside(workspace, dirs, files = []) {
+  for (const dir of dirs) {
+    canonical(dir);
+    const s = stat(dir);
+    requireSafe(!beneath(workspace, dir) && s.isDirectory() && (windows || owned(dir, s)));
+  }
+  if (windows) requireSafe(windowsPrivate(...dirs, ...files));
 }
 
 function claim(path, onExists) {
@@ -49,8 +54,8 @@ function claim(path, onExists) {
   catch (err) { if (err.code === 'EEXIST') onExists(); throw err; }
 }
 
-function checkNoResponse() {
-  if (lstatSync('response.json', { throwIfNoEntry: false })) existing();
+function checkNoResponse(dir) {
+  if (lstatSync(join(dir, 'response.json'), { throwIfNoEntry: false })) existing();
 }
 
 function publish(envelope, check) {
@@ -58,7 +63,8 @@ function publish(envelope, check) {
   const fd = openSync(tmp, 'wx', 0o600);
   const original = fstatSync(fd, { bigint: true });
   try {
-    fchmodSync(fd, 0o600);
+    if (windows) requireSafe(windowsPrivate(resolve(tmp)));
+    else fchmodSync(fd, 0o600);
     writeFileSync(fd, JSON.stringify(envelope) + '\n');
     check();
     requireSafe(sameFile(fstatSync(fd, { bigint: true }), stat(tmp)) && stat(tmp).nlink === 1n);
@@ -76,15 +82,16 @@ async function main(args) {
     refuse('Usage: set LAZYEL_HOME and run node bin/review.mjs <workspace> <run-id>.');
   }
   const [workspaceArg, runId] = args, workspace = resolve(workspaceArg), home = resolve(process.env.LAZYEL_HOME);
-  canonical(workspace); ensureOutside(workspace, home);
+  canonical(workspace); ensureOutside(workspace, [home]);
   const dir = join(workspace, '.lazyel', 'runs', runId, 'local-review');
   canonical(dir);
   const mailbox = stat(dir);
   requireSafe(mailbox.isDirectory());
-  // Pin the mailbox as cwd so a swapped path component cannot redirect a relative publication.
-  process.chdir(dir);
-  const checkDir = () => { canonical(dir); requireSafe(sameNode(mailbox, stat(dir)) && sameNode(mailbox, stat('.'))); };
-  checkDir(); checkNoResponse();
+  // Windows locks the current directory against renames. Pin it immediately
+  // before publication, then verify that it is still the original mailbox.
+  if (!windows) process.chdir(dir);
+  const checkDir = () => { canonical(dir); requireSafe(sameNode(mailbox, stat(dir)) && (windows || sameNode(mailbox, stat('.')))); };
+  checkDir(); checkNoResponse(dir);
 
   const pointer = readBound(join(workspace, '.lazyel', 'open.json'), 8192);
   requireSafe(parse(pointer.bytes)?.id === runId);
@@ -93,10 +100,13 @@ async function main(args) {
     typeof q.id === 'string' && /^[a-f0-9]{32}$/.test(q.id) && q.runId === runId && ['verify', 'summary', 'slop'].includes(q.mode) &&
     typeof q.model === 'string' && object(q.packet) && hash(JSON.stringify(q.packet)) === q.packetDigest);
 
-  const config = readBound(join(home, 'config.json'), 64 * 1024, owned);
+  const configPath = join(home, 'config.json');
+  const config = readBound(configPath, 64 * 1024, s => owned(configPath, s));
   const local = parse(config.bytes)?.lz?.localReview;
   requireSafe(exact(local, ['endpoint', 'model']) && local.model === q.model && typeof local.endpoint === 'string');
-  const pem = readBound(join(home, 'local-review-private.pem'), 8192, s => owned(s) && (s.mode & 0o7777n) === 0o600n);
+  const keyPath = join(home, 'local-review-private.pem');
+  const pem = readBound(keyPath, 8192, s => owned(keyPath, s) &&
+    (windows ? (s.mode & 0o600n) === 0o600n : (s.mode & 0o7777n) === 0o600n));
   let privateKey;
   try { privateKey = createPrivateKey(pem.bytes); } finally { pem.bytes.fill(0); }
   requireSafe(privateKey.asymmetricKeyType === 'ed25519');
@@ -104,14 +114,15 @@ async function main(args) {
   // Workspace cleanup must not re-arm a nonce. Claims contain no review data or key material.
   const claims = join(home, '.local-review-claims');
   try { mkdirSync(claims, { mode: 0o700 }); } catch (err) { if (err.code !== 'EEXIST') throw err; }
-  ensureOutside(workspace, claims);
+  ensureOutside(workspace, [claims]);
   const lock = join(claims, hash(JSON.stringify([workspace, runId])) + '.lock');
   const fd = claim(lock, () => refuse('A review for this run is active or was interrupted. Inspect the operator claim directory.'));
   const lockStat = fstatSync(fd, { bigint: true });
   const check = () => {
     checkDir(); pointer.check(); input.check(); config.check(); pem.check();
-    ensureOutside(workspace, home); ensureOutside(workspace, claims); requireSafe(sameFile(lockStat, stat(lock)));
-    checkNoResponse();
+    ensureOutside(workspace, [home, claims], [keyPath, configPath]);
+    requireSafe(sameFile(lockStat, stat(lock)));
+    checkNoResponse(dir);
   };
   try {
     check();
@@ -119,6 +130,8 @@ async function main(args) {
     const { model, verdict, summary } = await requestLocalReview(local, q.mode, q.packet);
     check(); requireSafe(model === q.model);
     const body = { version: 1, id: q.id, runId, mode: q.mode, model, packetDigest: q.packetDigest, verdict, summary };
+    if (windows) process.chdir(dir);
+    requireSafe(sameNode(mailbox, stat('.')));
     publish({ body, signature: sign(null, Buffer.from(JSON.stringify(body)), privateKey).toString('base64') }, check);
   } finally {
     try { if (sameNode(lockStat, stat(lock))) unlinkSync(lock); } finally { closeSync(fd); }

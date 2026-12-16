@@ -1,12 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { chmodSync, linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { captureGolden, compareGolden, updateGolden } from '../lib/refactor-golden.mjs';
 
 function fixture(t) {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'lz-golden-')));
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'lz-golden-')));
   t.after(() => rmSync(root, { recursive:true, force:true }));
   const workspace = join(root,'repo'), home = join(root,'home'), id = '20260401-120000-1234';
   const dir = join(workspace,'.lazyel','runs',id);
@@ -27,7 +28,11 @@ test('separate binary streams and termination bind the baseline; approved candid
   assert.throws(() => updateGolden(ctx,found,initial,pin));
   const file = join(ctx.home,'refactor-approvals.json');
   writeFileSync(file,JSON.stringify({approvals:[{workspace:ctx.workspace,pin}]}),{mode:0o600});
-  chmodSync(file,0o666); assert.throws(() => updateGolden(ctx,found,initial,pin)); chmodSync(file,0o600);
+  if (process.platform === 'win32') execFileSync('icacls.exe',[file,'/grant','*S-1-1-0:M']);
+  else chmodSync(file,0o666);
+  assert.throws(() => updateGolden(ctx,found,initial,pin));
+  if (process.platform === 'win32') execFileSync('icacls.exe',[file,'/remove:g','*S-1-1-0']);
+  else chmodSync(file,0o600);
   source('process.exitCode=7');
   const updated = updateGolden(ctx,found,initial,pin);
   assert.notEqual(updated.digest,initial.digest);

@@ -9,6 +9,8 @@ A light Antigravity plugin: one task, one worker on the cheapest adequate Gemini
 
 상태: v0.1.0. agy 실기 기록을 비식별 회귀 시험에 반영했다. 아래 수정판의 호스트 실기는 별도 확인이 필요하다.
 
+[설계와 R1–R5 결정 기록](docs/architecture.md).
+
 ## 안전하게 쓰기
 
 - 전용 개인 계정 하나만 쓴다. 그 계정으로 서드파티 도구에 로그인하지 않는다.
@@ -24,8 +26,8 @@ A light Antigravity plugin: one task, one worker on the cheapest adequate Gemini
 1. 이 저장소를 플러그인 폴더에 둔다. 전역은 `~/.gemini/config/plugins/lazyel`(Windows는 `%USERPROFILE%\.gemini\config\plugins\lazyel`), 작업 폴더별은 `<작업 폴더>/.agents/plugins/lazyel`이다 [문서: https://antigravity.google/docs/plugins].
 2. 그 폴더에서 `node bin/lazyel doctor`(Windows는 `node bin\lazyel doctor`)를 돌려 FAIL이 0인지 본다. 처음에는 `hooks.fired`가 WARN이다(훅이 아직 불린 적 없음).
 3. Antigravity에서 플러그인이 켜져 있는지는 호스트 화면에서 본다. Lazyel은 설치도, 켜고 끄기도 대신 하지 않는다.
-4. 플러그인을 켠 채 새 대화에서 셸 명령 하나를 시킨 뒤 `doctor`를 다시 돌린다. `hooks.fired`가 PASS면 호스트가 훅을 부른다. 계속 WARN이면 훅이 안 도는 것이다. 그때는 삭제 방지, 세션 모델 표식, 완료 확인 승인, 보류 멈춤이 없고 보호 자료 실행은 열리지 않는다.
-   `hooks.model`은 마지막 `PreToolUse`에서 호스트의 `modelName` 경로를 읽었는지 따로 표시한다. 옛 기록이나 누락은 WARN이다. 다른 실행에서 본 모델은 현재 실행의 보호 등급 근거가 아니다.
+4. 플러그인을 켠 채 새 대화에서 셸 명령 하나를 시키고 그 응답이 끝날 때까지 기다린다. 현재 호스트 대화 ID를 알 수 있을 때, 그 작업 폴더에서 설치본의 `node "<LAZYEL>" doctor --session "<현재 호스트 대화 ID>"`를 실행한다. `<LAZYEL>`은 설치 폴더의 `bin/lazyel` 절대 경로다. 같은 설치본·폴더·대화에서 등록 훅이 각각 최근 15분에 기록된 경우만 `hooks.fired`가 PASS다. ID를 호스트에서 확인할 수 없거나 WARN이면 발화 여부를 단정하지 않는다. `hooks.model`도 현재 조건의 `PreToolUse.modelName`만 표시한다. 이 두 항목은 로컬 관측이지 독립 증명이 아니다.
+도구 이름을 읽을 수 없는 `PreToolUse`는 승인 요청을 반환하고 `doctor`에 입력 키 이름만 남긴다. Lazyel 훅은 호스트 권한·파일시스템 격리를 대체하지 않는다. 기본 영수증은 로컬 기록이다. 별도의 [운영자 서명](docs/receipt-attestation.md)은 그 기록의 무결성만 확인하며 외부 작업 성공을 증명하지 않는다.
 
 `doctor`의 `skills.host-limit`은 두 경우를 구별한다. agy가 미리 삽입하는 스킬은 YAML 헤더를 뺀 본문이 24,000 B를 넘으면 뒤가 잘린다. 필요할 때 읽는 `SKILL.md`는 파일 전체가 800줄 또는 46,080 B를 넘으면 끝까지 보려면 추가 읽기가 필요하다. 둘 다 WARN이며 라젤 자체의 8,000 B 검사는 별개다. 플러그인 안에서 `rules/` 밖에 둔 `GEMINI.md`·`AGENTS.md`도 WARN이다.
 
@@ -34,6 +36,35 @@ A light Antigravity plugin: one task, one worker on the cheapest adequate Gemini
 업데이트는 사람이 직접 한다(`git pull` 뒤 `doctor`). 자동 확인과 자동 설치가 없다.
 
 `plugin.json`은 공식 스키마만 쓴다(https://antigravity.google/docs/build-plugins). `agy plugin validate`는 이 저장소에서 돌려 보지 않았다 [미확인].
+
+## 첫 영수증
+
+1. 설치가 끝나면 플러그인 폴더가 아닌 빈 작업 폴더를 Antigravity에서 연다. 그 작업 폴더에서 첫 연습을 한다.
+2. 셸에서 아래 한 줄로 합성 검사용 파일을 만든다. 고객 자료나 기존 저장소는 필요 없다.
+
+```sh
+node -e "require('node:fs').writeFileSync('check.mjs', 'process.exitCode = process.argv.length === 2 ? 0 : 1')"
+```
+
+3. Antigravity 입력창에 다음을 보낸다. 짧고 단순한 일이더라도 이번에는 기록형 경로를 명시한다.
+
+```text
+/lz 기록형으로 연습해 줘. 목표는 check.mjs가 정상 종료하는지 확인하는 거야. 파일을 고치지 말고 완료 검사는 node check.mjs로 해. 영수증과 검사 로그 경로를 보고해.
+```
+
+4. 보고에 `완료 확인 1`, 명령, 종료 코드, `.lazyel/runs/<실행 ID>/logs/check-1.log`가 있는지 본다. 막혔으면 성공으로 바꾸지 말고 표시된 확인이나 승인을 처리한다.
+
+### 호스트 없이 CLI로 같은 영수증 확인
+
+아래에서 `<LAZYEL>`은 설치 폴더의 `bin/lazyel` 절대 경로다. 이 예제는 빈 프로필에서 위에서 만든 파일을 사용한다. 호스트에서 `/lz`가 연결됐다는 검사는 아니다.
+
+```sh
+node "<LAZYEL>" doctor --json
+node "<LAZYEL>" open "check.mjs 검증"
+node "<LAZYEL>" brief --goal "check.mjs 정상 종료" --done "node check.mjs" --scope "check.mjs"
+node "<LAZYEL>" check
+node "<LAZYEL>" report --did "합성 파일 검사"
+```
 
 ## /lz
 
@@ -189,9 +220,11 @@ Lazyel은 형제 폴더의 `lazyel.addon.json`만 읽는다. 애드온 코드를
 
 시작과 완료 시 같은 입력의 바이트를 대조한다. `refactor compare`에서 나온 변경 지문을 사람이 검토해 홈 `refactor-approvals.json`에 `{"approvals":[{"workspace":"절대 경로","pin":"변경 지문"}]}`으로 고정한 뒤에만 `refactor update <지문>`을 쓴다. 기존 기준은 보존한다. 직전 초록 검사부터 기본 두 파일까지만 바꾼다(`lz.refactorRadius` 1~16). 셸로 변경 파일을 확인할 수 없으면 파일 편집 도구를 쓴다. 영수증의 함수·중복·미참조 export 수는 정적 추정이다. 외부 소비자와 변경 주체는 추정하지 않는다.
 
-`lazyel refactor preview <파일> --before "<원래 줄>" --line N`은 위치를 미리 볼 뿐이다. 원문이 이동했거나 중복·변경된 경우 자동 적용하지 않는다.
+`lazyel refactor preview --snapshot <편집표>`은 위치를 미리 볼 뿐이다. 원문이 이동했거나 중복·변경된 경우 자동 적용하지 않는다.
 
 ## 개발
+
+아래 CLI는 로컬 합성 파일로 점검할 수 있다. `commit-msg`에는 닫힌 실행, `local-review`에는 별도로 설정한 로컬 검토기가 필요하다. `vaccinate`는 지원하는 단일 실패가 담긴 실제 TAP을 요구한다. Antigravity 입력창 명령(`/lz`, `/btw`, `/compact`, `/clear`, `/model`)과 플러그인 로드·권한 화면은 이 CLI 시험의 범위가 아니다.
 
 ```
 node bin/lazyel lint <파일>   # 글의 존재 여부·슬롭·구조 검사
@@ -248,3 +281,5 @@ node bin/lazyel budget        # 상시 문맥 바이트
 - 뺐던 기능을 다시 판정한 표(2026-12-12): `docs/DROPPED-REVIEW-1212.md`
 
 라이선스는 아직 정하지 않았다. 비공개 저장소다.
+
+기본 `npm test`와 CI는 외부 코퍼스 대신 합성 hard-r7·verdict-s120·Mac 픽스처를 쓰고, 실제 브라우저 없이 브라우저 어댑터의 판정·정리 흐름을 검증한다. 원래 외부 파일과 실제 Chromium 클릭까지 확인하려면 해당 자료·Playwright·Chromium을 준비한 별도 환경에서 `node scripts/test-live.mjs`를 실행한다. 대체 시험은 원본 코퍼스나 실제 렌더링의 통과를 뜻하지 않는다.
