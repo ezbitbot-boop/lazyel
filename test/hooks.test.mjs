@@ -6,6 +6,7 @@ import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { handle, sessionBlock, sessionCeiling } from '../lib/hooks.mjs';
 import { measure } from '../lib/budget.mjs';
+import { assessCommand } from '../lib/guards/destructive.mjs';
 import { bytes } from '../lib/util.mjs';
 import { checkRun, findOpen, openRun, readMarker, recordStep, writeBrief } from '../lib/run.mjs';
 import { HYDROGEN, NEON, ROOT, addonRegistry, context, fixture, sandbox } from '../fixtures/kit.mjs';
@@ -122,7 +123,11 @@ test('hook process contract: exit 0 and one JSON object, whatever arrives on std
   const addons = join(box.dir, 'addons');
   mkdirSync(addons);
   const env = { LAZYEL_HOME: box.home, LAZYEL_ADDONS_DIR: addons };
-  assert.deepEqual(spawnHook('PreToolUse', 'not json', env), { status: 0, json: { decision: 'allow' }, stderr: '' });
+  for (const payload of ['not json', '{}', '{"toolCall":{"name":" "}}']) {
+    assert.deepEqual(spawnHook('PreToolUse', payload, env), {
+      status: 0, json: { decision: 'ask', reason: 'Lazyel guard could not identify the tool' }, stderr: '',
+    });
+  }
   assert.deepEqual(spawnHook('Stop', '', env), { status: 0, json: {}, stderr: '' });
   assert.deepEqual(spawnHook('PostToolUse', '{}', env), { status: 0, json: {}, stderr: '' });
 
@@ -133,7 +138,7 @@ test('hook process contract: exit 0 and one JSON object, whatever arrives on std
   const start = spawnHook('SessionStart', JSON.stringify(input(box)), env);
   assert.equal(start.status, 0);
   assert.deepEqual(Object.keys(start.json), ['injectSteps']);
-  assert.match(start.json.injectSteps[0].systemMessage.systemMessage, /^Lazyel 0\.1\.0 \| 원석 ◆ Ne neon #FF4E1A \(pro·high\) \| 시작: \/lz <업무> \| CLI: node ".*bin\/lazyel"$/);
+  assert.equal(start.json.injectSteps[0].systemMessage.systemMessage, `Lazyel 0.1.0 | 원석 ◆ Ne neon #FF4E1A (pro·high) | 시작: /lz <업무> | CLI: node "${join(ROOT, 'bin', 'lazyel')}"`);
 });
 
 test('LAZYEL_ADDONS_DIR points add-on discovery at the given folder', (t) => {
@@ -706,7 +711,13 @@ test('a refusal comes before a question: what the delete guard asks about is sti
   assert.match(decide('python3 -c "print(1)"').reason, /^Lazyel 삭제 방지: /);
   // The task handed over as data: the call is seen, the session is noted and nothing is asked.
   const heredoc = `node "${ROOT}/bin/lazyel" status - <<'LZ_TASK'\n\`make clean\` 뒤에 lazyel resolve s1 을 설명해 줘 $(date)\nLZ_TASK`;
-  assert.deepEqual(decide(heredoc), { decision: 'allow' });
+  // Only a POSIX shell treats a quoted heredoc body as literal data.
+  assert.equal(assessCommand(heredoc, { platform: 'linux', cwd: box.workspace }).decision, 'allow');
+  if (process.platform === 'win32') {
+    const result = decide(heredoc);
+    assert.equal(result.decision, 'ask');
+    assert.match(result.reason, /command substitution/);
+  } else assert.deepEqual(decide(heredoc), { decision: 'allow' });
   assert.deepEqual(readMarker(box.home).subs, ['status']);
   // The same task inside double quotes would be run by the shell first: a person sees that.
   assert.equal(decide(`node "${ROOT}/bin/lazyel" status "\`make clean\` 을 설명해 줘"`).decision, 'ask');
@@ -841,6 +852,7 @@ test('repeat guard asks on the third unchanged run, resets on file change, and i
   const { box, opened } = withRun(t);
   const cli = `node "${ROOT}/bin/lazyel"`;
   const repeatFile = join(box.home, `repeat-${opened.run.id}.json`);
+  mkdirSync(join(box.dir, '.git')); // An incidental marker is not an actual Git worktree.
 
   // Same command three times without file changes -> allow, allow, ask (whitespace-normalised).
   assert.equal(pre(box, 'run_command', { CommandLine: 'npm test' }).decision, 'allow');

@@ -49,7 +49,7 @@ async function listen(t, handler) {
   return `http://127.0.0.1:${server.address().port}`;
 }
 
-test('installed headless browser verifies actual clicks/text and cannot reach an adjacent origin or submit forms', async t => {
+if (process.env.LAZYEL_TEST_LIVE === '1') test('installed headless browser verifies actual clicks/text and cannot reach an adjacent origin or submit forms', async t => {
   let escaped = 0, posts = 0;
   const other = await listen(t, (_req, res) => { escaped++; res.end('Ready'); });
   const here = await listen(t, (req, res) => {
@@ -62,9 +62,6 @@ test('installed headless browser verifies actual clicks/text and cannot reach an
   });
   const run = (path, clicks = [], url = here) => runWebScenario({ url: url + path, clicks, expected: 'Ready' });
   const positive = await run('/', ['#go'], here.replace('127.0.0.1', 'localhost'));
-  if (positive.verdict === 'inconclusive' && /playwright not installed|headless chromium unavailable/i.test(positive.reason)) {
-    t.skip(positive.reason); return;
-  }
   assert.equal(positive.verdict, 'verified', positive.reason);
   assert.equal((await run('/')).verdict, 'failed');
   for (const [path, clicks] of [['/redirect', []], ['/leak', []], ['/form', ['button']]]) {
@@ -72,4 +69,48 @@ test('installed headless browser verifies actual clicks/text and cannot reach an
   }
   assert.equal(escaped, 0);
   assert.equal(posts, 0);
+});
+
+test('browserless driver traverses routing, clicks, visible text and cleanup', async () => {
+  for (const [mode, verdict] of [['match', 'verified'], ['missing', 'failed'], ['blocked', 'inconclusive']]) {
+    const calls = [];
+    let intercept, clicked = false;
+    const node = {
+      first: () => node, and: () => node,
+      waitFor: async () => {
+        if (mode === 'missing') throw Object.assign(new Error('missing'), {name: 'TimeoutError'});
+      },
+      innerText: async () => clicked ? 'Ready' : '',
+    };
+    const page = {
+      on() {}, url: () => 'http://127.0.0.1:1234/',
+      goto: async url => {
+        await intercept({
+          request: () => ({url: () => url, method: () => mode === 'blocked' ? 'POST' : 'GET', postDataBuffer: () => null}),
+          fulfill: async reply => { calls.push('fulfill'); assert.match(reply.headers['content-security-policy'], /sandbox/); },
+          abort: async () => { calls.push('abort'); },
+        });
+        return {ok: () => true};
+      },
+      locator: selector => ({click: async () => { assert.equal(selector, 'css=#go'); clicked = true; }}),
+      getByText: () => node,
+    };
+    const context = {routeWebSocket: async () => {}, newPage: async () => page, on() {},
+      route: async (_pattern, handler) => { intercept = handler; }};
+    const pw = {
+      chromium: {launch: async () => ({newContext: async () => context, close: async () => {calls.push('close');}})},
+      request: {newContext: async () => ({
+        get: async (_url, options) => {
+          calls.push('get');
+          assert.equal(options.maxRedirects, 0);
+          assert.equal(options.headers.cookie, '');
+          return {status: () => 200, headers: () => ({}), body: async () => Buffer.from('fixture'), dispose: async () => {}};
+        },
+        dispose: async () => { calls.push('dispose'); },
+      })},
+    };
+    const result = await runWebScenario({url: page.url(), clicks: ['#go'], expected: 'Ready'}, async () => pw);
+    assert.equal(result.verdict, verdict, result.reason);
+    assert.deepEqual(calls, mode === 'blocked' ? ['abort', 'close', 'dispose'] : ['get', 'fulfill', 'close', 'dispose']);
+  }
 });
