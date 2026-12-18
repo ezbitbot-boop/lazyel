@@ -22,6 +22,7 @@
       "pointsPerCall": 0.034,
       "weights": {
         "hydrogen": 1,
+        "helium": 1,
         "carbon": 6
       },
       "callsPerStage": {

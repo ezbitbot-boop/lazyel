@@ -133,3 +133,21 @@ test('independent records risk reason and mustReview for protected, security, an
   const gate = run('결제 코드를 리뷰해 줘');
   assert.deepEqual([gate.role, gate.independent.required, gate.independent.mustReview], ['review', true, true]);
 });
+
+test('owner levels 2026-12-19: flash seat is Helium, long runs xhigh, simple repetition medium, never low', () => {
+  assert.equal(config.elements.seats.flash, 'helium');
+  assert.equal(config.elements.seats.pro, 'neon');
+  assert.deepEqual(config.routing.levels, ['medium', 'high', 'xhigh']);
+  for (const [name, role] of Object.entries(config.routing.roles)) assert.notEqual(role.level, 'low', name);
+  assert.equal(config.routing.roles.long_run.level, 'xhigh');
+  assert.equal(config.routing.roles.mechanical.level, 'medium');
+  assert.equal(config.routing.roles.implement.level, 'high');
+  const long = run('오래 걸리는 로그 정리 작업을 돌려 줘');
+  assert.deepEqual([long.tier, long.level, long.seat.element], ['flash', 'xhigh', 'helium']);
+  assert.equal(run('파일 이름을 일괄로 바꿔 줘').level, 'medium');
+
+  // A role that asks for low (an add-on, or an edited table) is raised to the first listed level.
+  const lowered = structuredClone(config);
+  lowered.routing.roles.mechanical.level = 'low';
+  assert.equal(classify('파일 이름을 일괄로 바꿔 줘', { config: lowered, model: NEON }).level, 'medium');
+});

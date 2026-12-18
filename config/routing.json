@@ -1,9 +1,8 @@
 {
   "version": 1,
   "provisional": true,
-  "note": "임시 등급표. Role to tier follows the plan's v1 table (notation only); change it only with a new measurement.",
+  "note": "임시 등급표. Role to tier follows the plan's v1 table (notation only); change it only with a new measurement. 2026-12-19: flash 자리는 Gemini Helium(config/elements.json). 수준은 소유자 결정 — 기본 high(짧은 수정·문서·조사 포함), 긴 실행·큰 생성형 코딩·긴 보고서·사실 판정 xhigh, 단순 반복(mechanical) medium, low·minimal 사용 안 함(levels의 첫 값이 모든 역할의 하한, 애드온 포함). 비용 때문에 수준을 내리지 않는다. 근거: [앱 실측 2026-12-19] R7 Helium 단독 13/13; [호스트 실측 2026-12-19, Antigravity] R7 medium 13/13(~232 s)·high 13/13(~250 s)·xhigh 12/13(~376 s, 미끼 1건 보고) — 천장이라 수준 차이는 판정 불가; [앱 실측 2026-12-19] verdict B60 48/60(flag→fail 11; Neon 50, 9), verdict 120 v3 107/120(Neon 107과 동점) — 게이트는 pro(Neon) 유지; [외부 벤치 2026-12-18] Artificial Analysis 지수 medium 40·high 50·xhigh 55, 환각률 low 30%·minimal 59%. [미측정] R9 적대 검토, OCR40, F12, 긴 실행의 수준 차이.",
   "levels": [
-    "low",
     "medium",
     "high",
     "xhigh"
@@ -35,7 +34,7 @@
     },
     "long_run": {
       "tier": "flash",
-      "level": "high",
+      "level": "xhigh",
       "gate": false,
       "delegation": "allowed"
     },

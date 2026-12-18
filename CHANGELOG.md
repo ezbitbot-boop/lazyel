@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- flash 자리를 Gemini Helium(공식 API ID `gemini-helium`, 2026-12-18 출시)으로 바꿨다. pro(Neon)·second_pass(Carbon)와 게이트는 그대로이고, Hydrogen은 표에 남겨 옛 실행과 Orchestrator 실행자(agy 1.6.0에서 Hydrogen 고정, antigravity-cli #2686)를 읽는다. 근거: R7 Helium 단독 앱 13/13, Antigravity medium·high 13/13·xhigh 12/13(채점기 오탐 수동 검토 반영), B60 48/60(flag→fail 11), verdict 120 v3 107/120(Neon과 동점). 버전 없는 모델 이름(`gemini-helium-high`)도 계열 이름 뒤에서는 원소로 읽는다.
+- 사고 수준(소유자 결정): 기본 high, `long_run` xhigh, `mechanical` medium, low·minimal 사용 안 함. `config/routing.json`의 `levels`(이제 medium·high·xhigh)의 첫 값이 애드온 역할까지 포함한 모든 역할의 하한이다. 벤치 자리 `flash`는 `google-ai-ultra/gemini-helium`이다(omp 프로필 이름 [미확인]).
 - agy에서 폴더를 `@[경로]`로 멘션만 하고 작업 공간으로 열지 않으면 훅 입력에 작업 폴더가 없다(대화 ddc70960). 이때 열린 실행의 명령을 거절해 일도 마무리도 못 하던 교착을 고쳤다. 명령이 `cd <실행 폴더> &&`로 시작하거나, 도구의 `Cwd`가 실행 폴더이거나, 이번 입력이 그 폴더를 멘션했으면 작업 공간을 연 것과 같은 관문으로 판정한다. 어느 것도 아니면 거절하지 않고 사람에게 묻는다. 삭제 방지·실행 기록·보호 자료의 거절은 그대로다. 파일 쓰기는 실행 폴더 안이 확인된 경로만 진행하고 폴더 밖·링크·보호 경로는 계속 거절한다.
 - 인라인 코드의 `//` 주석을 루트 폴더로 읽어 `node -e '…// …'`를 거절하던 오탐을 고쳤다(대화 f888445d). 따옴표로 싸이거나 옵션 뒤·줄 끝에 온 `//`는 여전히 루트로 본다.
 - 열린 실행 중 `for d in .lazyel/runs/*; do cat "$d/brief.md"; done`처럼 읽기만 하는 반복문을 실행 기록 쓰기로 보고 거절하던 오탐을 고쳤다(대화 f888445d). 반복문 안에 읽기 아닌 명령이나 파일로 가는 출력이 하나라도 있으면 전처럼 거절한다.

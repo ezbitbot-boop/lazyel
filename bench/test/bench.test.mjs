@@ -971,7 +971,7 @@ test('tiers: B and D are paired inside each tier, and a protected task stays out
   }
   const out = renderSheet(sheet, { arms: tasksJson.arms, tiers: tasksJson.tiers, root: '/bench-root' });
   assert.match(out, /^verdict-s120은 flash 등급에서 뺐다\./m);
-  assert.match(out, /\| arm D \| tier flash \| .*\n {2}폴더: .*\/D-flash-r1\n {2}모델: flash 등급 \(Hydrogen\)\n {2}준비: .* --arm D --tier flash --round 1 /);
+  assert.match(out, /\| arm D \| tier flash \| .*\n {2}폴더: .*\/D-flash-r1\n {2}모델: flash 등급 \([A-Z][a-z]+\)\n {2}준비: .* --arm D --tier flash --round 1 /);
   assert.throws(() => buildSheet({ tasks: tasksJson.tasks, arms: tasksJson.arms, tiers: tasksJson.tiers, tierIds: ['mid'] }), /모르는 등급: mid/);
 });
 
@@ -1015,7 +1015,7 @@ test('cli: a tier-split run of B and D is prepared, validated and tabled end to 
   const made = run('prepare', '--task', 'synthetic-claims', '--case', 'real-evidence', '--arm', 'D', '--tier', 'flash', '--round', '1', '--root', dir);
   assert.equal(made.status, 0, made.stderr);
   assert.ok(existsSync(join(dir, 'synthetic-claims', 'real-evidence', 'D-flash-r1')));
-  assert.match(made.stdout, /^모델: flash 등급 \(Hydrogen\)$/m);
+  assert.match(made.stdout, /^모델: flash 등급 \([A-Z][a-z]+\)$/m);
   assert.match(made.stdout, /-----\nRuntime notes for this session\.\n/);
   assert.doesNotMatch(made.stdout.split('-----\n')[1], /\/lz|\/ulw/);
   assert.equal(run('prepare', '--task', 'verdict-s120', '--case', 'hash-clean_hash-010', '--arm', 'B', '--tier', 'flash', '--round', '1', '--root', dir).status, 1);

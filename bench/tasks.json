@@ -33,7 +33,7 @@
   ],
   "tiers": [
     { "id": "pro", "label": "pro 등급 (Neon)" },
-    { "id": "flash", "label": "flash 등급 (Hydrogen)" }
+    { "id": "flash", "label": "flash 등급 (Helium)" }
   ],
   "baseline": {
     "arm": "A",
