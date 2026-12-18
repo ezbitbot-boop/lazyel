@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "asOf": "2026-12-11",
+  "asOf": "2026-12-19",
   "note": "Tier to element is decided here and nowhere else. When a model changes, edit this file only.",
   "tiers": ["flash-lite", "flash", "pro"],
   "background": "#0B1020",
@@ -14,7 +14,7 @@
   "unknown": { "symbol": "?", "color": "#8A93A6" },
   "seats": {
     "pro": "neon",
-    "flash": "hydrogen",
+    "flash": "helium",
     "flash-lite": null,
     "other.long_context": "carbon",
     "other.second_pass": "carbon"
@@ -36,9 +36,15 @@
       "symbol": "Ne", "color": "#FF4E1A", "tier": "pro", "verified": true,
       "evidence": "https://antigravity.google/docs/models; lazyel-lab benches/app-r7-r9"
     },
+    "helium": {
+      "symbol": "He", "color": "#FFB58A", "tier": "flash", "verified": true,
+      "evidence": "https://antigravity.google/docs/models (Gemini Helium, 2026-12-18; API id gemini-helium); krypton-bench R7 hard 13/13 in the Gemini app and on Antigravity at medium and high, 12/13 at xhigh, after manual review of grader false positives (2026-12-19)",
+      "note": "Successor of Hydrogen in the flash seat. Not a gate: verdict B60 48/60 with flag->fail 11 (Neon 50, 9); verdict 120 v3 107/120 ties Neon, so gates stay on the measured pro seat. R9 adversarial review and OCR40 not measured."
+    },
     "hydrogen": {
       "symbol": "H", "color": "#FF5FA2", "tier": "flash", "verified": true,
-      "evidence": "https://antigravity.google/docs/models; lazyel-lab benches/app-r7-r9"
+      "evidence": "https://antigravity.google/docs/models; lazyel-lab benches/app-r7-r9",
+      "note": "Former flash seat. Left the Gemini app picker on 2026-12-18 (replaced by Helium); Antigravity still serves it. agy 1.6.0 Orchestrator executor is still fixed to Hydrogen (antigravity-cli #2686)."
     },
     "carbon": {
       "symbol": "C", "color": "#4A5160", "tier": "other", "verified": true,

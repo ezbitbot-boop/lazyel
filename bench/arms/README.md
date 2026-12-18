@@ -25,7 +25,7 @@ D는 비교용이다. Lazyel의 일부가 아니고, 플러그인에 실리지 �
 | 등급 | 모델 |
 | --- | --- |
 | `pro` | Neon |
-| `flash` | Hydrogen |
+| `flash` | Helium (2026-12-19부터; 그전 실행은 Hydrogen) |
 
 ```
 node bench/run.mjs sheet --arms B,D --tiers pro,flash --seed 7 --root <뿌리>

@@ -87,7 +87,7 @@ test('an element outside the table is never verified, whatever its name claims',
 });
 
 test('an empty seat is filled from the tier above, never below', () => {
-  assert.deepEqual(seatFor('flash-lite', table), { tier: 'flash', element: 'hydrogen', fallback: true });
+  assert.deepEqual(seatFor('flash-lite', table), { tier: 'flash', element: table.seats.flash, fallback: true });
   assert.deepEqual(seatFor('pro', table), { tier: 'pro', element: 'neon', fallback: false });
 });
 
@@ -95,6 +95,7 @@ test('stones print the owner colours, in 24-bit colour only when asked', () => {
   assert.equal(renderStone('neon', table), '◆ Ne neon #FF4E1A (pro)');
   assert.match(renderStone('neon', table, { color: true, level: 'high' }), /^\u001b\[38;2;255;78;26m◆\u001b\[0m Ne neon #FF4E1A \(pro·high\)$/);
   assert.equal(renderStone('hydrogen', table), '◆ H hydrogen #FF5FA2 (flash)');
+  assert.equal(renderStone('helium', table), '◆ He helium #FFB58A (flash)');
   assert.match(renderStone('krypton', table), /미확인$/);
   assert.equal(renderStone('quark', table), '◆ ? quark #8A93A6 (other) 미확인');
 });
