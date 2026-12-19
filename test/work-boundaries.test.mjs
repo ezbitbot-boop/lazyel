@@ -134,7 +134,10 @@ test('creating the named input during the run does not establish a result from t
 });
 
 test('a broad brief cannot erase an explicit path limit or exclusion in the original task', t => {
-  for (const task of ['`src/app.js`만 고쳐 줘.', 'Fix only src/app.js.', '버그를 고쳐 줘. test/는 건드리지 마.', 'Fix the bug. Do not modify `test/`.']) {
+  for (const task of [
+    '`src/app.js`만 고쳐 줘.', 'Fix only src/app.js.', '버그를 고쳐 줘. test/는 건드리지 마.', 'Fix the bug. Do not modify `test/`.',
+    '요청:\n- `src/app.js`만 수정해 줘', '버그를 고쳐 줘\n* test/는 건드리지 마.', 'Fix the bug\n2) Do not edit test/',
+  ]) {
     const box = sandbox(t), ctx = context(box, { realTree: true });
     mkdirSync(join(box.workspace, 'src'));
     mkdirSync(join(box.workspace, 'test'));
