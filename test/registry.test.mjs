@@ -32,11 +32,11 @@ test('a valid add-on is read in full: capabilities, namespaced routing, protecte
 });
 
 const skipped = {
-  'broken-json': /skipped/,
-  'future-contract': /unknown contract 2/,
-  'extra-key': /unknown key "hooks"/,
-  'names-model': /routing names a model \("neon"\)/,
-  escapes: /routing path leaves the add-on folder/,
+  'broken-json': /건너뜀/,
+  'future-contract': /모르는 contract 2/,
+  'extra-key': /모르는 키 "hooks"/,
+  'names-model': /routing이 모델 이름을 적었다 \("neon"\)/,
+  escapes: /routing 경로가 애드온 폴더 밖으로 나간다/,
 };
 
 for (const [name, message] of Object.entries(skipped)) {
@@ -51,9 +51,9 @@ for (const [name, message] of Object.entries(skipped)) {
 test('conflicts are reported, not silently resolved', () => {
   const { problems, providers } = addonRegistry();
   const text = problems.map((p) => `${p.addon}: ${p.message}`).join('\n');
-  assert.match(text, /second-pack: "sample.judge" is also provided by good-pack/);
-  assert.match(text, /good-pack: duplicate id in zz-duplicate/);
-  assert.match(text, /second-pack: wants lazyel >=9\.0\.0, core is 0\.3\.0/);
+  assert.match(text, /second-pack: "sample.judge"를 good-pack도 제공한다/);
+  assert.match(text, /good-pack: zz-duplicate의 id가 겹친다/);
+  assert.match(text, /second-pack: lazyel >=9\.0\.0이 필요한데 코어는 0\.3\.0이다/);
   assert.equal(providers['sample.judge'], 'good-pack');
   assert.equal(providers['doc.parse'], 'second-pack');
 });
@@ -63,7 +63,7 @@ test('a session line that reads like an instruction is dropped, the add-on stays
   const addon = registry.addons.find((a) => a.id === 'injected-line');
   assert.equal(addon.sessionLine, null);
   assert.deepEqual(addon.provides, ['sample.inject']);
-  assert.match(registry.problems.find((p) => p.addon === 'injected-line').message, /sessionLine dropped/);
+  assert.match(registry.problems.find((p) => p.addon === 'injected-line').message, /sessionLine 버림/);
 });
 
 test('add-on code is never imported or executed', () => {
@@ -101,10 +101,10 @@ test('a manifest that is a link to a file outside the add-on folder is not read'
   symlinkSync(join(dir, 'outside.txt'), join(dir, 'parent/linked/lazyel.addon.json'));
   const registry = discoverAddons({ coreRoot: ROOT, parent: join(dir, 'parent') });
   assert.deepEqual(registry.addons, []);
-  assert.deepEqual(registry.problems, [{ addon: 'linked', message: 'skipped: manifest links to a file outside the add-on folder' }]);
+  assert.deepEqual(registry.problems, [{ addon: 'linked', message: '건너뜀: 매니페스트가 애드온 폴더 밖의 파일로 이어지는 링크다' }]);
 });
 
 test('an unreadable manifest does not quote its content in the warning', () => {
   const problem = addonRegistry().problems.find((p) => p.addon === 'broken-json');
-  assert.equal(problem.message, 'skipped: not valid JSON');
+  assert.equal(problem.message, '건너뜀: 올바른 JSON이 아니다');
 });

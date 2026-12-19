@@ -1,13 +1,13 @@
 ---
 name: lz-bench
 description: >-
-  /lz-bench [kinds or pack folder]: run a Lazyel synthetic self-test the user asked for, then grade it.
+  /lz-bench [종류|팩 폴더]: 사용자가 청한 합성 자가 시험을 돌리고 채점한다.
 disable-model-invocation: true
 ---
 
 # /lz-bench
 Runs only when the user types /lz-bench. The user's request is the permission to compare models; never start one on your own.
-CLI: `node "<...>/bin/lazyel"` from session-start (else `node ../../bin/lazyel` from here).
+CLI: `node "<...>/bin/lazyel"` from session-start (else `node ../../bin/lazyel` from here). Speak Korean to the user.
 
 0. Run `lazyel update check` once and relay its last line (a newer release is only reported; never run `update` unless the user asks).
 1. No pack folder given: run `lazyel selftest <kind>...` with the kinds the user named (default `ocr doc_judgment coding`). It prints the pack folder and its `PASTE-*.txt` files.

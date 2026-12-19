@@ -28,7 +28,7 @@ test('rejects unsafe or implicit origins before trying a browser', async () => {
     'http://localhost:123\\@example.org', 'http://localhost:0', 'http://localhost:65536']) {
     const result = await runWebScenario({ ...input, url });
     assert.equal(result.verdict, 'inconclusive', url);
-    assert.match(result.reason, /url/i);
+    assert.match(result.reason, /URL/);
   }
 });
 
@@ -38,7 +38,7 @@ test('rejects executable, complex or unbounded instructions', async () => {
     { expected: '' }, { expected: 'a'.repeat(5000) }]) {
     const result = await runWebScenario({ ...input, ...bad });
     assert.equal(result.verdict, 'inconclusive');
-    assert.match(result.reason, /instruction/i);
+    assert.match(result.reason, /시나리오 지시/);
   }
 });
 

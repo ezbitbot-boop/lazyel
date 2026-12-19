@@ -454,10 +454,10 @@ test('a run is started by a person typing /lz; /ulw is the same thing under its 
   const viaLz = typed(`/lz ${LIGHT}`);
   const viaUlw = typed(`/ulw ${LIGHT}`);
   const approved = typed('계속해');
-  assert.deepEqual([approved.status, approved.run.startedBy], ['opened', 'user approved the start']);
+  assert.deepEqual([approved.status, approved.run.startedBy], ['opened', '사용자가 시작을 승인했다']);
 
   assert.equal(viaLz.status, 'opened');
-  assert.deepEqual([viaLz.run.startedBy, viaLz.run.model, viaLz.run.alias], ['user typed the command', NEON, false]);
+  assert.deepEqual([viaLz.run.startedBy, viaLz.run.model, viaLz.run.alias], ['사용자가 명령을 직접 입력했다', NEON, false]);
   assert.equal(viaUlw.run.alias, true);
   assert.deepEqual(viaUlw.run.classification, viaLz.run.classification);
   assert.equal(viaUlw.run.state, viaLz.run.state);
@@ -467,7 +467,7 @@ test('with no hook note the model is unknown and the start is unverified', (t) =
   const box = sandbox(t);
   const opened = openRun(context(box), { task: LIGHT });
   assert.equal(opened.status, 'opened');
-  assert.deepEqual([opened.run.model, opened.run.startedBy], [null, 'unverified (no hook marker)']);
+  assert.deepEqual([opened.run.model, opened.run.startedBy], [null, '미검증 (훅 표시 없음)']);
 });
 
 test('the hook note counts once, for the subcommand it was written for, while it is fresh', (t) => {

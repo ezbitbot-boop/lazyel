@@ -1,6 +1,7 @@
 ---
 name: lz-research
-description: /lz-research <topic> — research and independent source audit.
+description: >-
+  /lz-research <주제>: 조사하고 다른 세션이 출처를 감사한다.
 disable-model-invocation: true
 ---
 
