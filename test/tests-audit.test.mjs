@@ -1,8 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { auditTests, countAssertions, isTestFile } from '../lib/guards/tests-audit.mjs';
 import { briefHash, computeOutcome } from '../lib/report.mjs';
@@ -18,10 +17,10 @@ function git(cwd, ...args) {
   return result.stdout.trim();
 }
 
-let templateRepo = null;
-function getTemplateRepo() {
-  if (templateRepo) return templateRepo;
-  const dir = mkdtempSync(join(tmpdir(), 'lazyel-audit-tpl-'));
+function initRepo(t) {
+  // Give each case its own history without copying a live .git/objects tree.
+  const box = sandbox(t);
+  const dir = box.workspace;
   mkdirSync(join(dir, 'test'), { recursive: true });
   writeFileSync(join(dir, 'test/a.test.mjs'), [
     "import test from 'node:test';",
@@ -43,14 +42,6 @@ function getTemplateRepo() {
   git(dir, 'init', '-q');
   git(dir, 'add', '-A');
   git(dir, 'commit', '-qm', 'init');
-  process.once('exit', () => rmSync(dir, { recursive: true, force: true }));
-  templateRepo = dir;
-  return dir;
-}
-
-function initRepo(t) {
-  const box = sandbox(t);
-  cpSync(getTemplateRepo(), box.workspace, { recursive: true });
   return box;
 }
 
