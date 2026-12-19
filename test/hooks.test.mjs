@@ -367,6 +367,42 @@ test('calling the CLI records the live session model and whether the user typed 
   assert.equal(readMarker(other.home), null);
 });
 
+test('report compares read paths with permitted file calls in this conversation, not merely existing files', (t) => {
+  const { box, ctx } = withRun(t);
+  for (const file of ['seen.md', 'other.md', 'unread.md']) writeFileSync(join(box.workspace, file), 'sample');
+  assert.equal(pre(box, 'view_file', { AbsolutePath: join(box.workspace, 'seen.md') }).decision, 'allow');
+  assert.equal(pre(box, 'read_file', { Path: 'other.md' }, { conversationId: 'other' }).decision, 'allow');
+  checkRun(ctx);
+  const did = ['`./seen.md`를 읽었다', 'other.md를 확인했다', 'Read `unread.md`', '`todo.md`를 읽지 않았다'];
+  assert.equal(reportRun(ctx, { did }).status, 'unbacked');
+  const { report } = reportRun(ctx, { did });
+  const warnings = report.outcome.unverified.filter(item => item.name === '읽기 미확인');
+  assert.deepEqual(warnings.map(item => item.reason.match(/`([^`]+)`/)[1]), ['other.md', 'unread.md']);
+  assert.equal(report.outcome.verdict, 'inconclusive');
+});
+
+test('reported commit ids must resolve to local commit objects, including short ids', (t) => {
+  const box = sandbox(t);
+  const git = (...args) => {
+    const result = spawnSync('git', ['-c', 'user.name=test', '-c', 'user.email=test@example.org', ...args],
+      { cwd: box.workspace, input: '', encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout.trim();
+  };
+  git('init', '-q');
+  const tree = git('write-tree');
+  const commit = git('commit-tree', tree, '-m', 'fixture');
+  git('update-ref', 'HEAD', commit);
+  const ctx = context(box, { model: NEON });
+  openRun(ctx, { task: '실패하는 테스트를 고쳐 줘' });
+  writeBrief(ctx, BRIEF);
+  checkRun(ctx);
+  const { report } = reportRun(ctx, { did: [`커밋 ${commit.slice(0, 9)} 확인`, '커밋 `badc0de1234` 확인', `커밋 ${tree} 확인`, '색상 #abcdef12'] });
+  const warnings = report.outcome.unverified.filter(item => item.name === '커밋 미확인');
+  assert.deepEqual(warnings.map(item => item.reason.match(/`([^`]+)`/)[1]), ['badc0de1234', tree]);
+  assert.equal(report.outcome.verdict, 'inconclusive');
+});
+
 test('the sixth equivalent call asks once per conversation and never replaces a refusal', (t) => {
   const box = sandbox(t);
   const call = (conversationId, n) => pre(box, 'view_file',
