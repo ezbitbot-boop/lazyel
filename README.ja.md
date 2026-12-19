@@ -2,30 +2,55 @@
 
 [한국어](README.md) | [English](README.en.md) | **日本語** | [简体中文](README.zh-CN.md)
 
-> 本書は [README.md](README.md) の翻訳である（基準バージョン 0.3.0、README コミット fcf098a）。内容が異なる場合は韓国語の README.md が優先される。
+> 本書は [README.md](README.md) の翻訳である（基準バージョン 0.3.0、README コミット c4e48fb）。内容が異なる場合は韓国語の README.md が優先される。
+
+Lazyel は Antigravity（agy）のプラグインである。作業を一つ任せると、その作業に十分な最も安い Gemini モデルで実行する。
+モデルが「終わりました」と言う前に証拠で確かめる。完了検査の領収書と、値契約を選んだフォルダでは結果 JSON の値を原本から再計算する。
+どの作業にどのモデルを使うかは、実測ベンチ（自己テストの点数表）で決める。
+
+状態: v0.3.0。公開前の敵対的レビュー 3 回を反映した（[CHANGELOG](CHANGELOG.md)）。Antigravity 実機でのフック発火と値契約はまだ [未確認] である。
+
+## 30 秒インストール
+
+必要なのは Node 20 以上だけ。取得 → インストール → 点検の 3 段階である。
+
+```sh
+git clone https://github.com/ezbitbot-boop/lazyel.git && cd lazyel
+node bin/lazyel update --from .
+node ~/.gemini/config/plugins/lazyel/bin/lazyel doctor
+```
+
+`update --from .` が `~/.gemini/config/plugins/lazyel`（Windows は `%USERPROFILE%\.gemini\config\plugins\lazyel`）にインストールする。doctor の FAIL が 0 なら Antigravity を再起動する。最初は `hooks.fired` が WARN である（フックがまだ一度も呼ばれていない）。詳しくは下の[インストール詳細](#インストール詳細)にある。
+
+## Lazyel なしとの比較
+
+| | Lazyel なし | Lazyel |
+|---|---|---|
+| モデルが「終わりました」と言ったとき | その言葉を信じる | 完了検査コマンドの終了コードとログを領収書として残す。値契約があれば登録した値を原本から再計算し、違えば会話を一度だけ差し戻す（[値契約](docs/value-contract.md)） |
+
+## いつ `/lz` を使うか
 
 簡単で元に戻せる作業なら `/lz` なしで進める。基本フックが監視するだけなので、追加のモデル費用はほぼない。
 未確定の値・デプロイ・削除・push・報告書の数値のように、判断を誤ったときの損失が大きい作業にだけ `/lz` を使う。
-agy のヒント: 作業中の横の質問は `/btw <質問>`（本会話の記録に残らない）、一度だけ別モデルに尋ねるときは `/model <モデル> <質問>`（デフォルトモデルは維持）。
-記録型の短い道はオプトインである。[素の実行との 3 回比較表](bench/runs/SHORT-PATH.md)。
+agy のヒント: 作業中の脇の質問は `/btw <質問>`（本会話の履歴に残らない）、一度だけ別のモデルに聞くときは `/model <モデル> <質問>`（既定モデルは維持）。
+記録型の短い経路はオプトインである。[素の実行との 3 回比較表](bench/runs/SHORT-PATH.md)。
 
-軽量な Antigravity プラグインである: 業務ひとつ、十分な最も安い Gemini 等級のワーカーひとつ、「完了」と言う前に証拠。
-
-状態: v0.3.0。リーン Lazyel 2.0（`lazyel-2v`）の値契約の再計算をコアに入れた（ホストでの実機確認はまだ [未確認]）。agy の実機記録を匿名化した回帰テストに反映した。以下の修正版のホスト実機確認は別途必要である。
-
-[設計と R1–R5 の決定記録](docs/architecture.md)（韓国語）。
+[設計と R1–R5 の決定記録](docs/architecture.md)。
 
 ## 安全に使う
 
-- 専用の個人アカウントをひとつだけ使う。そのアカウントでサードパーティツールにログインしない。
-- VPN を切って使う。AI credits の設定は Never にしておく。
-- アカウントが停止されたら、異議申し立ては一度だけ行う。
-- `agy` を別のツールやスクリプトで包んで動かさない。Lazyel も `agy` を実行しない。
-- 顧客資料や証拠の原本はセッションに入れない。セッションには合成資料か匿名化資料だけを入れる。
+根拠: [Antigravity 追加利用規約](https://antigravity.google/terms) 第 6 項、[FAQ](https://antigravity.google/docs/faq)（2026-12-19 確認）。
 
-## インストール
+- 許可: 改変していない Antigravity を、サポートされた方法で使うこと。ヘッドレス CLI（`agy -p`）、ACP で別の画面に包む、別のハーネスからツール・サブエージェントとして呼ぶ、フック・プラグイン・スキル・ルール・MCP で設定する。Lazyel はフック・プラグイン・スキル・ルールの方式である。
+- 禁止: Antigravity のログイントークン（OAuth など）を公式ランタイム外のサードパーティツールで使う、ランタイムを改変・回避する、ハーネスを外部エージェントのモデルプロキシとして使う、一人分の利用枠を複数人で共有・プール・転売する。違反すると Antigravity へのアクセスが停止されることがある（異議申し立ての経路あり）。
+- ヘッドレスは許可されているが、一度に一つずつ使う。`agy -p` の並列呼び出しや多数の同時リクエストの後に停止された事例がある（[事例集](docs/ORCHESTRATION-GOAL.md)）。Lazyel は `agy` を実行しない。
+- 専用の個人アカウントを一つだけ使う。VPN を切って使い、AI credits の設定は Never にする。停止されたら異議申し立ては一度だけ行う。
+- 顧客資料や証拠の原本はセッションに入れない。会話は Google のレビュー担当者が見ることがある（規約第 5 項）。セッションには合成資料か匿名化資料だけを入れる。
+- 残るリスク: Lazyel のフックガードはミスと安易な道を防ぐだけで、意図したセッションを閉じ込める境界ではない。完全な隔離が必要なら Antigravity のコマンド承認（自動実行オフ）やサンドボックス、別の OS ユーザーで動かす。
 
-必要なのは Node 20 以上だけである。依存パッケージはない。
+## インストール詳細
+
+必要なのは Node 20 以上だけである。依存パッケージはない。上の 30 秒インストール（`update --from .`）が下の 1・2 段階を代わりに行う。
 
 1. このリポジトリをプラグインフォルダに置く。グローバルは `~/.gemini/config/plugins/lazyel`（Windows は `%USERPROFILE%\.gemini\config\plugins\lazyel`）、作業フォルダ単位は `<작업 폴더>/.agents/plugins/lazyel`（<作業フォルダ>）である [文書: https://antigravity.google/docs/plugins]。
 2. そのフォルダで `node bin/lazyel doctor`（Windows は `node bin\lazyel doctor`）を実行し、FAIL が 0 か確認する。最初は `hooks.fired` が WARN である（フックがまだ一度も呼ばれていない）。
