@@ -165,12 +165,19 @@
         { "model": "helium", "level": "high", "env": "unrecorded", "score": 107, "max": 120, "n": 120, "time_s": null, "date": "2026-12-19", "source": "verdict 120 v3" }
       ]
     },
+    "value_contract": {
+      "ko": "값 계약 재계산", "metric": "정답 수 (정정·중복·취소 반영 총액)", "margin": 0.02,
+      "fileKinds": [],
+      "words": { "ko": ["정산 총액", "재계산", "값 계약", "결제 총액"], "en": ["recompute", "value contract", "settled total"] },
+      "selftest": "value_contract",
+      "records": []
+    },
     "plan": { "ko": "계획·설계", "metric": "-", "margin": 0.02, "gate": true, "role": "plan", "fileKinds": [], "routingKind": "plan", "records": [] },
     "security": { "ko": "보안 판정", "metric": "-", "margin": 0.02, "gate": true, "role": "security", "fileKinds": ["executable"], "routingKind": "security", "records": [] },
     "protected": { "ko": "보호 자료(PII)", "metric": "-", "margin": 0.02, "gate": true, "role": "protected", "fileKinds": [], "routingKind": "pii", "records": [] }
   },
   "loop": {
-    "itemsPerKind": { "ocr": 6, "doc_fact": 10, "coding": 2 },
+    "itemsPerKind": { "ocr": 6, "doc_fact": 10, "coding": 2, "value_contract": 6 },
     "dailySelftestCap": 3,
     "usage": { "minUses": 5, "maxFailRate": 0.3 },
     "apply_policy": { "mode": "next_release", "schedule": { "weekday": 1, "hour": 10, "minute": 0 } },
@@ -184,7 +191,7 @@
       "names": { "darwin": "agy-mac", "win32": "agy-win", "linux": "agy-linux" },
       "appFiles": {
         "darwin": ["/Applications/Antigravity*.app/Contents/Info.plist"],
-        "win32": ["%LOCALAPPDATA%/Programs/Antigravity/resources/app/package.json"],
+        "win32": ["%LOCALAPPDATA%/Programs/Antigravity*/resources/app/package.json", "%ProgramFiles%/Antigravity*/resources/app/package.json"],
         "linux": []
       },
       "capabilities": {

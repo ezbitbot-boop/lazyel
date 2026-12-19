@@ -71,14 +71,14 @@ test('help, version and unknown commands (including real bin/lazyel subprocess e
     encoding: 'utf8',
     env: { ...process.env, LAZYEL_HOME: box.home, LAZYEL_ADDONS_DIR: addons, LAZYEL_CHECK: '' },
   });
-  assert.deepEqual([bin.status, bin.stdout, bin.stderr], [0, '0.2.0\n', '']);
+  assert.deepEqual([bin.status, bin.stdout, bin.stderr], [0, '0.3.0\n', '']);
   const help = cli(box, ['help']);
   assert.equal(help.code, 0);
-  assert.match(help.out, /^lazyel 0\.2\.0/);
+  assert.match(help.out, /^lazyel 0\.3\.0/);
   // `update` is back as a person-run Cataly-style command (check / update / rollback), not the old alias.
   assert.doesNotMatch(help.out, /^\s*(?:ulw|profile)(?:\s|$)/m);
   assert.match(help.out, /^\s*update check\s/m);
-  assert.deepEqual([cli(box, ['version']).out, cli(box, []).code], ['0.2.0\n', 0]);
+  assert.deepEqual([cli(box, ['version']).out, cli(box, []).code], ['0.3.0\n', 0]);
   const unknown = cli(box, ['swarm']);
   assert.deepEqual([unknown.code, unknown.out], [2, 'lazyel: 모르는 명령: swarm. lazyel help\n']);
 });
@@ -980,7 +980,7 @@ test('headless protected open: only a launcher-declared pro model passes, and th
   assert.equal(opened.code, 0, opened.out + opened.err);
   assert.match(opened.out, /\n세션 모델: google-ai-ultra\/gemini-4-neon \(실행기가 알린 값, LAZYEL_SESSION_MODEL\)\n/);
   const { run, step } = openStep(box, opened.out);
-  assert.deepEqual([run.sessionSource, run.startedBy, step.sessionSource], ['launcher-declared', 'unverified (no hook marker)', 'launcher-declared']);
+  assert.deepEqual([run.sessionSource, run.startedBy, step.sessionSource], ['launcher-declared', '미검증 (훅 표시 없음)', 'launcher-declared']);
   assert.ok(step.fallbacks.some((f) => f.what === '세션 모델' && /실행기가 알린 값\(LAZYEL_SESSION_MODEL\)/.test(f.why)));
 
   // The gate judges the declared name like a hook-seen one: a flash element or no name stays shut.
@@ -1021,7 +1021,7 @@ test('a launcher-declared model is not taken in a Lazyel home where a host hook 
   const dir = join(box.workspace, '.lazyel/runs', id);
   const run = JSON.parse(readFileSync(join(dir, 'run.json'), 'utf8'));
   const step = readFileSync(join(dir, 'steps.jsonl'), 'utf8').trim().split('\n').map((line) => JSON.parse(line)).find((s) => s.type === 'open');
-  assert.deepEqual([run.model, run.sessionSource, run.startedBy], [null, 'launcher-refused', 'unverified (no hook marker)']);
+  assert.deepEqual([run.model, run.sessionSource, run.startedBy], [null, 'launcher-refused', '미검증 (훅 표시 없음)']);
   assert.ok(step.fallbacks.some((f) => f.what === '세션 모델' && /google-ai-ultra\/gemini-4-neon.*받지 않았다/.test(f.why)), JSON.stringify(step.fallbacks));
 });
 

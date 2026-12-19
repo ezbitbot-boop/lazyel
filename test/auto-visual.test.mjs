@@ -26,7 +26,7 @@ test('selects relevant modes and never renders task text as a command', () => {
     const plan = autoVisual(`${task}; touch /tmp/evil`, registry());
     assert.deepEqual(JSON.parse(JSON.stringify(plan)), { provider, capability, modes });
     assert.doesNotMatch(printVisual(plan), /touch|\/tmp\/evil/);
-    assert.match(printVisual(plan), /unverified/i);
+    assert.match(printVisual(plan), /미검증/);
   }
 });
 

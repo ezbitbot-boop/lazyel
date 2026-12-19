@@ -352,10 +352,10 @@ test('loadCore catches invalid methods.json and method-table.json entries', () =
     const broken = loadCore(dir);
     assert.equal(broken.ok, false);
     const text = broken.problems.join('\n');
-    assert.match(text, /unknown part "missing_part"/);
-    assert.match(text, /unknown seat "bad-seat"/);
-    assert.match(text, /start\.small: unknown method "missing_method"/);
-    assert.match(text, /unknown method "unknown_method"/);
+    assert.match(text, /모르는 part "missing_part"/);
+    assert.match(text, /모르는 자리 "bad-seat"/);
+    assert.match(text, /start\.small: 모르는 방식 "missing_method"/);
+    assert.match(text, /모르는 방식 "unknown_method"/);
     assert.match(text, /pass \(4\) > n \(3\)/);
 
     const schemaBad = JSON.parse(readFileSync(join(ROOT, 'config/methods.json'), 'utf8'));
@@ -364,10 +364,10 @@ test('loadCore catches invalid methods.json and method-table.json entries', () =
     const schemaBroken = loadCore(dir);
     assert.equal(schemaBroken.ok, false);
     const schemaText = schemaBroken.problems.join('\n');
-    assert.match(schemaText, /bestOf: above 2/);
-    assert.match(schemaText, /workers: above 3/);
-    assert.match(schemaText, /keyword: must be one of orchestrate, workflowz/);
-    assert.match(schemaText, /subagents: above 3/);
+    assert.match(schemaText, /bestOf: 2보다 크다/);
+    assert.match(schemaText, /workers: 3보다 크다/);
+    assert.match(schemaText, /keyword: 다음 중 하나여야 한다: orchestrate, workflowz/);
+    assert.match(schemaText, /subagents: 3보다 크다/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

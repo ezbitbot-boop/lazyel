@@ -65,6 +65,6 @@ test('incomplete observations do not revive stale pins or publish partial snapsh
   const {pin} = compareGolden(ctx,found,initial);
   writeFileSync(join(ctx.home,'refactor-approvals.json'),JSON.stringify({approvals:[{workspace:ctx.workspace,pin}]}),{mode:0o600});
   rmSync(end);
-  assert.deepEqual(compareGolden(ctx,found,initial),{verdict:'fail',reason:'golden observations unavailable or unsafe'});
+  assert.deepEqual(compareGolden(ctx,found,initial),{verdict:'fail',reason:'골든 관찰을 쓸 수 없거나 안전하지 않다'});
   assert.throws(() => updateGolden(ctx,found,initial,pin));
 });

@@ -42,7 +42,7 @@ test('a folder that was only @-mentioned: the run opens and its commands go thro
   assert.equal(shell(`cd ${ws} && node src/cli.js overdue --today 2026-12-01`, `@[${ws}] 진행해라`).decision, 'allow');
   const inline = shell(`cd ${ws} && python3 -c '\nimport csv\nprint(1)\n'`);
   assert.equal(inline.decision, 'ask');
-  assert.match(inline.reason, /inline code/);
+  assert.match(inline.reason, /인터프리터에 넘긴 코드/);
 });
 
 test('without a workspace the folder is settled by the line\'s own cd, the Cwd argument or the mention', (t) => {

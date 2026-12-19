@@ -78,13 +78,13 @@ test('moving a shipped element to another tier does not carry its evidence along
 
   const claimed = load(t, { elements: { hydrogen: { tier: 'pro', verified: true } }, seats: { flash: null } });
   assert.equal(claimed.ok, false);
-  assert.match(claimed.problems.join('\n'), /hydrogen: verified needs its own evidence/);
+  assert.match(claimed.problems.join('\n'), /hydrogen: verified에는 자기 근거\(evidence\)가 필요하다/);
 });
 
 test('element names are plain lowercase words', (t) => {
   const config = load(t, { elements: { 'x(': { tier: 'flash' } } });
   assert.equal(config.ok, false);
-  assert.match(config.problems.join('\n'), /"x\(" is not a lowercase word/);
+  assert.match(config.problems.join('\n'), /"x\("은 소문자 낱말이 아니다/);
 });
 
 test('a config saved with a byte-order mark is read, not treated as broken', (t) => {

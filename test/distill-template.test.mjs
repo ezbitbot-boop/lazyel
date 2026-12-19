@@ -17,7 +17,7 @@ test('three distinct runs yield a content-addressed, manual shell proposal', () 
   assert.ok(p.usage.includes(`sh ${p.path}`));
   assert.match(p.body, /^#!\/bin\/sh\n/);
   assert.match(p.body, /node --test [^\n]+\nnode --check /);
-  assert.match(p.usage, /permission/i);
+  assert.match(p.usage, /권한/);
   assert.deepEqual(makeProposals([...records].reverse()), [p]);
   assert.deepEqual(makeProposals([...records,records[0]]), [p]);
   const [more] = makeProposals([...records,run(4,...pair)]);

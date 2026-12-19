@@ -14,7 +14,7 @@ test('fit collects explicit license evidence, not mentions, and does not decide 
   ], [manifest({ license: 'Apache-2.0' })]);
   assert.equal(fit.license.source, 'MIT');
   assert.equal(fit.license.target, 'Apache-2.0');
-  assert.match(fit.license.review, /review/i);
+  assert.match(fit.license.review, /검토/);
   assert.doesNotMatch(JSON.stringify(fit), /Private Author|ordinary source text/);
 });
 
@@ -23,14 +23,14 @@ test('incomplete or contradictory license evidence stays visible, with only fixe
     file('COPYING', 'Apache License\nVersion 2.0, January 2004'),
     manifest({ license: 'MIT' }),
   ], [file('lib/a.py', '# SPDX-License-Identifier: LicenseRef-PrivateCompany')]);
-  assert.match(license.source, /conflict/i);
+  assert.match(license.source, /충돌/);
   assert.match(license.source, /Apache-2\.0/);
   assert.match(license.source, /MIT/);
-  assert.match(license.target, /unknown/i);
+  assert.match(license.target, /미상/);
   assert.doesNotMatch(JSON.stringify(license), /PrivateCompany/);
   const partial = assessFit([manifest({ license: 'MIT' }), file('LICENSE.other', 'private custom terms')], []);
-  assert.match(partial.license.source, /unknown|uncertain/i);
-  assert.match(partial.license.target, /unknown/i);
+  assert.match(partial.license.source, /미상|불확실/);
+  assert.match(partial.license.target, /미상/);
 });
 
 test('newly declared Node dependency names are sorted candidates, not installation requirements', () => {
@@ -42,7 +42,7 @@ test('newly declared Node dependency names are sorted candidates, not installati
   const target = manifest({ devDependencies: { shared: '1' } });
   const { dependencies } = assessFit([src, file('src/x.js', 'import runtime from "undeclared"')], [target]);
   assert.deepEqual(dependencies.added, ['@scope/core', 'react', 'sharp', 'vitest']);
-  assert.match(dependencies.review, /declared.*candidate/i);
+  assert.match(dependencies.review, /선언.*후보/);
   assert.doesNotMatch(JSON.stringify(dependencies), /untrusted command|undeclared|>=18/);
 });
 
@@ -53,7 +53,7 @@ test('broken manifests and unsafe identifiers never turn untrusted metadata into
     'pkg\nunsafe line': '1', [token]: '1', [npmToken]: '1', 'bad<script>': '1', safe: `https://user:${token}@private.invalid`,
   } })], [file('package.json', '{ definitely broken')]);
   assert.deepEqual(fit.dependencies.added, ['safe']);
-  assert.match(fit.dependencies.review, /incomplete|unknown/i);
+  assert.match(fit.dependencies.review, /완전하지 않다|미상/);
   for (const marker of [token, npmToken, 'unsafe line', '<script>', 'private.invalid', 'private note', 'definitely broken']) {
     assert.equal(JSON.stringify(fit).includes(marker), false);
   }
@@ -66,8 +66,8 @@ test('convention comparison contrasts observed module system, package manager an
   const differences = conventions.differences.join('\n');
   assert.match(differences, /ESM.*CommonJS/i);
   assert.match(differences, /pnpm.*npm/i);
-  assert.match(differences, /test.*co.located/i);
+  assert.match(differences, /test.*원본 옆/i);
   assert.deepEqual(assessFit(target, target).conventions.differences, []);
   assert.deepEqual(assessFit([], []).conventions.differences, []);
-  assert.match(assessFit([], []).conventions.review, /unknown|insufficient/i);
+  assert.match(assessFit([], []).conventions.review, /미상/);
 });
