@@ -12,7 +12,11 @@ import { applyPending, openFeedback, recordOutcome } from '../lib/bench-loop.mjs
 import { leakScan, publish } from '../lib/bench-publish.mjs';
 
 const NOW = Date.parse('2026-12-21T00:30:00Z');
-const GIT = execFileSync('/bin/sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim();
+// The fixture puts a symlinked git and a POSIX-shell fake gh on PATH; Windows has neither /bin/sh nor
+// executable shell scripts, so these run on macOS/Linux only (publish on Windows is unverified, see docs).
+const POSIX = process.platform !== 'win32';
+const GIT = POSIX ? execFileSync('/bin/sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim() : 'git';
+const posixTest = (name, fn) => test(name, { skip: !POSIX && 'POSIX-only fixture (symlinked git, sh fake gh)' }, fn);
 
 function git(cwd, ...args) {
   return execFileSync(GIT, ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', ...args], { cwd, encoding: 'utf8' }).trim();
@@ -67,7 +71,7 @@ function world(t, { fakeGh = false, prs = '[]' } = {}) {
 const remoteHeads = (remote) => execFileSync(GIT, ['for-each-ref', '--format=%(refname) %(objectname)', 'refs/heads'], { cwd: remote, encoding: 'utf8' }).trim().split('\n');
 const branchFiles = (repo, branch, files) => files.map((file) => git(repo, 'show', `${branch}:${file}`)).join('\n');
 
-test('publish without --push commits to a bench branch, bundles it, and pushes nothing', (t) => {
+posixTest('publish without --push commits to a bench branch, bundles it, and pushes nothing', (t) => {
   const w = world(t);
   const before = remoteHeads(w.remote);
   const result = publish({ ...w.common, repo: w.repo, env: w.env, now: NOW + 2 });
@@ -83,7 +87,7 @@ test('publish without --push commits to a bench branch, bundles it, and pushes n
   assert.equal(git(w.repo, 'rev-parse', '--abbrev-ref', 'HEAD'), 'main', 'the checkout stays where it was');
 });
 
-test('the published files carry no case paths, names, input hashes or feedback text', (t) => {
+posixTest('the published files carry no case paths, names, input hashes or feedback text', (t) => {
   const w = world(t);
   const result = publish({ ...w.common, repo: w.repo, env: w.env, now: NOW + 2 });
   const text = branchFiles(w.repo, result.branch, result.files);
@@ -99,7 +103,7 @@ test('the published files carry no case paths, names, input hashes or feedback t
   assert.deepEqual(leakScan('call 010-1234-5678', { home: w.common.home, protectedPatterns: w.common.config.routing.protected.patterns }), ['보호 패턴 kr-mobile']);
 });
 
-test('--push without gh only prepares the bundle and the commands', (t) => {
+posixTest('--push without gh only prepares the bundle and the commands', (t) => {
   const w = world(t);
   const before = remoteHeads(w.remote);
   const result = publish({ ...w.common, repo: w.repo, env: w.env, push: true, now: NOW + 2 });
@@ -107,7 +111,7 @@ test('--push without gh only prepares the bundle and the commands', (t) => {
   assert.deepEqual(remoteHeads(w.remote), before);
 });
 
-test('--push with a logged-in gh pushes the bench branch, opens a PR against main, and never touches main', (t) => {
+posixTest('--push with a logged-in gh pushes the bench branch, opens a PR against main, and never touches main', (t) => {
   const w = world(t, { fakeGh: true });
   const main = remoteHeads(w.remote).find((line) => line.startsWith('refs/heads/main '));
   const result = publish({ ...w.common, repo: w.repo, env: w.env, push: true, now: NOW + 2 });
@@ -127,4 +131,15 @@ test('--push with a logged-in gh pushes the bench branch, opens a PR against mai
   assert.equal(again.branch, result.branch);
   assert.equal(execFileSync(GIT, ['rev-list', '--count', `main..${result.branch}`], { cwd: w.remote, encoding: 'utf8' }).trim(), '2');
   assert.ok(remoteHeads(w.remote).includes(main));
+});
+
+test('the leak filter flags absolute paths (POSIX and Windows), raw hashes, mail addresses and protected patterns on every OS', (t) => {
+  const box = sandbox(t);
+  const patterns = loadConfig({ home: box.home }).routing.protected.patterns;
+  assert.deepEqual(leakScan('see C:\\Users\\kim\\case\\a.wav', { home: box.home }), ['절대 경로']);
+  assert.deepEqual(leakScan('see /Users/kim/case/a.wav', { home: box.home }), ['절대 경로']);
+  assert.deepEqual(leakScan(`h ${'a'.repeat(64)}`, { home: box.home }), ['SHA-256 원문']);
+  assert.deepEqual(leakScan('mail kim@example.com', { home: box.home }), ['메일 주소']);
+  assert.deepEqual(leakScan('call 010-1234-5678', { home: box.home, protectedPatterns: patterns }), ['보호 패턴 kr-mobile']);
+  assert.deepEqual(leakScan('helium high 26/30 on authenticity', { home: box.home, protectedPatterns: patterns }), []);
 });
