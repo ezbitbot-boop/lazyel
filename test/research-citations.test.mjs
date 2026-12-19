@@ -16,3 +16,17 @@ test('source floors belong to their noun, not a neighboring perspective, ceiling
     assert.deepEqual([counts.minUrls, counts.minHosts], [urls, hosts], task);
   }
 });
+
+test('Korean particles after Markdown links do not turn a repeated citation into new sources', () => {
+  const report = '[공식](https://a.test/wiki/A_(B))과 [원문](https://www.a.test/wiki/A_(B))을 참고. https://a.test/wiki/A_(B)#ref';
+  const counts = researchCitations('출처 2개', report);
+  assert.deepEqual([counts.urls, counts.hosts], [1, 1]);
+  assert.equal(researchCitations('', report + ' [다른 글](https://a.test/wiki/A_(C))').urls, 2);
+});
+
+test('only a matching fence of sufficient length ends a code example', () => {
+  const report = ['````md', '```', 'https://example.test/demo', '```', '````', '[원문](https://a.test/)',
+    '~~~js', '~~~js', 'https://example.test/other', '~~~~', 'https://b.test'].join('\r\n');
+  const counts = researchCitations('출처 3개, 호스트 3곳', report);
+  assert.deepEqual([counts.urls, counts.hosts], [2, 2]);
+});
