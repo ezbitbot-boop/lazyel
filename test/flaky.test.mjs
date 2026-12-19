@@ -44,7 +44,7 @@ test('mixed results on the same tree prove nothing: the check is inconclusive an
   assert.match(step.reason, /같은 작업 폴더에서 통과와 실패가 섞였다 \(다시 2번 중 1번 통과\)/);
   assert.deepEqual(step.flaky, { reruns: 2, passes: 1 });
   assert.equal(second.run.state, 'working');
-  assert.match(readFileSync(join(second.dir, step.log), 'utf8'), /# flaky rerun exits: 0, 1/);
+  assert.match(readFileSync(join(second.dir, step.log), 'utf8'), /# 불안정 재실행 종료 코드: 0, 1/);
 });
 
 test('an edit between the failure and the pass is a fix, not a flip: nothing runs again', (t) => {

@@ -980,7 +980,7 @@ test('headless protected open: only a launcher-declared pro model passes, and th
   assert.equal(opened.code, 0, opened.out + opened.err);
   assert.match(opened.out, /\n세션 모델: google-ai-ultra\/gemini-4-neon \(실행기가 알린 값, LAZYEL_SESSION_MODEL\)\n/);
   const { run, step } = openStep(box, opened.out);
-  assert.deepEqual([run.sessionSource, run.startedBy, step.sessionSource], ['launcher-declared', 'unverified (no hook marker)', 'launcher-declared']);
+  assert.deepEqual([run.sessionSource, run.startedBy, step.sessionSource], ['launcher-declared', '미검증 (훅 표시 없음)', 'launcher-declared']);
   assert.ok(step.fallbacks.some((f) => f.what === '세션 모델' && /실행기가 알린 값\(LAZYEL_SESSION_MODEL\)/.test(f.why)));
 
   // The gate judges the declared name like a hook-seen one: a flash element or no name stays shut.
@@ -1021,7 +1021,7 @@ test('a launcher-declared model is not taken in a Lazyel home where a host hook 
   const dir = join(box.workspace, '.lazyel/runs', id);
   const run = JSON.parse(readFileSync(join(dir, 'run.json'), 'utf8'));
   const step = readFileSync(join(dir, 'steps.jsonl'), 'utf8').trim().split('\n').map((line) => JSON.parse(line)).find((s) => s.type === 'open');
-  assert.deepEqual([run.model, run.sessionSource, run.startedBy], [null, 'launcher-refused', 'unverified (no hook marker)']);
+  assert.deepEqual([run.model, run.sessionSource, run.startedBy], [null, 'launcher-refused', '미검증 (훅 표시 없음)']);
   assert.ok(step.fallbacks.some((f) => f.what === '세션 모델' && /google-ai-ultra\/gemini-4-neon.*받지 않았다/.test(f.why)), JSON.stringify(step.fallbacks));
 });
 

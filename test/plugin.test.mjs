@@ -44,9 +44,9 @@ test('plugin.json follows the official schema exactly', () => {
 
 test('the schema checker rejects what the official schema rejects', () => {
   const errors = (extra) => validate(schema, { ...manifest, ...extra }).map((e) => `${e.path}: ${e.message}`);
-  assert.deepEqual(errors({ hooks: {} }), ['$: unknown key "hooks"']);
-  assert.deepEqual(errors({ mcpServers: {} }), ['$: unknown key "mcpServers"']);
-  assert.deepEqual(errors({ name: 'Lazy_El' }), ['$.name: does not match ^[a-z0-9]+(-[a-z0-9]+)*$']);
+  assert.deepEqual(errors({ hooks: {} }), ['$: 모르는 키 "hooks"']);
+  assert.deepEqual(errors({ mcpServers: {} }), ['$: 모르는 키 "mcpServers"']);
+  assert.deepEqual(errors({ name: 'Lazy_El' }), ['$.name: ^[a-z0-9]+(-[a-z0-9]+)*$ 꼴이 아니다']);
   assert.equal(errors({ suggestedPrompts: ['a', 'b', 'c', 'd'] }).length, 1);
   assert.equal(errors({ suggestedPrompts: ['  '] }).length, 1);
   assert.equal(errors({ author: { name: 'x', twitter: '@x' } }).length, 1);

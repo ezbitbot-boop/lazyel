@@ -11,11 +11,11 @@ const pair = {
 test('card aligns unequal skeletons and records the chosen trade-off', () => {
   assert.equal(sketchCard(pair), [
     '| A | B |', '| --- | --- |', '| Buffer all rows | Merge ordered iterators |',
-    '| Sort by timestamp |  |', '', 'Chosen: B — Keeps memory bounded by the number of streams.',
+    '| Sort by timestamp |  |', '', '선택: B — Keeps memory bounded by the number of streams.',
   ].join('\n'));
   assert.equal(sketchCard({ ...pair, a: pair.a.replace('\n', '\r\n') }), sketchCard(pair));
   const ten = Array.from({ length: 10 }, (_, i) => `stage ${i}`).join('\n');
-  assert.match(sketchCard({ ...pair, b: ten, choose: 'A' }), /stage 9[\s\S]+Chosen: A/);
+  assert.match(sketchCard({ ...pair, b: ten, choose: 'A' }), /stage 9[\s\S]+선택: A/);
 });
 
 test('reject missing, duplicate, empty, oversized and ambiguous fields without coercion', () => {
