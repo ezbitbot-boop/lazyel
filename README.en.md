@@ -307,6 +307,8 @@ The top acceptance criterion is "clean install → one successful `/lz`" (accept
 - Goal (optimal per-task combination orchestration, owner's instruction 2026-12-09): `docs/ORCHESTRATION-GOAL.md`, harness survey brief `docs/HARNESS-SURVEY-BRIEF.md`
 - Table re-judging previously dropped features (2026-12-12): `docs/DROPPED-REVIEW-1212.md`
 
-No license has been chosen yet. This is a private repository.
-
 The default `npm test` and CI use synthetic hard-r7, verdict-s120 and Mac fixtures instead of the external corpus, and verify the browser adapter's judgment and cleanup flow without a real browser. To also check the original external files and real Chromium clicks, run `node scripts/test-live.mjs` in a separate environment prepared with that data, Playwright and Chromium. The substitute tests do not mean the original corpus or real rendering passes.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
