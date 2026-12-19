@@ -28,6 +28,20 @@ test('the same message on a broken runner is a different failure and is not bloc
   assert.deepEqual([r.attempts[0].boundary,r.boundary,r.repeats,r.decision],['product','runner',1,'fix-runner']);
 });
 
+test('HTTP refusals and quota codes halt repairs even without a reason phrase', t=>{
+  for (const log of ['HTTP 429', 'HTTP/2 403', 'HTTP/1.1 401', '429 RESOURCE_EXHAUSTED', '{"code":"rate_limit_exceeded"}', 'quota_exceeded']) {
+    const files = {'a.log':log, 'b.log':'check failed'};
+    for (const attempt of [{log:'logs/a.log'}, {log:'logs/b.log',control:{exit:1,log:'logs/a.log'}}]) {
+      const r = triage(t,files,[{id:'r1',premise,exit:1,...attempt}]);
+      assert.deepEqual([r.boundary,r.decision],['permission','halt'],log);
+    }
+  }
+  for (const log of ['not ok 429 - response mismatch', 'HTTP 503', 'HTTP 4290']) {
+    const r = triage(t,{'a.log':log},[{id:'r1',premise,exit:1,log:'logs/a.log'}]);
+    assert.equal(r.decision,'repair',log);
+  }
+});
+
 test('a refusal halts at once; without a control the second repeat asks for the discriminating check', t=>{
   const refused=triage(t,{'q.log':'Error: usage limit reached (code=usage_limit_reached)\n'},[{id:'r1',premise,exit:1,log:'logs/q.log'}]);
   assert.deepEqual([refused.boundary,refused.decision],['permission','halt']);

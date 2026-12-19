@@ -9,7 +9,7 @@ import test from 'node:test';
 import { handle } from '../lib/hooks.mjs';
 import { openRun, writeBrief } from '../lib/run.mjs';
 import { digest } from '../lib/value-contract/inputs.mjs';
-import { correction } from '../lib/value-contract/session.mjs';
+import { contractStatus, correction } from '../lib/value-contract/session.mjs';
 import { FIXTURES, NEON, ROOT, context, sandbox } from '../fixtures/kit.mjs';
 
 const normal = { terminationReason: 'NO_TOOL_CALL', fullyIdle: true };
@@ -179,6 +179,25 @@ test('missing, internal and replaced contracts never confirm or request correcti
   assert.deepEqual(f.receipt(), { status: OFF });
   const late = f.event('SessionStart', {}, f.contractEnv, 'unsealed');
   assert.equal(lastLine(late.body), `값 계약: ${OFF}`, 'outputs already there: nothing is sealed');
+});
+
+test('contract status only promises a seal when the receipt directory is usable', t => {
+  const f = kit(t);
+  const status = env => contractStatus({ env, home: f.box.home, workspace: f.root });
+  const missing = join(f.box.dir, 'missing');
+  for (const receipts of [f.work, missing, f.spec, 'relative', undefined]) {
+    const env = { LAZYEL_SPEC: f.spec, LAZYEL_RECEIPTS: receipts };
+    const result = status(env);
+    assert.equal(result.sealReady, false, result.seal);
+    assert.match(result.receiptsWarning, /영수증/);
+  }
+  assert.equal(existsSync(missing), false);
+  assert.equal(status(f.contractEnv).sealReady, true);
+  assert.equal(f.cli('use', f.spec).status, 0);
+  const recorded = status(f.baseEnv);
+  assert.equal(recorded.sealReady, true);
+  assert.equal(existsSync(recorded.receipts), false, 'status must not create a directory');
+  assert.equal(lastLine(f.event('SessionStart', {}, f.baseEnv).body), SEALED);
 });
 
 test('changed originals never trigger a value correction', (t) => {

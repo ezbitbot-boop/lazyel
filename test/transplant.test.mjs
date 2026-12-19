@@ -48,6 +48,21 @@ test('transplant maps source cases onto local behavior; a successful unrelated c
   assert.notEqual((await trial(box, [...flags, '--run', id])).code, 0, 'a stale target tree is not evidence');
 });
 
+test('transplant emits one observable vector for repeated equivalent assertions', async t => {
+  const box = sandbox(t), ref = join(box.dir, 'reference');
+  mkdirSync(ref);
+  writeFileSync(join(ref, 'first.test.mjs'), 'assert.equal(fold(3), 6);\n');
+  writeFileSync(join(ref, 'second.test.mjs'), 'assert.strictEqual(fold(3), 6, "again");\nassert.equal(fold(4), 8);\n');
+  const inspected = await trial(box, ['transplant', '--from', ref, '--feature', 'fold', '--json']);
+  assert.equal(inspected.code, 0, inspected.text);
+  const { contract } = JSON.parse(inspected.text);
+  const logs = contract.cases.map(({ id, args }) => 'LZ-PARITY ' + JSON.stringify({ id, args, value: args[0] * 2 }));
+  const parity = compareObservations(contract, logs);
+  assert.equal(parity.pass, true, JSON.stringify(parity));
+  assert.deepEqual(contract.cases.map(c => [c.path, c.args]), [['first.test.mjs', [3]], ['second.test.mjs', [4]]]);
+  assert.equal(compareObservations(contract, [...logs, logs[0]]).pass, false);
+});
+
 test('transplant never follows reference links or scans protected source folders', async t => {
   const box = sandbox(t), ref = join(box.dir, 'reference'), hidden = join(ref, 'secrets');
   mkdirSync(hidden, { recursive: true });

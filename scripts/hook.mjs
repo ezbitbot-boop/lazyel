@@ -47,8 +47,9 @@ function readInput() {
 const { raw, cut } = await readInput();
 
 let output = fallback;
+let hooks = null;
+let input = null;
 try {
-  let input = null;
   try {
     input = JSON.parse(raw || '{}');
   } catch {
@@ -59,11 +60,15 @@ try {
     const why = cut === 'size' ? `${MAX_BYTES / 1024 / 1024} MiB를 넘었다` : `${WAIT_MS / 1000}초 안에 끝나지 않았다`;
     output = event === 'PreToolUse' ? { decision: 'ask', reason: `Lazyel: 훅 입력이 ${why}. 이 호출은 사람이 확인한다` } : {};
   } else {
-    const { handle } = await import('../lib/hooks.mjs');
-    output = handle(event, input ?? {}, process.env);
+    hooks = await import('../lib/hooks.mjs');
+    output = hooks.handle(event, input ?? {}, process.env);
   }
 } catch {
   output = fallback;
 }
-process.stdout.write(`${JSON.stringify(output)}\n`);
+// The decision goes out first; the conversation's note for the Stop claim check comes after it and
+// can never hold it back.
+process.stdout.write(`${JSON.stringify(output)}\n`, () => {
+  if (hooks && event === 'PreToolUse') hooks.noteConversation(input ?? {}, process.env, output);
+});
 process.exitCode = 0;

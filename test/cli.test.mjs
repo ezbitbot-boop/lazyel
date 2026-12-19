@@ -71,14 +71,14 @@ test('help, version and unknown commands (including real bin/lazyel subprocess e
     encoding: 'utf8',
     env: { ...process.env, LAZYEL_HOME: box.home, LAZYEL_ADDONS_DIR: addons, LAZYEL_CHECK: '' },
   });
-  assert.deepEqual([bin.status, bin.stdout, bin.stderr], [0, '0.3.0\n', '']);
+  assert.deepEqual([bin.status, bin.stdout, bin.stderr], [0, '0.3.2\n', '']);
   const help = cli(box, ['help']);
   assert.equal(help.code, 0);
-  assert.match(help.out, /^lazyel 0\.3\.0/);
+  assert.match(help.out, /^lazyel 0\.3\.2/);
   // `update` is back as a person-run Cataly-style command (check / update / rollback), not the old alias.
   assert.doesNotMatch(help.out, /^\s*(?:ulw|profile)(?:\s|$)/m);
   assert.match(help.out, /^\s*update check\s/m);
-  assert.deepEqual([cli(box, ['version']).out, cli(box, []).code], ['0.3.0\n', 0]);
+  assert.deepEqual([cli(box, ['version']).out, cli(box, []).code], ['0.3.2\n', 0]);
   const unknown = cli(box, ['swarm']);
   assert.deepEqual([unknown.code, unknown.out], [2, 'lazyel: 모르는 명령: swarm. lazyel help\n']);
 });
@@ -92,6 +92,41 @@ test('classify prints a Korean summary or JSON and changes nothing', (t) => {
   const parsed = JSON.parse(cli(box, ['classify', 'Review the address parser', '--model', NEON, '--json']).out);
   assert.deepEqual([parsed.kinds, parsed.role, parsed.gate.pass], [['review'], 'review', true]);
   assert.match(cli(box, ['status']).out, /^열린 실행 없음/);
+});
+
+test('verify-skill init rejects a stray force value before replacing a custom procedure', t => {
+  const box = sandbox(t);
+  const file = join(box.workspace, '.lazyel/verify.md');
+  mkdirSync(join(box.workspace, '.lazyel'));
+  writeFileSync(file, 'custom procedure');
+  for (const args of [['--force', 'false'], ['--force=false'], ['--force', 'other.md']]) {
+    const result = cli(box, ['verify-skill', 'init', ...args]);
+    assert.equal(readFileSync(file, 'utf8'), 'custom procedure');
+    assert.equal(result.code, 2);
+  }
+  assert.equal(cli(box, ['verify-skill', 'init', '--force']).code, 0);
+  assert.match(readFileSync(file, 'utf8'), /^# 검증 절차/);
+});
+
+test('check and finish keep a draft open until the original environment is restored', t => {
+  const box = sandbox(t);
+  const file = join(box.workspace, '.lazyel/verify.md');
+  writeFileSync(join(box.workspace, 'check.mjs'), 'process.exitCode = 0;');
+  mkdirSync(join(box.workspace, '.lazyel'));
+  writeFileSync(file, '상태: 초안 — 한 번도 실행하지 않았다\n## 2. 점검\n- `node check.mjs`\n');
+  const original = { PYTHONPATH: '' }, changed = { PYTHONPATH: 'synthetic' };
+  const opened = cli(box, ['open', 'check.mjs 검증', '--goal', '정상 종료', '--scope', 'check.mjs', '--done', 'node check.mjs'], original);
+  assert.equal(opened.code, 0, opened.out);
+  for (const command of ['check', 'finish']) {
+    const result = cli(box, [command], changed);
+    assert.equal(result.code, 4, result.out);
+    assert.match(result.out, /PYTHONPATH/);
+    assert.match(result.out, /완료 확인 1: 판정불가/);
+    assert.match(readFileSync(file, 'utf8'), /^상태: 초안/);
+  }
+  const checked = cli(box, ['check'], original);
+  assert.equal(checked.code, 0, checked.out);
+  assert.match(readFileSync(file, 'utf8'), /^상태: 실행됨/);
 });
 
 test('verify.md fills a missing check, but unapproved workspace text cannot execute itself', t => {
