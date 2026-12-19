@@ -53,7 +53,7 @@ test('conflicts are reported, not silently resolved', () => {
   const text = problems.map((p) => `${p.addon}: ${p.message}`).join('\n');
   assert.match(text, /second-pack: "sample.judge" is also provided by good-pack/);
   assert.match(text, /good-pack: duplicate id in zz-duplicate/);
-  assert.match(text, /second-pack: wants lazyel >=9\.0\.0, core is 0\.1\.0/);
+  assert.match(text, /second-pack: wants lazyel >=9\.0\.0, core is 0\.2\.0/);
   assert.equal(providers['sample.judge'], 'good-pack');
   assert.equal(providers['doc.parse'], 'second-pack');
 });

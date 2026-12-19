@@ -7,7 +7,7 @@ agy 팁: 작업 중 곁질문은 `/btw <질문>`(본 대화 기록에 안 남음
 
 A light Antigravity plugin: one task, one worker on the cheapest adequate Gemini tier, proof before "done".
 
-상태: v0.1.0. agy 실기 기록을 비식별 회귀 시험에 반영했다. 아래 수정판의 호스트 실기는 별도 확인이 필요하다.
+상태: v0.2.0. agy 실기 기록을 비식별 회귀 시험에 반영했다. 아래 수정판의 호스트 실기는 별도 확인이 필요하다.
 
 [설계와 R1–R5 결정 기록](docs/architecture.md).
 
@@ -33,7 +33,7 @@ A light Antigravity plugin: one task, one worker on the cheapest adequate Gemini
 
 상시 문맥은 바이트로 잰다(`lazyel budget`): `rules/`의 모든 파일, 스킬마다 이름과 설명, 세션 블록. 세션 블록이 가장 길 때(표에 없는 모델 이름, 깨진 설정, 열린 실행)의 합계가 2,500 B를 넘으면 doctor의 `budget.always-on`이 FAIL이다. 호스트가 보낸 모델 이름은 60 B에서 자르고 한 줄로 만든다. 훅이 허용된 도구 호출에 글을 붙이거나(20 B 초과) Stop 알림이 300 B를 넘으면 `budget.hooks`가 FAIL이고, 8,000 B를 넘는 스킬 본문은 어느 스킬이든 `skills`가 FAIL이다.
 
-업데이트는 사람이 직접 한다(`git pull` 뒤 `doctor`). 자동 확인과 자동 설치가 없다.
+업데이트는 사람이 명령으로 한다: `node bin/lazyel update check`(비교만), `node bin/lazyel update`(최신 안정판 태그를 받아 doctor 확인 뒤 교체, 실패면 자동 되돌림), `node bin/lazyel update rollback`. 첫 설치는 저장소 사본에서 `node bin/lazyel update --from .`이다. 자동 확인·자동 설치는 없다. 자세한 것은 [docs/bench-router.md](docs/bench-router.md).
 
 `plugin.json`은 공식 스키마만 쓴다(https://antigravity.google/docs/build-plugins). `agy plugin validate`는 이 저장소에서 돌려 보지 않았다 [미확인].
 
@@ -179,6 +179,17 @@ agy를 다시 열었을 때 이전 대화의 실행이 남아 있으면, `Sessio
 - 보호 자료는 위임하지 않는다. 서브에이전트 설정을 켜도 마찬가지다.
 - `node bin/lazyel stone`이 원소별 원석 색을 보여 준다.
 
+## 벤치 배정과 자가 시험
+
+일 종류(음성 받아쓰기, OCR, 이미지·영상 내용, 진위, 문서 판정, 로그 집계, 코딩, 시각 생성, 보고서 등)마다 실측 점수표 `config/bench-scores.json`의 1등 모델·단계에 맡긴다. 동점(그 종류의 여유 이내)은 빠른 쪽이다. 보고서·결론, 최종 판정, 계획, 보안, 보호 자료 같은 게이트 종류는 점수가 바뀌어도 자동으로 옮기지 않는다. 측정이 없는 모델은 배정하지 않는다.
+
+- `node bin/lazyel route <추출한 폴더> [--task "…"]`: 요청을 하위 작업으로 나누고(시킨 일 종류가 파일 종류보다 우선, 파일 종류는 매직 헤더로 판별해 확장자 위장을 잡는다) 배정 미리보기를 보인다. 아무것도 실행하지 않고, 입력은 읽기 전용으로 SHA-256만 기록한다. E01은 열지 않는다: 추출한 폴더를 준다.
+- `node bin/lazyel feedback <하위 작업 ID> "틀린 점"`: 피드백 한 건이 연구 과제다(재현 → 분류 → 가설 → 실험 → 무결성 감사). 재현되지 않으면 배정을 바꾸지 않고 되묻는다.
+- Lazyel은 모델을 직접 부르지 못하므로 자가 시험은 반자동이다. `node bin/lazyel selftest ocr doc_judgment coding`이 합성 문항과 Antigravity에 그대로 붙여 넣을 지시문(`PASTE-*.txt`)을 만들고, 숨은 정답은 Lazyel 홈에 둔다. 결과가 돌아오면 `node bin/lazyel bench ingest <팩 폴더>`가 채점하고 평가 무결성 감사를 통과한 결과만 대기 묶음에 넣는다. 사용자가 입력하는 `/lz-bench` 스킬이 같은 순서를 따른다.
+- 대기 묶음은 적용 정책(기본 다음 릴리스 `lazyel loop apply --release`, 옵트인 주기)이 올 때만 실제 배정에 들어간다. `lazyel loop status`가 미측정 모델·다시 재기·열린 과제·대기 묶음·최근 변경을 한 화면에 보이고, `lazyel loop publish`가 숫자만 담은 `bench/<env>-…` 가지를 만든다(기본은 push하지 않음).
+
+자세한 것은 [docs/bench-router.md](docs/bench-router.md).
+
 ## 안전 기본값
 
 | 기본값 | 바꿀 수 있나 |
@@ -190,7 +201,7 @@ agy를 다시 열었을 때 이전 대화의 실행이 남아 있으면, `Sessio
 | 무거운 일은 한 번 묻는다 | `lz.ask`를 `always`로 더 엄하게만 |
 | 계획 단계 꺼짐. 켜면 실행이 계획을 `lazyel plan --step "…"`으로 내고, 사람이 호스트에서 `lazyel plan approve`를 승인할 때까지 훅이 파일 쓰기를 거절하고 읽기 밖의 명령을 사람에게 묻는다. `check`도 돌지 않는다. 계획을 고쳐 다시 내면 승인은 사라진다. `LAZYEL_HEADLESS=1`이면 기본 진행으로 기록하고 보고에 남긴다 | `open`·`brief`의 `--plan`, 또는 `lz.plan`을 `risky`(위험 높음이고 `hard`·`split`)나 `always`로 |
 | 승급 최대 2번, 실패 뒤에만 | 없음 |
-| 크론, 타이머, 자동 재시도, 자동 업데이트, `agy` 래퍼 | 코드가 없다 |
+| 크론, 타이머, 자동 재시도, 자동 업데이트, `agy` 래퍼 | 코드가 없다. 벤치 배정의 `schedule` 적용(옵트인)도 데몬 없이, 정한 시각 뒤 처음 실행된 `lazyel` 명령이 대기 묶음을 반영할 뿐이다 |
 | 주간 풀이 멈춤 기준 아래면 멈춘다. 낮은 모델로 넘기지 않는다 | 기준은 `quota.thresholds.stopBelowPercent` |
 | 삭제 방지. 끝까지 읽은 명령만 통과시킨다. 드라이브, 홈, 작업 폴더 밖 삭제는 거절한다. 끝까지 읽지 못하는 것(명령 치환, 프로세스 치환, `$'…'`, 변수로 부른 명령, `eval`, 인터프리터 한 줄 코드, PowerShell 식과 .NET 호출, 인코딩된 명령)은 사람에게 묻고, 그 줄이 홈·루트·보호 폴더를 가리키면 거절한다 | 없음. `/lz` 밖에서도 돈다 |
 | 실행 기록(`.lazyel/runs`)과 Lazyel 홈은 `lazyel` 명령만 쓴다 | 없음 |
