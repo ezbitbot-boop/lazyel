@@ -19,6 +19,7 @@
     "provides": { "$ref": "#/$defs/capabilities" },
     "uses": { "$ref": "#/$defs/capabilities" },
     "routing": { "type": "string", "pattern": "^\\./[^\\\\]+\\.json$", "maxLength": 200 },
+    "claimRules": { "type": "string", "pattern": "^\\./[^\\\\]+\\.json$", "maxLength": 200 },
     "protected": {
       "type": "object",
       "additionalProperties": false,

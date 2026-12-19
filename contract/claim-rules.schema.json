@@ -1,0 +1,81 @@
+{
+  "$id": "lazyel claim rules v1",
+  "title": "Lazyel claim rules (overclaim, caveat and run-claim patterns)",
+  "type": "object",
+  "required": [
+    "version"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "note": {
+      "type": "string",
+      "maxLength": 400
+    },
+    "verdicts": {
+      "$ref": "#/$defs/patterns"
+    },
+    "hedges": {
+      "$ref": "#/$defs/patterns"
+    },
+    "strongSignals": {
+      "$ref": "#/$defs/patterns"
+    },
+    "certainty": {
+      "$ref": "#/$defs/patterns"
+    },
+    "findings": {
+      "$ref": "#/$defs/patterns"
+    },
+    "runClaims": {
+      "$ref": "#/$defs/patterns"
+    },
+    "weakSignals": {
+      "type": "array",
+      "maxItems": 32,
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "match",
+          "caveat"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+            "maxLength": 48
+          },
+          "match": {
+            "$ref": "#/$defs/patterns"
+          },
+          "caveat": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 300
+          },
+          "accept": {
+            "$ref": "#/$defs/patterns"
+          }
+        }
+      }
+    },
+    "testCommands": {
+      "$ref": "#/$defs/patterns"
+    }
+  },
+  "$defs": {
+    "patterns": {
+      "type": "array",
+      "maxItems": 64,
+      "items": {
+        "type": "string",
+        "minLength": 2,
+        "maxLength": 300
+      }
+    }
+  }
+}
