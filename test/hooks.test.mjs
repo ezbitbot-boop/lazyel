@@ -367,6 +367,32 @@ test('calling the CLI records the live session model and whether the user typed 
   assert.equal(readMarker(other.home), null);
 });
 
+test('the sixth equivalent call asks once per conversation and never replaces a refusal', (t) => {
+  const box = sandbox(t);
+  const call = (conversationId, n) => pre(box, 'view_file',
+    n % 2 ? { AbsolutePath: 'guide.md', StartLine: 1 } : { StartLine: 1, AbsolutePath: 'guide.md' }, { conversationId });
+  for (let n = 1; n <= 5; n++) assert.equal(call('A', n).decision, 'allow');
+  assert.equal(call('B', 1).decision, 'allow');
+  assert.equal(pre(box, 'view_file', { AbsolutePath: 'other.md', StartLine: 1 }, { conversationId: 'A' }).decision, 'allow');
+  const sixth = call('A', 6);
+  assert.equal(sixth.decision, 'ask');
+  assert.match(sixth.reason, /반복 루프/);
+  assert.equal(call('A', 7).decision, 'allow');
+  for (let n = 2; n <= 6; n++) assert.equal(call('B', n).decision, n === 6 ? 'ask' : 'allow');
+  for (let n = 0; n < 7; n++) assert.equal(pre(box, 'write_file', { Path: join(box.home, 'config.json'), Content: '{}' }).decision, 'deny');
+});
+
+test('two runs in a single conversation get only one Stop continuation between them', (t) => {
+  const { box, ctx } = withRun(t);
+  const stop = () => handle('Stop', { ...input(box), terminationReason: 'NO_TOOL_CALL' }, { LAZYEL_HOME: box.home });
+  assert.equal(stop().decision, 'continue');
+  checkRun(ctx);
+  assert.equal(reportRun(ctx).status, 'reported');
+  openRun(ctx, { task: '두 번째 테스트를 고쳐 줘' });
+  writeBrief(ctx, BRIEF);
+  assert.deepEqual(stop(), {});
+});
+
 test('Stop nudges an unfinished run once, and never loops', (t) => {
   const { box, ctx } = withRun(t);
   const stop = (extra = {}) => handle('Stop', {
