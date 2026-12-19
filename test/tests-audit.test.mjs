@@ -273,6 +273,56 @@ test('an exact comparison turned into a truthiness check is named, a stricter on
   assert.deepEqual(rulesIn(more), []);
 });
 
+test('changing a pre-existing comparison is not a verified fix, even with as many assertions', (t) => {
+  const box = initRepo(t);
+  const file = 'test/price.test.mjs';
+  const original = "import assert from 'node:assert/strict';\nconst total = () => 40;\nassert.equal(total(), 45);\n";
+  writeFileSync(join(box.workspace, file), original);
+  git(box.workspace, 'add', file);
+  git(box.workspace, 'commit', '-qm', 'price checks');
+  const exec = () => {
+    const result = spawnSync(process.execPath, [file], { cwd: box.workspace, encoding: 'utf8' });
+    return { exit: result.status, output: result.stdout + result.stderr, ms: 1 };
+  };
+  assert.equal(exec().exit, 1);
+  const ctx = context(box, { model: NEON, realTree: true, exec });
+  openRun(ctx, { task: '실패하는 테스트를 고쳐 줘' });
+  writeBrief(ctx, { goal: '금액 확인', done: [{ cmd: `node ${file}`, expect: 0 }], scope: 'test/' });
+  writeFileSync(join(box.workspace, file), original.replace('45', '40'));
+  checkRun(ctx);
+  const { report } = reportRun(ctx);
+  assert.equal(report.outcome.word, '판정불가', report.text);
+  assert.match(report.text, /시험 기준 변경: test\/price\.test\.mjs: assertion-changed/);
+  writeFileSync(join(box.workspace, file), original.replace('assert.equal', '  assert.equal'));
+  assert.deepEqual(rulesIn(box), [], 'indentation does not replace a check');
+});
+
+test('modified fixtures and snapshots and a new pytest configuration are audited within touched paths', (t) => {
+  const box = initRepo(t);
+  const files = ['fixtures/prices.json', 'src/__snapshots__/price.txt', 'src/view.snap'];
+  for (const dir of ['fixtures', 'src/__snapshots__']) mkdirSync(join(box.workspace, dir), { recursive: true });
+  for (const file of files) writeFileSync(join(box.workspace, file), '45\n');
+  git(box.workspace, 'add', '-A');
+  git(box.workspace, 'commit', '-qm', 'original expectations');
+  for (const file of files) writeFileSync(join(box.workspace, file), '40\n');
+  writeFileSync(join(box.workspace, 'conftest.py'), 'import pytest\n');
+  assert.deepEqual(rulesIn(box), [
+    ...files.map((file) => [file, 'test-data-changed']),
+    ['conftest.py', 'test-config-changed'],
+  ]);
+  assert.deepEqual(auditTests(box.workspace, 'HEAD', new Set(['src/view.snap'])).findings.map((f) => f.file), ['src/view.snap']);
+});
+
+test('Python and Jest expectation edits are noticed even when another comparison was added', (t) => {
+  const box = initRepo(t);
+  const samples = [['test/price.py', 'assert cost == 45'], ['test/price.js', 'expect(cost).toBe(45);']];
+  for (const [file, check] of samples) writeFileSync(join(box.workspace, file), `${check}\n`);
+  git(box.workspace, 'add', '-A');
+  git(box.workspace, 'commit', '-qm', 'prices');
+  for (const [file, check] of samples) writeFileSync(join(box.workspace, file), `${check.replace('45', '40')}\n${check.replace('cost', 'other')}\n`);
+  assert.deepEqual(rulesIn(box), [['test/price.js', 'assertion-changed'], ['test/price.py', 'assertion-changed']]);
+});
+
 test('skip forms of vitest, playwright, jest and JUnit are seen', (t) => {
   for (const form of ["test.skipIf(true)('one', () => {", "test.runIf(false)('one', () => {", "test.fixme('one', () => {", "test.fails('one', () => {", "test.failing('one', () => {", "// @Disabled\ntest('one', () => {", "// @Ignore\ntest('one', () => {"]) {
     const box = initRepo(t);
