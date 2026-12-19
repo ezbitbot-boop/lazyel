@@ -2,7 +2,7 @@
 
 [한국어](README.md) | **English** | [日本語](README.ja.md) | [简体中文](README.zh-CN.md)
 
-> Translation of [README.md](README.md) for v0.3.0 (README commit c4e48fb). If they differ, the Korean README.md is authoritative.
+> Translation of [README.md](README.md) for v0.3.0 (README commit 4877bfc). If they differ, the Korean README.md is authoritative.
 
 Lazyel is an Antigravity (agy) plugin. Hand it one task and it runs that task on the cheapest Gemini model that is good enough for it.
 Before the model says "done", it checks the evidence: a receipt for the done check, and, in a folder with a value contract, the result JSON values recomputed from the originals.
