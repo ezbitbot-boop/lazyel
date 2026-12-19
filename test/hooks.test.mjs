@@ -304,6 +304,26 @@ test('the done-check commands are shown to a person until they have really run',
   assert.deepEqual(check(), { decision: 'allow' });
 });
 
+test('answer choices require the matching human command or a fresh host prompt', (t) => {
+  const box = sandbox(t);
+  for (const choice of ['proceed', 'reduce', 'cancel']) {
+    const call = (lastUserInput) => pre(box, 'run_command', { CommandLine: `node "${ROOT}/bin/lazyel" answer ${choice}` }, { lastUserInput });
+    assert.equal(call('계속해 줘').decision, 'force_ask', choice);
+    assert.equal(call(`/lz answer ${choice}`).decision, 'allow');
+    assert.equal(call(`lazyel answer ${choice}`).decision, 'allow');
+    assert.equal(call('/lz answer reduce').decision, choice === 'reduce' ? 'allow' : 'force_ask');
+  }
+});
+
+test('AGY turn labels written in a report need confirmation; ordinary prose does not', (t) => {
+  const box = sandbox(t);
+  const write = (Content) => pre(box, 'write_file', { Path: 'report.md', Content });
+  assert.equal(write('용어: user account').decision, 'allow');
+  for (const marker of ['<USER_REQUEST>', '<SYSTEM_MESSAGE>', '\nuser\n']) {
+    assert.equal(write(marker).decision, 'ask', marker);
+  }
+});
+
 test('calling the CLI records the live session model and whether the user typed the command', (t) => {
   const box = sandbox(t);
   const call = (lastUserInput, modelName = NEON) => {
