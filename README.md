@@ -1,11 +1,13 @@
-# Lazyel
+# 라젤 (Lazyel)
+
+**한국어** | [English](README.en.md) | [日本語](README.ja.md) | [简体中文](README.zh-CN.md)
 
 쉬운 일이고 되돌릴 수 있다면 `/lz` 없이 진행한다. 기본 훅만 감시하므로 추가 모델 비용은 거의 없다.
 미확정 값·배포·삭제·push·보고서 수치처럼 잘못 결정했을 때 손실이 큰 일에만 `/lz`를 쓴다.
 agy 팁: 작업 중 곁질문은 `/btw <질문>`(본 대화 기록에 안 남음), 한 번만 다른 모델에 물을 때는 `/model <모델> <질문>`(기본 모델 유지).
 기록형 짧은 길은 옵트인이다. [맨 실행과의 3회 비교표](bench/runs/SHORT-PATH.md).
 
-A light Antigravity plugin: one task, one worker on the cheapest adequate Gemini tier, proof before "done".
+가벼운 Antigravity 플러그인이다: 업무 하나, 충분한 가장 싼 Gemini 등급의 일꾼 하나, "끝"이라 말하기 전에 증거.
 
 상태: v0.3.0. 린 Lazyel 2.0(`lazyel-2v`)의 값 계약 재계산을 코어에 넣었다(호스트 실기는 아직 [미확인]). agy 실기 기록을 비식별 회귀 시험에 반영했다. 아래 수정판의 호스트 실기는 별도 확인이 필요하다.
 
