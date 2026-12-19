@@ -199,14 +199,14 @@
   ],
   "testCommands": [
     "\\b(?:npm|pnpm|yarn|bun)\\s+(?:run\\s+)?test\\b",
-    "\\bnode\\s+(?:\\S+\\s+)*--test\\b",
+    "\\bnode\\b[^\\n;&|]*\\s--test\\b",
     "\\bpytest\\b",
     "\\bpython3?\\s+-m\\s+(?:pytest|unittest)\\b",
     "\\b(?:cargo|go|deno|dotnet|mix|swift|bun)\\s+test\\b",
     "\\b(?:jest|vitest|mocha|ava|rspec|phpunit|ctest|tox)\\b",
     "\\bmake\\s+(?:test|check)\\b",
-    "\\bgradlew?\\s+(?:\\S+\\s+)*test\\b",
-    "\\bmvn\\s+(?:\\S+\\s+)*test\\b",
+    "\\bgradlew?\\b[^\\n;&|]*\\stest\\b",
+    "\\bmvn\\b[^\\n;&|]*\\stest\\b",
     "\\blazyel\"?\\s+(?:check|finish)\\b"
   ]
 }
