@@ -2,30 +2,55 @@
 
 [한국어](README.md) | **English** | [日本語](README.ja.md) | [简体中文](README.zh-CN.md)
 
-> Translation of [README.md](README.md) for v0.3.0 (README commit fcf098a). If they differ, the Korean README.md is authoritative.
+> Translation of [README.md](README.md) for v0.3.0 (README commit 4877bfc). If they differ, the Korean README.md is authoritative.
+
+Lazyel is an Antigravity (agy) plugin. Hand it one task and it runs that task on the cheapest Gemini model that is good enough for it.
+Before the model says "done", it checks the evidence: a receipt for the done check, and, in a folder with a value contract, the result JSON values recomputed from the originals.
+Which model gets which kind of work is decided by a measured bench (the self-test score table).
+
+Status: v0.3.0. Three rounds of adversarial review before release are applied ([CHANGELOG](CHANGELOG.md)). Hook firing and the value contract are still [unverified] in a real Antigravity run.
+
+## 30-second install
+
+All you need is Node 20 or later. Three steps: get it, install it, check it.
+
+```sh
+git clone https://github.com/ezbitbot-boop/lazyel.git && cd lazyel
+node bin/lazyel update --from .
+node ~/.gemini/config/plugins/lazyel/bin/lazyel doctor
+```
+
+`update --from .` installs into `~/.gemini/config/plugins/lazyel` (Windows: `%USERPROFILE%\.gemini\config\plugins\lazyel`). If doctor shows 0 FAIL, restart Antigravity. At first `hooks.fired` is WARN (no hook has fired yet). More under [Installation in detail](#installation-in-detail).
+
+## Compared with no Lazyel
+
+| | Without Lazyel | With Lazyel |
+|---|---|---|
+| When the model says "done" | You take its word | The done check's exit code and log are kept as a receipt. With a value contract, the registered values are recomputed from the originals, and if one is wrong the conversation is sent back once ([value contract](docs/value-contract.md)) |
+
+## When to use `/lz`
 
 If the work is easy and reversible, proceed without `/lz`. Only the default hooks watch, so the extra model cost is close to zero.
 Use `/lz` only for work where a wrong decision is costly: unsettled values, deploys, deletions, pushes, report figures.
 agy tip: for a side question during work use `/btw <question>` (not kept in the main conversation history); to ask another model just once use `/model <model> <question>` (the default model stays).
 The recorded short path is opt-in. [Three-run comparison against a bare run](bench/runs/SHORT-PATH.md).
 
-A lightweight Antigravity plugin: one task, one worker on the cheapest Gemini tier that is good enough, and evidence before saying "done".
-
-Status: v0.3.0. The value-contract recomputation of lean Lazyel 2.0 (`lazyel-2v`) is now in the core (not yet tried on a real host [unverified]). Records from real agy runs have been folded into de-identified regression tests. The revisions below still need a separate real-host check.
-
 [Design and R1–R5 decision record](docs/architecture.md).
 
 ## Using it safely
 
-- Use one dedicated personal account. Do not sign in to third-party tools with that account.
-- Turn the VPN off while using it. Set AI credits to Never.
-- If the account is suspended, appeal only once.
-- Do not wrap `agy` in other tools or scripts. Lazyel does not run `agy` either.
-- Do not put customer data or original evidence into a session. Put only synthetic or de-identified data into sessions.
+Sources: [Antigravity Additional Terms](https://antigravity.google/terms) section 6, [FAQ](https://antigravity.google/docs/faq) (checked 2026-12-19).
 
-## Installation
+- Allowed: using unmodified Antigravity through its supported interfaces. The headless CLI (`agy -p`), wrapping it in another UI through ACP, calling it as a tool or subagent from another harness, and configuring it with hooks, plugins, skills, rules and MCP. Lazyel works through hooks, plugins, skills and rules.
+- Not allowed: using Antigravity sign-in tokens (OAuth and the like) in third-party tools outside the official runtime, modifying or bypassing the runtime, using the harness as a model proxy for an outside agent, and sharing, pooling or reselling one person's entitlement. Violations can suspend Antigravity access (there is an appeal path).
+- Headless is allowed, but run one at a time. There are cases of suspension after parallel `agy -p` calls or many simultaneous requests ([collected cases](docs/ORCHESTRATION-GOAL.md)). Lazyel does not run `agy`.
+- Use one dedicated personal account. Turn VPN off, and set AI credits to Never. If the account is suspended, appeal only once.
+- Do not put customer data or original evidence into a session. Google reviewers may see conversations (Terms section 5). Put only synthetic or de-identified data into sessions.
+- Remaining risk: Lazyel's hook guards stop mistakes and easy paths; they are not a boundary that contains a determined session. For full isolation, use Antigravity's command approval (auto-run off), a sandbox, or a separate OS user.
 
-All you need is Node 20 or later. There are no dependency packages.
+## Installation in detail
+
+All you need is Node 20 or later. There are no dependency packages. The 30-second install above (`update --from .`) does steps 1 and 2 below.
 
 1. Put this repository in a plugin folder. Global: `~/.gemini/config/plugins/lazyel` (on Windows `%USERPROFILE%\.gemini\config\plugins\lazyel`); per workspace: `<workspace>/.agents/plugins/lazyel` [docs: https://antigravity.google/docs/plugins].
 2. In that folder run `node bin/lazyel doctor` (on Windows `node bin\lazyel doctor`) and check that FAIL is 0. At first `hooks.fired` is WARN (the hooks have never been called yet).

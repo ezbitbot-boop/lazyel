@@ -6,6 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { validate } from '../lib/schema.mjs';
 import { readSkills } from '../lib/budget.mjs';
 import { GUARDED_TOOLS } from '../lib/hooks.mjs';
+import { gitExecutable } from '../lib/win-acl.mjs';
 import { ROOT } from '../fixtures/kit.mjs';
 
 const read = (file) => readFileSync(join(ROOT, file), 'utf8');
@@ -113,11 +114,15 @@ test('no core, hook or CLI file starts a run on its own or reaches the network',
   assert.deepEqual([...read('lib/bench-publish.mjs').matchAll(/spawn(?:Sync)?\(\s*['"`]([\w-]+)/g)].map((match) => match[1]), ['git', 'gh']);
   assert.match(read('lib/bench-publish.mjs'), /if \(!branch\.startsWith\(branchPrefix\) \|\| branch === base\) throw/);
   const named = (file) => [...read(file).matchAll(/spawn(?:Sync)?\(\s*['"`]([\w-]+)/g)].map((match) => match[1]);
-  assert.deepEqual(named('lib/run.mjs'), ['git']);
+  // run.mjs starts git only, through the one resolved executable (absolute on Windows, B12).
+  assert.deepEqual(named('lib/run.mjs'), []);
+  assert.match(read('lib/run.mjs'), /^const GIT = gitExecutable\(\);$/m);
+  assert.deepEqual([...read('lib/run.mjs').matchAll(/spawn(?:Sync)?\(\s*([\w.]+)\s*,/g)].map((match) => match[1]).filter((name) => name !== 'process.execPath' && name !== 'powershell'), ['GIT', 'GIT', 'GIT']);
+  assert.match(gitExecutable({ env: {}, platform: 'darwin' }), /^git$/);
   assert.deepEqual(named('lib/exec-check.mjs'), ['taskkill']);
   assert.deepEqual(named('lib/handoff.mjs'), ['git']);
   assert.match(read('lib/handoff.mjs'), /'-c','protocol\.allow=never'/);
-  assert.match(read('lib/run.mjs'), /spawnSync\('git', \['-c', 'core\.fsmonitor=false', 'ls-files'/);
+  assert.match(read('lib/run.mjs'), /spawnSync\(GIT, \['-c', 'core\.fsmonitor=false', 'ls-files'/);
 });
 
 test('hooks.json registers three events through one script', () => {
