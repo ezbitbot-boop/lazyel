@@ -45,5 +45,10 @@
       "askAtPercent": null,
       "stopBelowPercent": null
     }
+  },
+  "update": {
+    "remote": "ezbitbot-boop/lazyel",
+    "pluginDir": "~/.gemini/config/plugins/lazyel",
+    "keep": 3
   }
 }
