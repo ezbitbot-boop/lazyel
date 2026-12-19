@@ -7,7 +7,7 @@ agy 팁: 작업 중 곁질문은 `/btw <질문>`(본 대화 기록에 안 남음
 
 A light Antigravity plugin: one task, one worker on the cheapest adequate Gemini tier, proof before "done".
 
-상태: v0.2.0. agy 실기 기록을 비식별 회귀 시험에 반영했다. 아래 수정판의 호스트 실기는 별도 확인이 필요하다.
+상태: v0.3.0. 린 Lazyel 2.0(`lazyel-2v`)의 값 계약 재계산을 코어에 넣었다(호스트 실기는 아직 [미확인]). agy 실기 기록을 비식별 회귀 시험에 반영했다. 아래 수정판의 호스트 실기는 별도 확인이 필요하다.
 
 [설계와 R1–R5 결정 기록](docs/architecture.md).
 
@@ -189,6 +189,16 @@ agy를 다시 열었을 때 이전 대화의 실행이 남아 있으면, `Sessio
 - 대기 묶음은 적용 정책(기본 다음 릴리스 `lazyel loop apply --release`, 옵트인 주기)이 올 때만 실제 배정에 들어간다. `lazyel loop status`가 미측정 모델·다시 재기·열린 과제·대기 묶음·최근 변경을 한 화면에 보이고, `lazyel loop publish`가 숫자만 담은 `bench/<env>-…` 가지를 만든다(기본은 push하지 않음).
 
 자세한 것은 [docs/bench-router.md](docs/bench-router.md).
+
+## 값 계약 (재계산)
+
+운영자가 준 계약(JSON)에 등록된 산출물 JSON 값만 원본 CSV에서 다시 계산한다. 린 Lazyel 2.0(`lazyel-2v`)의 기능을 옮긴 것이고 계약 형식도 같다.
+
+- 고르기: 작업 폴더에서 `node bin/lazyel contract use <계약.json>`. Lazyel 홈에 기록되고 다음 훅부터 읽으므로 Antigravity를 다시 켜지 않는다. 린 판의 환경변수 `LAZYEL_SPEC`·`LAZYEL_RECEIPTS`도 그대로 읽고, 있으면 그것이 먼저다.
+- 대화가 시작될 때(없으면 첫 도구 호출) 산출물이 아직 없을 때만 봉인하고, Stop에서 틀린 값이 있으면 파일과 JSON Pointer 목록으로 한 번만 되돌린다. 계약을 쓸 수 없으면 `값 계약: 검사 안 함`을 한 번 보이고 막지 않는다. 계약을 고르지 않은 폴더에서는 아무것도 하지 않는다.
+- `node bin/lazyel contract check <폴더> [--spec <계약.json>]`은 오프라인 재계산이다(확인 0 / 불일치 1 / 검사 안 함 2). `contract status`와 `doctor`의 `contract` 항목이 상태를 보인다.
+
+자세한 것은 [docs/value-contract.md](docs/value-contract.md).
 
 ## 안전 기본값
 

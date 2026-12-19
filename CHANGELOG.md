@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0 — 2026-12-19
+
+- 값 계약 재계산(린 Lazyel 2.0 `lazyel-2v` dev.12에서 이식, `lib/value-contract/`, [docs/value-contract.md](docs/value-contract.md)). 같은 계약 형식(version 1, `batch[].dir/spec{kind, sources sha256, outputs, proof, enums}`)을 고치지 않고 읽는다. 대화의 `SessionStart`(없으면 첫 `PreToolUse` 한 번)에서 산출물이 없을 때만 봉인하고(작업 폴더 장치·inode, 계약 SHA-256, 원본 해시), Stop마다 등록된 JSON 값을 원본에서 다시 계산해 틀리면 파일·JSON Pointer 목록으로 `decision: continue`를 대화당 한 번만 돌려준다(배타 예약, 겹친 Stop도 하나). 영수증 `.seal`·`.corrected`·`.json`은 작업 폴더 밖에 0600으로 원자적으로 쓰고 대화 ID 원문을 남기지 않는다. 계약을 쓸 수 없으면 `값 계약: 검사 안 함`을 한 번 보이고 막지 않으며, 계약이 없는 폴더에서는 아무것도 하지 않는다. 훅 등록은 이벤트마다 하나 그대로이고, 열린 /lz 실행의 Stop 알림과 겹치면 한 응답에 함께 싣는다.
+- 계약 고르기: `lazyel contract use <계약.json>`·`clear`가 작업 폴더별로 Lazyel 홈(`contract/selected.json`, 영수증 `contract/receipts/`)에 기록한다. Antigravity를 다시 켤 필요가 없다. 린 판의 `LAZYEL_SPEC`·`LAZYEL_RECEIPTS`도 그대로 읽고 우선한다. `lazyel contract status [--json]`, `lazyel contract check <폴더> [--spec] [--json]`(확인 0 / 불일치 1 / 검사 안 함 2, 재계산 값은 보이지 않음), doctor `contract` 항목. 세션이 `contract use`·`clear`·`check`를 부르면 훅이 사람에게 묻는다(`status`만 통과). doctor `residue`가 옆의 `lazyel-2v`도 알린다. 맹검 재도출(`--solver`)은 옮기지 않았다.
+- AGY 시험 키트 A(정답)·B(함정)의 계약과 원본을 `fixtures/value-contract/`에 두고 회귀 시험으로 돌린다.
+
 ## 0.2.0 — 2026-12-19
 
 - Cataly식 업데이트: `lazyel update check`는 설치본(`update.pluginDir`, 기본 `~/.gemini/config/plugins/lazyel`)과 원격(`update.remote`, 기본 `ezbitbot-boop/lazyel`, 사용자 git 인증)의 최신 안정판 태그 `vX.Y.Z`(프리릴리스 제외)를 비교만 하고 결과를 남긴다. SessionStart는 그 기록만 읽어 "새 판 vX 있음 — lazyel update" 한 줄을 보인다(훅은 네트워크를 쓰지 않는다). `lazyel update [--tag vX.Y.Z | --from <폴더>]`는 새 판을 옆 폴더로 받아 doctor FAIL 0을 확인하고, 기존 폴더를 Lazyel 홈 `versions/<이전 판>`에 보관(최근 3개)한 뒤 rename으로 바꾸고, 다시 doctor가 실패하면 자동으로 되돌린다. Lazyel 홈의 상태(점수·대기 묶음·원장)는 건드리지 않는다. 설치가 끝나면 대기 묶음을 반영한다(`next_release` 정책의 실제 시점). Antigravity가 실행 중이면 재시작 뒤 적용된다고만 알린다. `lazyel update rollback [--expect vX.Y.Z]`는 보관 판으로 되돌린다. 기존 `check`·`rollback` 명령과 겹치지 않게 `update` 아래 하위 명령으로 두었다. 네트워크는 이 파일(`lib/update.mjs`, git)과 `loop publish --push`만 쓴다.
