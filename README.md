@@ -2,28 +2,53 @@
 
 **한국어** | [English](README.en.md) | [日本語](README.ja.md) | [简体中文](README.zh-CN.md)
 
+라젤은 Antigravity(agy) 플러그인이다. 일 하나를 맡기면 그 일에 충분한 가장 싼 Gemini 모델로 돌린다.
+모델이 "다 됐어요"라고 하기 전에 증거로 확인한다: 완료 검사의 영수증, 그리고 값 계약을 고른 폴더에서는 결과 JSON 값을 원본에서 다시 계산한다.
+어떤 일에 어느 모델을 쓸지는 실측 벤치(자가 시험 점수표)로 정한다.
+
+상태: v0.3.0. 공개 전 적대적 검토 3바퀴를 반영했다([CHANGELOG](CHANGELOG.md)). Antigravity 실기에서 훅 발화와 값 계약은 아직 [미확인]이다.
+
+## 30초 설치
+
+Node 20 이상만 있으면 된다. 받기 → 설치 → 점검, 세 단계다.
+
+```sh
+git clone https://github.com/ezbitbot-boop/lazyel.git && cd lazyel
+node bin/lazyel update --from .
+node ~/.gemini/config/plugins/lazyel/bin/lazyel doctor
+```
+
+`update --from .`이 `~/.gemini/config/plugins/lazyel`(Windows는 `%USERPROFILE%\.gemini\config\plugins\lazyel`)에 설치한다. doctor의 FAIL이 0이면 Antigravity를 다시 켠다. 처음에는 `hooks.fired`가 WARN이다(훅이 아직 불린 적 없음). 더 자세한 것은 아래 [설치 자세히](#설치-자세히)에 있다.
+
+## 라젤 없이와 비교
+
+| | 라젤 없이 | 라젤 |
+|---|---|---|
+| 모델이 "다 됐어요"라고 할 때 | 그 말을 믿는다 | 완료 검사 명령의 종료 코드와 로그를 영수증으로 남긴다. 값 계약이 있으면 등록한 값을 원본에서 다시 계산해, 틀리면 대화를 한 번 되돌린다([값 계약](docs/value-contract.md)) |
+
+## 언제 `/lz`를 쓰나
+
 쉬운 일이고 되돌릴 수 있다면 `/lz` 없이 진행한다. 기본 훅만 감시하므로 추가 모델 비용은 거의 없다.
 미확정 값·배포·삭제·push·보고서 수치처럼 잘못 결정했을 때 손실이 큰 일에만 `/lz`를 쓴다.
 agy 팁: 작업 중 곁질문은 `/btw <질문>`(본 대화 기록에 안 남음), 한 번만 다른 모델에 물을 때는 `/model <모델> <질문>`(기본 모델 유지).
 기록형 짧은 길은 옵트인이다. [맨 실행과의 3회 비교표](bench/runs/SHORT-PATH.md).
 
-가벼운 Antigravity 플러그인이다: 업무 하나, 충분한 가장 싼 Gemini 등급의 일꾼 하나, "끝"이라 말하기 전에 증거.
-
-상태: v0.3.0. 린 Lazyel 2.0(`lazyel-2v`)의 값 계약 재계산을 코어에 넣었다(호스트 실기는 아직 [미확인]). agy 실기 기록을 비식별 회귀 시험에 반영했다. 아래 수정판의 호스트 실기는 별도 확인이 필요하다.
-
 [설계와 R1–R5 결정 기록](docs/architecture.md).
 
 ## 안전하게 쓰기
 
-- 전용 개인 계정 하나만 쓴다. 그 계정으로 서드파티 도구에 로그인하지 않는다.
-- VPN을 끄고 쓴다. AI credits 설정은 Never로 둔다.
-- 계정이 정지되면 이의 신청은 한 번만 한다.
-- `agy`를 다른 도구나 스크립트로 감싸 돌리지 않는다. Lazyel도 `agy`를 실행하지 않는다.
-- 고객 자료와 증거 원본은 세션에 넣지 않는다. 세션에는 합성 자료나 비식별 자료만 넣는다.
+근거: [Antigravity 추가 약관](https://antigravity.google/terms) 6항, [FAQ](https://antigravity.google/docs/faq)(2026-12-19 확인).
 
-## 설치
+- 허용: 고치지 않은 Antigravity를 지원되는 방법으로 쓰는 것. 헤드리스 CLI(`agy -p`), ACP로 다른 화면에 감싸기, 다른 하네스에서 도구·서브에이전트로 부르기, 훅·플러그인·스킬·규칙·MCP로 설정하기. 라젤은 훅·플러그인·스킬·규칙 방식이다.
+- 금지: Antigravity의 로그인 토큰(OAuth 등)을 공식 런타임 밖의 서드파티 도구에서 쓰기, 런타임을 고치거나 우회하기, 하네스를 외부 에이전트의 모델 프록시로 쓰기, 한 사람의 사용량을 여러 사람이 나눠 쓰거나 되팔기. 어기면 Antigravity 접근이 정지될 수 있다(이의 신청 경로 있음).
+- 헤드리스는 허용이지만 한 번에 하나씩 쓴다. `agy -p` 병렬 호출이나 동시 요청을 많이 보낸 뒤 정지된 사례가 있다([사례 모음](docs/ORCHESTRATION-GOAL.md)). 라젤은 `agy`를 실행하지 않는다.
+- 전용 개인 계정 하나만 쓴다. VPN을 끄고 쓰고, AI credits 설정은 Never로 둔다. 정지되면 이의 신청은 한 번만 한다.
+- 고객 자료와 증거 원본은 세션에 넣지 않는다. 대화 기록은 Google 검토자가 볼 수 있다(약관 5항). 세션에는 합성 자료나 비식별 자료만 넣는다.
+- 남는 위험: 라젤의 훅 가드는 실수와 쉬운 길을 막을 뿐, 마음먹은 세션을 가두는 경계가 아니다. 완전한 격리가 필요하면 Antigravity의 명령 승인(자동 실행 끄기)이나 샌드박스, 별도 OS 사용자로 돌린다.
 
-필요한 것은 Node 20 이상뿐이다. 의존 패키지가 없다.
+## 설치 자세히
+
+필요한 것은 Node 20 이상뿐이다. 의존 패키지가 없다. 위 30초 설치(`update --from .`)가 아래 1·2단계를 대신한다.
 
 1. 이 저장소를 플러그인 폴더에 둔다. 전역은 `~/.gemini/config/plugins/lazyel`(Windows는 `%USERPROFILE%\.gemini\config\plugins\lazyel`), 작업 폴더별은 `<작업 폴더>/.agents/plugins/lazyel`이다 [문서: https://antigravity.google/docs/plugins].
 2. 그 폴더에서 `node bin/lazyel doctor`(Windows는 `node bin\lazyel doctor`)를 돌려 FAIL이 0인지 본다. 처음에는 `hooks.fired`가 WARN이다(훅이 아직 불린 적 없음).
