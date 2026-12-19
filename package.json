@@ -1,6 +1,6 @@
 {
   "name": "lazyel",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Lazyel core: the /lz runner, element tier table, guards and doctor for Antigravity.",
   "bin": { "lazyel": "bin/lazyel" },
