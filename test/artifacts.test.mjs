@@ -60,3 +60,27 @@ test('correcting the claimed edit clears the gate; a reference or negation is no
   const did = ['`guide.md`를 참고해 `calc.py`를 수정했다', '`guide.md`는 변경하지 않았다', 'I did not modify `guide.md`.'];
   assert.equal(reportRun(ctx, { did }).report.outcome.verdict, 'verified');
 });
+
+test('a changed report must not cite an old log as evidence for this run', t => {
+  const box = sandbox(t), ctx = context(box, { realTree: true });
+  mkdirSync(join(box.workspace, 'out'));
+  const log = join(box.workspace, 'out/run.log');
+  writeFileSync(log, 'pass 3\n');
+  const old = new Date('2020-01-01T00:00:00Z');
+  utimesSync(log, old, old);
+  openRun(ctx, { task: '시험 결과를 기록해 줘' });
+  writeBrief(ctx, { goal: '시험 결과 기록', done: [{ cmd: 'node --test' }], scope: 'out/' });
+  const report = join(box.workspace, 'out/report.md');
+  writeFileSync(report, '# 확인\n이번 실행 로그: `out/run.log`\n');
+  checkRun(ctx);
+  const first = reportRun(ctx);
+  assert.equal(first.status, 'gate');
+  assert.match(first.findings[0].reason, /out\/report\.md:2.*실행을 열기 전 파일.*out\/run\.log/);
+  writeFileSync(report, '비교용 이전 로그: `out/run.log`\n이번 실행 로그: `out/new.log`\n');
+  const fresh = join(box.workspace, 'out/new.log');
+  writeFileSync(fresh, 'pass 4\n');
+  const now = new Date('2026-12-06T00:01:00Z');
+  utimesSync(fresh, now, now);
+  checkRun(ctx);
+  assert.equal(reportRun(ctx).report.outcome.verdict, 'verified');
+});
