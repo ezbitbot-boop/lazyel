@@ -7,6 +7,9 @@
     "변조",
     "날조",
     "딥페이크",
+    "합성본",
+    "합성(?:된|한)\\s*(?:이미지|사진|영상|그림|파일)",
+    "합성(?:이다|임|됐다|되었다)",
     "AI\\s*(?:로|가)?\\s*생성(?:된|한|했|됐|되었|이다|임|으로|\\s*(?:이미지|사진|영상|그림))",
     "tamper(?:ed|ing)?",
     "forg(?:ed|ery)",
@@ -15,7 +18,7 @@
     "fabricated",
     "deepfake",
     "AI-generated",
-    "판정\\s*[:：]?\\s*(?:실패|fail)\\b",
+    "판정\\s*[:：]?\\s*(?:실패|fail(?![A-Za-z]))",
     "verdict\\s*[:：]?\\s*fail\\b",
     "\\bFAIL\\b(?=\\s*(?:$|[.)\\]]))"
   ],
@@ -196,14 +199,14 @@
   ],
   "testCommands": [
     "\\b(?:npm|pnpm|yarn|bun)\\s+(?:run\\s+)?test\\b",
-    "\\bnode\\s+(?:\\S+\\s+)*--test\\b",
+    "\\bnode\\b[^\\n;&|]*\\s--test\\b",
     "\\bpytest\\b",
     "\\bpython3?\\s+-m\\s+(?:pytest|unittest)\\b",
     "\\b(?:cargo|go|deno|dotnet|mix|swift|bun)\\s+test\\b",
     "\\b(?:jest|vitest|mocha|ava|rspec|phpunit|ctest|tox)\\b",
     "\\bmake\\s+(?:test|check)\\b",
-    "\\bgradlew?\\s+(?:\\S+\\s+)*test\\b",
-    "\\bmvn\\s+(?:\\S+\\s+)*test\\b",
+    "\\bgradlew?\\b[^\\n;&|]*\\stest\\b",
+    "\\bmvn\\b[^\\n;&|]*\\stest\\b",
     "\\blazyel\"?\\s+(?:check|finish)\\b"
   ]
 }
