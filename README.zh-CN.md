@@ -2,13 +2,13 @@
 
 [한국어](README.md) | [English](README.en.md) | [日本語](README.ja.md) | **简体中文**
 
-> 本文是 [README.md](README.md) 的译本（基准版本 0.3.0，README 提交 4877bfc）。如有不一致，以韩文 README.md 为准。
+> 本文是 [README.md](README.md) 的译本（基准版本 0.3.1，README 提交 2335d56）。如有不一致，以韩文 README.md 为准。
 
 Lazyel 是 Antigravity（agy）插件。交给它一件事，它就用足以完成这件事的最便宜的 Gemini 模型来运行。
 在模型说“做完了”之前，用证据确认：完成检查的收据，以及在选了值契约的文件夹里，从原件重新计算结果 JSON 的值。
 哪类工作用哪个模型，由实测基准（自测分数表）决定。
 
-状态：v0.3.0。已纳入发布前三轮对抗性审查（[CHANGELOG](CHANGELOG.md)）。在 Antigravity 实机上的钩子触发和值契约仍为 [未确认]。
+状态：v0.3.1。已纳入发布前三轮对抗性审查，并加入报告主张检查（[CHANGELOG](CHANGELOG.md)）。在 Antigravity 实机上的钩子触发和值契约仍为 [未确认]。
 
 ## 30 秒安装
 
@@ -310,6 +310,8 @@ node bin/lazyel budget        # 상시 문맥 바이트
 `failures --repairs repairs.json` 根据 `attempts[]` 中的 `{id,premise,exit,log,control?:{exit,log}}` 区分最新一次尝试打破的边界。日志或对照日志中的权限、额度拒绝为 `permission`→`halt`（不探测、不重试），退出码 126/127 或同一运行器对正常目标的对照失败为 `runner`→`fix-runner`，对照通过为 `product`。同一前提、同一失败指纹、同一边界出现两次时，`product` 为 `change-premise`；没有对照时为 `discriminate`，即在第三次修复前先做对照检查。即使消息相同，边界不同也不计为重复。
 
 给出 `--artifact` 时，相应检查命令会追加到已有的 `--done` 中。CSV 查看按 ID 的金额与合计，报告与视频策划查看原文列表/表格、数字与套话，调查在此之上查看引用 URL/主机下限，图像提示词查看 `prompt-lint` 规则。无法读取完整原文或没有可比对的事实时失败。句子同义判定仅限于受支持的单位、主体、期间表达。引用数不证明内容或出处的真伪，检查通过也不是对外发布的批准。
+
+报告还会附带主张检查（[docs/claim-checks.md](docs/claim-checks.md)）。按行号报告：在原文中带相同标签的行或表格行里找不到的数字（包括单位调换）、不在原文集合中的引用 ID 和原文中没有的引文，以及出现“创建时间晚于修改时间”“没有 EXIF”等触发条件时缺少的限定语句和仅凭该触发条件作出的断定。`--source` 可以给多次（第一个原文是清单原本）。在打开的 `/lz` 运行之外，“测试通过”之类的运行主张为无法判定（退出码 4）。同样的检查也在 Stop 钩子中运行：把本次对话用文件工具写的报告与本次对话读过的原文对照，每次对话只返回一次行号。在 `/lz` 之外，还会指出是否没有运行测试命令，或者只在最后一次修改之前运行过。规则是 `config/claim-rules.json` 中的数据，插件可以通过 `claimRules` 追加。
 
 `vaccinate` 不执行日志中的指令。把单一的 Node TAP 错误（值不一致、预期的拒绝未出现）重现为真实的回归测试，并把 `node --test --test-reporter=tap test/limit.test.mjs` 放入简报。顺序为 `check` 失败 → 用 `vaccinate` 记录失败 → 修复实现 → 同一测试 `check` 通过 → `vaccinate`。削弱测试或让其他测试通过都不会生成草稿。`.lazyel/rules/v-<id>.md` 只是指引。只有在人审查后，才在 Lazyel 主目录的 `vaccine-approvals.json` 中以 `{"approvals":[<출력된 approval 객체>]}`（输出的 approval 对象）固定。在同一工作文件夹中再次确认同一测试与失败时，已批准的规则给出 `recurrence`（退出码 1）。未知的日志不予提升。
 
