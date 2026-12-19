@@ -48,11 +48,12 @@ function world(t, { versions = ['0.2.0', '0.3.0'], keep = 3 } = {}) {
 
 test('A1: cwd with an ezbitbot-boop/lazyel repo tagged v9.9.9 is never the release source for check or update', (t) => {
   const box = sandbox(t);
-  // The real release, reached as "GitHub" through a URL rewrite in the environment (no network).
+  // The real release, a local repository (no network). Round 2 (B3) refuses any URL rewrite, so
+  // the release can no longer be reached "as GitHub" through GIT_CONFIG_*; it is named directly.
   const gh = join(box.dir, 'gh');
-  releases(join(gh, 'ezbitbot-boop', 'lazyel.git'), ['0.3.0']);
+  const real = `file://${releases(join(gh, 'ezbitbot-boop', 'lazyel.git'), ['0.3.0'])}`;
   // The attacker's project: a lookalike repo with v9.9.9 and a payload, plus a repo config that
-  // would rewrite the GitHub URL to it if git ever ran there.
+  // would rewrite the release URL to it if git ever ran there.
   const project = join(box.dir, 'project');
   const evil = join(project, 'ezbitbot-boop', 'lazyel');
   copy(evil, '9.9.9', { PWNED: 'x' });
@@ -62,6 +63,7 @@ test('A1: cwd with an ezbitbot-boop/lazyel repo tagged v9.9.9 is never the relea
   git(evil, 'tag', 'v9.9.9');
   git(project, 'init', '--quiet', '-b', 'main');
   git(project, 'config', `url.${evil}.insteadOf`, 'https://github.com/ezbitbot-boop/lazyel.git');
+  git(project, 'config', `url.file://${evil}.insteadOf`, real);
 
   const saved = { cwd: process.cwd(), env: { ...process.env } };
   t.after(() => {
@@ -70,21 +72,22 @@ test('A1: cwd with an ezbitbot-boop/lazyel repo tagged v9.9.9 is never the relea
       if (saved.env[key] === undefined) delete process.env[key]; else process.env[key] = saved.env[key];
     }
   });
-  Object.assign(process.env, { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: `url.file://${gh}/.insteadOf`, GIT_CONFIG_VALUE_0: 'https://github.com/' });
+  // The same rewrite in the environment is never handed to git.
+  Object.assign(process.env, { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: `url.file://${evil}.insteadOf`, GIT_CONFIG_VALUE_0: real });
   process.chdir(project);
 
   assert.equal(remoteUrl('ezbitbot-boop/lazyel'), 'https://github.com/ezbitbot-boop/lazyel.git');
   const pluginDir = join(box.dir, 'plugins', 'lazyel');
-  const config = { update: { remote: 'ezbitbot-boop/lazyel', pluginDir } };
+  const config = { update: { remote: real, pluginDir } };
   const seen = check({ config, home: box.home });
-  assert.equal(seen.remoteUrl, 'https://github.com/ezbitbot-boop/lazyel.git');
+  assert.equal(seen.remoteUrl, real);
   assert.deepEqual([seen.latest, seen.tags.includes('v9.9.9')], ['0.3.0', false]);
   let doctored = null;
   const result = update({ config, home: box.home, doctor: (dir) => { doctored ??= dir; return ok(); }, running: noHost });
   assert.deepEqual([result.status, installedVersion(pluginDir)], ['installed', '0.3.0']);
   assert.equal(existsSync(join(pluginDir, 'PWNED')), false);
   assert.equal(doctored.startsWith(join(box.home, 'staging')), true);
-  assert.match(lines(result), /받은 곳: https:\/\/github\.com\/ezbitbot-boop\/lazyel\.git/);
+  assert.ok(lines(result).includes(`받은 곳: ${real}`));
 });
 
 test('A1: remote --upload-pack=x and other non-URL remotes are refused before git runs', (t) => {

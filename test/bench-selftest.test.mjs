@@ -36,7 +36,9 @@ function solved(answers) {
 }
 
 function writeResult(made, name, body) {
-  writeFileSync(join(made.packDir, 'results', name), JSON.stringify({ pack: made.id, ...body }));
+  // B4: a seat's result carries that seat's nonce from its paste text.
+  const nonce = JSON.parse(readFileSync(join(made.hidden, 'manifest.json'), 'utf8')).nonces[body.track === 'workflow' ? 'workflow' : body.candidate];
+  writeFileSync(join(made.packDir, 'results', name), JSON.stringify({ pack: made.id, nonce, ...body }));
 }
 
 // A pack is graded once, after every seat has reported; seats a test does not run report an error.

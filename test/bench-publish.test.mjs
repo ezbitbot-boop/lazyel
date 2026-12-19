@@ -62,9 +62,10 @@ function world(t, { fakeGh = false, prs = '[]' } = {}) {
   const key = JSON.parse(readFileSync(join(made.hidden, 'answers.json'), 'utf8'));
   const flip = (answer) => (answer === 'T' ? 'F' : 'T');
   const neon = Object.fromEntries(Object.entries(key).map(([id, answer]) => [id, id.startsWith('r1-') || id === 'doc-1' ? flip(answer) : answer]));
-  writeFileSync(join(made.packDir, 'results', 'n.json'), JSON.stringify({ pack: made.id, track: 'swarm', candidate: 'neon:high', model: 'gemini-4-neon-high', time_s: 300, answers: neon, error: null }));
-  writeFileSync(join(made.packDir, 'results', 'h.json'), JSON.stringify({ pack: made.id, track: 'swarm', candidate: 'helium:high', model: 'gemini-helium-high', time_s: 200, answers: key, error: null }));
-  writeFileSync(join(made.packDir, 'results', 'workflow.json'), JSON.stringify({ pack: made.id, track: 'workflow', error: '돌리지 않음' }));
+  const { nonces } = JSON.parse(readFileSync(join(made.hidden, 'manifest.json'), 'utf8'));
+  writeFileSync(join(made.packDir, 'results', 'n.json'), JSON.stringify({ pack: made.id, nonce: nonces['neon:high'], track: 'swarm', candidate: 'neon:high', model: 'gemini-4-neon-high', time_s: 300, answers: neon, error: null }));
+  writeFileSync(join(made.packDir, 'results', 'h.json'), JSON.stringify({ pack: made.id, nonce: nonces['helium:high'], track: 'swarm', candidate: 'helium:high', model: 'gemini-helium-high', time_s: 200, answers: key, error: null }));
+  writeFileSync(join(made.packDir, 'results', 'workflow.json'), JSON.stringify({ pack: made.id, nonce: nonces.workflow, track: 'workflow', error: '돌리지 않음' }));
   assert.equal(ingestPack({ ...common, target: made.id, now: NOW + 1 }).decisions[0].outcome, 'supported');
   return { box, remote, repo, env, common, ghLog, ghPrs, plan, evidence };
 }
