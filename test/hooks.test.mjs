@@ -367,6 +367,24 @@ test('calling the CLI records the live session model and whether the user typed 
   assert.equal(readMarker(other.home), null);
 });
 
+test('a long series of distinct allowed file edits adds one brief reminder to the existing Stop', t => {
+  for (const reread of [false, true]) {
+    const { box, opened } = withRun(t);
+    for (let i = 0; i < 21; i++) {
+      assert.equal(pre(box, 'write_file', { Path: `src/${i}.js`, Content: 'const a = 1;' }).decision, 'allow');
+    }
+    if (reread) {
+      assert.equal(pre(box, 'view_file', { AbsolutePath: join(opened.dir, 'brief.md') }).decision, 'allow');
+      assert.equal(pre(box, 'write_file', { Path: 'src/1.js', Content: 'const a = 2;' }).decision, 'allow');
+    }
+    const stop = () => handle('Stop', { ...input(box), terminationReason: 'NO_TOOL_CALL' }, { LAZYEL_HOME: box.home });
+    const nudge = stop();
+    assert.equal(nudge.decision, 'continue');
+    assert.equal(nudge.reason.includes('brief.md 다시 읽기'), !reread);
+    assert.deepEqual(stop(), {});
+  }
+});
+
 test('media assertions need a file request for that path in this conversation, even without a read verb', t => {
   const { box, ctx } = withRun(t);
   for (const name of ['seen.png', 'heard.wav', 'other.JPG', 'voice.mp3', 'todo.png']) {
