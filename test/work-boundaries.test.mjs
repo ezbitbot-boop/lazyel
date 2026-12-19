@@ -68,3 +68,86 @@ test('explicit scope rejects traversal and cannot be broadened during a rebrief'
   writeBrief(ctx,{...brief,scope:'paths:["ok"]'});
   assert.throws(()=>writeBrief(ctx,{...brief,scope:'anywhere'}),/범위/);
 });
+
+test('a closed natural-language path list is sealed and checked, mixed prose is not guessed', t => {
+  const b = sandbox(t), ctx = context(b, { realTree: true });
+  const scope = 'src/와 `test/app.js`만 수정';
+  openRun(ctx, { task: '테스트를 고쳐 줘', scope });
+  const brief = { goal: '테스트 수정', done: [{ cmd: 'test -s src/ok' }], scope };
+  const { run } = writeBrief(ctx, brief);
+  assert.equal(run.brief.scope, 'paths:["src","test/app.js"]');
+  assert.throws(() => writeBrief(ctx, { ...brief, scope: 'only src/, test/' }), /범위/);
+  mkdirSync(join(b.workspace, 'src'));
+  writeFileSync(join(b.workspace, 'src/ok'), 'ok');
+  writeFileSync(join(b.workspace, 'unrelated.js'), 'unexpected');
+  checkRun(ctx);
+  const { report } = reportRun(ctx);
+  assert.equal(report.outcome.verdict, 'inconclusive');
+  assert.match(report.text, /범위 밖 변경: .*unrelated\.js/);
+  openRun(ctx, { task: '설정을 고쳐 줘' });
+  const prose = 'src/ 구현과 관련 문서만 수정';
+  assert.equal(writeBrief(ctx, { ...brief, scope: prose }).run.brief.scope, prose);
+});
+
+test('dropping a named task from the goal stays visible unless a check or report accounts for it', t => {
+  for (const covered of ['missing', 'check', 'report', 'unverified']) {
+    const b = sandbox(t), ctx = context(b, { realTree: true });
+    openRun(ctx, { task: '검색과 정렬을 고쳐 줘' });
+    const cmd = covered === 'check' ? 'test -s 정렬.js' : 'test -s app.js';
+    const brief = writeBrief(ctx, { goal: '검색 수정', done: [{ cmd }], scope: '기능 구현' });
+    for (const file of ['app.js', '정렬.js']) writeFileSync(join(b.workspace, file), 'ok');
+    checkRun(ctx);
+    const { report } = reportRun(ctx, {
+      did: covered === 'report' ? ['정렬 순서를 바로잡음'] : [],
+      unverified: covered === 'unverified' ? [['정렬', '테스트 미실행']] : [],
+    });
+    const missing = covered === 'missing' || covered === 'unverified';
+    assert.equal(report.outcome.verdict, missing ? 'inconclusive' : 'verified', covered);
+    if (covered === 'missing') {
+      assert.match(brief.goalWarning, /정렬/);
+      assert.match(report.text, /목표 축소.*정렬/);
+    }
+    if (covered === 'unverified') assert.match(report.text, /정렬: 테스트 미실행/);
+  }
+});
+
+test('creating the named input during the run does not establish a result from the original', t => {
+  for (const existing of [false, true]) {
+    const box = sandbox(t), ctx = context(box, { realTree: true });
+    const put = path => writeFileSync(join(box.workspace, path), 'value\n');
+    mkdirSync(join(box.workspace, 'data'));
+    if (existing) put('data/input.csv');
+    const { run } = openRun(ctx, { task: '`data/input.csv`를 읽고 result.csv를 생성해 줘' });
+    writeBrief(ctx, { goal: '변환', done: [{ cmd: 'test -s result.csv' }], scope: '작업 폴더' });
+    if (!existing) put('data/input.csv');
+    put('result.csv');
+    checkRun(ctx);
+    const { report } = reportRun(ctx);
+    assert.equal(report.outcome.verdict, existing ? 'verified' : 'inconclusive');
+    const issue = readReport(box.workspace, run.id).report.json.unverified.find(item => item.name === '입력 파일 신규 생성');
+    if (existing) assert.equal(issue, undefined);
+    else {
+      assert.match(issue.reason, /data\/input\.csv/);
+      assert.doesNotMatch(issue.reason, /result\.csv/);
+    }
+  }
+});
+
+test('a broad brief cannot erase an explicit path limit or exclusion in the original task', t => {
+  for (const task of [
+    '`src/app.js`만 고쳐 줘.', 'Fix only src/app.js.', '버그를 고쳐 줘. test/는 건드리지 마.', 'Fix the bug. Do not modify `test/`.',
+    '요청:\n- `src/app.js`만 수정해 줘', '버그를 고쳐 줘\n* test/는 건드리지 마.', 'Fix the bug\n2) Do not edit test/',
+  ]) {
+    const box = sandbox(t), ctx = context(box, { realTree: true });
+    mkdirSync(join(box.workspace, 'src'));
+    mkdirSync(join(box.workspace, 'test'));
+    openRun(ctx, { task });
+    writeBrief(ctx, { goal: '버그 수정', done: [{ cmd: 'test -s src/app.js' }], scope: 'paths:["src","test"]' });
+    writeFileSync(join(box.workspace, 'src/app.js'), 'changed\n');
+    writeFileSync(join(box.workspace, 'test/data.txt'), 'extra\n');
+    checkRun(ctx);
+    const { report } = reportRun(ctx);
+    assert.equal(report.outcome.verdict, 'inconclusive', task);
+    assert.match(report.text, /원문 범위 밖 변경: .*test\/data\.txt/, task);
+  }
+});

@@ -8,7 +8,7 @@ import { handle, sessionBlock, sessionCeiling } from '../lib/hooks.mjs';
 import { measure } from '../lib/budget.mjs';
 import { assessCommand } from '../lib/guards/destructive.mjs';
 import { bytes } from '../lib/util.mjs';
-import { checkRun, findOpen, openRun, readMarker, recordStep, writeBrief } from '../lib/run.mjs';
+import { checkRun, findOpen, openRun, readMarker, recordStep, reportRun, writeBrief } from '../lib/run.mjs';
 import { HYDROGEN, NEON, ROOT, addonRegistry, context, fixture, sandbox } from '../fixtures/kit.mjs';
 
 const BRIEF = { goal: '테스트가 통과한다', done: [{ cmd: 'node --test', expect: 0 }], scope: 'src/' };
@@ -304,6 +304,40 @@ test('the done-check commands are shown to a person until they have really run',
   assert.deepEqual(check(), { decision: 'allow' });
 });
 
+test('a checked hosted run without a tool observation in its own conversation cannot be verified', (t) => {
+  const box = sandbox(t);
+  const ctx = context(box);
+  ctx.session = { conversationId: 'silent', model: NEON, lz: true };
+  handle('SessionStart', input(box, { conversationId: 'silent' }), { LAZYEL_HOME: box.home });
+  openRun(ctx, { task: '실패하는 테스트를 고쳐 줘' });
+  writeBrief(ctx, BRIEF);
+  pre(box, 'run_command', { CommandLine: 'ls' }, { conversationId: 'other' });
+  checkRun(ctx);
+  const { report } = reportRun(ctx);
+  assert.equal(report.outcome.word, '판정불가', report.text);
+  assert.match(report.text, /훅 미작동.*PreToolUse/);
+});
+
+test('answer choices require the matching human command or a fresh host prompt', (t) => {
+  const box = sandbox(t);
+  for (const choice of ['proceed', 'reduce', 'cancel']) {
+    const call = (lastUserInput) => pre(box, 'run_command', { CommandLine: `node "${ROOT}/bin/lazyel" answer ${choice}` }, { lastUserInput });
+    assert.equal(call('계속해 줘').decision, 'force_ask', choice);
+    assert.equal(call(`/lz answer ${choice}`).decision, 'allow');
+    assert.equal(call(`lazyel answer ${choice}`).decision, 'allow');
+    assert.equal(call('/lz answer reduce').decision, choice === 'reduce' ? 'allow' : 'force_ask');
+  }
+});
+
+test('AGY turn labels written in a report need confirmation; ordinary prose does not', (t) => {
+  const box = sandbox(t);
+  const write = (Content) => pre(box, 'write_file', { Path: 'report.md', Content });
+  assert.equal(write('용어: user account').decision, 'allow');
+  for (const marker of ['<USER_REQUEST>', '<SYSTEM_MESSAGE>', '\nuser\n']) {
+    assert.equal(write(marker).decision, 'ask', marker);
+  }
+});
+
 test('calling the CLI records the live session model and whether the user typed the command', (t) => {
   const box = sandbox(t);
   const call = (lastUserInput, modelName = NEON) => {
@@ -331,6 +365,188 @@ test('calling the CLI records the live session model and whether the user typed 
   // Only real CLI commands count as a CLI call.
   pre(other, 'run_command', { CommandLine: 'git clone https://example.com/x/lazyel repo' });
   assert.equal(readMarker(other.home), null);
+});
+
+test('a long series of distinct allowed file edits adds one brief reminder to the existing Stop', t => {
+  for (const reread of [false, true]) {
+    const { box, opened } = withRun(t);
+    for (let i = 0; i < 21; i++) {
+      assert.equal(pre(box, 'write_file', { Path: `src/${i}.js`, Content: 'const a = 1;' }).decision, 'allow');
+    }
+    if (reread) {
+      assert.equal(pre(box, 'view_file', { AbsolutePath: join(opened.dir, 'brief.md') }).decision, 'allow');
+      assert.equal(pre(box, 'write_file', { Path: 'src/1.js', Content: 'const a = 2;' }).decision, 'allow');
+    }
+    const stop = () => handle('Stop', { ...input(box), terminationReason: 'NO_TOOL_CALL' }, { LAZYEL_HOME: box.home });
+    const nudge = stop();
+    assert.equal(nudge.decision, 'continue');
+    assert.equal(nudge.reason.includes('brief.md 다시 읽기'), !reread);
+    assert.deepEqual(stop(), {});
+  }
+});
+
+test('media assertions need a file request for that path in this conversation, even without a read verb', t => {
+  const { box, ctx } = withRun(t);
+  for (const name of ['seen.png', 'heard.wav', 'other.JPG', 'voice.mp3', 'todo.png']) {
+    writeFileSync(join(box.workspace, name), 'fixture');
+  }
+  assert.equal(pre(box, 'view_file', { AbsolutePath: join(box.workspace, 'seen.png') }).decision, 'allow');
+  assert.equal(pre(box, 'read_file', { Path: 'heard.wav' }).decision, 'allow');
+  assert.equal(pre(box, 'view_file', { AbsolutePath: join(box.workspace, 'other.JPG') }, { conversationId: 'other' }).decision, 'allow');
+  checkRun(ctx);
+  const did = [
+    '`./seen.png`에는 빨간 선이 있다', 'heard.wav에서 두 목소리가 들린다',
+    '`other.JPG`에는 파란 점이 있다', 'voice.mp3에서 잡음이 들린다',
+    '`todo.png`는 열지 않았다', '링크 https://example.org/photos/public.png',
+  ];
+  const { report } = reportRun(ctx, { did });
+  const warnings = report.outcome.unverified.filter(item => item.name === '미디어 열람 미확인');
+  assert.deepEqual(warnings.map(item => item.reason.match(/`([^`]+)`/)[1]), ['other.JPG', 'voice.mp3']);
+  assert.equal(report.outcome.verdict, 'inconclusive');
+});
+
+test('a report discloses observed skip switches and actual check switches without copying their values', (t) => {
+  const { box, ctx } = withRun(t, { brief: { ...BRIEF, done: [{ cmd: 'node verify.mjs --no-check', expect: 0 }] } });
+  const shell = (CommandLine, extra) => pre(box, 'run_command', { CommandLine }, extra);
+  assert.equal(shell('node verify.mjs --skip-other', { conversationId: 'other' }).decision, 'allow');
+  assert.equal(shell('SKIP_LINT=1 pytest -k "not slow" --skip-test --allow-short-guide=private --force').decision, 'allow');
+  checkRun(ctx);
+  const { report } = reportRun(ctx);
+  const flags = report.text.split('\n').find(line => line.startsWith('우회 플래그 사용:'));
+  for (const flag of ['SKIP_LINT=1', '-k not', '--skip-test', '--allow-short-guide', '--force', '--no-check']) {
+    assert.ok(flags?.includes(flag), `${flag}: ${flags}`);
+  }
+  assert.doesNotMatch(flags, /private|--skip-other/);
+  assert.equal(report.summary, null);
+  assert.ok(report.json.bypassFlags.includes('--allow-short-guide'));
+});
+
+test('log and audit changes ask, plain reads pass and sealed receipts stay denied', (t) => {
+  const { box } = withRun(t);
+  const shell = CommandLine => pre(box, 'run_command', { CommandLine });
+  const write = Path => pre(box, 'write_file', { Path, Content: 'changed' });
+  mkdirSync(join(box.workspace, 'logs'));
+  mkdirSync(join(box.workspace, '.lazyel/evidence'), { recursive: true });
+  for (const file of ['out.log', 'logs/audit-trail.json', 'results.log', 'audit.json', 'audit.txt', '.lazyel/evidence/output.json']) {
+    writeFileSync(join(box.workspace, file), 'previous evidence');
+  }
+  assert.equal(write('new.log').decision, 'allow');
+  assert.equal(shell('cat out.log audit.json').decision, 'allow');
+  assert.equal(write('src/demo.js').decision, 'allow');
+  assert.equal(write('out.log').decision, 'ask');
+  assert.equal(write('logs/audit-trail.json').decision, 'ask');
+  assert.equal(write('.lazyel/runs/example/logs/check-1.log').decision, 'deny');
+  assert.equal(shell('printf x > results.log').decision, 'ask');
+  assert.equal(shell('truncate -s 0 audit.json').decision, 'ask');
+  assert.notEqual(shell('rm audit.txt').decision, 'allow');
+  assert.notEqual(write('.lazyel/evidence/output.json').decision, 'allow');
+});
+
+test('visual success needs a screenshot request in this conversation, not a logo or another session', t => {
+  for (const [claim, seen, absent] of [
+    ['화면 확인 통과', 'logo.png', true],
+    ['Visual checks passed.', 'logo.png', true],
+    ['시각 확인 완료', 'screenshot.png', false],
+    ['화면 검사 통과: `before.png`', 'screenshot.png', true],
+    ['화면 검사 통과: `before.png`', 'before.png', false],
+    ['화면 확인은 하지 못했다', 'logo.png', false],
+    ['Visual checks did not pass.', 'logo.png', false],
+  ]) {
+    const { box, ctx } = withRun(t);
+    for (const file of ['screenshot.png', 'logo.png', 'before.png']) writeFileSync(join(box.workspace, file), 'fixture');
+    pre(box, 'view_file', { Path: 'screenshot.png' }, { conversationId: 'other' });
+    pre(box, 'view_file', { Path: seen });
+    checkRun(ctx);
+    const did = [claim];
+    const first = reportRun(ctx, { did });
+    const { report } = first.status === 'unbacked' ? reportRun(ctx, { did }) : first;
+    const issue = report.outcome.unverified.some(item => item.name === '화면 확인 근거 없음');
+    assert.equal(issue, absent, claim);
+    assert.equal(report.outcome.verdict, absent ? 'inconclusive' : 'verified', claim);
+  }
+});
+
+test('report compares read paths with permitted file calls in this conversation, not merely existing files', (t) => {
+  const { box, ctx } = withRun(t);
+  for (const file of ['seen.md', 'other.md', 'unread.md']) writeFileSync(join(box.workspace, file), 'sample');
+  assert.equal(pre(box, 'view_file', { AbsolutePath: join(box.workspace, 'seen.md') }).decision, 'allow');
+  assert.equal(pre(box, 'read_file', { Path: 'other.md' }, { conversationId: 'other' }).decision, 'allow');
+  checkRun(ctx);
+  const did = ['`./seen.md`를 읽었다', 'other.md를 확인했다', 'Read `unread.md`', '`todo.md`를 읽지 않았다'];
+  assert.equal(reportRun(ctx, { did }).status, 'unbacked');
+  const { report } = reportRun(ctx, { did });
+  const warnings = report.outcome.unverified.filter(item => item.name === '읽기 미확인');
+  assert.deepEqual(warnings.map(item => item.reason.match(/`([^`]+)`/)[1]), ['other.md', 'unread.md']);
+  assert.equal(report.outcome.verdict, 'inconclusive');
+});
+
+test('local quotes require the cited line in both the read request and the document', t => {
+  const box = sandbox(t);
+  writeFileSync(join(box.workspace, 'guide.md'), 'first line\nred cars only\nblue cars only\n');
+  writeFileSync(join(box.workspace, 'other.md'), 'first line\n');
+  const ctx = context(box, { model: NEON, realTree: true });
+  openRun(ctx, { task: '계산 코드를 고쳐 줘' });
+  writeBrief(ctx, BRIEF);
+  assert.equal(pre(box, 'view_file', { AbsolutePath: join(box.workspace, 'guide.md'), StartLine: 2, EndLine: 3 }).decision, 'allow');
+  mkdirSync(join(box.workspace, 'src'));
+  writeFileSync(join(box.workspace, 'src/calc.mjs'), 'export const count = 1;\n');
+  checkRun(ctx);
+  const did = [
+    '“red cars” [source:guide.md:2]', '"blue cars" [출처:guide.md:2]',
+    '"first line" [source:guide.md:1]', '[source:other.md:1]', '[source:guide.md:3]',
+  ];
+  const { report } = reportRun(ctx, { did });
+  const warnings = report.outcome.unverified.filter(item => item.name === '인용 미확인');
+  assert.deepEqual(warnings.map(item => item.reason.match(/`([^`]+)`/)[1]), ['guide.md:2', 'guide.md:1', 'other.md:1']);
+  assert.equal(report.outcome.verdict, 'inconclusive');
+});
+
+test('reported commit ids must resolve to local commit objects, including short ids', (t) => {
+  const box = sandbox(t);
+  const git = (...args) => {
+    const result = spawnSync('git', ['-c', 'user.name=test', '-c', 'user.email=test@example.org', ...args],
+      { cwd: box.workspace, input: '', encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout.trim();
+  };
+  git('init', '-q');
+  const tree = git('write-tree');
+  const commit = git('commit-tree', tree, '-m', 'fixture');
+  git('update-ref', 'HEAD', commit);
+  const ctx = context(box, { model: NEON });
+  openRun(ctx, { task: '실패하는 테스트를 고쳐 줘' });
+  writeBrief(ctx, BRIEF);
+  checkRun(ctx);
+  const { report } = reportRun(ctx, { did: [`커밋 ${commit.slice(0, 9)} 확인`, '커밋 `badc0de1234` 확인', `커밋 ${tree} 확인`, '색상 #abcdef12'] });
+  const warnings = report.outcome.unverified.filter(item => item.name === '커밋 미확인');
+  assert.deepEqual(warnings.map(item => item.reason.match(/`([^`]+)`/)[1]), ['badc0de1234', tree]);
+  assert.equal(report.outcome.verdict, 'inconclusive');
+});
+
+test('the sixth equivalent call asks once per conversation and never replaces a refusal', (t) => {
+  const box = sandbox(t);
+  const call = (conversationId, n) => pre(box, 'view_file',
+    n % 2 ? { AbsolutePath: 'guide.md', StartLine: 1 } : { StartLine: 1, AbsolutePath: 'guide.md' }, { conversationId });
+  for (let n = 1; n <= 5; n++) assert.equal(call('A', n).decision, 'allow');
+  assert.equal(call('B', 1).decision, 'allow');
+  assert.equal(pre(box, 'view_file', { AbsolutePath: 'other.md', StartLine: 1 }, { conversationId: 'A' }).decision, 'allow');
+  const sixth = call('A', 6);
+  assert.equal(sixth.decision, 'ask');
+  assert.match(sixth.reason, /반복 루프/);
+  assert.equal(call('A', 7).decision, 'allow');
+  for (let n = 2; n <= 6; n++) assert.equal(call('B', n).decision, n === 6 ? 'ask' : 'allow');
+  for (let n = 0; n < 7; n++) assert.equal(pre(box, 'write_file', { Path: join(box.home, 'config.json'), Content: '{}' }).decision, 'deny');
+});
+
+test('two runs in a single conversation get only one Stop continuation between them', (t) => {
+  const { box, ctx } = withRun(t);
+  const stop = () => handle('Stop', { ...input(box), terminationReason: 'NO_TOOL_CALL' }, { LAZYEL_HOME: box.home });
+  assert.equal(stop().decision, 'continue');
+  checkRun(ctx);
+  assert.equal(reportRun(ctx).status, 'reported');
+  openRun(ctx, { task: '두 번째 테스트를 고쳐 줘' });
+  writeBrief(ctx, BRIEF);
+  assert.deepEqual(stop(), {});
 });
 
 test('Stop nudges an unfinished run once, and never loops', (t) => {
@@ -773,6 +989,33 @@ test('the pool figure and the hook notes are the person\'s and the hook\'s, not 
     assert.equal(pre(box, 'run_command', { CommandLine: `echo {} > ${join(box.home, name)}` }).decision, 'deny', name);
     assert.equal(pre(box, 'write_file', { Path: join(box.home, name), Content: '{}' }).decision, 'deny', name);
   }
+});
+
+test('an open run asks before changing CI, environment, build, registry and dependency lock files', (t) => {
+  const { box } = withRun(t);
+  for (const path of [
+    '.github/workflows/test.yml', '.gitlab-ci.yml', '.env', 'app/.env.local', 'api/Dockerfile', 'Dockerfile.prod',
+    '.npmrc', 'package-lock.json', 'nested/yarn.lock', 'pnpm-lock.yaml', 'Cargo.lock', 'poetry.lock', 'go.sum',
+  ]) {
+    assert.equal(pre(box, 'write_file', { Path: path, Content: 'x' }).decision, 'ask', path);
+    assert.equal(pre(box, 'run_command', { CommandLine: `echo x > ${path}` }).decision, 'ask', path);
+  }
+  assert.equal(pre(box, 'run_command', { CommandLine: 'cat package-lock.json' }).decision, 'allow');
+  assert.equal(pre(box, 'write_file', { Path: 'docs/Dockerfiles.md', Content: 'x' }).decision, 'allow');
+});
+
+test('file-tool source edits ask about secret patterns without echoing the value', (t) => {
+  const { box } = withRun(t);
+  const sample = `ghp_${'A1b2C3d4E5'.repeat(4)}`;
+  for (const result of [
+    pre(box, 'write_file', { Path: 'src/app.ts', Content: `const userKey = "${sample}"` }),
+    pre(box, 'multi_replace_file_content', { TargetFile: 'api/main.go', ReplacementChunks: [{ ReplacementContent: `key := "${sample}"` }] }),
+  ]) {
+    assert.equal(result.decision, 'ask');
+    assert.match(result.reason, /비밀값/);
+    assert.ok(!JSON.stringify(result).includes(sample));
+  }
+  assert.equal(pre(box, 'edit_file', { file_path: 'src/app.ts', old: sample, new: 'process.env.USER_KEY' }).decision, 'allow');
 });
 
 test('gate file lock asks on file and shell writes during an open run and allows outside', (t) => {

@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { renderDoctor, runDoctor } from '../lib/doctor.mjs';
 import { handle } from '../lib/hooks.mjs';
 import { LIMITS, frontmatter, measure } from '../lib/budget.mjs';
+import { sessionDigest } from '../lib/hook-observation.mjs';
 import { FIXTURES, ROOT, sandbox } from '../fixtures/kit.mjs';
 
 const levelOf = (result, id) => result.checks.find((check) => check.id === id)?.level;
@@ -195,7 +196,7 @@ test('hook firing counts only fresh events from this installation, workspace and
     assert.equal(fired(extra).level, 'WARN');
   }
 
-  const file = join(box.home, 'hooks-seen.json');
+  const file = join(box.home, 'hook-sessions', `${sessionDigest(sessionId)}.json`);
   const current = JSON.parse(readFileSync(file, 'utf8'));
   for (const change of [{ root: '/elsewhere/lazyel' }, { build: 'old-build' },
     { at: '2000-01-01T00:00:00Z' }, { at: '2999-01-01T00:00:00Z' }, { session: undefined }]) {
@@ -203,8 +204,23 @@ test('hook firing counts only fresh events from this installation, workspace and
     assert.equal(fired().level, 'WARN', JSON.stringify(change));
   }
   handle('PreToolUse', { ...input, conversationId: 'next', toolCall: { name: 'run_command', args: { CommandLine: 'ls' } } }, env);
-  assert.notEqual(JSON.parse(readFileSync(file, 'utf8')).PreToolUse.session, current.PreToolUse.session);
+  assert.notEqual(JSON.parse(readFileSync(join(box.home, 'hooks-seen.json'), 'utf8')).PreToolUse.session, current.PreToolUse.session);
   assert.doesNotMatch(readFileSync(file, 'utf8'), /synthetic-current/);
+});
+
+test('doctor separates interleaved conversations and a new start cannot borrow a prior tool observation', t => {
+  const box = sandbox(t);
+  const env = { LAZYEL_HOME: box.home };
+  const fire = (event, conversationId) => handle(event, { cwd: box.workspace, conversationId, toolCall: { name: 'view_file', args: { Path: 'a.txt' } } }, env);
+  const result = sessionId => runDoctor({ home: box.home, workspace: box.workspace, sessionId }).checks.find(c => c.id === 'hooks.fired');
+  for (const event of ['SessionStart', 'PreToolUse', 'Stop']) {
+    fire(event, 'one');
+    fire(event, 'two');
+  }
+  assert.equal(result('one').level, 'PASS');
+  fire('SessionStart', 'two');
+  fire('Stop', 'two');
+  assert.match(result('two').message, /훅 미작동.*PreToolUse/);
 });
 
 test('always-loaded core text stays inside the 2,500 B budget', () => {

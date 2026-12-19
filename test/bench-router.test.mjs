@@ -72,6 +72,41 @@ test('magic headers beat extensions: a JPEG named .txt is an image and is report
   assert.equal(classifyFile(join(box.dir, 'Screenshot 1.png')).fileKind, 'screenshot');
 });
 
+test('audio-only WebM reaches transcription; a later video track keeps a recording in video', (t) => {
+  const env = setup(t);
+  const root = env.box.workspace;
+  // EBML header, streaming Segment, Tracks, TrackEntry/TrackType (audio=2, video=1).
+  const webm = (tracks) => Buffer.from(`1a45dfa3801853806701ffffffffffffff1654ae6b${tracks}`, 'hex');
+  writeFileSync(join(root, 'note.webm'), webm('85ae83838102'));
+  writeFileSync(join(root, 'movie.webm'), webm('8aae83838102ae83838101'));
+  writeFileSync(join(root, 'partial.webm'), webm('8aae83838102ae'));
+  const plan = route(env, root, 'audio only');
+  assert.deepEqual(kinds(plan).stt.files, ['note.webm']);
+  assert.equal(plan.files.find((f) => f.path === 'note.webm').disguised, false);
+  assert.deepEqual(plan.excluded.map((f) => f.fileKind), ['video', 'video']);
+});
+
+test('Ogg video can start after the audio identification page, not inside audio metadata', (t) => {
+  const env = setup(t);
+  const root = env.box.workspace;
+  const page = (payload, flags = 2) => {
+    const header = Buffer.alloc(28);
+    header.write('OggS');
+    header[5] = flags;
+    header[26] = 1;
+    header[27] = payload.length;
+    return Buffer.concat([header, Buffer.from(payload, 'latin1')]);
+  };
+  const audio = page('OpusHead');
+  writeFileSync(join(root, 'movie.ogv'), Buffer.concat([audio, page('OVP80\x01')]));
+  writeFileSync(join(root, 'clip.ogg'), page('\x80theora'));
+  writeFileSync(join(root, 'note.ogg'), Buffer.concat([audio, page('OpusTags OVP80\x01', 0)]));
+  const plan = route(env, root);
+  assert.deepEqual(kinds(plan).video_content.files.sort(), ['clip.ogg', 'movie.ogv']);
+  assert.deepEqual(kinds(plan).stt.files, ['note.ogg']);
+  assert.ok(plan.files.every((f) => !f.disguised));
+});
+
 test('route reads inputs read-only, hashes them, skips links and disk images, and changes nothing', (t) => {
   const env = setup(t);
   const root = extracted(env.box.dir);
