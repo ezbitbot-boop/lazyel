@@ -29,6 +29,15 @@
 - 스크립트 우회(B15): 이 대화에서 파일 도구로 쓴 파일(`~/.lazyel/hook-writes/`에 대화별 기록)을 실행하면 묻는다(`make`·`npm`은 그 Makefile·`package.json`을 썼을 때). 줄이 실행하는 스크립트 파일은 읽어(파일당 4 MiB) 보호 경로·관문 하위 명령을 찾고, `curl | sh`·`xargs bash`·인코딩된 PowerShell처럼 읽을 수 없는 실행은 묻는다. 파일 도구가 실행 가능한 파일에 보호 경로를 담아 쓰면 쓸 때 묻는다. **남는 위험:** 가드는 실수와 쉬운 길을 막을 뿐, 마음먹은 세션을 가두는 경계가 아니다. 같은 OS 사용자로 도는 세션은 난독화한 스크립트로 결국 이긴다. 완전한 격리는 Antigravity 명령 승인(자동 실행 끄기)·샌드박스·별도 OS 사용자로 한다([docs/value-contract.md](docs/value-contract.md), [docs/bench-router.md](docs/bench-router.md)).
 - `vm.constants.DONT_CONTEXTIFY`가 없는 Node에서는 코딩 채점을 전부 실패로 처리하고 ingest 전에 거절한다(B16).
 
+공개 전 적대적 검토 3바퀴(2026-12-19, R3-1~R3-5)를 반영했다.
+
+- 패치·다른 작업 트리로 쓰기: `git apply`(`--directory`·`--unsafe-paths`·`-C` 포함)·`git am`·`patch`(`-d`·`-i`·`< 파일`·heredoc)·`quilt`는 패치 파일을 읽어 대상 경로를 Lazyel 홈·플러그인·숨은 정답·고른 계약과 대조한다(플러그인은 강제 묻기). `--unsafe-paths`, `..`·절대 경로, 작업 폴더 밖 `-d`, 읽을 수 없거나 파이프로 온 패치는 늘 묻는다. `git checkout-index --prefix`·`read-tree --prefix`·`worktree add`·`clone`·`--work-tree`/`GIT_WORK_TREE`/`-C`로 보호 위치를 쓰는 git도 묻는다(R3-1).
+- 자가 시험 좌석 nonce는 숨은 기록에만 있고 팩 폴더(붙여넣기 글 포함)에는 없다. 좌석은 결과를 `results/drafts/`에 저장한 뒤 `lazyel bench submit <팩> <좌석> <결과.json>`(훅이 사람에게 묻는다)으로 낸다. submit이 nonce를 붙이고 파일 해시를 숨은 `submissions/`에 남기며, ingest는 submit 기록과 해시가 맞는 파일만 받는다(손으로 쓴 좌석 파일·덮어쓴 파일은 무시하거나 감사 실패, 한도 정지도 submit한 파일에서만). 이전 형식 팩은 새로 만든다. 팩 폴더로 펼쳐질 수 있는 글롭·변수 읽기도 묻는다(R3-2).
+- 이 대화에서 파일 도구로 쓴 파일 기록에 장치·inode·내용 SHA-256을 더해, `mv`·`cp`·`ln`·`cat >`로 옮긴 뒤 실행해도 묻는다(R3-3).
+- 코딩 시험 `latestStatus`·`topKFrequent`도 답을 먼저 정하고 입력을 만든다. 참조 풀이(`latestOf`·`topKOf`)는 플러그인에서 지웠다(R3-4). 남는 것: `test/`의 예시 정답은 플러그인 사본에 함께 실린다.
+- 플러그인 폴더의 상위(`~/.gemini/config/plugins`, 설정한 `pluginDir`의 부모)도 보호한다. 그 아래에 무엇이든 만들면(`git clone`, `worktree add`, `curl -o`, `wget`, `npm pack`, `mkdir`, `tar -x -C`, 파일 도구) 강제로 묻는다(R3-5).
+- 바뀐 오탐: 보호 위치를 담은 폴더에서 `git -C ~ commit`이나, 실행 중인 플러그인이 개발 체크아웃일 때 그 안의 `git commit`은 묻는다.
+
 ### 변경
 
 - 자가 시험 첫 실측(맥) 반영: swarm 좌석 이름을 24자 이내 일 이름(`lzb-ebb3-hel-hi`)으로 바꿨다(AGY 오류 "longer than 24 characters"). 모든 후보가 만점이면 ingest가 '천장 — 변별 안 됨'을 남기고(동점은 그대로 시간으로 판단) 그 생성기의 다음 팩 난이도를 올린다(1~3, `selftest --level`로 지정 가능). 단계 2·3은 OCR 저대비·회전·0/O·1/l/I(대소문자 채점), 문서 판정 함정 비율·이력 덮어쓰기·숨은 단위·이중 부정, 코딩 경계 조건·성능 제한(별도 5초 상한)이다. 새 종류 `value_contract`(정정·중복 수신·취소 후 재결제 총액, 숫자 채점) 합성 팩. 코딩 채점은 객체 키 순서를 따지지 않는다. 채점기가 바뀌어 이 판 이전에 만든 팩은 무결성 감사에서 거절된다(새 팩을 만든다).

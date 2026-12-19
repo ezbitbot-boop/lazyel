@@ -7,7 +7,7 @@ import { loadConfig } from '../lib/config.mjs';
 import { benchProblems, loadBench, rankKind, readState, writeState } from '../lib/bench-scores.mjs';
 import { GENERATORS, rng } from '../lib/bench-synth.mjs';
 import { gradeItem } from '../lib/bench-grade.mjs';
-import { createPack, ingestCommand, ingestPack, levelFor, seatName, shellQuote } from '../lib/bench-selftest.mjs';
+import { createPack, ingestCommand, ingestPack, levelFor, seatName, shellQuote, submitResult } from '../lib/bench-selftest.mjs';
 import { packPlatform } from '../lib/bench-cli.mjs';
 import { envFingerprint } from '../lib/bench-loop.mjs';
 import { buildExport } from '../lib/bench-publish.mjs';
@@ -97,11 +97,16 @@ test('all candidates at full marks is a ceiling: reported, decided by time, next
   const made = createPack({ ...env.common, kinds: ['doc_judgment'], out: join(env.box.dir, 'p1'), now: NOW, env: { LAZYEL_ENV: 'agy-mac' }, exists: ALL, swarmCandidates: ['helium:high', 'neon:high'] });
   assert.deepEqual(made.levels, { doc_fact: 1 });
   const answers = JSON.parse(readFileSync(join(made.hidden, 'answers.json'), 'utf8'));
-  const { nonces } = JSON.parse(readFileSync(join(made.hidden, 'manifest.json'), 'utf8'));
-  for (const [file, candidate, model, time] of [['h.json', 'helium:high', 'gemini-helium-high', 45], ['n.json', 'neon:high', 'gemini-4-neon-high', 108]]) {
-    writeFileSync(join(made.packDir, 'results', file), JSON.stringify({ pack: made.id, nonce: nonces[candidate], track: 'swarm', candidate, model, time_s: time, answers, error: null }));
+  // R3-2: each seat's result goes in through bench submit, which adds that seat's nonce.
+  const submit = (seat, body) => {
+    const draft = join(made.packDir, 'results', 'drafts', `${seat.replace(':', '-')}.json`);
+    writeFileSync(draft, JSON.stringify({ pack: made.id, ...body }));
+    submitResult({ ...env.common, target: made.id, seat, file: draft });
+  };
+  for (const [candidate, model, time] of [['helium:high', 'gemini-helium-high', 45], ['neon:high', 'gemini-4-neon-high', 108]]) {
+    submit(candidate, { track: 'swarm', candidate, model, time_s: time, answers, error: null });
   }
-  writeFileSync(join(made.packDir, 'results', 'workflow.json'), JSON.stringify({ pack: made.id, nonce: nonces.workflow, track: 'workflow', error: '돌리지 않음' }));
+  submit('workflow', { track: 'workflow', error: '돌리지 않음' });
   const result = ingestPack({ ...env.common, target: made.id, now: NOW + 1 });
   const decision = result.decisions[0];
   assert.deepEqual(decision.ceiling, { generator: 'doc_fact', from: 1, to: 2 });

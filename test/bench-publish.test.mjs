@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { ROOT, sandbox } from '../fixtures/kit.mjs';
 import { loadConfig } from '../lib/config.mjs';
 import { loadBench } from '../lib/bench-scores.mjs';
-import { createPack, ingestPack } from '../lib/bench-selftest.mjs';
+import { createPack, ingestPack, submitResult } from '../lib/bench-selftest.mjs';
 import { routePlan } from '../lib/bench-route.mjs';
 import { applyPending, openFeedback, recordOutcome } from '../lib/bench-loop.mjs';
 import { leakScan, publish } from '../lib/bench-publish.mjs';
@@ -62,10 +62,15 @@ function world(t, { fakeGh = false, prs = '[]' } = {}) {
   const key = JSON.parse(readFileSync(join(made.hidden, 'answers.json'), 'utf8'));
   const flip = (answer) => (answer === 'T' ? 'F' : 'T');
   const neon = Object.fromEntries(Object.entries(key).map(([id, answer]) => [id, id.startsWith('r1-') || id === 'doc-1' ? flip(answer) : answer]));
-  const { nonces } = JSON.parse(readFileSync(join(made.hidden, 'manifest.json'), 'utf8'));
-  writeFileSync(join(made.packDir, 'results', 'n.json'), JSON.stringify({ pack: made.id, nonce: nonces['neon:high'], track: 'swarm', candidate: 'neon:high', model: 'gemini-4-neon-high', time_s: 300, answers: neon, error: null }));
-  writeFileSync(join(made.packDir, 'results', 'h.json'), JSON.stringify({ pack: made.id, nonce: nonces['helium:high'], track: 'swarm', candidate: 'helium:high', model: 'gemini-helium-high', time_s: 200, answers: key, error: null }));
-  writeFileSync(join(made.packDir, 'results', 'workflow.json'), JSON.stringify({ pack: made.id, nonce: nonces.workflow, track: 'workflow', error: '돌리지 않음' }));
+  // R3-2: each seat's result goes in through bench submit, which adds that seat's nonce.
+  const submit = (seat, body) => {
+    const draft = join(made.packDir, 'results', 'drafts', `${seat.replace(':', '-')}.json`);
+    writeFileSync(draft, JSON.stringify({ pack: made.id, ...body }));
+    submitResult({ ...common, target: made.id, seat, file: draft });
+  };
+  submit('neon:high', { track: 'swarm', candidate: 'neon:high', model: 'gemini-4-neon-high', time_s: 300, answers: neon, error: null });
+  submit('helium:high', { track: 'swarm', candidate: 'helium:high', model: 'gemini-helium-high', time_s: 200, answers: key, error: null });
+  submit('workflow', { track: 'workflow', error: '돌리지 않음' });
   assert.equal(ingestPack({ ...common, target: made.id, now: NOW + 1 }).decisions[0].outcome, 'supported');
   return { box, remote, repo, env, common, ghLog, ghPrs, plan, evidence };
 }
