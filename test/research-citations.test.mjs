@@ -2,6 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { researchCitations } from '../lib/guards/research-citations.mjs';
 
+test('a link and a bare citation retain the same balanced parentheses in their URL', () => {
+  const url = 'https://a.test/article_(one)';
+  const counts = researchCitations('출처 2개', `[문서](${url})와 ${url}.`);
+  assert.deepEqual([counts.urls, counts.hosts], [1, 1]);
+  assert.equal(researchCitations('', `[문서](${url})와 [다른 문서](https://a.test/article_(two))`).urls, 2);
+});
+
 test('source floors belong to their noun, not a neighboring perspective, ceiling or example count', () => {
   for (const [task, urls, hosts] of [
     ['읽은 출처 8개·호스트 5곳에서 인용 9개를 포함.', 9, 5],
