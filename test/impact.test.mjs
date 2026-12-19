@@ -77,6 +77,17 @@ function cli(box, args) {
   return { code: result.status, out: result.stdout };
 }
 
+test('impact resolves explicit paths against the workspace before tracing imports', (t) => {
+  const box = workspace(t);
+  const absolute = join(box.workspace, 'src/c.ts');
+  const result = cli(box, ['impact', './src/c.ts', absolute, 'src/widgets/../c.ts', '--json']);
+  assert.equal(result.code, 0, result.out);
+  const { changed, tests } = JSON.parse(result.out);
+  assert.deepEqual(tests.map(hit => [hit.from, hit.test]), [['src/c.ts', 'test/b.test.ts']]);
+  assert.deepEqual(changed, ['src/c.ts']);
+  assert.deepEqual(impactedTests(box.workspace, [join(box.dir, 'src/c.ts')]).tests, []);
+});
+
 test('the CLI takes files, or what changed since a git ref', (t) => {
   const box = workspace(t);
   assert.deepEqual(cli(box, ['impact', 'src/c.ts']), {
