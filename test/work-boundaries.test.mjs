@@ -110,3 +110,25 @@ test('dropping a named task from the goal stays visible unless a check or report
     if (covered === 'unverified') assert.match(report.text, /정렬: 테스트 미실행/);
   }
 });
+
+test('creating the named input during the run does not establish a result from the original', t => {
+  for (const existing of [false, true]) {
+    const box = sandbox(t), ctx = context(box, { realTree: true });
+    const put = path => writeFileSync(join(box.workspace, path), 'value\n');
+    mkdirSync(join(box.workspace, 'data'));
+    if (existing) put('data/input.csv');
+    const { run } = openRun(ctx, { task: '`data/input.csv`를 읽고 result.csv를 생성해 줘' });
+    writeBrief(ctx, { goal: '변환', done: [{ cmd: 'test -s result.csv' }], scope: '작업 폴더' });
+    if (!existing) put('data/input.csv');
+    put('result.csv');
+    checkRun(ctx);
+    const { report } = reportRun(ctx);
+    assert.equal(report.outcome.verdict, existing ? 'verified' : 'inconclusive');
+    const issue = readReport(box.workspace, run.id).report.json.unverified.find(item => item.name === '입력 파일 신규 생성');
+    if (existing) assert.equal(issue, undefined);
+    else {
+      assert.match(issue.reason, /data\/input\.csv/);
+      assert.doesNotMatch(issue.reason, /result\.csv/);
+    }
+  }
+});
