@@ -107,7 +107,7 @@ test('no core, hook or CLI file starts a run on its own or reaches the network',
   // publisher, which starts git and gh and refuses the base branch.
   const usesChildProcess = readdirSync(join(ROOT, 'lib'), { recursive: true })
     .filter((file) => file.endsWith('.mjs') && /node:child_process/.test(read(join('lib', file))));
-  assert.deepEqual(usesChildProcess.sort(), ['bench-grade.mjs', 'bench-publish.mjs', 'exec-check.mjs', 'handoff.mjs', 'run.mjs']);
+  assert.deepEqual(usesChildProcess.sort(), ['bench-grade.mjs', 'bench-publish.mjs', 'exec-check.mjs', 'handoff.mjs', 'run.mjs', 'update.mjs']);
   assert.deepEqual([...read('lib/bench-grade.mjs').matchAll(/spawnSync\(([^,]+),/g)].map((match) => match[1]), ['process.execPath']);
   assert.match(read('lib/bench-grade.mjs'), /\[PERMISSION, `--allow-fs-read=\$\{dir\}`/);
   assert.deepEqual([...read('lib/bench-publish.mjs').matchAll(/spawn(?:Sync)?\(\s*['"`]([\w-]+)/g)].map((match) => match[1]), ['git', 'gh']);

@@ -7,7 +7,7 @@ agy 팁: 작업 중 곁질문은 `/btw <질문>`(본 대화 기록에 안 남음
 
 A light Antigravity plugin: one task, one worker on the cheapest adequate Gemini tier, proof before "done".
 
-상태: v0.1.0. agy 실기 기록을 비식별 회귀 시험에 반영했다. 아래 수정판의 호스트 실기는 별도 확인이 필요하다.
+상태: v0.2.0. agy 실기 기록을 비식별 회귀 시험에 반영했다. 아래 수정판의 호스트 실기는 별도 확인이 필요하다.
 
 [설계와 R1–R5 결정 기록](docs/architecture.md).
 
@@ -33,7 +33,7 @@ A light Antigravity plugin: one task, one worker on the cheapest adequate Gemini
 
 상시 문맥은 바이트로 잰다(`lazyel budget`): `rules/`의 모든 파일, 스킬마다 이름과 설명, 세션 블록. 세션 블록이 가장 길 때(표에 없는 모델 이름, 깨진 설정, 열린 실행)의 합계가 2,500 B를 넘으면 doctor의 `budget.always-on`이 FAIL이다. 호스트가 보낸 모델 이름은 60 B에서 자르고 한 줄로 만든다. 훅이 허용된 도구 호출에 글을 붙이거나(20 B 초과) Stop 알림이 300 B를 넘으면 `budget.hooks`가 FAIL이고, 8,000 B를 넘는 스킬 본문은 어느 스킬이든 `skills`가 FAIL이다.
 
-업데이트는 사람이 직접 한다(`git pull` 뒤 `doctor`). 자동 확인과 자동 설치가 없다.
+업데이트는 사람이 명령으로 한다: `node bin/lazyel update check`(비교만), `node bin/lazyel update`(최신 안정판 태그를 받아 doctor 확인 뒤 교체, 실패면 자동 되돌림), `node bin/lazyel update rollback`. 첫 설치는 저장소 사본에서 `node bin/lazyel update --from .`이다. 자동 확인·자동 설치는 없다. 자세한 것은 [docs/bench-router.md](docs/bench-router.md).
 
 `plugin.json`은 공식 스키마만 쓴다(https://antigravity.google/docs/build-plugins). `agy plugin validate`는 이 저장소에서 돌려 보지 않았다 [미확인].
 

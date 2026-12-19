@@ -109,25 +109,22 @@ node bin/lazyel bench ingest ~/lz-selftest/<팩 ID>
 
 하루 자가 시험 상한은 3개다(`loop.dailySelftestCap`). 자가 시험은 합성 자료만 쓴다. 경로가 사건 자료처럼 보이거나(evidence·case·증거·사건·압수·추출…), 디스크 이미지(E01 등)가 있거나, `SYNTHETIC` 표시 파일이 없거나, 배정 미리보기가 입력으로 읽은 폴더면 거절한다.
 
-## 맥 설치 (플러그인에 넣을 때)
+## 맥 설치와 업데이트
 
 자가 시험만 할 때는 설치가 필요 없다. 이 저장소에서 `selftest`를 돌리면 붙여넣기 글이 이 사본의 `bin/lazyel`을 가리킨다. `/lz-bench` 스킬까지 쓰려면 플러그인으로 넣는다. 설치·켜기는 사람이 한다.
 
-1. Antigravity를 끈다(Cmd+Q).
-2. 백업한다(기존 `~/.gemini/plugin-backups/<이름>-<날짜>/` 관례: 플러그인과 홈 상태를 복사하고 `restore.sh`로 되돌린다).
+첫 설치(이 저장소 사본에서 한 줄):
 
-   ```sh
-   B="$HOME/.gemini/plugin-backups/lazyel-bench-$(date +%Y%m%d)"
-   mkdir -p "$B/plugins" "$B/home"
-   [ -d "$HOME/.gemini/config/plugins/lazyel" ] && cp -Rp "$HOME/.gemini/config/plugins/lazyel" "$B/plugins/"
-   [ -d "$HOME/.lazyel" ] && cp -Rp "$HOME/.lazyel" "$B/home/"
-   ```
+```sh
+node bin/lazyel update --from .
+```
 
-3. 사본을 넣는다: `cp -Rp <이 저장소> "$HOME/.gemini/config/plugins/lazyel"` (git 폴더는 빼도 된다).
-4. 그 폴더에서 `node bin/lazyel doctor`가 FAIL 0인지 본다. 같은 훅을 가진 다른 Lazyel 계열 플러그인이 켜져 있으면 `residue` 경고가 나온다. 둘 중 하나만 켠다(호스트 화면에서 사람이 한다).
-5. Antigravity를 켜고 새 대화에서 `/lz-bench`를 입력한다.
-
-되돌리기: 백업 폴더의 `plugins/lazyel`을 제자리로 복사하고 `home/.lazyel`을 `~/.lazyel`로 되돌린다. 지금 사본은 지우지 말고 옆으로 옮겨 둔다.
+- 설치 폴더는 `update.pluginDir`(기본 `~/.gemini/config/plugins/lazyel`)다. 새 사본을 옆 임시 폴더에 복사해 그 사본의 doctor가 FAIL 0인지 보고, 이미 있던 폴더는 Lazyel 홈 `versions/<이전 판>`에 보관(최근 3개)한 뒤 이름 바꾸기로 교체한다. 교체 뒤 doctor가 실패하면 자동으로 되돌린다. `~/.lazyel`의 상태(점수·대기 묶음·원장·피드백)는 건드리지 않는다.
+- 그다음부터: `lazyel update check`(최신 안정판 태그 `vX.Y.Z`와 비교만, 프리릴리스 제외), `lazyel update`(최신 안정판), `lazyel update --tag v0.2.0`, `lazyel update rollback [--expect v0.2.0]`. 원격은 `update.remote`(기본 `ezbitbot-boop/lazyel`, 비공개라 사용자의 git 인증: `gh auth setup-git` 또는 SSH)다. 네트워크는 이 명령만 쓴다. 기존 `check`(완료 확인)·`rollback`(실행 되돌리기)과 겹치지 않게 `update` 아래에 두었다.
+- 설치가 끝나면 대기 묶음을 반영한다(`next_release` 정책). SessionStart는 마지막 `update check` 기록만 읽어 새 판이 있으면 한 줄 알린다.
+- Antigravity가 실행 중이면 "안티 재시작 후 적용"이라고만 알린다. 앱을 조종하지 않는다.
+- 같은 훅을 가진 다른 Lazyel 계열 플러그인(예: lazyel-2v)이 켜져 있으면 doctor `residue` 경고가 나온다. 둘 중 하나만 켠다(호스트 화면에서 사람이 한다). 그 뒤 새 대화에서 `/lz-bench`.
+- 손으로 되돌릴 때를 위해 기존 백업 관례(`~/.gemini/plugin-backups/<이름>-<날짜>/` + `restore.sh`)도 그대로 쓸 수 있다.
 
 ## 점수표 (`config/bench-scores.json`)
 
