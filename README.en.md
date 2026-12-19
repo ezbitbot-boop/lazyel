@@ -2,13 +2,13 @@
 
 [한국어](README.md) | **English** | [日本語](README.ja.md) | [简体中文](README.zh-CN.md)
 
-> Translation of [README.md](README.md) for v0.3.1 (README commit 2335d56). If they differ, the Korean README.md is authoritative.
+> Translation of [README.md](README.md) for v0.3.2 (README commit b969f8b). If they differ, the Korean README.md is authoritative.
 
 Lazyel is an Antigravity (agy) plugin. Hand it one task and it runs that task on the cheapest Gemini model that is good enough for it.
 Before the model says "done", it checks the evidence: a receipt for the done check, and, in a folder with a value contract, the result JSON values recomputed from the originals.
 Which model gets which kind of work is decided by a measured bench (the self-test score table).
 
-Status: v0.3.1. Three rounds of adversarial review before release are applied, and report claim checks are added ([CHANGELOG](CHANGELOG.md)). Hook firing and the value contract are still [unverified] in a real Antigravity run.
+Status: v0.3.2. Three rounds of adversarial review before release are applied, and report claim checks are added and then hardened after an independent review ([CHANGELOG](CHANGELOG.md)). Hook firing and the value contract are still [unverified] in a real Antigravity run.
 
 ## 30-second install
 
