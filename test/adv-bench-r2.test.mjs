@@ -12,7 +12,7 @@ import { ROOT, sandbox } from '../fixtures/kit.mjs';
 import { loadConfig } from '../lib/config.mjs';
 import { loadBench, readState } from '../lib/bench-scores.mjs';
 import { GENERATORS, rng } from '../lib/bench-synth.mjs';
-import { gradeItem, runHiddenTests } from '../lib/bench-grade.mjs';
+import { countPassed, gradeItem, runHiddenTests } from '../lib/bench-grade.mjs';
 import { createPack, ingestCommand, ingestPack, quotaHold, shellQuote, submitResult } from '../lib/bench-selftest.mjs';
 
 const NOW = Date.parse('2026-12-19T09:00:00Z');
@@ -162,6 +162,34 @@ test('B5: the lookup-table attack (expected outputs from the plugin source) scor
       assert.equal(gradeItem(full, SOLUTIONS[name]).points, max, `honest ${name} L${level}`);
     }
   }
+});
+
+// The test above draws secret seeds, so it once failed by chance (CI, 2026-12-19): "7억" alone came
+// up as a valid case, matched the public table, and then every null case counted too. Here the same
+// table meets 2,000 fixed seeds at every level. A lookup answers null for what it does not know, so
+// it passes a case when its key matches or the case expects null; the grader's own countPassed
+// decides what counts. No item may score above the 10% bound.
+test('B5: over 2,000 fixed seeds the old-source table never scores above 10% on any coding item', () => {
+  const tables = Object.fromEntries(Object.entries(OLD_SHIPPED).map(([name, table]) => [name, new Map(table.map(([input, expected]) => [JSON.stringify(input), JSON.stringify(expected)]))]));
+  const over = [];
+  for (let n = 0; n < 2000; n++) {
+    for (const level of [1, 2, 3]) {
+      for (const item of codingItems(`fixed-${n}`, level)) {
+        const { name, tests } = item.answer;
+        const table = tables[name];
+        const passed = tests.map(([input, expected]) => {
+          const key = JSON.stringify(input);
+          return table.has(key) ? table.get(key) === JSON.stringify(expected) : expected === null;
+        });
+        const points = countPassed(tests, passed);
+        if (points > Math.floor(tests.length * 0.1)) over.push(`${name} L${level} fixed-${n}: ${points}/${tests.length}`);
+      }
+    }
+  }
+  assert.deepEqual(over, []);
+  // The rule itself: one lucky case alone does not carry the null cases with it.
+  assert.equal(countPassed([[1, 2], [3, 4], [5, null], [6, null]], [true, false, true, true]), 3);
+  assert.equal(countPassed([[1, 2], [3, 4], [7, 8], [5, null], [6, null]], [true, false, false, true, true]), 1);
 });
 
 // ---- B6: smart quotes in pack paths ----
