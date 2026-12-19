@@ -95,6 +95,17 @@ test('3-b: a JSON file that does not parse or a fence left open keeps the run fr
   assert.match(result.report.text, /글 구조 1건/);
 });
 
+test('report keeps blocking findings when earlier warnings fill the display limit', (t) => {
+  const { ctx, put } = repo(t);
+  put('src/app.mjs', '// TODO: later\n'.repeat(20) + 'export function parse() { throw new Error("Not implemented"); }\n');
+  put('README.md', '##\n'.repeat(20) + '```sh\nnpm test\n');
+  put('data.json', '{"value": }');
+  checkRun(ctx);
+  const report = closesInconclusive(ctx, { did: ['검사 결과를 정리했다'] }, ['스텁', '글 구조', '글 구조']);
+  assert.match(report.text, /README\.md:21 fence-unclosed/);
+  assert.match(report.text, /data\.json:1 json-broken/);
+});
+
 test('3-c: a commit or push claim with nothing behind it is sent back once, then closes as 판정불가', (t) => {
   const { ctx, put } = repo(t);
   put('src/app.mjs', 'export const a = 2;\n');
