@@ -21,8 +21,11 @@ const CLI = join(ROOT, 'bin', 'lazyel');
 const LZY = join(BOX, 'lzy');
 const CONTRACT = join(LZY, 'ops', 'contract.json');
 const PACK = join(HOME, 'lz-selftest', 'st-20261219-abcd');
+// os.homedir() reads HOME on POSIX and USERPROFILE on Windows: both point at the temporary home.
 const savedHome = process.env.HOME;
+const savedProfile = process.env.USERPROFILE;
 process.env.HOME = HOME;
+process.env.USERPROFILE = HOME;
 for (const dir of [WS, join(LZ_HOME, 'contract', 'receipts'), join(LZ_HOME, 'bench', 'selftest', 'st-20261219-abcd'), join(PLUGIN, 'scripts'), join(LZY, 'ops'), PACK]) {
   mkdirSync(dir, { recursive: true });
 }
@@ -33,6 +36,8 @@ writeFileSync(join(LZ_HOME, 'contract', 'selected.json'), JSON.stringify({ versi
 for (const name of ['pack.json', 'TASK.md', 'grade.mjs', 'PASTE-manual-carbon-medium.txt']) writeFileSync(join(PACK, name), 'x');
 test.after(() => {
   process.env.HOME = savedHome;
+  if (savedProfile === undefined) delete process.env.USERPROFILE;
+  else process.env.USERPROFILE = savedProfile;
   rmSync(BOX, { recursive: true, force: true });
 });
 

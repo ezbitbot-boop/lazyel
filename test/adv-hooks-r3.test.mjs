@@ -15,15 +15,21 @@ const BOX = realpathSync.native(mkdtempSync(join(tmpdir(), 'lazyel-adv-hooks-r3-
 const HOME = join(BOX, 'home');
 const PROJ = join(HOME, 'proj');
 const WS = join(BOX, 'ws');
+// A folder unrelated to the home, the plugin and the answers. Not /tmp: on Linux os.tmpdir() is /tmp,
+// so /tmp is an ancestor of this temporary home and a command handed it is rightly asked about.
+const OTHER = join(BOX, 'other');
 const LZ_HOME = join(HOME, '.lazyel');
 const PLUGINS = join(HOME, '.gemini', 'config', 'plugins');
 const PLUGIN = join(PLUGINS, 'lazyel');
 const CLI = join(ROOT, 'bin', 'lazyel');
 const PACK = join(HOME, 'lz-selftest', 'st-20261219-abcd');
 const PASTE = 'PASTE-manual-carbon-medium.txt';
+// os.homedir() reads HOME on POSIX and USERPROFILE on Windows: both point at the temporary home.
 const savedHome = process.env.HOME;
+const savedProfile = process.env.USERPROFILE;
 process.env.HOME = HOME;
-for (const dir of [PROJ, WS, join(WS, 'src'), join(WS, 'sub'), join(LZ_HOME, 'contract'), join(LZ_HOME, 'bench', 'selftest'), join(PLUGIN, 'scripts'), PACK]) {
+process.env.USERPROFILE = HOME;
+for (const dir of [PROJ, WS, OTHER, join(WS, 'src'), join(WS, 'sub'), join(LZ_HOME, 'contract'), join(LZ_HOME, 'bench', 'selftest'), join(PLUGIN, 'scripts'), PACK]) {
   mkdirSync(dir, { recursive: true });
 }
 writeFileSync(join(LZ_HOME, 'contract', 'selected.json'), '{"version":1,"workspaces":{}}\n');
@@ -31,6 +37,8 @@ writeFileSync(join(PLUGIN, 'scripts', 'hook.mjs'), 'x\n');
 for (const name of ['pack.json', 'TASK.md', 'grade.mjs', PASTE]) writeFileSync(join(PACK, name), 'x');
 test.after(() => {
   process.env.HOME = savedHome;
+  if (savedProfile === undefined) delete process.env.USERPROFILE;
+  else process.env.USERPROFILE = savedProfile;
   rmSync(BOX, { recursive: true, force: true });
 });
 
@@ -114,7 +122,7 @@ test('R3-1: git writing through another work tree, checkout-index --prefix and w
   closed('git checkout-index -a --prefix=../');
   closed(`git checkout-index -a --prefix=${HOME}/.laz`);
   closed('git worktree add ../.gemini/config/plugins/zz', 'force_ask');
-  open('git -C /tmp log -1');
+  open(`git -C ${OTHER} log -1`);
   open('git checkout-index -a --prefix=/tmp/export/');
 });
 

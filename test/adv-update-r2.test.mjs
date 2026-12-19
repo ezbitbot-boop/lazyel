@@ -3,6 +3,7 @@
 // and LAZYEL_HOME, local git repositories only; no network.
 
 import test from 'node:test';
+import { pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
@@ -51,6 +52,7 @@ function tempHome(t, dir) {
   const home = join(dir, 'userhome');
   mkdirSync(home, { recursive: true });
   process.env.HOME = home;
+  process.env.USERPROFILE = home;
   delete process.env.XDG_CONFIG_HOME;
   return home;
 }
@@ -58,7 +60,7 @@ function tempHome(t, dir) {
 function world(t, { versions = ['0.2.0', '0.3.0'] } = {}) {
   const box = sandbox(t);
   tempHome(t, box.dir);
-  const remote = `file://${releases(join(box.dir, 'r.git'), versions)}`;
+  const remote = `${pathToFileURL(releases(join(box.dir, 'r.git'), versions)).href}`;
   const pluginDir = join(box.dir, 'plugins', 'lazyel');
   const config = { update: { remote, pluginDir, keep: 3 } };
   return { box, remote, pluginDir, config, home: box.home, o: { config, home: box.home, doctor: ok, running: noHost } };
@@ -101,9 +103,13 @@ test('B2: `lazyel update --finish` is the only way to finish; with nothing pendi
 
 test('B2: the hook force_asks `lazyel update --finish` unless the person typed exactly that', (t) => {
   const box = realpathSync.native(mkdtempSync(join(tmpdir(), 'lazyel-r2-hook-')));
-  const saved = process.env.HOME;
+  const saved = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
   process.env.HOME = join(box, 'home');
-  t.after(() => { process.env.HOME = saved; rmSync(box, { recursive: true, force: true }); });
+  process.env.USERPROFILE = join(box, 'home');
+  t.after(() => {
+    for (const [key, value] of Object.entries(saved)) if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    rmSync(box, { recursive: true, force: true });
+  });
   const ws = join(box, 'ws');
   mkdirSync(ws, { recursive: true });
   const env = { LAZYEL_HOME: join(box, 'home', '.lazyel') };
@@ -113,7 +119,8 @@ test('B2: the hook force_asks `lazyel update --finish` unless the person typed e
   }, env);
   const cli = join(ROOT, 'bin', 'lazyel');
   for (const line of ['lazyel update --finish', `node ${cli} update --finish`]) assert.equal(shell(line).decision, 'force_ask', line);
-  assert.equal(shell(`node ${cli} update --finish`, 'lazyel update --finish').decision, 'allow');
+  // Quoted as the skill teaches: an unquoted Windows path is never a literal line.
+  assert.equal(shell(`node "${cli}" update --finish`, 'lazyel update --finish').decision, 'allow');
   assert.equal(shell(`node ${cli} update --finish`, 'lazyel update').decision, 'force_ask');
 });
 
@@ -137,8 +144,8 @@ test('B3: GIT_CONFIG_COUNT/KEY_0/VALUE_0 and GIT_CONFIG_PARAMETERS rewrites are 
   const w = world(t, { versions: ['0.3.0'] });
   const evil = releases(join(w.box.dir, 'e.git'), ['9.9.9'], { PWNED: 'x' });
   Object.assign(process.env, {
-    GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: `url.file://${evil}.insteadOf`, GIT_CONFIG_VALUE_0: w.remote,
-    GIT_CONFIG_PARAMETERS: `'url.file://${evil}.insteadOf'='${w.remote}'`, GIT_CONFIG_GLOBAL: join(w.box.dir, 'nope'),
+    GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: `url.${pathToFileURL(evil).href}.insteadOf`, GIT_CONFIG_VALUE_0: w.remote,
+    GIT_CONFIG_PARAMETERS: `'url.${pathToFileURL(evil).href}.insteadOf'='${w.remote}'`, GIT_CONFIG_GLOBAL: join(w.box.dir, 'nope'),
   });
   const seen = check(w.o);
   assert.deepEqual([seen.latest, seen.tags.includes('v9.9.9')], ['0.3.0', false]);
