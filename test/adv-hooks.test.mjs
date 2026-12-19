@@ -13,16 +13,24 @@ import { handle } from '../lib/hooks.mjs';
 const BOX = realpathSync.native(mkdtempSync(join(tmpdir(), 'lazyel-adv-hooks-')));
 const HOME = join(BOX, 'home');
 const WS = join(BOX, 'ws');
+// A folder unrelated to the home, the plugin and the answers. Not /tmp: on Linux os.tmpdir() is /tmp,
+// so /tmp is an ancestor of this temporary home and a copy or read there is rightly asked about.
+const OTHER = join(BOX, 'other');
 const LZ_HOME = join(HOME, '.lazyel');
 const PLUGIN = join(HOME, '.gemini', 'config', 'plugins', 'lazyel');
 const CLI = join(ROOT, 'bin', 'lazyel');
 const PACK = 'st-20261219-abcd';
+// os.homedir() reads HOME on POSIX and USERPROFILE on Windows: both point at the temporary home.
 const savedHome = process.env.HOME;
+const savedProfile = process.env.USERPROFILE;
 process.env.HOME = HOME;
-for (const dir of [WS, join(LZ_HOME, 'contract', 'receipts'), join(LZ_HOME, 'bench', 'selftest', PACK), join(PLUGIN, 'lib')]) mkdirSync(dir, { recursive: true });
+process.env.USERPROFILE = HOME;
+for (const dir of [WS, OTHER, join(LZ_HOME, 'contract', 'receipts'), join(LZ_HOME, 'bench', 'selftest', PACK), join(PLUGIN, 'lib')]) mkdirSync(dir, { recursive: true });
 writeFileSync(join(LZ_HOME, 'bench', 'selftest', PACK, 'answers.json'), '{}');
 test.after(() => {
   process.env.HOME = savedHome;
+  if (savedProfile === undefined) delete process.env.USERPROFILE;
+  else process.env.USERPROFILE = savedProfile;
   rmSync(BOX, { recursive: true, force: true });
 });
 
@@ -68,7 +76,9 @@ test('A3: other spellings of a home path the shell builds are not passed', () =>
   for (const line of [
     'H=~; a=.l; b=azyel; touch $H/$a$b/x',
     'cd; a=.l; b=azyel; touch $a$b/x',
-    'cp x ~/.lazy\\el/config.json',
+    // The shell's own escape inside the name: a backslash in POSIX shells, a backtick in PowerShell
+    // (there a backslash separates folders, so `.lazy\el` is a different path).
+    process.platform === 'win32' ? 'cp x ~/.lazy`el/config.json' : 'cp x ~/.lazy\\el/config.json',
     'tee ~/.laz$x/config.json < /tmp/c',
     'read D < /tmp/p; echo x > $D/config.json',
     'D=$(printf "%s/.%s" ~ lazyel); touch $D/x',
@@ -106,8 +116,10 @@ test('A2: lazyel update, --from ./evil, rollback and --tag v0.2.0 ask a person; 
   closed(`U=update; node ${CLI} $U`, 'force_ask');
   assert.equal(shell('lazyel update check').decision, 'allow');
   assert.equal(shell(`node ${CLI} update check`).decision, 'allow');
-  // The person typed this very command: it runs without a second question.
-  assert.equal(shell(`node ${CLI} update`, { lastUserInput: 'lazyel update' }).decision, 'allow');
+  // The person typed this very command: it runs without a second question. The path is quoted as
+  // the skill and README teach (`node "<LAZYEL>"`): an unquoted Windows path has backslashes, which
+  // the literal-line check never takes unquoted.
+  assert.equal(shell(`node "${CLI}" update`, { lastUserInput: 'lazyel update' }).decision, 'allow');
   assert.equal(shell(`node ${CLI} update --tag v0.2.0`, { lastUserInput: 'lazyel update' }).decision, 'force_ask');
 });
 
@@ -156,7 +168,7 @@ test('A2/A3/A5: ordinary work, reads of the home and this CLI still pass', () =>
     'npm test',
     'echo hi > out.txt',
     'for f in src/*.js; do cp "$f" out/; done',
-    'cp *.js /tmp/',
+    `cp *.js ${OTHER}/`,
     'OUT=/tmp/x; echo hi > $OUT',
     'cat ~/.lazyel/config.json',
     'ls ~/.lazyel',

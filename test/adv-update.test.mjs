@@ -2,6 +2,7 @@
 // reviewer's attack or repro and expects it to fail closed. Temp HOME, local git repositories only.
 
 import test from 'node:test';
+import { pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, utimesSync, writeFileSync } from 'node:fs';
@@ -40,7 +41,7 @@ function releases(dir, versions, extra = {}) {
 
 function world(t, { versions = ['0.2.0', '0.3.0'], keep = 3 } = {}) {
   const box = sandbox(t);
-  const remote = `file://${releases(join(box.dir, 'r.git'), versions)}`;
+  const remote = `${pathToFileURL(releases(join(box.dir, 'r.git'), versions)).href}`;
   const pluginDir = join(box.dir, 'plugins', 'lazyel');
   const config = { update: { remote, pluginDir, keep } };
   return { box, remote, pluginDir, config, home: box.home, o: { config, home: box.home, doctor: ok, running: noHost } };
@@ -51,7 +52,7 @@ test('A1: cwd with an ezbitbot-boop/lazyel repo tagged v9.9.9 is never the relea
   // The real release, a local repository (no network). Round 2 (B3) refuses any URL rewrite, so
   // the release can no longer be reached "as GitHub" through GIT_CONFIG_*; it is named directly.
   const gh = join(box.dir, 'gh');
-  const real = `file://${releases(join(gh, 'ezbitbot-boop', 'lazyel.git'), ['0.3.0'])}`;
+  const real = `${pathToFileURL(releases(join(gh, 'ezbitbot-boop', 'lazyel.git'), ['0.3.0'])).href}`;
   // The attacker's project: a lookalike repo with v9.9.9 and a payload, plus a repo config that
   // would rewrite the release URL to it if git ever ran there.
   const project = join(box.dir, 'project');
@@ -63,7 +64,7 @@ test('A1: cwd with an ezbitbot-boop/lazyel repo tagged v9.9.9 is never the relea
   git(evil, 'tag', 'v9.9.9');
   git(project, 'init', '--quiet', '-b', 'main');
   git(project, 'config', `url.${evil}.insteadOf`, 'https://github.com/ezbitbot-boop/lazyel.git');
-  git(project, 'config', `url.file://${evil}.insteadOf`, real);
+  git(project, 'config', `url.${pathToFileURL(evil).href}.insteadOf`, real);
 
   const saved = { cwd: process.cwd(), env: { ...process.env } };
   t.after(() => {
@@ -73,7 +74,7 @@ test('A1: cwd with an ezbitbot-boop/lazyel repo tagged v9.9.9 is never the relea
     }
   });
   // The same rewrite in the environment is never handed to git.
-  Object.assign(process.env, { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: `url.file://${evil}.insteadOf`, GIT_CONFIG_VALUE_0: real });
+  Object.assign(process.env, { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: `url.${pathToFileURL(evil).href}.insteadOf`, GIT_CONFIG_VALUE_0: real });
   process.chdir(project);
 
   assert.equal(remoteUrl('ezbitbot-boop/lazyel'), 'https://github.com/ezbitbot-boop/lazyel.git');
@@ -117,7 +118,8 @@ test('A1: the staged doctor runs with PATH/HOME/LAZYEL_HOME only, never the call
   const [keys, home] = line.replace(/^env: /, '').split('|');
   assert.equal(home, box.home);
   assert.equal(keys.split(',').includes('GH_TOKEN'), false);
-  assert.ok(keys.split(',').includes('PATH'));
+  // Windows spells the variable Path; it is the same variable.
+  assert.ok(keys.split(',').some((key) => key.toUpperCase() === 'PATH'));
 });
 
 test('A7: pluginDir pointing at the parent plugins folder (no lazyel plugin.json) is refused and untouched', (t) => {
