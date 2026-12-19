@@ -88,7 +88,7 @@ test('light task: no question, no subagent, verified by receipt, closed with a r
 test('heavy task: asks exactly once and does not move until the answer is recorded', (t) => {
   const { ctx, opened } = started(t, { task: HEAVY });
   assert.equal(opened.run.state, 'awaiting_answer');
-  assert.match(opened.run.ask.text, /^한 번만 묻는다\. 무거움, 잔량 모름\. 예상 주간 풀 .*\[가정값.*권장 등급 pro\(neon\), 일꾼 1\. 선택: 진행\(proceed\) \/ 줄여서\(reduce\) \/ 취소\(cancel\)$/);
+  assert.match(opened.run.ask.text, /^한 번만 묻는다\. 무거움, 잔량 모름\. 예상 주간 풀 .*\[가정값.*권장 등급 flash\(helium\), 일꾼 1\. 선택: 진행\(proceed\) \/ 줄여서\(reduce\) \/ 취소\(cancel\)$/);
   assert.throws(() => writeBrief(ctx, BRIEF), /답이 기록되기 전에는 다음 단계로 가지 않는다/);
   assert.throws(() => checkRun(ctx), /지금 상태\(awaiting_answer\)/);
   assert.throws(() => answerRun(ctx, 'maybe'), /proceed, reduce, cancel/);
