@@ -96,6 +96,17 @@ test('route reads inputs read-only, hashes them, skips links and disk images, an
   assert.match(text, /디스크 이미지\(E01 등\): 순수 Node로 열지 않는다/);
 });
 
+test('a wildcard task still excludes archives and disk images from assignments', (t) => {
+  const env = setup(t);
+  const root = extracted(env.box.dir);
+  writeFileSync(join(root, 'bundle.zip'), 'PK\x03\x04');
+  const plan = route(env, root, '파일 분류해줘');
+  const files = kinds(plan).mechanical.files;
+  assert.ok(files.includes('docs/contract.pdf'));
+  assert.deepEqual(plan.excluded.map(e => [e.path, e.reason]), [['bundle.zip', 'archive'], ['disk/image.E01', 'disk_image']]);
+  assert.ok(!files.includes('bundle.zip') && !files.includes('disk/image.E01'));
+});
+
 test('an explicit task kind beats the file kind, and a named file kind narrows it', (t) => {
   const env = setup(t);
   const root = extracted(env.box.dir);
@@ -166,6 +177,21 @@ test('gate kinds are never auto-moved: a supported result becomes an owner propo
   assert.equal(readState(env.home, 'pending.json', { items: [] }).items.filter((item) => item.type === 'change').length, 0);
   applyPending({ ...env.common, release: true, now: NOW + 2 });
   assert.equal(assign(env.bench, env.config, env.home, 'verdict', { env: 'agy-mac' }).label, 'neon:high');
+});
+
+test('a lead of 50/50 over 49/50 is exactly the 0.02 margin and queues no change', (t) => {
+  const env = setup(t);
+  env.bench.loop.itemsPerKind.doc_fact = 50;
+  writeState(env.home, 'selftest-state.json', { days: {}, levels: { doc_fact: 3 } });
+  const made = solvedPack(env, ['doc_judgment']);
+  const answers = answersOf(made);
+  assert.equal(Object.keys(answers).length, 50);
+  put(made, 'neon-high.json', { candidate: 'neon:high', model: 'gemini-4-neon-high', time_s: 500, answers: { ...answers, 'doc-1': flip(answers['doc-1']) } });
+  put(made, 'helium-high.json', { candidate: 'helium:high', model: 'gemini-helium-high', time_s: 100, answers });
+  const [decision] = ingestPack({ ...env.common, target: made.id, now: NOW + 1 }).decisions;
+  assert.equal(decision.by, 'time');
+  assert.equal(decision.outcome, 'within-margin');
+  assert.deepEqual(readState(env.home, 'pending.json', { items: [] }).items.map(item => item.type), ['measure']);
 });
 
 test('a challenger within the margin does not move the assignment; beyond it the change waits in pending', (t) => {
