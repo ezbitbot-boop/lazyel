@@ -2,13 +2,13 @@
 
 [한국어](README.md) | **English** | [日本語](README.ja.md) | [简体中文](README.zh-CN.md)
 
-> Translation of [README.md](README.md) for v0.3.0 (README commit 4877bfc). If they differ, the Korean README.md is authoritative.
+> Translation of [README.md](README.md) for v0.3.1 (README commit 2335d56). If they differ, the Korean README.md is authoritative.
 
 Lazyel is an Antigravity (agy) plugin. Hand it one task and it runs that task on the cheapest Gemini model that is good enough for it.
 Before the model says "done", it checks the evidence: a receipt for the done check, and, in a folder with a value contract, the result JSON values recomputed from the originals.
 Which model gets which kind of work is decided by a measured bench (the self-test score table).
 
-Status: v0.3.0. Three rounds of adversarial review before release are applied ([CHANGELOG](CHANGELOG.md)). Hook firing and the value contract are still [unverified] in a real Antigravity run.
+Status: v0.3.1. Three rounds of adversarial review before release are applied, and report claim checks are added ([CHANGELOG](CHANGELOG.md)). Hook firing and the value contract are still [unverified] in a real Antigravity run.
 
 ## 30-second install
 
@@ -311,6 +311,8 @@ The `methods --ledger` input is JSON `{tasks: [과제ID], methods: [{name, cache
 `failures --repairs repairs.json` determines, from `{id,premise,exit,log,control?:{exit,log}}` in `attempts[]`, which boundary the latest attempt broke. A permission or limit refusal in the log or control log is `permission`→`halt` (no probing, no retry); exit 126/127 or a control failure on a normal target with the same runner is `runner`→`fix-runner`; a passing control is `product`. When the same premise, same failure fingerprint and same boundary occur twice, `product` becomes `change-premise`, and without a control it is `discriminate`, telling you to run a control check before the third repair. The same message at a different boundary is not counted as a repeat.
 
 Giving `--artifact` adds that check command to the existing `--done`. CSV checks per-ID amounts and totals; reports and video plans check source lists/tables, figures and slop; research additionally checks a minimum of cited URLs/hosts; image prompts check the `prompt-lint` rules. It fails if the whole source cannot be read or there are no facts to match. Sentence agreement judgment is limited to supported unit, subject and period expressions. Citation counts do not prove the content or the authenticity of sources, and passing the check is not approval for external publication.
+
+Reports also get claim checks ([docs/claim-checks.md](docs/claim-checks.md)). They report, by line number, figures that do not stand on a source line or table row with the same label (unit swaps included), citation IDs outside the source set and quotations not found in the source, and, when a trigger such as created time later than modified time or missing EXIF appears, a missing caveat sentence and a definitive verdict resting on that trigger alone. `--source` may be given several times (the first source is the list source). Outside an open `/lz` run, a run claim such as "tests pass" is inconclusive (exit 4). The same checks run in the Stop hook: reports this conversation wrote with file tools are checked against the sources it read, and only line numbers come back, once per conversation. Outside `/lz` it also says whether no test command ran or one ran only before the last edit. The rules are data in `config/claim-rules.json`, and add-ons can append theirs with `claimRules`.
 
 `vaccinate` does not execute instructions in logs. It reproduces a single Node TAP error (value mismatch, expected refusal missing) as a real regression test and puts `node --test --test-reporter=tap test/limit.test.mjs` into the brief. The order is `check` failure → record the failure with `vaccinate` → fix the implementation → `check` passes on the same test → `vaccinate`. Weakening the test or making a different test pass produces no draft. `.lazyel/rules/v-<id>.md` is guidance only. Only after a person reviews it is it pinned in `vaccine-approvals.json` in the Lazyel home as `{"approvals":[<출력된 approval 객체>]}`. If the same test and failure are confirmed again in the same workspace, the approved rule outputs `recurrence` (exit 1). Unknown logs are not promoted.
 
