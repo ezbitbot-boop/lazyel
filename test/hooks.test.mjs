@@ -8,7 +8,7 @@ import { handle, sessionBlock, sessionCeiling } from '../lib/hooks.mjs';
 import { measure } from '../lib/budget.mjs';
 import { assessCommand } from '../lib/guards/destructive.mjs';
 import { bytes } from '../lib/util.mjs';
-import { checkRun, findOpen, openRun, readMarker, recordStep, writeBrief } from '../lib/run.mjs';
+import { checkRun, findOpen, openRun, readMarker, recordStep, reportRun, writeBrief } from '../lib/run.mjs';
 import { HYDROGEN, NEON, ROOT, addonRegistry, context, fixture, sandbox } from '../fixtures/kit.mjs';
 
 const BRIEF = { goal: '테스트가 통과한다', done: [{ cmd: 'node --test', expect: 0 }], scope: 'src/' };
@@ -302,6 +302,20 @@ test('the done-check commands are shown to a person until they have really run',
   assert.equal(check().decision, 'ask');
   checkRun(ctx);
   assert.deepEqual(check(), { decision: 'allow' });
+});
+
+test('a checked hosted run without a tool observation in its own conversation cannot be verified', (t) => {
+  const box = sandbox(t);
+  const ctx = context(box);
+  ctx.session = { conversationId: 'silent', model: NEON, lz: true };
+  handle('SessionStart', input(box, { conversationId: 'silent' }), { LAZYEL_HOME: box.home });
+  openRun(ctx, { task: '실패하는 테스트를 고쳐 줘' });
+  writeBrief(ctx, BRIEF);
+  pre(box, 'run_command', { CommandLine: 'ls' }, { conversationId: 'other' });
+  checkRun(ctx);
+  const { report } = reportRun(ctx);
+  assert.equal(report.outcome.word, '판정불가', report.text);
+  assert.match(report.text, /훅 미작동.*PreToolUse/);
 });
 
 test('answer choices require the matching human command or a fresh host prompt', (t) => {
