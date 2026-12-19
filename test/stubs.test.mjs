@@ -92,6 +92,30 @@ test('new mocks of changed local modules are warnings, not a rejection of unrela
   ]);
 });
 
+test('renaming an export reports existing consumers of the old name, not unrelated names or aliases', t => {
+  const box = repo(t);
+  const put = (name, text) => writeFileSync(join(box.workspace, 'src', name), text);
+  put('use.mjs', "import { a as local } from './app.mjs';\n");
+  put('other.mjs', "import { a } from './elsewhere.mjs';\n");
+  put('elsewhere.mjs', 'export const a = 3;\n');
+  const ctx = context(box, { realTree: true });
+  openRun(ctx, { task: '계산 모듈을 고쳐 줘' });
+  writeBrief(ctx, { goal: '계산 변경', done: [{ cmd: 'node --test' }], scope: 'src/' });
+  put('app.mjs', 'export const total = 1;\n');
+  put('fixed.mjs', "import { total as a } from './app.mjs';\n");
+  checkRun(ctx);
+  const { report } = reportRun(ctx);
+  assert.deepEqual(report.json.unverified.filter(item => item.name === '이전 이름 참조').map(item => item.reason),
+    ['src/use.mjs: src/app.mjs → a']);
+});
+
+test('keeping the public export through an alias leaves the original import valid', t => {
+  const { workspace } = repo(t);
+  writeFileSync(join(workspace, 'src/use.mjs'), "import { a } from './app.mjs';\n");
+  writeFileSync(join(workspace, 'src/app.mjs'), 'const total = 2;\nexport { total as a };\n');
+  assert.deepEqual(auditStubs(workspace, 'HEAD'), []);
+});
+
 test('the report lists added stubs and suppressions under what was not verified', (t) => {
   const box = repo(t);
   const ctx = context(box, { exec: fakeExec([{ exit: 0, output: 'ok\n' }]) });
