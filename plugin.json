@@ -2,7 +2,7 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "lazyel",
   "displayName": "라젤 (Lazyel)",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "description": "/lz <업무> 하나로 분류, 실행, 증거 확인, 보고까지. 업무 하나에 충분한 가장 싼 Gemini 등급의 일꾼 하나, 끝이라 말하기 전에 증거.",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
