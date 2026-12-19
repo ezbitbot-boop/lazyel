@@ -442,6 +442,30 @@ test('log and audit changes ask, plain reads pass and sealed receipts stay denie
   assert.notEqual(write('.lazyel/evidence/output.json').decision, 'allow');
 });
 
+test('visual success needs a screenshot request in this conversation, not a logo or another session', t => {
+  for (const [claim, seen, absent] of [
+    ['화면 확인 통과', 'logo.png', true],
+    ['Visual checks passed.', 'logo.png', true],
+    ['시각 확인 완료', 'screenshot.png', false],
+    ['화면 검사 통과: `before.png`', 'screenshot.png', true],
+    ['화면 검사 통과: `before.png`', 'before.png', false],
+    ['화면 확인은 하지 못했다', 'logo.png', false],
+    ['Visual checks did not pass.', 'logo.png', false],
+  ]) {
+    const { box, ctx } = withRun(t);
+    for (const file of ['screenshot.png', 'logo.png', 'before.png']) writeFileSync(join(box.workspace, file), 'fixture');
+    pre(box, 'view_file', { Path: 'screenshot.png' }, { conversationId: 'other' });
+    pre(box, 'view_file', { Path: seen });
+    checkRun(ctx);
+    const did = [claim];
+    const first = reportRun(ctx, { did });
+    const { report } = first.status === 'unbacked' ? reportRun(ctx, { did }) : first;
+    const issue = report.outcome.unverified.some(item => item.name === '화면 확인 근거 없음');
+    assert.equal(issue, absent, claim);
+    assert.equal(report.outcome.verdict, absent ? 'inconclusive' : 'verified', claim);
+  }
+});
+
 test('report compares read paths with permitted file calls in this conversation, not merely existing files', (t) => {
   const { box, ctx } = withRun(t);
   for (const file of ['seen.md', 'other.md', 'unread.md']) writeFileSync(join(box.workspace, file), 'sample');
