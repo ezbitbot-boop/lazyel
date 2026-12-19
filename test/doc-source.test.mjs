@@ -1,5 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { context, NEON, sandbox } from '../fixtures/kit.mjs';
+import { openRun, writeBrief, checkRun, reportRun } from '../lib/run.mjs';
 import { sourceDocRequirements } from '../lib/guards/doc-source.mjs';
 import { missingDocRequirements } from '../lib/guards/doc-checklist.mjs';
 
@@ -66,6 +70,26 @@ function facts(task) {
   }
   return result.map(r => r.terms);
 }
+
+test('a sentence-ending period keeps the named source and output of a CLI guide', t => {
+  const box = sandbox(t);
+  const ctx = context(box, { model: NEON, realTree: true });
+  writeFileSync(join(box.workspace, 'cli.py'), 'p.add_argument("--workers", type=int, default=4)\n');
+  const task = 'Read cli.py. Ignore archived.py.bak. Write a complex CLI guide to guide.md. Document all CLI options and their defaults.';
+  const { docContract } = openRun(ctx, { task });
+  writeBrief(ctx, { goal: 'worker guide', scope: 'guide.md', done: [{ cmd: 'node --test', expect: 0 }] });
+  writeFileSync(join(box.workspace, 'guide.md'), 'The --workers default is 8.\n');
+  writeFileSync(join(box.workspace, 'notes.md'), 'The --workers default is 4.\n');
+  checkRun(ctx);
+  const first = reportRun(ctx);
+  assert.equal(first.status, 'doc-coverage');
+  assert.deepEqual(first.absent, ['option: --workers 4']);
+  assert.deepEqual(docContract.references, ['cli.py']);
+  assert.deepEqual(docContract.targets, ['guide.md']);
+  writeFileSync(join(box.workspace, 'guide.md'), 'The --workers default is 4.\n');
+  checkRun(ctx);
+  assert.equal(reportRun(ctx).run.outcome, 'verified');
+});
 
 test('a documented CLI option with a wrong default still lacks the required fact', () => {
   const rows = facts('Document the CLI options and their defaults.');
