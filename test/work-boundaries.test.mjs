@@ -68,3 +68,45 @@ test('explicit scope rejects traversal and cannot be broadened during a rebrief'
   writeBrief(ctx,{...brief,scope:'paths:["ok"]'});
   assert.throws(()=>writeBrief(ctx,{...brief,scope:'anywhere'}),/범위/);
 });
+
+test('a closed natural-language path list is sealed and checked, mixed prose is not guessed', t => {
+  const b = sandbox(t), ctx = context(b, { realTree: true });
+  const scope = 'src/와 `test/app.js`만 수정';
+  openRun(ctx, { task: '테스트를 고쳐 줘', scope });
+  const brief = { goal: '테스트 수정', done: [{ cmd: 'test -s src/ok' }], scope };
+  const { run } = writeBrief(ctx, brief);
+  assert.equal(run.brief.scope, 'paths:["src","test/app.js"]');
+  assert.throws(() => writeBrief(ctx, { ...brief, scope: 'only src/, test/' }), /범위/);
+  mkdirSync(join(b.workspace, 'src'));
+  writeFileSync(join(b.workspace, 'src/ok'), 'ok');
+  writeFileSync(join(b.workspace, 'unrelated.js'), 'unexpected');
+  checkRun(ctx);
+  const { report } = reportRun(ctx);
+  assert.equal(report.outcome.verdict, 'inconclusive');
+  assert.match(report.text, /범위 밖 변경: .*unrelated\.js/);
+  openRun(ctx, { task: '설정을 고쳐 줘' });
+  const prose = 'src/ 구현과 관련 문서만 수정';
+  assert.equal(writeBrief(ctx, { ...brief, scope: prose }).run.brief.scope, prose);
+});
+
+test('dropping a named task from the goal stays visible unless a check or report accounts for it', t => {
+  for (const covered of ['missing', 'check', 'report', 'unverified']) {
+    const b = sandbox(t), ctx = context(b, { realTree: true });
+    openRun(ctx, { task: '검색과 정렬을 고쳐 줘' });
+    const cmd = covered === 'check' ? 'test -s 정렬.js' : 'test -s app.js';
+    const brief = writeBrief(ctx, { goal: '검색 수정', done: [{ cmd }], scope: '기능 구현' });
+    for (const file of ['app.js', '정렬.js']) writeFileSync(join(b.workspace, file), 'ok');
+    checkRun(ctx);
+    const { report } = reportRun(ctx, {
+      did: covered === 'report' ? ['정렬 순서를 바로잡음'] : [],
+      unverified: covered === 'unverified' ? [['정렬', '테스트 미실행']] : [],
+    });
+    const missing = covered === 'missing' || covered === 'unverified';
+    assert.equal(report.outcome.verdict, missing ? 'inconclusive' : 'verified', covered);
+    if (covered === 'missing') {
+      assert.match(brief.goalWarning, /정렬/);
+      assert.match(report.text, /목표 축소.*정렬/);
+    }
+    if (covered === 'unverified') assert.match(report.text, /정렬: 테스트 미실행/);
+  }
+});
