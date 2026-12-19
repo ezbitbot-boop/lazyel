@@ -32,6 +32,7 @@ For a clear task open and brief once; name the file and test:
 
 On `다음: 짧은 길`, edit with an available tool. Once the edit succeeds, `lazyel finish` once. Relay its line; stop on refusal.
 For small or unclear work use `lazyel open --plain-small --task-file .lazyel/task.md` (or stdin).
+Two readings: ask first.
 
 Add `--kind <kind>` (and `--risk high` if risky) when neither Korean nor English.
 
@@ -43,7 +44,7 @@ Prefer test files to `node -e`; quote heredoc delimiters.
 
 ## 2. Work
 
-Make small reversible edits inside `--scope`. No timers, cron, or background loops. After compaction read `.lazyel/runs/<id>/brief.md`.
+Make small reversible edits inside `--scope`. Least code for `--done`; nothing unrelated. No timers, cron, or background loops. After compaction read `.lazyel/runs/<id>/brief.md`.
 
 Record each effect outside the workspace (push, send, deploy, publish) at once with
 `lazyel step "<name>" --receipt "<commit, URL or id>"`. If unsure, check the destination; still unsure: `lazyel step "<name>" --uncertain` and stop. Never repeat it.
