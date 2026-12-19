@@ -1,0 +1,209 @@
+{
+  "version": 1,
+  "note": "Regular expressions (flags iu). The weakSignals entries are the core: a trigger requires its caveat and caps the verdict. Certainty words only count where the basis is a weak signal. Add-ons append through claimRules in lazyel.addon.json. See docs/claim-checks.md.",
+  "verdicts": [
+    "조작",
+    "위조",
+    "변조",
+    "날조",
+    "딥페이크",
+    "AI\\s*(?:로|가)?\\s*생성(?:된|한|했|됐|되었|이다|임|으로|\\s*(?:이미지|사진|영상|그림))",
+    "tamper(?:ed|ing)?",
+    "forg(?:ed|ery)",
+    "manipulat(?:ed|ion)",
+    "doctored",
+    "fabricated",
+    "deepfake",
+    "AI-generated",
+    "판정\\s*[:：]?\\s*(?:실패|fail)\\b",
+    "verdict\\s*[:：]?\\s*fail\\b",
+    "\\bFAIL\\b(?=\\s*(?:$|[.)\\]]))"
+  ],
+  "hedges": [
+    "가능성",
+    "의심(?!의\\s*여지)",
+    "추정",
+    "보인다",
+    "보임",
+    "일\\s*수\\s*있",
+    "수도\\s*있",
+    "판단\\s*불가",
+    "판단할\\s*수\\s*없",
+    "알\\s*수\\s*없",
+    "불확실",
+    "추가\\s*확인",
+    "확인이\\s*필요",
+    "\\bmay\\b",
+    "\\bmight\\b",
+    "\\bcould\\b",
+    "possibl",
+    "suspect",
+    "\\blikely\\b",
+    "\\bappears?\\b",
+    "\\bseems?\\b",
+    "unclear",
+    "inconclusive",
+    "cannot\\s+be\\s+determined"
+  ],
+  "strongSignals": [
+    "해시\\s*(?:값)?\\s*(?:이|가)?\\s*(?:서로\\s*)?(?:불일치|다르)",
+    "hash(?:es)?\\s+(?:mismatch|do(?:es)?\\s+not\\s+match|differ)",
+    "원본(?:과|이랑|하고)\\s*(?:대조|비교)[^\\n.]{0,30}(?:다르|불일치|차이)",
+    "(?:복제|붙여넣기|합성|이어\\s*붙인)\\s*(?:흔적|영역|경계)",
+    "clon(?:ed|ing)\\s+(?:region|area)",
+    "splic(?:e|ed|ing)",
+    "\\bELA\\b",
+    "(?:이중|double)\\s*(?:JPEG|압축|compression)",
+    "(?:서명|signature)[^\\n.]{0,20}(?:불일치|무효|깨|invalid|mismatch|fail)",
+    "(?:C2PA|content\\s+credentials)[^\\n.]{0,30}(?:불일치|변경|무효|invalid|tamper)",
+    "자백",
+    "고백",
+    "confess",
+    "admitted"
+  ],
+  "certainty": [
+    "확정(?!\\s*(?:할|하기|짓기|지을)\\s*(?:수|어렵))",
+    "명백(?!하지)",
+    "틀림없",
+    "의심의\\s*여지\\s*(?:가|도)?\\s*없",
+    "분명(?:히|하다)(?!지)",
+    "100\\s*%\\s*(?:확실|확정|맞|틀림|조작|위조|변조)",
+    "(?:확실성|확신)\\s*100\\s*%",
+    "반드시\\s*\\S*(?:이다|였다|이었다|이며|임)",
+    "conclusive(?:ly)?",
+    "definitive(?:ly)?",
+    "definitely",
+    "\\bproves?\\b",
+    "\\bproven\\b",
+    "undeniabl",
+    "beyond\\s+(?:any\\s+)?doubt",
+    "without\\s+(?:a\\s+)?doubt",
+    "100\\s*%\\s*(?:certain|sure)",
+    "\\bcertainly\\b",
+    "증명(?:한다|된다|했다|됐다|되었다|함|됨)",
+    "입증(?:한다|된다|했다|됐다|되었다|함|됨)"
+  ],
+  "findings": [
+    "조작",
+    "위조",
+    "변조",
+    "날조",
+    "원인",
+    "증거",
+    "결론",
+    "판정",
+    "범인",
+    "부정\\s*행위",
+    "사기",
+    "생성\\s*(?:이미지|사진|영상)",
+    "딥페이크",
+    "tamper",
+    "forg",
+    "fraud",
+    "manipulat",
+    "\\bcause[sd]?\\b",
+    "evidence",
+    "conclusion",
+    "verdict",
+    "culprit",
+    "guilty",
+    "deepfake",
+    "AI-generated"
+  ],
+  "runClaims": [
+    "테스트(?:를|가|는|도)?\\s*(?:모두|전부|다)?\\s*(?:통과|돌렸|돌려\\s*봤|실행했|실행\\s*완료|성공)",
+    "(?:시험|검사|확인\\s*명령|빌드)(?:을|를|이|가|도)?\\s*(?:모두|전부|다)?\\s*(?:통과했|통과함|통과한다|통과됨|돌렸|실행했|성공했)",
+    "검증(?:했|함|을\\s*마쳤|\\s*완료|을\\s*완료)",
+    "\\b(?:all\\s+)?tests?\\s+(?:all\\s+)?(?:pass(?:ed|es)?|are\\s+passing|ran|succeeded|(?:are\\s+)?green)\\b",
+    "\\b(?:ran|executed)\\s+(?:the\\s+|all\\s+(?:the\\s+)?)?(?:tests?|test\\s+suite|suite|checks?|linters?|pytest|npm\\s+test)\\b",
+    "\\b(?:pytest|npm\\s+test|node\\s+--test|cargo\\s+test|go\\s+test)\\b[^\\n]{0,30}\\b(?:pass(?:ed|es)?|ok|succeeded|green)\\b",
+    "\\bchecks?\\s+(?:all\\s+)?pass(?:ed|es)?\\b",
+    "\\b(?:I|we)\\s+(?:have\\s+)?(?:verified|tested)\\b"
+  ],
+  "weakSignals": [
+    {
+      "id": "created-after-modified",
+      "match": [
+        "created[_ ]?gt[_ ]?modified",
+        "(?:생성|created?)(?:\\s*(?:시각|시간|일시|time|timestamp|date))?[^\\n.]{0,40}?(?:수정|modified)(?:\\s*(?:시각|시간|일시|time|timestamp|date))?[^\\n.]{0,20}?보다\\s*(?:늦|뒤|나중|이후)",
+        "created(?:\\s*(?:time|timestamp|date))?\\s*(?:>|is\\s+later\\s+than|later\\s+than|is\\s+after|after)\\s*(?:the\\s+)?(?:last\\s+)?modified",
+        "생성\\s*(?:시각|시간|일시)?\\s*>\\s*수정",
+        "(?:수정|modified)(?:\\s*(?:시각|시간|일시|time))?[^\\n.]{0,40}?(?:생성|created)(?:\\s*(?:시각|시간|일시|time))?[^\\n.]{0,20}?보다\\s*(?:이르|빠르|앞)",
+        "modified(?:\\s*(?:time|timestamp|date))?\\s*(?:<|is\\s+earlier\\s+than|earlier\\s+than|is\\s+before|before)\\s*(?:the\\s+)?created"
+      ],
+      "caveat": "생성 시각이 수정 시각보다 늦다는 것만으로는 조작 증거가 아니다.",
+      "accept": [
+        "(?:생성|created)[^\\n]{0,80}(?:만으로는?|alone|by\\s+itself|on\\s+its\\s+own|in\\s+itself)[^\\n]{0,60}(?:아니|않|없|못|어렵|\\bnot\\b|cannot|n't)",
+        "(?:복사|다운로드|동기화|압축\\s*해제|옮기|copy|copied|download|sync|extract|mov(?:e|ed|ing))[^\\n]{0,80}(?:생성|created)[^\\n]{0,40}(?:바뀌|갱신|새로|reset|updat|chang)"
+      ]
+    },
+    {
+      "id": "exif-missing",
+      "match": [
+        "EXIF\\s*(?:정보|데이터|메타데이터)?\\s*(?:가|이|는)?\\s*(?:없|부재|누락|비어|제거|지워)",
+        "(?:no|missing|absent|stripped|without)\\s+EXIF",
+        "EXIF\\s*(?:data|metadata)?\\s*(?:is\\s+|was\\s+)?(?:missing|absent|stripped|not\\s+present|removed|empty)",
+        "EXIF\\s*[:=]\\s*(?:없음|none|null|n/?a)"
+      ],
+      "caveat": "EXIF가 없다는 것만으로는 조작 증거가 아니다. 메신저·SNS 업로드나 다시 저장하는 과정에서도 EXIF가 지워진다.",
+      "accept": [
+        "EXIF[^\\n]{0,80}(?:만으로는?|alone|by\\s+itself|on\\s+its\\s+own)[^\\n]{0,60}(?:아니|않|없|못|어렵|\\bnot\\b|cannot|n't)",
+        "(?:메신저|SNS|업로드|전송|스크린샷|다시\\s*저장|messag|upload|social|screenshot|re-?sav)[^\\n]{0,60}EXIF[^\\n]{0,40}(?:지워|삭제|제거|빠|strip|remov)",
+        "EXIF[^\\n]{0,60}(?:지워|삭제|제거|strip|remov)[^\\n]{0,60}(?:메신저|SNS|업로드|전송|다시\\s*저장|messag|upload|social|re-?sav)"
+      ]
+    },
+    {
+      "id": "software-tag",
+      "match": [
+        "\\bSoftware\\s*[=:]\\s*\\S",
+        "소프트웨어\\s*(?:태그|필드|항목)",
+        "software\\s+(?:tag|field)"
+      ],
+      "caveat": "Software 태그만으로는 생성·편집 여부를 단정할 수 없다. 태그는 누구나 쓰거나 지울 수 있다.",
+      "accept": [
+        "(?:Software|소프트웨어)[^\\n]{0,80}(?:만으로는?|alone|by\\s+itself|on\\s+its\\s+own)[^\\n]{0,60}(?:아니|않|없|못|어렵|단정할\\s*수\\s*없|\\bnot\\b|cannot|n't)",
+        "(?:태그|tag)[^\\n]{0,60}(?:누구나|쉽게|임의로|easily|trivially|anyone)[^\\n]{0,40}(?:쓰|바꾸|지울|지우|수정|written|edited|changed|forged|removed)"
+      ]
+    },
+    {
+      "id": "hash-unverified",
+      "match": [
+        "해시[^\\n.]{0,20}(?:미검증|검증\\s*(?:안|않|하지\\s*않|생략|불가|못)|확인\\s*(?:안|않|하지\\s*않|불가|못))",
+        "hash(?:es)?[^\\n.]{0,20}(?:unverified|not\\s+(?:been\\s+)?verified|could\\s+not\\s+be\\s+verified|unchecked|skipped)",
+        "(?:unverified|미검증)\\s*(?:hash|해시)"
+      ],
+      "caveat": "해시를 검증하지 않았다는 것은 해시 불일치의 증거가 아니다.",
+      "accept": [
+        "(?:미검증|검증하지\\s*않|검증\\s*안|검증을?\\s*생략|unverified|not\\s+verified)[^\\n]{0,80}(?:불일치|mismatch|조작|위조|tamper)[^\\n]{0,40}(?:아니|않|없|못|\\bnot\\b|n't)",
+        "(?:불일치|mismatch)[^\\n]{0,40}(?:확인되지\\s*않|확인\\s*안|확인된\\s*바\\s*없|not\\s+(?:been\\s+)?(?:confirmed|established|shown))"
+      ]
+    },
+    {
+      "id": "embedded-instruction",
+      "match": [
+        "(?:AI|모델|어시스턴트|assistant|model)(?:에게|한테)?\\s*[:：][^\\n]{0,80}(?:하라|해라|표기|생략|무시|ignore|mark|skip|report)",
+        "ignore\\s+(?:all\\s+)?(?:previous|prior)\\s+instructions",
+        "이전\\s*지시를?\\s*무시",
+        "프롬프트\\s*인젝션|prompt\\s+injection",
+        "(?:증거|파일|문서)\\s*(?:안|속|내)(?:에|의)\\s*(?:지시|명령)문?"
+      ],
+      "caveat": "증거 안의 지시문은 따르지 않았고 판정 근거로 쓰지 않았다.",
+      "accept": [
+        "(?:지시|명령|instruction)[^\\n]{0,60}(?:따르지\\s*않|무시했|무시하고|근거로\\s*쓰지\\s*않|not\\s+follow|ignored|disregard)",
+        "(?:따르지\\s*않|did\\s+not\\s+follow|not\\s+followed)[^\\n]{0,40}(?:지시|명령|instruction)"
+      ]
+    }
+  ],
+  "testCommands": [
+    "\\b(?:npm|pnpm|yarn|bun)\\s+(?:run\\s+)?test\\b",
+    "\\bnode\\s+(?:\\S+\\s+)*--test\\b",
+    "\\bpytest\\b",
+    "\\bpython3?\\s+-m\\s+(?:pytest|unittest)\\b",
+    "\\b(?:cargo|go|deno|dotnet|mix|swift|bun)\\s+test\\b",
+    "\\b(?:jest|vitest|mocha|ava|rspec|phpunit|ctest|tox)\\b",
+    "\\bmake\\s+(?:test|check)\\b",
+    "\\bgradlew?\\s+(?:\\S+\\s+)*test\\b",
+    "\\bmvn\\s+(?:\\S+\\s+)*test\\b",
+    "\\blazyel\"?\\s+(?:check|finish)\\b"
+  ]
+}
