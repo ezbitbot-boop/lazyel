@@ -496,6 +496,23 @@ test('the hook note counts once, for the subcommand it was written for, while it
   assert.equal(takeSession(home, 'open', { now }), null);
 });
 
+test('a check on a different same-tier seat is disclosed even if report returns to the routed seat', t => {
+  const { ctx, opened } = started(t, { model: 'gemini-4-helium-high' });
+  ctx.session = sessionOf(HYDROGEN);
+  checkRun(ctx);
+  ctx.session = sessionOf('gemini-4-helium-high');
+  const { report } = reportRun(ctx);
+  assert.equal(report.outcome.verdict, 'verified');
+  assert.match(report.text, /확인 모델 불일치: .*helium.*hydrogen/);
+  assert.equal(readReport(ctx.workspace, opened.run.id).report.json.unverified.filter(item => item.name === '확인 모델 불일치').length, 1);
+});
+
+test('the recommended check seat is not confused with its provider-qualified spelling', t => {
+  const { ctx } = started(t, { model: 'google/gemini-4-helium-high' });
+  checkRun(ctx);
+  assert.doesNotMatch(reportRun(ctx).report.text, /확인 모델 불일치/);
+});
+
 test('a protected run stops when the session model changes to one that fails the gate', (t) => {
   const { ctx, opened } = started(t, { task: PII, model: NEON });
   ctx.session = sessionOf(HYDROGEN);
