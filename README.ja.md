@@ -2,7 +2,7 @@
 
 [한국어](README.md) | [English](README.en.md) | **日本語** | [简体中文](README.zh-CN.md)
 
-> 本書は [README.md](README.md) の翻訳である（基準バージョン 0.3.0、README コミット c4e48fb）。内容が異なる場合は韓国語の README.md が優先される。
+> 本書は [README.md](README.md) の翻訳である（基準バージョン 0.3.0、README コミット 4877bfc）。内容が異なる場合は韓国語の README.md が優先される。
 
 Lazyel は Antigravity（agy）のプラグインである。作業を一つ任せると、その作業に十分な最も安い Gemini モデルで実行する。
 モデルが「終わりました」と言う前に証拠で確かめる。完了検査の領収書と、値契約を選んだフォルダでは結果 JSON の値を原本から再計算する。

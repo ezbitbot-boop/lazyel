@@ -2,7 +2,7 @@
 
 [한국어](README.md) | [English](README.en.md) | [日本語](README.ja.md) | **简体中文**
 
-> 本文是 [README.md](README.md) 的译本（基准版本 0.3.0，README 提交 c4e48fb）。如有不一致，以韩文 README.md 为准。
+> 本文是 [README.md](README.md) 的译本（基准版本 0.3.0，README 提交 4877bfc）。如有不一致，以韩文 README.md 为准。
 
 Lazyel 是 Antigravity（agy）插件。交给它一件事，它就用足以完成这件事的最便宜的 Gemini 模型来运行。
 在模型说“做完了”之前，用证据确认：完成检查的收据，以及在选了值契约的文件夹里，从原件重新计算结果 JSON 的值。
