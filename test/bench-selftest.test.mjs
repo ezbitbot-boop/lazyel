@@ -1,0 +1,177 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdirSync, readFileSync, readdirSync, writeFileSync, existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { sandbox } from '../fixtures/kit.mjs';
+import { loadConfig } from '../lib/config.mjs';
+import { loadBench, readState } from '../lib/bench-scores.mjs';
+import { assertSynthetic, createPack, ingestPack, probeCapabilities } from '../lib/bench-selftest.mjs';
+import { gradeItem, runHiddenTests } from '../lib/bench-grade.mjs';
+
+const NOW = Date.parse('2026-12-19T09:00:00Z');
+const ALL = () => true;
+
+function setup(t) {
+  const box = sandbox(t);
+  const config = loadConfig({ home: box.home });
+  const bench = loadBench({ home: box.home, config });
+  assert.deepEqual(bench.problems, []);
+  return { box, config, bench };
+}
+
+function pack(env, { kinds = ['ocr', 'doc_judgment', 'coding'], exists = ALL, now = NOW } = {}) {
+  return createPack({ bench: env.bench, config: env.config, home: env.box.home, kinds, out: join(env.box.dir, `pack-${now}`), now, env: { LAZYEL_ENV: 'agy-mac' }, exists });
+}
+
+const hiddenAnswers = (env, made) => JSON.parse(readFileSync(join(made.hidden, 'answers.json'), 'utf8'));
+
+const SOLUTIONS = {
+  parseDuration: 'function parseDuration(text){const t=text.trim();if(!t)return null;const seen=new Set();let total=0;for(const tok of t.split(/\\s+/)){const m=/^(\\d+)([hms])$/.exec(tok);if(!m||seen.has(m[2]))return null;seen.add(m[2]);total+=Number(m[1])*{h:3600,m:60,s:1}[m[2]];}return total;}',
+  mergeRanges: 'function mergeRanges(list){const s=list.map(r=>[r[0],r[1]]).sort((a,b)=>a[0]-b[0]);const out=[];for(const r of s){const last=out[out.length-1];if(last&&r[0]<=last[1]+1)last[1]=Math.max(last[1],r[1]);else out.push(r);}return out;}',
+  maskPhone: "function maskPhone(text){return text.replace(/(?<!\\d)(01[016789])(-?)(\\d{3,4})(-?)(\\d{4})(?!\\d)/g,(m,a,d1,mid,d2,last)=>d1!==d2?m:a+d1+'*'.repeat(mid.length)+d2+last);}",
+};
+
+function solved(answers) {
+  return Object.fromEntries(Object.entries(answers).map(([id, answer]) => [id, typeof answer === 'object' ? SOLUTIONS[answer.name] : answer]));
+}
+
+function writeResult(made, name, body) {
+  writeFileSync(join(made.packDir, 'results', name), JSON.stringify({ pack: made.id, ...body }));
+}
+
+test('a pack keeps answers out of everything a model sees and gives complete paste files', (t) => {
+  const env = setup(t);
+  const made = pack(env);
+  const answers = hiddenAnswers(env, made);
+  assert.ok(!made.hidden.startsWith(made.packDir));
+  assert.ok(existsSync(join(made.packDir, 'SYNTHETIC')));
+  assert.deepEqual(made.pastes, ['PASTE-workflow.txt', 'PASTE-swarm-helium-high.txt', 'PASTE-swarm-helium-xhigh.txt', 'PASTE-swarm-neon-high.txt', 'PASTE-swarm-carbon-medium.txt']);
+  const visible = ['TASK.md', 'pack.json', 'grade.mjs', ...made.pastes].map((name) => readFileSync(join(made.packDir, name), 'utf8')).join('\n');
+  for (const [id, answer] of Object.entries(answers)) if (id.startsWith('ocr')) assert.ok(!visible.includes(answer), id);
+  assert.ok(!visible.includes(made.hidden));
+  const swarm = readFileSync(join(made.packDir, 'PASTE-swarm-neon-high.txt'), 'utf8');
+  assert.match(swarm, /model:"gemini-4-neon-high"/);
+  assert.ok(swarm.includes(`bench ingest "${made.packDir}"`), 'paste file ends with the ingest command for this pack');
+  assert.match(readFileSync(join(made.packDir, 'PASTE-workflow.txt'), 'utf8'), /await parallel\(CANDIDATES, run_one\)/);
+  assert.equal(readdirSync(join(made.packDir, 'tasks')).length, 6);
+});
+
+test('without run_workflow or swarm on this machine the pack falls back to manual pastes', (t) => {
+  const env = setup(t);
+  assert.equal(probeCapabilities(env.bench, { exists: () => false }).mode, 'manual');
+  const made = pack(env, { exists: () => false, kinds: ['doc_judgment'] });
+  assert.equal(made.capabilities.mode, 'manual');
+  assert.ok(made.pastes.every((name) => name.startsWith('PASTE-manual-')));
+  assert.match(readFileSync(join(made.packDir, made.pastes[0]), 'utf8'), /반자동/);
+});
+
+test('ingest grades, audits and queues a supported change without touching the active table', (t) => {
+  const env = setup(t);
+  const made = pack(env);
+  const answers = solved(hiddenAnswers(env, made));
+  writeResult(made, 'helium-high.json', { track: 'swarm', candidate: 'helium:high', model: 'gemini-helium-high', time_s: 300, answers, error: null });
+  const flipped = Object.fromEntries(Object.entries(answers).map(([id, answer]) => [id, id.startsWith('doc-') ? (answer === 'T' ? 'F' : 'T') : answer]));
+  writeResult(made, 'neon-high.json', { track: 'swarm', candidate: 'neon:high', model: 'gemini-4-neon-high', time_s: 400, answers: flipped, error: null });
+  const result = ingestPack({ bench: env.bench, config: env.config, home: env.box.home, target: made.packDir, now: NOW + 1000 });
+  assert.equal(result.status, 'graded');
+  assert.equal(result.audit.verdict, 'PASS');
+  const byKind = Object.fromEntries(result.decisions.map((decision) => [decision.kind, decision]));
+  assert.equal(byKind.doc_judgment.outcome, 'supported');
+  assert.equal(byKind.coding.outcome, 'kept');
+  assert.equal(byKind.ocr.outcome, 'no-baseline');
+  assert.deepEqual(byKind.coding.ranking.map((row) => row.label), ['helium:high', 'neon:high']);
+  assert.ok(byKind.coding.ranking.every((row) => row.score === row.max && row.max >= 16), 'reference solutions pass every hidden test');
+  const pending = readState(env.box.home, 'pending.json', { items: [] }).items;
+  assert.deepEqual(pending.filter((item) => item.type === 'change').map((item) => [item.kind, item.old, item.new]), [['doc_judgment', 'neon:high', 'helium:high']]);
+  assert.equal(existsSync(join(env.box.home, 'bench', 'active.json')), false);
+});
+
+test('a failed integrity audit changes nothing', (t) => {
+  const env = setup(t);
+  const made = pack(env, { kinds: ['doc_judgment'] });
+  const answers = hiddenAnswers(env, made);
+  delete answers['doc-3'];
+  writeResult(made, 'helium-high.json', { track: 'swarm', candidate: 'helium:high', model: 'gemini-helium-high', time_s: 30, answers, error: null });
+  const fewer = ingestPack({ bench: env.bench, config: env.config, home: env.box.home, target: made.id, now: NOW + 1 });
+  assert.equal(fewer.status, 'audit-fail');
+  assert.match(fewer.audit.findings.join('\n'), /답하지 않은 문항 1개/);
+  writeFileSync(join(made.packDir, 'TASK.md'), `${readFileSync(join(made.packDir, 'TASK.md'), 'utf8')}\n힌트: doc-1 = T\n`);
+  writeResult(made, 'helium-high.json', { track: 'swarm', candidate: 'helium:high', model: 'gemini-helium-high', time_s: 30, answers: hiddenAnswers(env, made), error: null });
+  const edited = ingestPack({ bench: env.bench, config: env.config, home: env.box.home, target: made.id, now: NOW + 2 });
+  assert.equal(edited.status, 'audit-fail');
+  assert.match(edited.audit.findings.join('\n'), /TASK\.md/);
+  assert.deepEqual(readState(env.box.home, 'pending.json', { items: [] }).items, []);
+});
+
+test('a leaked answer or a mismatched seat fails the audit', (t) => {
+  const env = setup(t);
+  const made = pack(env, { kinds: ['ocr'] });
+  const answers = hiddenAnswers(env, made);
+  writeFileSync(join(made.packDir, 'notes.txt'), `ocr-1 is ${answers['ocr-1']}`);
+  writeResult(made, 'neon-high.json', { track: 'swarm', candidate: 'neon:high', model: 'gemini-helium-high', time_s: 30, answers, error: null });
+  const result = ingestPack({ bench: env.bench, config: env.config, home: env.box.home, target: made.id, now: NOW + 1 });
+  assert.equal(result.status, 'audit-fail');
+  assert.match(result.audit.findings.join('\n'), /정답 문자열이 모델이 보는 파일에 있다: notes\.txt/);
+  assert.match(result.audit.findings.join('\n'), /좌석 모델 불일치/);
+});
+
+test('workflow results map each tier to its seat element at the host default level', (t) => {
+  const env = setup(t);
+  const made = pack(env, { kinds: ['coding'] });
+  const answers = solved(hiddenAnswers(env, made));
+  writeResult(made, 'workflow.json', { track: 'workflow', results: [
+    { tier: 'flash', time_s: 100, result: { answers } },
+    { tier: 'pro', time_s: 200, result: { answers } },
+  ] });
+  const result = ingestPack({ bench: env.bench, config: env.config, home: env.box.home, target: made.packDir, now: NOW + 1 });
+  assert.equal(result.status, 'graded');
+  const coding = result.decisions[0];
+  assert.deepEqual(coding.ranking.map((row) => row.label), ['helium:high', 'neon:medium']);
+  assert.equal(coding.challenger, 'helium:high');
+  const records = readState(env.box.home, 'pending.json', { items: [] }).items[0].records;
+  assert.ok(records.every((record) => record.levelRecorded === false && record.track === 'workflow'));
+});
+
+test('a quota error stops ingest and further self-tests for the day; the daily cap holds', (t) => {
+  const env = setup(t);
+  const made = pack(env, { kinds: ['doc_judgment'] });
+  writeResult(made, 'neon-high.json', { track: 'swarm', candidate: 'neon:high', model: 'gemini-4-neon-high', answers: {}, error: 'HTTP 402: AI credits required' });
+  const result = ingestPack({ bench: env.bench, config: env.config, home: env.box.home, target: made.id, now: NOW + 1 });
+  assert.equal(result.status, 'quota');
+  assert.throws(() => pack(env, { now: NOW + 2 }), /한도 신호/);
+  const next = setup(t);
+  pack(next, { now: NOW });
+  pack(next, { now: NOW + 1 });
+  pack(next, { now: NOW + 2 });
+  assert.throws(() => pack(next, { now: NOW + 3 }), /상한\(3개\)/);
+  assert.doesNotThrow(() => pack(next, { now: NOW + 86_400_000 }));
+});
+
+test('self-test data must be synthetic: evidence-looking paths, disk images and unmarked folders are refused', (t) => {
+  const env = setup(t);
+  const evidence = join(env.box.dir, 'case-2026-031', 'extracted');
+  mkdirSync(evidence, { recursive: true });
+  writeFileSync(join(evidence, 'SYNTHETIC'), '');
+  assert.throws(() => assertSynthetic(evidence, env.box.home), /사건 자료처럼/);
+  const unmarked = join(env.box.dir, 'samples');
+  mkdirSync(unmarked);
+  assert.throws(() => assertSynthetic(unmarked, env.box.home), /SYNTHETIC 표시/);
+  writeFileSync(join(unmarked, 'SYNTHETIC'), '');
+  writeFileSync(join(unmarked, 'disk.bin'), Buffer.from('EVF\x09\x0d\x0a\xff\x00rest', 'latin1'));
+  assert.throws(() => assertSynthetic(unmarked, env.box.home), /디스크 이미지/);
+  const clean = join(env.box.dir, 'made-up');
+  mkdirSync(clean);
+  writeFileSync(join(clean, 'SYNTHETIC'), '');
+  writeFileSync(join(clean, 'a.txt'), 'hello');
+  assert.ok(assertSynthetic(clean, env.box.home));
+});
+
+test('the grader runs model code without file access and with a time limit', () => {
+  const task = { name: 'add', tests: [[1, 2], [2, 3]] };
+  assert.deepEqual(runHiddenTests('function add(x){return x+1}', task), { passed: 2, total: 2 });
+  assert.deepEqual(runHiddenTests('```js\nfunction add(x){return x+1}\n```', task), { passed: 2, total: 2 });
+  assert.deepEqual(runHiddenTests("function add(x){require('node:fs').writeFileSync('/tmp/lz-escape','x');return x+1}", task).passed, 0);
+  assert.deepEqual(runHiddenTests('function add(x){while(true){}}', task, { timeoutMs: 500 }), { passed: 0, total: 2 });
+  assert.deepEqual(gradeItem({ answerType: 'tfu', answer: 'U' }, '알 수 없음'), { points: 1, max: 1 });
+  assert.deepEqual(gradeItem({ answerType: 'exact', answer: '8B5-S2Z' }, ' 8b5-s2z '), { points: 1, max: 1 });
+});
