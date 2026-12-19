@@ -816,7 +816,15 @@ test('a receipt is tied to the tree it checked: a later change voids it', (t) =>
   const { report } = reportRun(ctx);
   assert.equal(report.outcome.word, '판정불가');
   assert.match(report.text, /- 완료 확인 1: 확인한 뒤에 작업 폴더가 바뀌었다 \(v\.txt\)\. 영수증이 지금 상태를 증명하지 못한다/);
-  assert.equal(readReport(box.workspace, opened.run.id).report.json.outcome, 'inconclusive');
+  const stored = readReport(box.workspace, opened.run.id).report.json;
+  assert.equal(stored.outcome, 'inconclusive');
+  assert.deepEqual(stored.unverified, report.json.unverified);
+
+  // A stored snapshot must not hide a later integrity warning.
+  appendFileSync(join(opened.dir, 'steps.jsonl'), 'broken\n');
+  const damaged = readReport(box.workspace, opened.run.id).report.json;
+  assert.equal(damaged.chainOk, false);
+  assert.ok(damaged.unverified.some(item => item.name === '실행 기록'));
 });
 
 test('no folder is left out of the tree by its name: build, dist and target count like any other', (t) => {
