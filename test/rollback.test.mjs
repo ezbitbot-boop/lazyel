@@ -2,13 +2,59 @@ import '../fixtures/isolated-git.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
-import {readFileSync, writeFileSync} from 'node:fs';
+import {existsSync, readFileSync, unlinkSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {sandbox, ROOT, NEON, mark} from '../fixtures/kit.mjs';
 import {main} from '../lib/cli.mjs';
 import {handle} from '../lib/hooks.mjs';
 import {context} from '../fixtures/kit.mjs';
 import {openRun,writeBrief,checkRun,readSteps,rollbackRun,findOpen} from '../lib/run.mjs';
+import {applyRollback, captureCheckpoint, planRollback} from '../lib/rollback.mjs';
+
+for (const change of ['normalized line endings', 'staged line endings', 'clean index', 'staged addition deleted from disk']) {
+  test(`rollback refuses an incomplete backup or restores the exact state: ${change}`, t => {
+    const box = sandbox(t), {workspace} = box;
+    const git = (...args) => execFileSync('git', ['-c','user.name=Fixture','-c','user.email=test@example.org',...args], {cwd:workspace,encoding:'utf8'}).trimEnd();
+    const file = join(workspace, 'file'), added = join(workspace, 'added');
+    git('init','-q');
+    git('config','core.autocrlf','input');
+    writeFileSync(file, 'base\n');
+    git('add','file');
+    git('commit','-qm','base');
+    if (change === 'clean index') {
+      writeFileSync(file, 'opening\n');
+      const ctx = context(box,{model:NEON,realTree:true});
+      const {run} = openRun(ctx,{task:'edit file'});
+      writeFileSync(file, 'base\r\n');
+      git('add','file');
+      assert.match(rollbackRun(ctx,run.id,{}), /"file"/);
+      ctx.session.rollbackApproval = {workspace,command:`rollback ${run.id} --yes`};
+      assert.throws(() => rollbackRun(ctx,run.id,{yes:true}), /백업 실패/);
+      assert.equal(readFileSync(file,'utf8'), 'base\r\n');
+      return;
+    }
+    const run = {id:'trial', openHead:git('rev-parse','HEAD')};
+    const start = captureCheckpoint(workspace, run.id, run.openHead, []);
+    assert.ok(start);
+    if (change.endsWith('line endings')) {
+      writeFileSync(file, 'first\r\nsecond\r\n');
+      if (change === 'staged line endings') git('add','file');
+    } else {
+      writeFileSync(added, 'staged');
+      git('add','added');
+      unlinkSync(added);
+    }
+    const before = readFileSync(file), index = git('ls-files','--stage');
+    const backup = captureCheckpoint(workspace, run.id, run.openHead, []);
+    if (backup) {
+      applyRollback(workspace, planRollback(workspace, run, start, []));
+      applyRollback(workspace, planRollback(workspace, run, backup, []));
+    }
+    assert.equal(git('ls-files','--stage'), index);
+    assert.equal(existsSync(added), false);
+    assert.deepEqual(readFileSync(file), before);
+  });
+}
 
 test('rollback previews, requires human consent, restores index and worktree independently and can undo itself', async t => {
   const box = sandbox(t), cwd = box.workspace, env = {LAZYEL_HOME:box.home,LAZYEL_ADDONS_DIR:box.dir};

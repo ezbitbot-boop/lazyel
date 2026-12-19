@@ -72,6 +72,41 @@ test('magic headers beat extensions: a JPEG named .txt is an image and is report
   assert.equal(classifyFile(join(box.dir, 'Screenshot 1.png')).fileKind, 'screenshot');
 });
 
+test('audio-only WebM reaches transcription; a later video track keeps a recording in video', (t) => {
+  const env = setup(t);
+  const root = env.box.workspace;
+  // EBML header, streaming Segment, Tracks, TrackEntry/TrackType (audio=2, video=1).
+  const webm = (tracks) => Buffer.from(`1a45dfa3801853806701ffffffffffffff1654ae6b${tracks}`, 'hex');
+  writeFileSync(join(root, 'note.webm'), webm('85ae83838102'));
+  writeFileSync(join(root, 'movie.webm'), webm('8aae83838102ae83838101'));
+  writeFileSync(join(root, 'partial.webm'), webm('8aae83838102ae'));
+  const plan = route(env, root, 'audio only');
+  assert.deepEqual(kinds(plan).stt.files, ['note.webm']);
+  assert.equal(plan.files.find((f) => f.path === 'note.webm').disguised, false);
+  assert.deepEqual(plan.excluded.map((f) => f.fileKind), ['video', 'video']);
+});
+
+test('Ogg video can start after the audio identification page, not inside audio metadata', (t) => {
+  const env = setup(t);
+  const root = env.box.workspace;
+  const page = (payload, flags = 2) => {
+    const header = Buffer.alloc(28);
+    header.write('OggS');
+    header[5] = flags;
+    header[26] = 1;
+    header[27] = payload.length;
+    return Buffer.concat([header, Buffer.from(payload, 'latin1')]);
+  };
+  const audio = page('OpusHead');
+  writeFileSync(join(root, 'movie.ogv'), Buffer.concat([audio, page('OVP80\x01')]));
+  writeFileSync(join(root, 'clip.ogg'), page('\x80theora'));
+  writeFileSync(join(root, 'note.ogg'), Buffer.concat([audio, page('OpusTags OVP80\x01', 0)]));
+  const plan = route(env, root);
+  assert.deepEqual(kinds(plan).video_content.files.sort(), ['clip.ogg', 'movie.ogv']);
+  assert.deepEqual(kinds(plan).stt.files, ['note.ogg']);
+  assert.ok(plan.files.every((f) => !f.disguised));
+});
+
 test('route reads inputs read-only, hashes them, skips links and disk images, and changes nothing', (t) => {
   const env = setup(t);
   const root = extracted(env.box.dir);
@@ -94,6 +129,17 @@ test('route reads inputs read-only, hashes them, skips links and disk images, an
   const text = renderPlan(env.bench, env.config, plan);
   assert.match(text, /확장자 위장 1개: photos\/notes\.txt/);
   assert.match(text, /디스크 이미지\(E01 등\): 순수 Node로 열지 않는다/);
+});
+
+test('a wildcard task still excludes archives and disk images from assignments', (t) => {
+  const env = setup(t);
+  const root = extracted(env.box.dir);
+  writeFileSync(join(root, 'bundle.zip'), 'PK\x03\x04');
+  const plan = route(env, root, '파일 분류해줘');
+  const files = kinds(plan).mechanical.files;
+  assert.ok(files.includes('docs/contract.pdf'));
+  assert.deepEqual(plan.excluded.map(e => [e.path, e.reason]), [['bundle.zip', 'archive'], ['disk/image.E01', 'disk_image']]);
+  assert.ok(!files.includes('bundle.zip') && !files.includes('disk/image.E01'));
 });
 
 test('an explicit task kind beats the file kind, and a named file kind narrows it', (t) => {
@@ -166,6 +212,21 @@ test('gate kinds are never auto-moved: a supported result becomes an owner propo
   assert.equal(readState(env.home, 'pending.json', { items: [] }).items.filter((item) => item.type === 'change').length, 0);
   applyPending({ ...env.common, release: true, now: NOW + 2 });
   assert.equal(assign(env.bench, env.config, env.home, 'verdict', { env: 'agy-mac' }).label, 'neon:high');
+});
+
+test('a lead of 50/50 over 49/50 is exactly the 0.02 margin and queues no change', (t) => {
+  const env = setup(t);
+  env.bench.loop.itemsPerKind.doc_fact = 50;
+  writeState(env.home, 'selftest-state.json', { days: {}, levels: { doc_fact: 3 } });
+  const made = solvedPack(env, ['doc_judgment']);
+  const answers = answersOf(made);
+  assert.equal(Object.keys(answers).length, 50);
+  put(made, 'neon-high.json', { candidate: 'neon:high', model: 'gemini-4-neon-high', time_s: 500, answers: { ...answers, 'doc-1': flip(answers['doc-1']) } });
+  put(made, 'helium-high.json', { candidate: 'helium:high', model: 'gemini-helium-high', time_s: 100, answers });
+  const [decision] = ingestPack({ ...env.common, target: made.id, now: NOW + 1 }).decisions;
+  assert.equal(decision.by, 'time');
+  assert.equal(decision.outcome, 'within-margin');
+  assert.deepEqual(readState(env.home, 'pending.json', { items: [] }).items.map(item => item.type), ['measure']);
 });
 
 test('a challenger within the margin does not move the assignment; beyond it the change waits in pending', (t) => {

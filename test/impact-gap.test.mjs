@@ -93,6 +93,27 @@ test('a run whose check covers what the change reaches hears nothing', (t) => {
   assert.doesNotMatch(reportRun(ctx, { did: ['`src/a.mjs`를 고쳤다'] }).report.text, /영향 시험/);
 });
 
+test('a narrow passing check is not a receipt for another test file or command', t => {
+  const box = workspace(t);
+  const exec = redThenGreen();
+  const ctx = context(box, { exec, realTree: true });
+  openRun(ctx, { task: '반올림 버그를 고쳐 줘' });
+  writeBrief(ctx, { goal: '반올림 수정', done: done('node --test test/a.test.mjs'), scope: 'src/' });
+  exec.green = true;
+  writeFileSync(join(box.workspace, 'src/a.mjs'), 'export const value = 1;\n');
+  checkRun(ctx);
+  const did = [
+    '`node --test test/a.test.mjs` 통과', '`test/a.test.mjs`도 통과했다',
+    '`test/b.test.mjs`도 통과했다', '`npm run lint` passed', '`pytest -q`는 통과하지 않았다',
+  ];
+  const first = reportRun(ctx, { did });
+  assert.equal(first.status, 'gate');
+  assert.deepEqual(first.findings.map(item => item.reason.match(/`([^`]+)`/)[1]), ['test/b.test.mjs', 'npm run lint']);
+  const { report } = reportRun(ctx, { did });
+  assert.equal(report.outcome.verdict, 'inconclusive');
+  assert.match(report.text, /시험 통과 주장: .*test\/b\.test\.mjs/);
+});
+
 test('finish stops once at the gap with exit 4 and closes on the second call', (t) => {
   const box = sandbox(t);
   const files = {

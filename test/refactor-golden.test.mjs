@@ -40,6 +40,19 @@ test('separate binary streams and termination bind the baseline; approved candid
   source('process.stdout.write(Buffer.alloc(1100000,255));process.stderr.write(Buffer.from([1]));process.exitCode=3');
   assert.equal(compareGolden(ctx,found,updated).verdict,'pass');
 });
+test('an uncaught Node permission error cannot stand in for running the golden module', t => {
+  const {ctx,found,source} = fixture(t);
+  writeFileSync(join(ctx.workspace,'fn.cjs'), 'module.exports = 1');
+  source("console.log(require('./fn.cjs'))");
+  assert.throws(() => captureGolden(ctx,found,['node probe.cjs']), /golden/);
+  const baseline = captureGolden(ctx,found,['node probe.cjs fn.cjs']);
+  assert.equal(compareGolden(ctx,found,baseline).verdict,'pass');
+  writeFileSync(join(ctx.workspace,'other.cjs'), 'module.exports = 2');
+  source("console.log(require('./other.cjs'))");
+  const changed = compareGolden(ctx,found,baseline);
+  assert.equal(changed.verdict,'fail');
+  assert.equal(changed.pin,undefined);
+});
 test('unsafe or linked entries fail closed before execution', t => {
   const {ctx,found,source} = fixture(t); source('');
   const p = join(ctx.workspace,'probe.cjs'); symlinkSync(p,join(ctx.workspace,'sym.cjs'));

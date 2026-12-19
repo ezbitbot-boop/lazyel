@@ -12,6 +12,12 @@ test('successful check does not orphan a background child holding its output pip
   assert.ok(Number.isSafeInteger(pid) && pid > 1);
   t.after(() => { try { process.kill(pid, 'SIGKILL'); } catch {} });
   assert.equal(exit, 0);
+  // A reaped child needs no process listing. Only a remaining PID can be a zombie.
+  try { process.kill(pid, 0); } catch (error) {
+    assert.equal(error.code, 'ESRCH');
+    return;
+  }
   const status = spawnSync('ps', ['-o','stat=','-p',String(pid)], {encoding:'utf8'});
+  assert.ifError(status.error);
   assert.match(status.stdout.trim(), /^(?:Z.*)?$/);
 });

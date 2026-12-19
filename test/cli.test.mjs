@@ -94,6 +94,41 @@ test('classify prints a Korean summary or JSON and changes nothing', (t) => {
   assert.match(cli(box, ['status']).out, /^열린 실행 없음/);
 });
 
+test('verify-skill init rejects a stray force value before replacing a custom procedure', t => {
+  const box = sandbox(t);
+  const file = join(box.workspace, '.lazyel/verify.md');
+  mkdirSync(join(box.workspace, '.lazyel'));
+  writeFileSync(file, 'custom procedure');
+  for (const args of [['--force', 'false'], ['--force=false'], ['--force', 'other.md']]) {
+    const result = cli(box, ['verify-skill', 'init', ...args]);
+    assert.equal(readFileSync(file, 'utf8'), 'custom procedure');
+    assert.equal(result.code, 2);
+  }
+  assert.equal(cli(box, ['verify-skill', 'init', '--force']).code, 0);
+  assert.match(readFileSync(file, 'utf8'), /^# 검증 절차/);
+});
+
+test('check and finish keep a draft open until the original environment is restored', t => {
+  const box = sandbox(t);
+  const file = join(box.workspace, '.lazyel/verify.md');
+  writeFileSync(join(box.workspace, 'check.mjs'), 'process.exitCode = 0;');
+  mkdirSync(join(box.workspace, '.lazyel'));
+  writeFileSync(file, '상태: 초안 — 한 번도 실행하지 않았다\n## 2. 점검\n- `node check.mjs`\n');
+  const original = { PYTHONPATH: '' }, changed = { PYTHONPATH: 'synthetic' };
+  const opened = cli(box, ['open', 'check.mjs 검증', '--goal', '정상 종료', '--scope', 'check.mjs', '--done', 'node check.mjs'], original);
+  assert.equal(opened.code, 0, opened.out);
+  for (const command of ['check', 'finish']) {
+    const result = cli(box, [command], changed);
+    assert.equal(result.code, 4, result.out);
+    assert.match(result.out, /PYTHONPATH/);
+    assert.match(result.out, /완료 확인 1: 판정불가/);
+    assert.match(readFileSync(file, 'utf8'), /^상태: 초안/);
+  }
+  const checked = cli(box, ['check'], original);
+  assert.equal(checked.code, 0, checked.out);
+  assert.match(readFileSync(file, 'utf8'), /^상태: 실행됨/);
+});
+
 test('verify.md fills a missing check, but unapproved workspace text cannot execute itself', t => {
   const box = sandbox(t);
   const writeProcedure = cmd => writeFileSync(join(box.workspace, '.lazyel/verify.md'), `## 2. 점검\n- \`${cmd}\`\n`);

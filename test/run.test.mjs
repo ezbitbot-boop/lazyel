@@ -259,6 +259,39 @@ test('risky work needs an independent check before it can be 확인됨', (t) => 
   assert.match(report.text, /독립 확인: 확인됨, gemini-4-carbon-medium \(model\), 근거 review\.md/);
 });
 
+test('model verification keeps the requested and hook-observed identities at verify time', t => {
+  const helium = 'gemini-4-helium-high';
+  for (const [worker, requested, actual, warning] of [
+    [HYDROGEN, helium, helium, /같은 계열/],
+    [NEON, 'openai-codex/gpt-6.2-sol', HYDROGEN, /낮은 등급/],
+    [HYDROGEN, NEON, NEON, null],
+  ]) {
+    const { box, ctx } = started(t, { model: worker });
+    checkRun(ctx);
+    writeFileSync(join(box.workspace, 'review.md'), 'reviewed\n');
+    ctx.session = sessionOf(actual);
+    independentCheck(ctx, { kind: 'model', by: requested, evidence: 'review.md', verdict: 'verified' });
+    ctx.session = sessionOf(worker);
+    const { report } = reportRun(ctx);
+    const step = report.json.steps.find(s => s.type === 'independent');
+    assert.deepEqual([step.by, step.observedModel], [requested, actual]);
+    assert.ok(report.text.includes(`verify 호출 모델(훅): ${actual}`));
+    const weak = report.json.unverified.find(item => item.name === '독립성 약함');
+    if (warning) assert.match(weak?.reason ?? '', warning);
+    else assert.equal(weak, undefined);
+  }
+});
+
+test('a launcher declaration is not a hook observation of the verifier', t => {
+  const { box, ctx } = started(t, { model: HYDROGEN });
+  checkRun(ctx);
+  writeFileSync(join(box.workspace, 'review.md'), 'reviewed\n');
+  ctx.session = sessionOf(NEON, { source: 'launcher-declared' });
+  const { step } = independentCheck(ctx, { kind: 'model', by: NEON, evidence: 'review.md', verdict: 'verified' });
+  assert.equal(step.observedModel, null);
+  assert.match(reportRun(ctx).report.text, /verify 호출 모델\(훅\): 미관측/);
+});
+
 test('a missing independent check is named, and the run ends 판정불가', (t) => {
   const { ctx } = started(t, { task: PII });
   checkRun(ctx);
@@ -494,6 +527,23 @@ test('the hook note counts once, for the subcommand it was written for, while it
 
   writeFileSync(join(home, 'session.json'), '{ broken');
   assert.equal(takeSession(home, 'open', { now }), null);
+});
+
+test('a check on a different same-tier seat is disclosed even if report returns to the routed seat', t => {
+  const { ctx, opened } = started(t, { model: 'gemini-4-helium-high' });
+  ctx.session = sessionOf(HYDROGEN);
+  checkRun(ctx);
+  ctx.session = sessionOf('gemini-4-helium-high');
+  const { report } = reportRun(ctx);
+  assert.equal(report.outcome.verdict, 'verified');
+  assert.match(report.text, /확인 모델 불일치: .*helium.*hydrogen/);
+  assert.equal(readReport(ctx.workspace, opened.run.id).report.json.unverified.filter(item => item.name === '확인 모델 불일치').length, 1);
+});
+
+test('the recommended check seat is not confused with its provider-qualified spelling', t => {
+  const { ctx } = started(t, { model: 'google/gemini-4-helium-high' });
+  checkRun(ctx);
+  assert.doesNotMatch(reportRun(ctx).report.text, /확인 모델 불일치/);
 });
 
 test('a protected run stops when the session model changes to one that fails the gate', (t) => {
@@ -816,7 +866,15 @@ test('a receipt is tied to the tree it checked: a later change voids it', (t) =>
   const { report } = reportRun(ctx);
   assert.equal(report.outcome.word, '판정불가');
   assert.match(report.text, /- 완료 확인 1: 확인한 뒤에 작업 폴더가 바뀌었다 \(v\.txt\)\. 영수증이 지금 상태를 증명하지 못한다/);
-  assert.equal(readReport(box.workspace, opened.run.id).report.json.outcome, 'inconclusive');
+  const stored = readReport(box.workspace, opened.run.id).report.json;
+  assert.equal(stored.outcome, 'inconclusive');
+  assert.deepEqual(stored.unverified, report.json.unverified);
+
+  // A stored snapshot must not hide a later integrity warning.
+  appendFileSync(join(opened.dir, 'steps.jsonl'), 'broken\n');
+  const damaged = readReport(box.workspace, opened.run.id).report.json;
+  assert.equal(damaged.chainOk, false);
+  assert.ok(damaged.unverified.some(item => item.name === '실행 기록'));
 });
 
 test('no folder is left out of the tree by its name: build, dist and target count like any other', (t) => {
