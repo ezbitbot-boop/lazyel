@@ -39,6 +39,14 @@ function writeResult(made, name, body) {
   writeFileSync(join(made.packDir, 'results', name), JSON.stringify({ pack: made.id, ...body }));
 }
 
+// A pack is graded once, after every seat has reported; seats a test does not run report an error.
+function idle(made, ...seats) {
+  for (const seat of seats) {
+    if (seat === 'workflow') writeResult(made, 'workflow.json', { track: 'workflow', error: '돌리지 않음' });
+    else writeResult(made, `${seat.replace(':', '-')}.json`, { track: 'swarm', candidate: seat, answers: {}, error: '돌리지 않음' });
+  }
+}
+
 test('a pack keeps answers out of everything a model sees and gives complete paste files', (t) => {
   const env = setup(t);
   const made = pack(env);
@@ -72,6 +80,7 @@ test('ingest grades, audits and queues a supported change without touching the a
   writeResult(made, 'helium-high.json', { track: 'swarm', candidate: 'helium:high', model: 'gemini-helium-high', time_s: 300, answers, error: null });
   const flipped = Object.fromEntries(Object.entries(answers).map(([id, answer]) => [id, id.startsWith('doc-') ? (answer === 'T' ? 'F' : 'T') : answer]));
   writeResult(made, 'neon-high.json', { track: 'swarm', candidate: 'neon:high', model: 'gemini-4-neon-high', time_s: 400, answers: flipped, error: null });
+  idle(made, 'workflow', 'helium:xhigh', 'carbon:medium');
   const result = ingestPack({ bench: env.bench, config: env.config, home: env.box.home, target: made.packDir, now: NOW + 1000 });
   assert.equal(result.status, 'graded');
   assert.equal(result.audit.verdict, 'PASS');
@@ -92,6 +101,7 @@ test('a failed integrity audit changes nothing', (t) => {
   const answers = hiddenAnswers(env, made);
   delete answers['doc-3'];
   writeResult(made, 'helium-high.json', { track: 'swarm', candidate: 'helium:high', model: 'gemini-helium-high', time_s: 30, answers, error: null });
+  idle(made, 'workflow', 'helium:xhigh', 'neon:high', 'carbon:medium');
   const fewer = ingestPack({ bench: env.bench, config: env.config, home: env.box.home, target: made.id, now: NOW + 1 });
   assert.equal(fewer.status, 'audit-fail');
   assert.match(fewer.audit.findings.join('\n'), /답하지 않은 문항 1개/);
@@ -109,6 +119,7 @@ test('a leaked answer or a mismatched seat fails the audit', (t) => {
   const answers = hiddenAnswers(env, made);
   writeFileSync(join(made.packDir, 'notes.txt'), `ocr-1 is ${answers['ocr-1']}`);
   writeResult(made, 'neon-high.json', { track: 'swarm', candidate: 'neon:high', model: 'gemini-helium-high', time_s: 30, answers, error: null });
+  idle(made, 'workflow', 'helium:high', 'helium:xhigh', 'carbon:medium');
   const result = ingestPack({ bench: env.bench, config: env.config, home: env.box.home, target: made.id, now: NOW + 1 });
   assert.equal(result.status, 'audit-fail');
   assert.match(result.audit.findings.join('\n'), /정답 문자열이 모델이 보는 파일에 있다: notes\.txt/);
@@ -123,6 +134,7 @@ test('workflow results map each tier to its seat element at the host default lev
     { tier: 'flash', time_s: 100, result: { answers } },
     { tier: 'pro', time_s: 200, result: { answers } },
   ] });
+  idle(made, 'helium:high', 'helium:xhigh', 'neon:high', 'carbon:medium');
   const result = ingestPack({ bench: env.bench, config: env.config, home: env.box.home, target: made.packDir, now: NOW + 1 });
   assert.equal(result.status, 'graded');
   const coding = result.decisions[0];

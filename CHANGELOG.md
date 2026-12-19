@@ -2,6 +2,21 @@
 
 ## 0.3.0 — 2026-12-19
 
+### Security
+
+공개 전 적대적 검토 1바퀴(2026-12-19, A1~A14)를 반영했다.
+
+- 업데이트 원격: `owner/repo`는 파일 시스템을 보지 않고 항상 `https://github.com/owner/repo.git`이다. 로컬 원격은 `file://`나 절대 경로만, `-`로 시작하는 값은 설정 단계에서 거절한다. git은 호출한 폴더가 아니라 임시 폴더·Lazyel 홈에서 돌고 URL 앞에 `--`를 둔다. 받은 곳을 출력에 보인다. 받은 판의 doctor는 그 판의 코드를 실행하므로 최소 환경(PATH·HOME·LAZYEL_HOME 등, 토큰 없음)으로 돌린다(A1).
+- 세션이 부르는 `lazyel update`(`update check` 말고 `--from`·`--tag`·`rollback` 모두)는 사람의 마지막 입력이 그 명령이 아니면 사람에게 묻는다. 플러그인 폴더(실행 중인 사본과 `update.pluginDir`)는 파일 도구·셸 쓰기에서 보호 대상이다(A2).
+- Lazyel 홈·플러그인 쓰기 가드: 변수·`${…}`·백틱·`%VAR%`·글롭으로 만든 경로가 그곳에 닿을 수 있으면 묻는다(닫힌 쪽 실패). 그 경로를 언급한 줄의 스크립트 실행·`nohup`·`&`·`xargs`·`eval`·하위 셸도 묻는다. CLI 관문(`contract`, `update`, `pool set`, `resolve`, `bench ingest`, `loop apply`·`publish`)은 하위 명령을 변수·xargs·stdin으로 만든 경우에도 묻는다(A3). 한계: 한 호출에서 쓴 스크립트를 다음 호출에서 실행하는 것, 이전 호출의 셸 변수는 훅이 볼 수 없다.
+- 값 계약 영수증에 원본·산출물 SHA-256을 담고, `contract status`는 저장된 판정을 그대로 믿지 않고 지금 산출물로 다시 계산해 다르면 `바뀜`을 보인다. 영수증을 못 쓰면 알린다(A4).
+- 자가 시험: 정답 씨앗은 숨은 기록에만 있는 비밀 난수(팩 ID와 별개)다. 팩마다 ingest는 한 번(두 번째는 무결성 감사 실패), 모든 좌석이 보고하기 전에는 채점·오답 표시를 하지 않는다. `~/.lazyel/bench/selftest` 읽기는 파일 도구·셸에서 거절하거나 묻는다. 결과는 `model`·`level` 필수, 배정된 좌석과 카탈로그에 맞아야 하고 `time_s`는 10초~6시간이다. 코딩 채점은 후보 코드를 `process`·`require` 없는 새 V8 문맥에서 돌리고 비교는 부모가 하므로 `process.stdout.write` 덮어쓰기가 0점이다. 남는 자기 신고 한계는 [docs/bench-router.md](docs/bench-router.md)에 적었다(A5).
+- 공개(`loop publish`): `LAZYEL_ENV`는 `^[a-z0-9-]{1,32}$`만, 내보내는 기록은 스키마·카탈로그로 검사, 유출 검사는 `C:/Users`·`file:///`·`\\host\share`·`~/`·`/root/`·`/opt/`·`/data/`·NFD·퍼센트 인코딩까지 본다. 포크 PR은 재사용하지 않는다(A6).
+- 업데이트 안전: 기존 `pluginDir`의 `plugin.json` 이름이 `lazyel`이 아니면 거절하고 Lazyel 사본만 정리한다(A7). `--tag`/`--from` 없이는 내려가지 않는다(A8). 보관 순서는 폴더 mtime이 아니라 `versions.json` 기록이고 방금 보관한 판은 지우지 않는다(A9). 받기·실패 사본·롤백 임시 사본은 플러그인 폴더 옆이 아니라 `~/.lazyel/staging`에 두고(다른 디스크면 복사, 그동안 플러그인 폴더가 잠시 빈다) 끝나면 지우며, `update.lock`으로 동시 업데이트를 막는다(A10). 0.2.0 항목의 "옆 폴더로 받아"는 이 판부터 해당하지 않는다.
+- 기타: `apply_policy`를 기본값과 깊게 합쳐 `schedule` 없는 설정이 모든 명령을 깨뜨리지 않고, 예약 적용 실패는 경고만 남긴다(A11). 파일 종류: UTF-16 BOM 글은 MP3가 아니라 글, ASF·MPEG-PS/TS·FLV 헤더 추가, 헤더를 모르면 확장자를 따르고 CP949 글을 알아본다(A12). 값 계약 원본 CSV 끝의 빈 줄은 건너뛰고 행 폭 오류는 줄 번호를 댄다(A13). 업데이트 뒤 되돌리기 안내는 `lazyel update rollback --expect vX`다(A14).
+
+### 변경
+
 - 자가 시험 첫 실측(맥) 반영: swarm 좌석 이름을 24자 이내 일 이름(`lzb-ebb3-hel-hi`)으로 바꿨다(AGY 오류 "longer than 24 characters"). 모든 후보가 만점이면 ingest가 '천장 — 변별 안 됨'을 남기고(동점은 그대로 시간으로 판단) 그 생성기의 다음 팩 난이도를 올린다(1~3, `selftest --level`로 지정 가능). 단계 2·3은 OCR 저대비·회전·0/O·1/l/I(대소문자 채점), 문서 판정 함정 비율·이력 덮어쓰기·숨은 단위·이중 부정, 코딩 경계 조건·성능 제한(별도 5초 상한)이다. 새 종류 `value_contract`(정정·중복 수신·취소 후 재결제 총액, 숫자 채점) 합성 팩. 코딩 채점은 객체 키 순서를 따지지 않는다. 채점기가 바뀌어 이 판 이전에 만든 팩은 무결성 감사에서 거절된다(새 팩을 만든다).
 - 윈도우 자가 시험: 붙여넣기 글의 경로·명령이 그 OS를 따른다(PowerShell 따옴표), 숨은 정답 폴더는 `icacls`로 현재 사용자만(실패하면 숨김+경고), env `agy-win`과 판 감지(못 찾으면 `unknown`), `lazyel update`는 폴더가 잡혀 있으면 새 판을 받아 두고 다음 `lazyel` 실행 때 교체한다. 윈도우 점수는 `loop publish` PR로 `env: agy-win`이 붙어 모이고 맥은 ingest 없이 쓴다. 실제 윈도우는 미확인.
 - 값 계약 재계산(린 Lazyel 2.0 `lazyel-2v` dev.12에서 이식, `lib/value-contract/`, [docs/value-contract.md](docs/value-contract.md)). 같은 계약 형식(version 1, `batch[].dir/spec{kind, sources sha256, outputs, proof, enums}`)을 고치지 않고 읽는다. 대화의 `SessionStart`(없으면 첫 `PreToolUse` 한 번)에서 산출물이 없을 때만 봉인하고(작업 폴더 장치·inode, 계약 SHA-256, 원본 해시), Stop마다 등록된 JSON 값을 원본에서 다시 계산해 틀리면 파일·JSON Pointer 목록으로 `decision: continue`를 대화당 한 번만 돌려준다(배타 예약, 겹친 Stop도 하나). 영수증 `.seal`·`.corrected`·`.json`은 작업 폴더 밖에 0600으로 원자적으로 쓰고 대화 ID 원문을 남기지 않는다. 계약을 쓸 수 없으면 `값 계약: 검사 안 함`을 한 번 보이고 막지 않으며, 계약이 없는 폴더에서는 아무것도 하지 않는다. 훅 등록은 이벤트마다 하나 그대로이고, 열린 /lz 실행의 Stop 알림과 겹치면 한 응답에 함께 싣는다.

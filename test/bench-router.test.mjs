@@ -131,8 +131,12 @@ test('without scores for this env the pick falls back to all envs and says so', 
   assert.match(renderPlan(env.bench, env.config, plan), /이 env 점수 없음 → 전체 점수로 폴백/);
 });
 
+// The workflow seat is not run in these tests; it reports so, because a pack is graded once,
+// after every seat has reported.
 function solvedPack(env, kinds, { now = NOW, swarm = ['helium:high', 'neon:high'], data = null } = {}) {
-  return createPack({ ...env.common, kinds, out: join(env.box.dir, `pack-${now}`), now, env: ENV, exists: ALL, swarmCandidates: swarm, data });
+  const made = createPack({ ...env.common, kinds, out: join(env.box.dir, `pack-${now}`), now, env: ENV, exists: ALL, swarmCandidates: swarm, data });
+  writeFileSync(join(made.packDir, 'results', 'workflow.json'), JSON.stringify({ pack: made.id, track: 'workflow', error: '돌리지 않음' }));
+  return made;
 }
 const answersOf = (made) => JSON.parse(readFileSync(join(made.hidden, 'answers.json'), 'utf8'));
 const put = (made, file, body) => writeFileSync(join(made.packDir, 'results', file), JSON.stringify({ pack: made.id, track: 'swarm', error: null, ...body }));
@@ -236,6 +240,7 @@ test('a failed integrity audit applies nothing and sends the feedback task to th
   const answers = answersOf(made);
   delete answers['doc-4'];
   put(made, 'helium-high.json', { candidate: 'helium:high', model: 'gemini-helium-high', time_s: 1, answers });
+  put(made, 'neon-high.json', { candidate: 'neon:high', answers: {}, error: '돌리지 않음' });
   assert.equal(ingestPack({ ...env.common, target: made.id, now: NOW + 2 }).status, 'audit-fail');
   const task = listResearch(env.home)[0];
   assert.equal(task.status, 'needs-owner');

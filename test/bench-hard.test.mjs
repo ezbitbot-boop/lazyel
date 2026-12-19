@@ -100,6 +100,7 @@ test('all candidates at full marks is a ceiling: reported, decided by time, next
   for (const [file, candidate, model, time] of [['h.json', 'helium:high', 'gemini-helium-high', 45], ['n.json', 'neon:high', 'gemini-4-neon-high', 108]]) {
     writeFileSync(join(made.packDir, 'results', file), JSON.stringify({ pack: made.id, track: 'swarm', candidate, model, time_s: time, answers, error: null }));
   }
+  writeFileSync(join(made.packDir, 'results', 'workflow.json'), JSON.stringify({ pack: made.id, track: 'workflow', error: '돌리지 않음' }));
   const result = ingestPack({ ...env.common, target: made.id, now: NOW + 1 });
   const decision = result.decisions[0];
   assert.deepEqual(decision.ceiling, { generator: 'doc_fact', from: 1, to: 2 });

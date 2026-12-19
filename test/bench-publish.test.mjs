@@ -64,6 +64,7 @@ function world(t, { fakeGh = false, prs = '[]' } = {}) {
   const neon = Object.fromEntries(Object.entries(key).map(([id, answer]) => [id, id.startsWith('r1-') || id === 'doc-1' ? flip(answer) : answer]));
   writeFileSync(join(made.packDir, 'results', 'n.json'), JSON.stringify({ pack: made.id, track: 'swarm', candidate: 'neon:high', model: 'gemini-4-neon-high', time_s: 300, answers: neon, error: null }));
   writeFileSync(join(made.packDir, 'results', 'h.json'), JSON.stringify({ pack: made.id, track: 'swarm', candidate: 'helium:high', model: 'gemini-helium-high', time_s: 200, answers: key, error: null }));
+  writeFileSync(join(made.packDir, 'results', 'workflow.json'), JSON.stringify({ pack: made.id, track: 'workflow', error: '돌리지 않음' }));
   assert.equal(ingestPack({ ...common, target: made.id, now: NOW + 1 }).decisions[0].outcome, 'supported');
   return { box, remote, repo, env, common, ghLog, ghPrs, plan, evidence };
 }

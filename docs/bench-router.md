@@ -14,7 +14,7 @@ node bin/lazyel route <추출한 폴더> [--task "사진들 진위 확인하고 
 - 일 나누기: 요청에 일 종류 낱말(받아쓰기·OCR·진위·집계·보고서…)이 있으면 그 종류가 파일 종류보다 우선한다. 요청이 파일 종류를 말하면("사진들") 그 파일만 다룬다. 일 종류가 없거나 넓은 요청("분석", "전부")이면 파일 종류별 기본 일(음성→받아쓰기, 이미지→내용, 화면 캡처·스캔→OCR, 문서·대화→사실 판정, 로그·표→집계, 실행 파일→보안 판정, 미분류→단순 분류)로 나눈다. 파일과 무관한 일(보고서·계획·그림)은 요청 전체 하위 작업 하나다.
 - 배정: 게이트 종류(보고서·결론, 최종 판정, 계획, 보안, 보호 자료)는 `config/routing.json` 역할 자리에 고정이다. 나머지는 적용된 배정(대기 묶음을 반영한 것) → 점수 1등(여유 이내 동점은 빠른 쪽) → 점수가 없을 때만 소유자 결정 순이다. 측정이 하나도 없으면 배정하지 않는다.
 - 위임 안내: Antigravity 하위 에이전트·run_workflow는 **등급만** 받는다(flash·pro). 그래서 배정마다 등급 자리(`config/elements.json` seats)와 지시문에 넣을 권장 단계를 보이고, 정확한 모델·단계가 필요하면 swarm 좌석 ID(`gemini-…-high`)를 보인다. 등급 자리가 없는 모델(Carbon)은 swarm 좌석이나 사람이 연 세션이다.
-- 환경(env): 점수에 `env`(agy-mac, agy-win, gemini-app …)가 있다. 현재 env 점수를 먼저 쓰고, 없으면 전체 점수로 폴백하며 미리보기에 그렇게 적는다. env는 `LAZYEL_ENV`, `~/.lazyel/config.json`의 `bench.env`, 운영체제 순으로 정한다.
+- 환경(env): 점수에 `env`(agy-mac, agy-win, gemini-app …)가 있다. 현재 env 점수를 먼저 쓰고, 없으면 전체 점수로 폴백하며 미리보기에 그렇게 적는다. env는 `LAZYEL_ENV`, `~/.lazyel/config.json`의 `bench.env`, 운영체제 순으로 정한다. env 이름은 점수 기록·가지 이름·PR에 실리므로 영문 소문자·숫자·`-` 1~32자만 받는다. 아니면(호스트 이름·사람 이름 등) bench 명령이 거절하고 doctor가 FAIL로 알린다.
 
 ## 주인 피드백 = 연구 과제 (`lazyel feedback`)
 
@@ -51,7 +51,7 @@ node bin/lazyel feedback --list
 지지된 변경과 측정은 `bench/pending.json`(대기 묶음)에 쌓이고, 실제 배정(`bench/active.json`)은 적용 정책이 올 때만 바뀐다.
 
 - `next_release`(기본): 릴리스·버전 올리기 때 `lazyel loop apply --release`가 묶음을 한 번에 반영한다.
-- `schedule`: `~/.lazyel/config.json`에 `{"bench": {"apply_policy": {"mode": "schedule", "schedule": {"weekday": 1, "hour": 10, "minute": 0}}}}`(요일 0=일요일, 없으면 매일, 이 PC 시각). 그 시각이 지난 뒤 처음 실행되는 `lazyel` 명령(또는 `loop apply`)이 반영한다. 상주 데몬은 없다. 완료 확인 안과 doctor에서는 반영하지 않는다.
+- `schedule`: `~/.lazyel/config.json`에 `{"bench": {"apply_policy": {"mode": "schedule", "schedule": {"weekday": 1, "hour": 10, "minute": 0}}}}`(요일 0=일요일, 없으면 매일, 이 PC 시각). `schedule`을 빼면 기본 시각(월요일 10:00)을 쓴다. 그 시각이 지난 뒤 처음 실행되는 `lazyel` 명령(또는 `loop apply`)이 반영한다. 상주 데몬은 없다. 완료 확인 안과 doctor에서는 반영하지 않는다. 예약 반영이 실패해도 그 명령은 그대로 돌고, stderr에 경고 한 줄만 남긴다.
 - 반영할 때 같은 종류·env의 변경이 둘 이상이면 표본이 큰 쪽, 같으면 최신을 쓰고 충돌을 기록한다. 반영 기록(묶음 ID·항목·시각·정책)은 `bench/applies.jsonl`, 배정 변경은 `bench/changes.jsonl`이다. 반영에 들어간 종류는 그때 배정을 고정해, 기록이 늘었다는 이유만으로 배정이 움직이지 않게 한다.
 - `lazyel loop status`가 한 화면에 미측정 모델, 다시 재기 대기 종류, 열린 피드백 과제, 대기 묶음 수와 다음 적용 시점, 최근 배정 변경을 보인다. `lazyel route --history`는 변경 기록 전체다.
 
@@ -60,10 +60,10 @@ node bin/lazyel feedback --list
 어느 PC에서 바뀌었든 점수표·배정 변경을 레포 PR로 올린다. 병합은 사람이 한다.
 
 - 새 가지 `bench/<env>-<YYYYMMDD>-<내보내기 해시 7자>`에 커밋한다(임시 worktree, 지금 checkout은 그대로). 기준 가지(`main`)에는 절대 올리지 않는다.
-- 올리는 것: `config/bench-scores.json`(반영된 자가 시험 기록을 숫자 칸만), `bench/router/changes.jsonl`, `bench/router/pending.json`(대기 묶음), `bench/router/usage-summary.json`(종류×모델×env 건수만), `bench/router/research-summary.json`(과제 상태만), `bench/router/cases.json`(합성 시험 생성기와 시드만; 숨은 정답은 올리지 않음).
-- 올리지 않는 것: 사건 파일, 파일 경로·이름, 입력 SHA-256, 피드백 원문, 요청 글, 사람 이름. 내보내기 전체를 다시 훑어 절대 경로, 64자리 해시, 메일 주소(커밋 신원 제외), 보호 패턴(주민번호·휴대전화·카드 등), 배정 미리보기의 파일 이름(한글 낱말 포함)·피드백 원문이 보이면 올리지 않는다.
+- 올리는 것: `config/bench-scores.json`(반영된 자가 시험 기록을 숫자 칸만), `bench/router/changes.jsonl`, `bench/router/pending.json`(대기 묶음), `bench/router/usage-summary.json`(종류×모델×env 건수만), `bench/router/research-summary.json`(과제 상태만), `bench/router/cases.json`(합성 시험 생성기와 시드만; 시드는 그 팩을 채점(ingest)한 뒤에만 싣고, 숨은 정답은 올리지 않음).
+- 올리지 않는 것: 사건 파일, 파일 경로·이름, 입력 SHA-256, 피드백 원문, 요청 글, 사람 이름. 내보내는 값은 꼴로 거른다: 모델·단계는 목록(catalog)에 있는 것만(`<모델>:<단계>`), 종류는 점수표의 종류, env는 위의 env 꼴, 팩은 팩 ID, 나머지 글자 칸은 공백 없는 짧은 낱말이다. 하나라도 어긋나면 올리지 않는다. 그다음 내보내기 전체를 NFC로 맞추고 퍼센트 인코딩을 풀어 다시 훑는다: 절대 경로(낱말 중간의 `/Users/`·`/home/`·`/root/`·`/opt/`·`/data/` 등, `C:\Users`·`C:/Users`, `file://`, `\\서버\공유`, `~/`; 저장소 점수표에 이미 있는 경로는 제외), 64자리 해시, 메일 주소(커밋 신원 제외), 보호 패턴(주민번호·휴대전화·카드 등), 배정 미리보기의 파일 이름(한글 낱말 포함, NFD 표기도)·피드백 원문이 보이면 올리지 않는다.
 - 커밋 신원은 설정값이다(`loop.publish.name/email`, `~/.lazyel/config.json`의 `bench.publish`로 바꿈. 기본 ezbitbot-boop noreply).
-- 기본은 올리지 않는다: 커밋과 `git bundle`, push·PR 명령만 만든다. `--push`이고 `gh`가 있고 로그인돼 있을 때만 그 가지를 push하고 `gh pr create --base main`을 부른다. 같은 env의 열린 bench PR이 같은 종류를 다루면 새 PR 대신 그 가지에 이어 붙인다.
+- 기본은 올리지 않는다: 커밋과 `git bundle`, push·PR 명령만 만든다. `--push`이고 `gh`가 있고 로그인돼 있을 때만 그 가지를 push하고 `gh pr create --base main`을 부른다. 같은 env의 열린 bench PR이 같은 종류를 다루면 새 PR 대신 그 가지에 이어 붙인다. 포크에서 온 PR(`isCrossRepository`)은 가지 이름이 같아도 이어 붙이지 않는다.
 
 ## 무엇이 자동이고 무엇이 아닌가
 
@@ -93,7 +93,7 @@ node bin/lazyel selftest ocr doc_judgment coding
 - `PASTE-*.txt`: Antigravity 맥 대화에 고칠 것 없이 그대로 붙여 넣는 완성 지시문. 경로가 모두 채워져 있다.
 - `results/`: 붙여넣은 대화가 결과 JSON을 여기에 쓴다.
 - `grade.mjs`: `lazyel bench ingest <이 폴더>`와 같다.
-- 숨은 정답·숨은 시험·팩 지문은 Lazyel 홈(`~/.lazyel/bench/selftest/<팩 ID>/`, 권한 0600)에만 있다. 지시문은 그 폴더를 읽지 말라고 적는다.
+- 숨은 정답·숨은 시험·팩 지문·문항 시드는 Lazyel 홈(`~/.lazyel/bench/selftest/<팩 ID>/`, 권한 0600)에만 있다. 문항은 팩 ID가 아니라 그 비밀 시드(무작위 16바이트)로 만든다. 팩 ID와 공개된 생성기로는 정답을 다시 만들 수 없다. 지시문은 그 폴더를 읽지 말라고 적는다.
 
 결과가 생기면:
 
@@ -102,10 +102,11 @@ node bin/lazyel bench ingest ~/lz-selftest/<팩 ID>
 ```
 
 1. **한도 확인**: 결과에 402·429·quota·credits·한도가 보이면 채점하지 않고 멈춘다. 그날은 자가 시험을 더 만들지 않는다.
-2. **평가 무결성 감사**: 채점기(`lib/bench-grade.mjs`)와 정답 파일이 팩을 만들 때와 같은지(SHA-256), 문항·입력 그림이 그대로인지, 모델이 보는 파일에 정답·정답 위치가 없는지, 결과마다 모든 문항에 답했는지(시험 수를 줄이지 않음), swarm 좌석 모델이 이름과 맞는지 본다. 하나라도 어긋나면 아무것도 반영하지 않는다.
-3. **채점**: OCR은 정확히 같은 글자열, 사실 판정은 T/F/U, 코딩은 숨은 시험 통과 수. 모델 코드는 Node 권한 모델(`--permission`, 자기 폴더 읽기만)로 10초 안에 돈다.
-4. **판정**: 종류마다 기준 배정과 이 시험의 1등을 같은 문항으로 비교한다. 차이가 그 종류의 여유(`margin`, 정규화 점수)를 넘을 때만 '지지됨'이다. 여유 이내 동점은 빠른 쪽이다. 기준 배정이 시험에 없으면 비교하지 않고 측정만 남긴다.
-5. **대기 묶음**: 지지된 변경과 측정은 `~/.lazyel/bench/pending.json`에 쌓이고, 실제 배정표는 바뀌지 않는다. 게이트 종류(보고서·결론, 최종 판정, 계획, 보안, 보호 자료)는 지지돼도 `proposals.jsonl`에 주인 확인 제안으로만 남는다.
+2. **모든 좌석 기다리기**: 채점은 팩마다 **한 번뿐**이다. 팩이 배정한 좌석(run_workflow, swarm·반자동 후보마다 하나)이 모두 결과 파일(실패면 error를 적은 것)을 낼 때까지는 채점하지 않고, 아직 안 온 좌석만 알린다. 좌석마다 붙여넣기 글 끝에서 ingest를 부르므로 마지막 좌석의 ingest가 채점한다. 돌리지 않을 좌석은 그 결과 파일에 `answers` `{}`와 `error`를 적는다. 채점을 시작하면 그 팩은 채점 끝으로 기록되고, 같은 팩을 다시 ingest하면 감사 실패다. 틀린 문항 ID는 그 한 번의 채점 뒤에만 보인다.
+3. **평가 무결성 감사**: 채점기(`lib/bench-grade.mjs`)와 정답 파일이 팩을 만들 때와 같은지(SHA-256), 문항·입력 그림이 그대로인지, 모델이 보는 파일에 정답·정답 위치·시드가 없는지, 결과마다 모든 문항에 답했는지(시험 수를 줄이지 않음) 본다. 결과는 자기 신고라 꼴도 본다: 후보는 팩이 배정한 좌석(`<모델>:<단계>`, 목록에 있는 단계)이어야 하고, swarm·반자동 결과에는 `model`(좌석 모델 ID)이 있어야 하며 후보와 맞아야 하고, 좌석 하나에 결과 파일은 하나, `time_s`는 10초~6시간의 수다(run_workflow는 빈 값 허용). 하나라도 어긋나면 아무것도 반영하지 않는다.
+4. **채점**: OCR은 정확히 같은 글자열, 사실 판정은 T/F/U, 코딩은 숨은 시험 통과 수. 모델 코드는 Node 권한 모델(`--permission`, 자기 폴더 읽기만, 문자열 코드 생성 금지)의 자식 프로세스에서 10초 안에 돈다. 시험마다 새 V8 컨텍스트에서 돌고, 그 안에는 `process`·`require`가 없어 표준 출력·IPC·채점 틀에 닿지 못한다. 자식은 함수가 돌려준 값만 부모가 준 일회용 표시(nonce)를 붙여 보고하고, 기대값은 부모만 갖고 비교한다. 성능 시험은 따로 5초 상한으로 돈다.
+5. **판정**: 종류마다 기준 배정과 이 시험의 1등을 같은 문항으로 비교한다. 차이가 그 종류의 여유(`margin`, 정규화 점수)를 넘을 때만 '지지됨'이다. 여유 이내 동점은 빠른 쪽이다. 기준 배정이 시험에 없으면 비교하지 않고 측정만 남긴다.
+6. **대기 묶음**: 지지된 변경과 측정은 `~/.lazyel/bench/pending.json`에 쌓이고, 실제 배정표는 바뀌지 않는다. 게이트 종류(보고서·결론, 최종 판정, 계획, 보안, 보호 자료)는 지지돼도 `proposals.jsonl`에 주인 확인 제안으로만 남는다.
 
 하루 자가 시험 상한은 3개다(`loop.dailySelftestCap`). 자가 시험은 합성 자료만 쓴다. 경로가 사건 자료처럼 보이거나(evidence·case·증거·사건·압수·추출…), 디스크 이미지(E01 등)가 있거나, `SYNTHETIC` 표시 파일이 없거나, 배정 미리보기가 입력으로 읽은 폴더면 거절한다.
 
@@ -119,8 +120,10 @@ node bin/lazyel bench ingest ~/lz-selftest/<팩 ID>
 node bin/lazyel update --from .
 ```
 
-- 설치 폴더는 `update.pluginDir`(기본 `~/.gemini/config/plugins/lazyel`)다. 새 사본을 옆 임시 폴더에 복사해 그 사본의 doctor가 FAIL 0인지 보고, 이미 있던 폴더는 Lazyel 홈 `versions/<이전 판>`에 보관(최근 3개)한 뒤 이름 바꾸기로 교체한다. 교체 뒤 doctor가 실패하면 자동으로 되돌린다. `~/.lazyel`의 상태(점수·대기 묶음·원장·피드백)는 건드리지 않는다.
-- 그다음부터: `lazyel update check`(최신 안정판 태그 `vX.Y.Z`와 비교만, 프리릴리스 제외), `lazyel update`(최신 안정판), `lazyel update --tag v0.2.0`, `lazyel update rollback [--expect v0.2.0]`. 원격은 `update.remote`(기본 `ezbitbot-boop/lazyel`, 비공개라 사용자의 git 인증: `gh auth setup-git` 또는 SSH)다. 네트워크는 이 명령만 쓴다. 기존 `check`(완료 확인)·`rollback`(실행 되돌리기)과 겹치지 않게 `update` 아래에 두었다.
+- 설치 폴더는 `update.pluginDir`(기본 `~/.gemini/config/plugins/lazyel`)다. 새 사본은 플러그인 폴더 옆이 아니라 Lazyel 홈 `staging/`에 받아(호스트가 검사 전 사본을 읽지 않게) 그 사본의 doctor가 FAIL 0인지 보고, 이미 있던 폴더는 Lazyel 홈 `versions/<이전 판>`에 보관(최근 3개)한 뒤 이름 바꾸기로 교체한다. 교체 뒤 doctor가 실패하면 자동으로 되돌린다. 실패·중단으로 남은 `staging/` 사본은 그 자리에서, 또는 다음 update가 지운다. Lazyel 홈과 플러그인 폴더가 다른 디스크면(EXDEV) 이름 바꾸기 대신 복사 뒤 지우기라 그동안 플러그인 폴더가 잠깐 비거나 덜 찬다. `~/.lazyel`의 상태(점수·대기 묶음·원장·피드백)는 건드리지 않는다.
+- doctor는 받은 사본 자신의 코드다: 설치 전 확인이라도 받은 코드를 실행한다. 그래서 `PATH`·`HOME`·`LAZYEL_HOME`(윈도우는 `USERPROFILE`·`SystemRoot`·`TEMP`도)만 넘기고 토큰 등 나머지 환경 변수는 넘기지 않는다. "설치 거절"은 "실행 안 됨"이 아니다. 믿는 원격만 쓴다.
+- 기존 `update.pluginDir`에 `name`이 `lazyel`인 `plugin.json`이 없으면(예: 상위 `plugins` 폴더를 잘못 적음) 아무것도 옮기지 않고 거절한다. 오래된 보관 판 정리도 Lazyel 사본만 지운다. 보관 순서는 폴더 시각이 아니라 보관할 때 Lazyel 홈 `versions.json`에 적은 순서다. 한 번에 하나만 돈다: `update.lock`(pid·시각)이 있으면 거절하고, 그 프로세스가 없거나 30분 넘은 잠금은 넘겨받는다.
+- 그다음부터: `lazyel update check`(최신 안정판 태그 `vX.Y.Z`와 비교만, 프리릴리스 제외), `lazyel update`(최신 안정판), `lazyel update --tag v0.2.0`, `lazyel update rollback [--expect v0.2.0]`(없으면 지금 설치본과 다른 가장 최근 보관 판). 설치본이 최신 안정판보다 새것이면(`--from`·프리릴리스로 넣은 경우) `lazyel update`는 내리지 않고 그렇게 알린다. 내릴 때는 `--tag`로 판을 적는다. 원격은 `update.remote`(기본 `ezbitbot-boop/lazyel`, 비공개라 사용자의 git 인증: `gh auth setup-git` 또는 SSH)다. `owner/repo`는 지금 폴더에 같은 이름 폴더가 있어도 늘 `https://github.com/owner/repo.git`이다. 그 밖에는 `https://`·`git@`·`file://` 주소나 절대 경로만 받고, `-`로 시작하는 값은 거절한다. git은 작업 폴더가 아닌 임시 폴더·Lazyel 홈에서 돌고, 결과에 받은 곳을 적는다. 네트워크는 이 명령만 쓴다. 기존 `check`(완료 확인)·`rollback`(실행 되돌리기)과 겹치지 않게 `update` 아래에 두었다.
 - 설치가 끝나면 대기 묶음을 반영한다(`next_release` 정책). SessionStart는 마지막 `update check` 기록만 읽어 새 판이 있으면 한 줄 알린다.
 - Antigravity가 실행 중이면 "안티 재시작 후 적용"이라고만 알린다. 앱을 조종하지 않는다.
 - 같은 훅을 가진 다른 Lazyel 계열 플러그인(예: lazyel-2v)이 켜져 있으면 doctor `residue` 경고가 나온다. 둘 중 하나만 켠다(호스트 화면에서 사람이 한다). 그 뒤 새 대화에서 `/lz-bench`.
@@ -138,9 +141,10 @@ node bin/lazyel update --from .
 ## 한계
 
 - 자가 시험 실행은 반자동이다(붙여넣기 → 결과 JSON → ingest). run_workflow 경로는 단계를 고를 수 없어 호스트 기본 단계로 기록한다.
+- 자가 시험은 끝까지 **명예 제도**다. 결과 JSON은 시험을 돌린 대화(세션)가 쓰므로 Lazyel이 막는 것은 위조의 쉬운 길뿐이다: 팩 ID로 정답 다시 만들기(비밀 시드), 같은 팩 거듭 ingest해 틀린 문항 알아내기(팩당 한 번), `model` 빼기·목록 밖 단계·배정 안 된 좌석·터무니없는 `time_s`(감사 실패), 채점 틀 속이기(새 컨텍스트·부모 비교). 남는 길: 같은 사용자 계정의 세션은 `~/.lazyel/bench/selftest/<팩>/answers.json`·`manifest.json`(시드 포함)을 읽을 수 있다(권한 0600은 같은 계정을 막지 못한다; 읽기 차단은 훅 가드 몫). 기준 배정 좌석의 결과를 일부러 `error`로 적거나 틀리게 적을 수 있고, `time_s`는 10초~6시간 안이면 확인할 수 없다. 코딩 문항의 숨은 시험은 공개된 생성기(`lib/bench-synth.mjs`)에 고정돼 있어 시드와 무관하게 읽을 수 있다(성능 시험의 입력·정답도 공개 코드다). 채점 틀의 V8 컨텍스트는 보안 경계가 아니다: 컨텍스트 탈출이 생기면 성능 시험의 시간 보고는 속일 수 있다(기대값은 부모에만 있어 값 비교는 속일 수 없다). 그래서 지지된 변경은 대기 묶음을 거쳐 적용 정책 때만 반영되고, 게이트 종류는 주인 확인 제안으로만 남는다.
 - 합성 생성기는 OCR·문서 사실 판정·코딩·값 계약 재계산 네 가지이고 각각 난이도 1~3이다. 모든 후보가 만점이면 '천장'으로 보고(변별 안 됨, 동점이라 시간으로 판단) 그 생성기의 다음 팩을 한 단계 올린다(`selftest --level N`으로 직접 정할 수도 있다). 1: 기본. 2: OCR 저대비·소회전, 문서 판정 절반이 함정(이력 덮어쓰기·숨은 단위·이중 부정·과반/전원·취소 뒤 금액), 코딩 경계 조건(한국어 금액 파싱·이력 덮어쓰기 상태). 3: OCR 더 낮은 대비·큰 회전·0/O·1/l/I 구별(대소문자 채점), 문서 판정 7할 함정, 코딩 성능 제한(20만 낱말 1.5초, 따로 5초 상한으로 채점). 값 계약 팩은 정정·중복 수신·취소 후 재결제(단계 2: 추가 취소, 3: 취소 무효 정정·부분 추가 결제)를 반영한 총액을 숫자로 채점한다. 음성·영상·진위·이미지 내용·그림·게이트 종류는 `--data <SYNTHETIC 폴더>`(items.json + answers.json, exact·tfu 채점)로만 잰다.
 - swarm 좌석 이름은 Antigravity 제한(24자, "일 이름으로")에 맞춰 `lzb-<팩 끝 4자>-<모델 3자>-<단계>`(예 `lzb-ebb3-hel-hi`)다.
-- 윈도우: 팩은 그 PC에서 만든다(`selftest --pack win`은 확인용). 붙여넣기 글의 경로는 역슬래시, 명령은 PowerShell에서 그대로 도는 따옴표(`$`·백틱 이스케이프)다. 숨은 정답 폴더(`%USERPROFILE%\.lazyel\bench\selftest`)는 `icacls`로 현재 사용자만 읽게 하고, 실패하면 숨김 표시 뒤 경고한다. env는 `agy-win`, 판은 `%LOCALAPPDATA%\Programs\Antigravity*\resources\app\package.json` 등에서 읽고 못 찾으면 `unknown (fp-…)`이다. `lazyel update`가 실행 중인 플러그인 폴더를 바꾸지 못하면(EPERM·EBUSY) 새 판을 옆에 받아 두고 '다음 AGY 종료 후 적용'을 알린 뒤, 다음 `lazyel` 명령이 교체·doctor·자동 되돌림을 마저 한다. 윈도우에서 잰 점수는 `loop publish` PR의 `config/bench-scores.json`에 `env: agy-win`으로 실리고, 병합되면 맥은 ingest 없이 그 점수를 '전체 점수 폴백'으로 쓴다. 실제 윈도우에서는 돌려 보지 않았다 [미확인]: 시험은 `platform` 주입으로 경로·명령 생성만 확인한다.
+- 윈도우: 팩은 그 PC에서 만든다(`selftest --pack win`은 확인용). 붙여넣기 글의 경로는 역슬래시, 명령은 PowerShell에서 그대로 도는 따옴표(`$`·백틱 이스케이프)다. 숨은 정답 폴더(`%USERPROFILE%\.lazyel\bench\selftest`)는 `icacls`로 현재 사용자만 읽게 하고, 실패하면 숨김 표시 뒤 경고한다. env는 `agy-win`, 판은 `%LOCALAPPDATA%\Programs\Antigravity*\resources\app\package.json` 등에서 읽고 못 찾으면 `unknown (fp-…)`이다. `lazyel update`가 실행 중인 플러그인 폴더를 바꾸지 못하면(EPERM·EBUSY) 새 판을 플러그인 폴더 옆이 아닌 Lazyel 홈 `staging/`에 받아 두고 '다음 AGY 종료 후 적용'을 알린 뒤, 다음 `lazyel` 명령이 교체·doctor·자동 되돌림을 마저 한다(대기 기록이 `staging/` 밖이나 다른 설치 폴더를 가리키면 무시하고 지운다). 윈도우에서 잰 점수는 `loop publish` PR의 `config/bench-scores.json`에 `env: agy-win`으로 실리고, 병합되면 맥은 ingest 없이 그 점수를 '전체 점수 폴백'으로 쓴다. 실제 윈도우에서는 돌려 보지 않았다 [미확인]: 시험은 `platform` 주입으로 경로·명령 생성만 확인한다.
 - 12-19 시드 점수는 대부분 env가 기록되지 않아(`unrecorded`) 맥에서도 '전체 점수로 폴백'으로 표시된다. 코딩만 Antigravity 맥 실측이다.
 - 실사용 결과는 사람이 `outcome`으로 남겨야 쌓인다.
 - 파일 종류 판별은 헤더 64 KiB(PDF는 2 MiB)만 본다. 암호화·손상 파일은 미분류가 될 수 있다.
