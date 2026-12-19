@@ -1,0 +1,47 @@
+// README.md (Korean) is the source; the English, Japanese and Chinese copies are translations.
+// This keeps them in step by structure only, never by wording: the same section headings and the
+// same `lazyel` command lines inside code blocks.
+
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import test from 'node:test';
+import { ROOT } from '../fixtures/kit.mjs';
+
+const FILES = ['README.md', 'README.en.md', 'README.ja.md', 'README.zh-CN.md'];
+const read = (file) => readFileSync(join(ROOT, file), 'utf8');
+const headings = (text, level) => text.split('\n').filter((line) => line.startsWith(`${'#'.repeat(level)} `)).length;
+function commands(text) {
+  const out = [];
+  let fenced = false;
+  for (const line of text.split('\n')) {
+    if (/^\s*```/.test(line)) fenced = !fenced;
+    else if (fenced && /\blazyel\b/.test(line)) out.push(line);
+  }
+  return out;
+}
+
+test('every README language links to the others at the top', () => {
+  for (const file of FILES) {
+    const top = read(file).split('\n').slice(0, 6).join('\n');
+    for (const other of FILES.filter((name) => name !== file)) assert.ok(top.includes(`](${other})`), `${file} → ${other}`);
+  }
+});
+
+test('translations name the version and README commit they follow', () => {
+  for (const file of FILES.slice(1)) {
+    const top = read(file).split('\n').slice(0, 8).join('\n');
+    assert.match(top, /0\.\d+\.\d+/, file);
+    assert.match(top, /\b[0-9a-f]{7,40}\b/, file);
+  }
+});
+
+test('README translations keep the Korean structure: headings and lazyel command lines', () => {
+  const source = read('README.md');
+  for (const file of FILES.slice(1)) {
+    const text = read(file);
+    assert.equal(headings(text, 2), headings(source, 2), `${file}: ## headings`);
+    assert.equal(headings(text, 3), headings(source, 3), `${file}: ### headings`);
+    assert.deepEqual(commands(text), commands(source), `${file}: lazyel lines in code blocks`);
+  }
+});

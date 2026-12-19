@@ -1,0 +1,312 @@
+# Lazyel
+
+[한국어](README.md) | **English** | [日本語](README.ja.md) | [简体中文](README.zh-CN.md)
+
+> Translation of [README.md](README.md) for v0.3.0 (README commit fcf098a). If they differ, the Korean README.md is authoritative.
+
+If the work is easy and reversible, proceed without `/lz`. Only the default hooks watch, so the extra model cost is close to zero.
+Use `/lz` only for work where a wrong decision is costly: unsettled values, deploys, deletions, pushes, report figures.
+agy tip: for a side question during work use `/btw <question>` (not kept in the main conversation history); to ask another model just once use `/model <model> <question>` (the default model stays).
+The recorded short path is opt-in. [Three-run comparison against a bare run](bench/runs/SHORT-PATH.md).
+
+A lightweight Antigravity plugin: one task, one worker on the cheapest Gemini tier that is good enough, and evidence before saying "done".
+
+Status: v0.3.0. The value-contract recomputation of lean Lazyel 2.0 (`lazyel-2v`) is now in the core (not yet tried on a real host [unverified]). Records from real agy runs have been folded into de-identified regression tests. The revisions below still need a separate real-host check.
+
+[Design and R1–R5 decision record](docs/architecture.md).
+
+## Using it safely
+
+- Use one dedicated personal account. Do not sign in to third-party tools with that account.
+- Turn the VPN off while using it. Set AI credits to Never.
+- If the account is suspended, appeal only once.
+- Do not wrap `agy` in other tools or scripts. Lazyel does not run `agy` either.
+- Do not put customer data or original evidence into a session. Put only synthetic or de-identified data into sessions.
+
+## Installation
+
+All you need is Node 20 or later. There are no dependency packages.
+
+1. Put this repository in a plugin folder. Global: `~/.gemini/config/plugins/lazyel` (on Windows `%USERPROFILE%\.gemini\config\plugins\lazyel`); per workspace: `<workspace>/.agents/plugins/lazyel` [docs: https://antigravity.google/docs/plugins].
+2. In that folder run `node bin/lazyel doctor` (on Windows `node bin\lazyel doctor`) and check that FAIL is 0. At first `hooks.fired` is WARN (the hooks have never been called yet).
+3. Check on the host screen whether the plugin is enabled in Antigravity. Lazyel neither installs nor enables/disables it for you.
+4. With the plugin enabled, ask for one shell command in a new conversation and wait until that response finishes. When you can find the current host conversation ID, run the installed copy's `node "<LAZYEL>" doctor --session "<current host conversation ID>"` in that workspace. `<LAZYEL>` is the absolute path of `bin/lazyel` in the install folder. `hooks.fired` is PASS only if each registered hook was recorded within the last 15 minutes from the same installed copy, folder and conversation. If the ID cannot be confirmed on the host, or the result is WARN, do not conclude whether the hooks fired. `hooks.model` likewise shows only the `PreToolUse.modelName` for the current conditions. These two items are local observations, not independent proof.
+A `PreToolUse` whose tool name cannot be read returns an approval request and leaves only the input key names in `doctor`. Lazyel hooks do not replace host permissions or filesystem isolation. The default receipt is a local record. A separate [operator signature](docs/receipt-attestation.md) only checks that record's integrity and does not prove that external work succeeded.
+
+`doctor`'s `skills.host-limit` distinguishes two cases. A skill that agy injects up front is cut off at the end if its body, excluding the YAML header, exceeds 24,000 B. A `SKILL.md` read on demand needs extra reads to see to the end if the whole file exceeds 800 lines or 46,080 B. Both are WARN, and Lazyel's own 8,000 B check is separate. A `GEMINI.md` or `AGENTS.md` placed outside `rules/` inside the plugin is also WARN.
+
+Always-on context is measured in bytes (`lazyel budget`): every file in `rules/`, each skill's name and description, and the session block. If the total with the session block at its longest (a model name not in the table, a broken config, an open run) exceeds 2,500 B, doctor's `budget.always-on` is FAIL. A model name sent by the host is cut at 60 B and made into one line. If a hook attaches text to an allowed tool call (over 20 B) or a Stop notice exceeds 300 B, `budget.hooks` is FAIL; a skill body over 8,000 B, in any skill, makes `skills` FAIL.
+
+Updates are done by a person with commands: `node bin/lazyel update check` (compare only), `node bin/lazyel update` (fetches the latest stable tag, swaps it in after a doctor check, rolls back automatically on failure), `node bin/lazyel update rollback`. The first install is `node bin/lazyel update --from .` from a copy of the repository. There is no automatic checking or automatic installing. Details in [docs/bench-router.md](docs/bench-router.md).
+
+`plugin.json` uses only the official schema (https://antigravity.google/docs/build-plugins). `agy plugin validate` has not been run on this repository [unverified].
+
+## First receipt
+
+1. After installing, open an empty workspace in Antigravity, not the plugin folder. Do the first practice run in that workspace.
+2. In a shell, create a synthetic check file with the one line below. No customer data or existing repository is needed.
+
+```sh
+node -e "require('node:fs').writeFileSync('check.mjs', 'process.exitCode = process.argv.length === 2 ? 0 : 1')"
+```
+
+3. Send the following in the Antigravity input box. Even though the task is short and simple, this time request the recorded path explicitly.
+
+```text
+/lz 기록형으로 연습해 줘. 목표는 check.mjs가 정상 종료하는지 확인하는 거야. 파일을 고치지 말고 완료 검사는 node check.mjs로 해. 영수증과 검사 로그 경로를 보고해.
+```
+
+4. Check that the report has `완료 확인 1` (done check 1), the command, the exit code, and `.lazyel/runs/<실행 ID>/logs/check-1.log`. If it is blocked, do not turn it into a success; handle the confirmation or approval it shows.
+
+### Checking the same receipt with the CLI, without the host
+
+Below, `<LAZYEL>` is the absolute path of `bin/lazyel` in the install folder. This example uses the file created above in an empty profile. It is not a check that `/lz` is wired up in the host.
+
+```sh
+node "<LAZYEL>" doctor --json
+node "<LAZYEL>" open "check.mjs 검증"
+node "<LAZYEL>" brief --goal "check.mjs 정상 종료" --done "node check.mjs" --scope "check.mjs"
+node "<LAZYEL>" check
+node "<LAZYEL>" report --did "합성 파일 검사"
+```
+
+## /lz
+
+```
+/lz 실패하는 테스트를 고치고 통과 로그를 남겨 줘
+```
+
+In recorded `/lz`, `lz.auto_features` defaults to `true`, and only the two features that actually caught undecidable results are on by default: V with source binding for figures and quotations in reports, and M (golden entry points) for refactors. W (intent card), Y (error-log reproduction), Z (reference-repository transplant), L (scenarios) and `visual` (screen touchpoint guide) are opt-in: list only the ones to enable in `~/.lazyel/config.json`, e.g. `{"lz":{"features":["Y","Z"]}}`. G is `lz.sketch`; T and U are manual. Selection alone prints nothing; only when a feature adds a check or evidence is missing does each command print one `자동 검사:` (automatic check) line. Selection is not approval. Without a source fingerprint, an approved entry point, an equivalence receipt and so on, the corresponding check is not confirmed. For the old manual mode set `{"lz":{"auto_features":false}}` (opt-in features are turned off too).
+
+V's approval input is read from `$LAZYEL_HOME/auto-evidence.json` outside the workspace. The key is the real absolute path of the workspace, and under it the SHA-256 of the run's original task text. Example: `{"<workspace>":{"<task-sha256>":{"V":{"artifact":"report.md","catalog":"catalog.json","sha256":"<catalog-sha256>"}}}}`. A fingerprint supplied by the workspace, or success of the final check command, does not by itself approve the source.
+
+Attach intent card W to hard implementation work. You can answer with `--priority`, `--empty`, `--invariant` on `open` or `brief`; missing answers are recorded as assumptions in `.lazyel/runs/<id>/intent.md`. In manual mode you can enable the card with `lz.intent:true`.
+
+`lz.sketch:true` compares two skeletons only in the first brief of hard implementation work. Give 1–10 lines each to `--skeleton-a` and `--skeleton-b`, and the choice and reason to `--choose A|B` and `--why`. A comparison submitted after the workspace has changed is not accepted. The table is a design record, not runnable code or done evidence.
+
+**Reference implementation transplant:** `lazyel transplant --from ../reference --feature normalizeTag --json` extracts licenses, candidate new dependencies, convention differences and literal test vectors. It does not run or copy the reference code. The current automatic parsing scope is literal inputs and outputs/exceptions of JS/TS `assert`. Conditions it cannot parse are left for manual review, and the license display is not a legal judgment.
+
+In the target workspace's check adapter, call the **target implementation** with each vector's `args`. Print one `LZ-PARITY {"id":"<벡터 ID>","args":[…],"value":…}` line per vector on standard output (for an exception, `"error":true` instead of `"value"`). Do not copy values from the expected values. After running `lazyel check` with this adapter as `--done`, add `--run <실행 ID>` to the same `transplant` command. The result of matching the current tree, log fingerprint, inputs and observed values is recorded in the ledger. It does not prove that the reference implementation itself passes, nor behavior that was not enumerated.
+
+**Screen and chart deliveries:** [lazyel-visual](companions/lazyel-visual/README.md) separates per-feature verification maps, 320px body clipping, same-state PNGs, and observations of linear bars and legend colors. It adds no browser dependency or automatic install to the core. Passing the report receipt and the product feature working correctly are separate matters.
+
+For small, low-risk work that needs no separate gate, confirmation question or playbook, it prints only `다음: 맨 실행` (next: bare run). The same session performs the task and its usual checks. There is no Lazyel run ID, brief, step/report receipt or extra model call, and `확인됨` (confirmed) is not given. If protected data, external effects or high risk newly come to light, stop before touching anything and reclassify with recorded `open`. Existing run locks, quota holds and stop lines, and the normal host hooks stay as they are. The table below is the recorded path.
+
+`{"lz":{"short":true}}` in `~/.lazyel/config.json` tries the recorded short path. Give `open` the goal, a single tracked file and a pre-approved related `node --test` command together. If it says `다음: 짧은 길` (next: short path), edit only that file and check once with `lazyel finish`. The original check log can be seen at the path in the one-line success receipt. Protected data, unapproved decisions, external actions, deletions, or cases needing separate verification follow the existing procedure.
+
+When agy is reopened and a run from an earlier conversation remains, `SessionStart` asks whether to continue or cancel it. To continue, see the next step with `lazyel status` in the original workspace; to stop, use `lazyel cancel`. `status` and `doctor` show the evidence that the session ID differs and the minutes since the last run record. Time alone is never taken as proof of abandonment, and nothing is cancelled automatically.
+
+**Commands a person picks in the agy input box** ([sources and criteria](docs/AGY-TIPS-1212.md)):
+
+- If only the investigation has grown long within the same task, attach the next step, e.g. `/compact 브리프의 범위를 유지하고 실패한 테스트 하나를 다시 확인해` (keep the brief's scope and recheck one failing test). To stop after the summary, use plain `/compact`. In an open run, `brief.md` and the actual check records take precedence over the summary.
+- `Ctrl+L` only tidies the screen; `/clear` starts an unrelated task in a new conversation. Neither cancels an open `/lz`.
+- Ask side questions in an unprotected conversation separately, e.g. `/btw 재시도 횟수는 어디에 정의돼?` (where is the retry count defined?). The answer does not enter the main conversation, but it inherits the existing conversation and permissions, so it is not a means of isolating secrets or of independent checking.
+- If you need a counterexample in unprotected work, use local checks first. Only when needed can a person ask once with `/model <다른 모델> <확인 질문>`. The default model stays, but it is an extra call, and the answer itself is not a Lazyel done receipt.
+
+`/lz rollback [실행 ID]` shows the list of tracked files to restore and the untracked files it will not touch. To apply, a person sends the displayed `/lz rollback ID --yes` themselves and approves it on the host. The previous state is kept too, so `/lz rollback ID --undo` previews the opposite direction. Branch, HEAD and the regular stash list are not changed. Do not use it while separate editing is in progress. If it is not a Git root, or protected data, external filters or a special index prevent safe storage, there is no starting point. HEAD changes or untracked path conflicts are not applied.
+
+When all done checks of hard or heavy work pass in a Git state that can be rewound, the ledger records the ID of the last check step and a snapshot of tracked files. `lazyel rollback <실행 ID> --to s4` only previews the difference from that step. To apply, a person must send that step's approval command themselves. It is a successful check point, not a final approval or a backup of untracked files. Normal or failed checks do not create step snapshots.
+
+**Acceptance criteria and handoff checks** (only when specified):
+
+- You can require a machine check and a human check separately, e.g. `lazyel open "표제 수정" --goal "표제 교체" --scope 'paths:["title.txt"]' --done "node check.mjs" --owner-check "표제가 인쇄물에 맞는가"`. Repeating `--owner-check` shows the items together. If `finish` waits, a person types the `/lz owner-approve <실행 ID> <지문>` from `status` themselves, confirms on the host, then closes with `lazyel report`. After a recheck or content change, the old fingerprint cannot be used. To close without approval, give `report --unverified "항목: 이유"` for each item, or cancel.
+- `paths:["src","package.json"]` means exact paths, or paths beneath them, relative to the workspace. `report` matches paths added, deleted or changed in content since the start against the allow list. A deviation or a lost start list means it is not `확인됨`. Pre-existing edits, ignored files and permission-bit-only changes are not part of this match. This check does not apply to natural-language `--scope`.
+- `lazyel handoff --json` reads, at a Git root, the number of uncommitted tracked paths, the number of untracked files, the local remote-tracking ref and the number of commits ahead. It does not prove worker ownership or that the remote was reached. Values it cannot determine, such as no ref or an external clean filter, are `null`. Index, branch and remote are not changed.
+- `lazyel spend --json` sums the estimated ranges of all completion ledgers left in the Lazyel home (unit: weekly pool %p, not a weekly bill). If there is no ledger, or there are broken rows or duplicate run IDs, the total is `null`. Actual cost is always `null`, which does not mean zero. [Comparison basis and adoption decision](docs/CATALY-SA-ABSORB-1212.md).
+
+| Step | What it does | When |
+|---|---|---|
+| 1. Intake and classification | Looks at type, risk, size and whether data is protected, and picks a tier | Always |
+| 2. Ask once | Big task: proceed / scale down / cancel; reading protected data: approve `answer proceed` on the host / cancel | Big task or reading protected data |
+| 2-1. Run with no human | With `LAZYEL_HEADLESS=1`, skips the confirmation question for heavy work, records `proceed`, and leaves it in the `폴백·생략:` (fallback/skip) line (pool stop line and protection gate still stop) | Non-interactive runs only |
+| 2-2. Session model declared by the launcher | In a headless run with no hooks, uses the `LAZYEL_SESSION_MODEL` set by the launcher as the session model, leaving source `launcher-declared` and a `폴백·생략:` line. Gate decisions are the same as for a value the hook saw (only elements confirmed at pro tier pass the protection gate); if a hook marker exists, the hook value wins; and a command that sets this variable inside the session is put to a person. In a Lazyel home where a hook has ever been called, this value is not accepted and the model is treated as unknown (`launcher-refused`), because the session could set it itself inside a script the hook cannot read. Run hookless launchers with a separate `LAZYEL_HOME` | Non-interactive runs only |
+| 3. Five-line brief | Goal, done-check command, scope, limits, escape hatch | Always |
+| 4. One worker | The current session does it directly. Zero subagents | Always |
+| 5. Done check | Actually runs the brief's command and leaves a receipt | Always |
+| 6. Independent check | A model, checker or person other than the one that did the work looks at it | Only when risk is high |
+| 7. Escalation | After writing down the premise check, one notch in the order thinking level, tier, worker. At most 2 times | Only after failure |
+| 8. Report | Result, receipts, what could not be confirmed, pending decisions | Always |
+
+There are three result words: confirmed, failed, undecidable. They come only from exit codes and recorded checks. A timeout is not a failure but undecidable. Without a receipt, confirmed never appears.
+
+- Low-risk work that reads one local document such as `docs/api.md` and puts it in a table is recorded `small`. If there is no check command, submit with `finish --did "<표에 실을 원문 행>"` (repeatable). The CLI checks the initial document hash, that the workspace is unchanged, and that each row matches the source, and attaches line numbers to the table. Numbers outside the document or paraphrases are not certified this way.
+- Reading protected data needs a person's approval on the host, separately from passing the tier. It cannot be skipped with `LAZYEL_HEADLESS=1`. Before approval, files are not read and the run's start state is not hashed. If an independent check is not available, do not send the original; ask the user to check masked data in another session. `확인됨` is not given on the grounds that there is no answer or no independent evidence.
+
+- A done-check command is a single command or commands joined only with `&&`. Pipes, `||`, `;`, `&` and a leading `!` are not accepted because they can end a failed command as a pass (if failure is the expected value, use `--expect N`). Commands that always pass (`true`, `test 1 = 1`, `ls` with no arguments) and commands that leave traces outside (push, publish, write requests) are not accepted either. All output is kept in the log. A check that runs over time is stopped together with the processes that command spawned.
+- A receipt is bound to the workspace content at the time of the check (per-file hashes). If you edit files after the check, `lazyel report` sends you back once, and closing without rechecking gives undecidable. The comparison covers every file git tracks plus every untracked file not excluded by `.gitignore`. Folders are not excluded by name (`build`, `dist`, `target` are looked at too). Only what `.gitignore` excludes and `.lazyel` are left out. If it is not a git repository, all files are looked at.
+- A receipt is also bound to the environment the check ran in. When the run is opened, the names and short hashes of environment variables that inject code into runtimes (`NODE_OPTIONS`, `NODE_PATH`, `PYTHONSTARTUP`, `PYTHONPATH`, `LD_PRELOAD`, `DYLD_INSERT_LIBRARIES`, `BASH_ENV` and others, 15 in all) are recorded, and a done check run under a variable that later appeared, changed or disappeared is undecidable even if it passes (`lazyel check` says so on the spot). Rerunning in the original environment clears it. Values are not recorded.
+- If the done check narrows the test files by name (`node --test test/a.test.mjs`) and other tests are reachable via import from files changed since the run was opened, a passing `lazyel check` lists those tests in one line. `lazyel finish` stops once with exit 4 to give you a chance to run those tests, and the report records them under `확인하지 못한 것` (not confirmed) as `영향 시험` (affected tests). If any command does not name test files, such as `node --test` or `npm test`, it does nothing. Because it follows imports with regular expressions (JS, TS, Python), it cannot see dynamic imports or other languages.
+- If a done check that previously failed in the same workspace turns into a pass, the command is run twice more. If all pass, it is confirmed with a notice attached (an install or server outside the workspace may have changed). If any fails, that check is undecidable (`같은 작업 폴더에서 통과와 실패가 섞였다`, "passes and failures mixed in the same workspace"). A pass after editing files is not rerun.
+- If a document written or edited after the run opened (`.md`, `.txt`, `.rst`, `.adoc`) contains backtick identifiers not visible in the code, `lazyel report` sends it back once, and reporting again without fixing records it under `확인하지 못한 것`.
+- For hard document writing, if the method table has a sufficiently measured `test-first`, that method is chosen first. `open` shows a list of the task's explicit items, the headings of a specified template, options and defaults confirmed in specified Python sources, and so on. Reflect this list in `--done`. `finish`/`report` look for missing items in the specified result document and send back the first report (exit 4). Reporting again with items still missing is not confirmed. This check does not judge translation, paraphrase or the meaning of explanations.
+- Multi-angle research in the method table (`lz.auto: table`) issues an audit ID per draft from `stage research --file <결과 문서> --receipt …`. The author passes that ID as the `name` of a new verifier `task`. In OMP without hooks, the launcher must pass the same path as `--session-dir` as `LAZYEL_OMP_SESSION_DIR`. The verifier leaves the audit ID, draft hash and verdict in its final response, and the author collects them with `stage source-audit --audit-id <발급 ID>`. The core matches the parent's spawn call against the child ledger's parent, workspace, real UUID and final response. `PI_SESSION_ID` or a verdict written by the author on the verifier's behalf is not used. If the ledger cannot be read or matched, it is undecidable. In host-hook mode, the separate verifier records the issued ID and `--receipt` directly.
+- If the verifier rejects, or the submitted document falls below the explicit URL/host minimum, revise only once and **re-audit with a new ID**. Changing the document after the audit is not `확인됨`. The core does not call or switch models. Host count is not proof of the number of independent publishers or of citation accuracy.
+- Do not put task text inside quotes on the command line, because the shell runs backticks and `$(…)` in the text first. Pass it with `lazyel open --task-file <파일>` or `lazyel open -` (standard input).
+- Small low-risk work that needs a record can give brief arguments (`--goal`, `--done`, `--scope` etc.) to `lazyel open` together, and after the work finish checking and reporting in one go with `lazyel finish`. The skill starts with `open --plain-small`; when you call `open` directly, opening without that option or giving brief arguments keeps it recorded.
+- The session model uses only the value the host hook saw. You cannot give `lazyel open` a model by hand. If the hook did not see that call, the model is treated as unknown and protected-data runs are not opened.
+- `openai-codex/gpt-6.2-{sol,astra,luna}` are pro, flash and flash-lite respectively. When the protection gate requires pro, only sol among the three passes. Models are not switched automatically, and other versions or unregistered variants are not treated as the same tier.
+- The skill (`skills/lz/SKILL.md`) carries only the usual path, briefly; for rare situations (waiting for an answer, multi-stage, escalation after failure, independent check, hold), the CLI output tells you what to do next at that moment.
+
+When in doubt, stop. If you do not know whether a step that leaves traces outside (push, send, deploy) happened, hold it with `lazyel step "<이름>" --uncertain`; hold quota or rate-limit refusals with `lazyel hold quota --seen "<거절 메시지>"`. Once a hold exists, the run enters the `held` state. The CLI refuses check, step, escalate and verify, and the hooks put commands other than reads and `status`, `report`, `cancel`, `resolve`, as well as file writes, to a person. The only way to release it is `lazyel resolve <단계 ID> [--receipt …]`, done by a person after looking at the owner of that effect (remote repository, recipient, usage screen), and nothing is rerun. A quota hold stays even after that run is closed, and no new `/lz` opens until it is released. No model is called to see whether it went through. Entering the weekly pool remainder (`pool set`) is also approved by a person.
+
+- The floor of the escape line is fixed: if a check cannot be judged, if it is unknown whether an effect happened, or if a limit blocks, stop and report. If it still fails after 2 escalations, report it as failed. `--escape` only adds stop conditions specific to that task in front; it cannot remove the floor.
+- Fallbacks and skips are kept with their reasons in the report's `폴백·생략:` line: unknown model, tier guessed for an element not in the table, unmeasured tail, filling an empty slot with a higher tier, broken config, independent check used instead of a subagent, capability not installed, notches skipped in escalation. The source is the `open` and `escalate` lines in `steps.jsonl`.
+- `lazyel verify-skill init` reads only the workspace's files (`package.json`, `pyproject.toml`, `Makefile`, `Cargo.toml`, `go.mod`, `test/`) and writes a five-part (launch, inspect, operate, evidence, clean up) verification procedure to `.lazyel/verify.md`. It runs nothing. It starts as a draft and becomes run once its inspect command is confirmed in `lazyel check`. `open` shows the inspect command as a brief candidate.
+- Clear work writes up to the brief in one `open --task-file … --goal … --done … --scope …`. `--done` is a related check that should show failure before the change, and `--final-done "node --test"` is an extra regression run only in the final `check`/`finish`. A failure is not turned into confirmed.
+- If `--done` is omitted, the first command under `## 2. 점검` in `verify.md` is suggested. For it to be used automatically, **a person** records the real absolute workspace path and the exact command in `approved-checks.json` in the Lazyel home (e.g. `{"/work/project":["node --test"]}`). A draft in the workspace or a past pass record alone does not approve it. It can be replaced with `--done`, and checks originally forbidden, such as deletion or deploys, are not unlocked by the approval list.
+- A pass with no warnings prints the result, goal, what was done (if any) and receipt path. Read the full report with `lazyel report <실행 ID>`.
+- Playbooks: `open` shows the matching procedure once only for image-prompt requests or explicit body-reflow check requests. Nothing is added for other work. For a playbook with a required check command, `brief` does not accept a brief whose `--done` lacks that command. Exclude a check that does not fit with `--skip-playbook "<이유>"` and leave the reason in the report's `폴백·생략:`. The list and texts are at `lazyel playbook [이름]`, the table in `config/playbooks.json`, the texts in `playbooks/`.
+
+Run records stay in the workspace's `.lazyel/runs/<실행 ID>/` (`brief.md`, `steps.jsonl`, `logs/`, `tree.json`, `report.md`). Evidence files for independent checks go in `.lazyel/evidence/`. Put `.lazyel/` in `.gitignore`. Locks, session markers and config live in `~/.lazyel/` outside the workspace, and hooks block the session from writing there directly.
+
+The classifier sorts the task shape (`small`, `hard`, `split`) by rules (`config/routing.json`) without calling a model. `split` signals (splitting words, `--files` 8 or more) take precedence over `hard` signals (difficulty words, `plan`, `review`, `security`, `long_context` types, high risk, 1,500 characters or more, 5 or more list items). Method selection (`lib/methods.mjs`) reads `config/method-table.json` keyed by shape/role (<shape>/<role>) and picks a method by the rules in `config/methods.json` (`minRuns` 5, +`stageGain` 0.05 per stage, and among those within `margin` 0.05 of the best accuracy, the one with the cheapest median tokens). If the table is empty, it starts with a single default (`start`: `single-flash` for `small`, `single-pro` for `hard` and `split`), and if subagents are off (`lz.workers` is `session` or delegation is forbidden) it falls back to a single-stage method and leaves a `폴백·생략:` line.
+
+Even a short task text is a `hard` signal if the number of explicit conditions, such as `30 rules` or `12개 요구사항` (12 requirements), is at or above the list threshold (5 by default). In `hard`, the brief first sets out how each requirement will be checked. In the current `hard/implement` table, it is `test-first` for a single session and `plan-exec` when multi-stage is allowed. In hard implementation, if the start state had already changed or the check command could not be run, a later pass alone does not make it `확인됨`.
+
+The done gate blocks done claims without receipts. When `report` is called with a result that is not confirmed and the `--did` lines contain pass/fix/done claims (`lib/guards/claims.mjs`), the first call is sent back with exit code 4, and the second call closes it with `[영수증 없음]` (no receipt) appended to the end of each claim line. For `implement` or `mechanical` runs, even if the check passes, if the workspace hash at open and at report are the same the result is `판정불가` (undecidable) and `결과물` (deliverable) is left under `확인하지 못한 것:`. `report` runs `checkExists` and `lintSlop` on the `--did` lines and appends one line, `기계 확인: 존재 N개 중 M개 없음, 슬롭 K건` (machine check: M of N missing, K slop items).
+
+If a figure in the report is not in a check log, the source text matched by the allowed document-read hook is also consulted. The **number and the unit together** must be in a range read from the same document as when the run was opened. Matched numbers are shown with their source path. This matching itself does not replace the done check.
+
+Fixing work (`implement`) runs the done check once at the brief (test first). The baseline is the workspace at the time of `/lz open`, not HEAD. If after that you only added or modified regression tests, those tests are run against the implementation as of opening. If the implementation has already changed, or the test that failed first is changed again, that failure cannot prove completion. If all checks pass from the start, fix the brief with a failing check before the first `check`. The hook shows a `--done` command to a person before an `open` or `brief` containing it.
+
+Even when risk is high, if it is not a protected-data, security or gate role and the done check in the current workspace passes with a receipt, the independent check at report time is skipped outside a one-in-four sample.
+
+## Element tiers
+
+The role sets the tier (flash-lite, flash, pro), and the tier sets the element seated there. When models change, only `config/elements.json` is edited. The family name (`gemini`), the Orchestrator name, the words used to guess tiers and example models are also in this file's `names`. The code holds no model names, and doctor's `model.names` flags element or family names inside code strings as FAIL. The current tier table is provisional.
+
+- Protected data (personal information, secrets, security judgments, anything an add-on declares protected) starts only in a session on a pro element that is in the table and has measurement evidence. It does not start in sessions on unknown elements, unconfirmed elements, or the Orchestrator.
+- If a model name ends with a word other than a thinking level and the tails listed in `tails` of `config/elements.json` (`-preview`, `-flash-lite` etc.), it is taken as not the measured model and treated as unconfirmed.
+- Model names are first normalized to one form: provider prefixes (`google/`, `vertex_ai/` etc.), the `:free` tag, `@date` pins, spaces/underscores and `.0` decimals such as `4.0` are removed and it is lowercased. A parenthesized `(thinking: high)` is read as the thinking level and the parentheses are dropped. Normalization never turns an unconfirmed model into a confirmed one.
+- The version number after the family name may be absent (`gemini-helium-high`; the official API ID has no version). A single element word with neither family name nor version (`neon`) is not read as a model name.
+- Role assignment (owner decision 2026-12-19, measured today): implementation (`implement`), workers and long runs are flash (Gemini Helium) high; simple repetition (`mechanical`) is flash medium; visual generation such as images and UI (`visual_generate`) is flash xhigh. Planning, review, security, protected data (judgments, reports) and the default are pro (Neon) high, and long context and second review are Carbon. low and minimal are not used. The first value of `levels` in `config/routing.json` is the floor for all roles, including add-on roles. The rationale is in `note` in `config/routing.json`.
+- Protected data is not delegated, even if the subagent setting is turned on.
+- `node bin/lazyel stone` shows the gemstone color for each element.
+
+## Bench assignment and self-tests
+
+For each type of work (speech transcription, OCR, image/video content, authenticity, document judgment, log aggregation, coding, visual generation, reports, etc.), the work goes to the top model and level in the measured score table `config/bench-scores.json`. Ties (within that type's margin) go to the faster one. Gate types such as reports and conclusions, final judgments, planning, security and protected data are not moved automatically even if scores change. Models without measurements are not assigned.
+
+- `node bin/lazyel route <추출한 폴더> [--task "…"]`: splits the request into subtasks (the requested work type takes precedence over the file type; file types are identified by magic headers to catch disguised extensions) and shows an assignment preview. It runs nothing, treats inputs as read-only and records only SHA-256. E01 is not opened: give it an extracted folder.
+- `node bin/lazyel feedback <하위 작업 ID> "틀린 점"`: each piece of feedback is a research task (reproduce → classify → hypothesize → experiment → integrity audit). If it does not reproduce, the assignment is not changed and it asks back.
+- Lazyel cannot call models directly, so self-tests are semi-automatic. `node bin/lazyel selftest ocr doc_judgment coding` creates synthetic items and instructions (`PASTE-*.txt`) to paste into Antigravity as-is, and keeps the hidden answers in the Lazyel home. When the results come back, `node bin/lazyel bench ingest <팩 폴더>` grades them and puts only results that pass the evaluation integrity audit into the pending batch. The `/lz-bench` skill that the user types follows the same sequence.
+- The pending batch enters actual assignments only when the apply policy fires (default: next release `lazyel loop apply --release`; opt-in schedule). `lazyel loop status` shows unmeasured models, re-measurements, open tasks, the pending batch and recent changes on one screen, and `lazyel loop publish` creates a numbers-only `bench/<env>-…` branch (no push by default).
+
+Details in [docs/bench-router.md](docs/bench-router.md).
+
+## Value contract (recomputation)
+
+Only output JSON values registered in a contract (JSON) given by the operator are recomputed from the source CSV. This ports the feature of lean Lazyel 2.0 (`lazyel-2v`), and the contract format is the same.
+
+- Choosing: in the workspace, `node bin/lazyel contract use <계약.json>`. It is recorded in the Lazyel home and read from the next hook onward, so Antigravity does not need restarting. The lean edition's environment variables `LAZYEL_SPEC` and `LAZYEL_RECEIPTS` are still read, and take precedence if present.
+- At the start of a conversation (or the first tool call, if there is none), it seals only while the outputs do not yet exist, and at Stop, if values are wrong, it sends back once with a list of files and JSON Pointers. If the contract cannot be used, it shows `값 계약: 검사 안 함` (value contract: not checked) once and does not block. In folders where no contract was chosen, it does nothing.
+- `node bin/lazyel contract check <폴더> [--spec <계약.json>]` is an offline recomputation (confirmed 0 / mismatch 1 / not checked 2). `contract status` and doctor's `contract` item show the state.
+
+Details in [docs/value-contract.md](docs/value-contract.md).
+
+## Safe defaults
+
+| Default | Can it be changed? |
+|---|---|
+| One run at a time. Only work a person started with `/lz` is opened. Any other start makes the host ask a person | No |
+| Zero subagents | `lz.workers` to `one` or `parallel` (cap 3) |
+| Table-driven automatic worker raise off (`lz.auto: off`) | `lz.auto` to `table` (cap 3 per run; still 0 for protected data) |
+| During `/lz`, a single file-tool write is capped at 24,000 B and 250 lines; anything larger is refused and must be split (antigravity-cli #1255) | `bytes` (min 1,000) and `lines` (min 20) of `lz.writeChunk` |
+| Heavy work asks once | `lz.ask` to `always`, stricter only |
+| Plan step off. When on, the run submits a plan with `lazyel plan --step "…"`, and until a person approves `lazyel plan approve` on the host, hooks refuse file writes and put non-read commands to a person. `check` does not run either. Revising and resubmitting the plan removes the approval. With `LAZYEL_HEADLESS=1`, it records the default proceed and leaves it in the report | `--plan` on `open`/`brief`, or `lz.plan` to `risky` (high risk and `hard`/`split`) or `always` |
+| At most 2 escalations, only after failure | No |
+| Cron, timers, automatic retries, automatic updates, `agy` wrappers | No code for them. Bench assignment's `schedule` apply (opt-in) also has no daemon; the first `lazyel` command run after the set time merely applies the pending batch |
+| If the weekly pool is below the stop threshold, it stops. It does not fall back to a lower model | Threshold is `quota.thresholds.stopBelowPercent` |
+| Deletion guard. Only commands read to the end pass. Deletions of drives, home, or outside the workspace are refused. What cannot be read to the end (command substitution, process substitution, `$'…'`, commands invoked via variables, `eval`, interpreter one-liners, PowerShell expressions and .NET calls, encoded commands) is put to a person, and refused if the line points at home, root or a protected folder | No. Also runs outside `/lz` |
+| Run records (`.lazyel/runs`) and the Lazyel home are written only by `lazyel` commands | No |
+| Ordinary forms put to a person: interpreter one-liners (`node -e`, `python3 -c`), command substitution `$(…)`, process substitution `<(…)`, `$'…'`, commands invoked via variables, deletions without a target. Refused forms: such lines that also point at home, root or a protected folder. Commit and PR text passed via `git commit -F -` (standard input) or `$(cat <<'EOF' … EOF)` is not caught by the text check | No. Also runs outside `/lz` |
+| Custom agents forbidden. Four doors are watched: the `define_subagent` and `manage_subagents` tools, `agy --agent` (even after `xargs` or `find -exec`, or inside `bash -c`), and writing definition files into `.agents/agents/` and the plugin `agents/` folder. Refused during /lz, put to a person outside it (antigravity-cli #1890 4x quota, #1597 suspected suspension). doctor's `agents.custom` is FAIL if this copy ships an agent or a skill/rule names one, and `hooks.routes` is FAIL if a tool the guard watches is missing from the matcher in `hooks.json`. The agent name chosen by `invoke_subagent` is not seen [unverified: argument name] | No |
+| Repeat guard. During /lz, trying to run the same command a third time with no file changes is put to a person | No |
+
+The config file is `~/.lazyel/config.json`. If the file is broken or has unknown keys, it is ignored entirely, the strict defaults are used and the protection gate is closed. `doctor` reports it. UTF-8 with a BOM added by Notepad and UTF-16 (with BOM) are read.
+
+All weekly pool figures are assumed values and are shown as such. Enter the remainder yourself with `node bin/lazyel pool set <잔량%>` after looking at the usage screen.
+
+## Add-ons
+
+Lazyel reads only `lazyel.addon.json` in sibling folders. It does not load add-on code, install anything or use the network. The contract is in `contract/README.md`.
+
+### Human-written scenarios
+
+In a `scenario` code block in `.lazyel/scenarios/*.md`, write `expect OK` on the line after `run node smoke.mjs`. `expect-fact` allows synonymous phrasings of supported facts. For the web the order is `url http://127.0.0.1:포트/` → `click #버튼` → `text 기대문구`. Only an installed Playwright is used, headless; without a browser the result is undecided.
+
+After a person compares the pin and content shown by `lazyel scenario run --json`, put `{"approvals":[{"workspace":"작업 폴더 절대 경로","pin":"검토한 해시"}]}` in `scenario-approvals.json` in the Lazyel home outside the workspace. The approved project CLI runs with local user permissions. Changing the scenario requires approval again. If scenarios exist, they are replayed as a final check **in addition to** the brief's existing check commands. If there are none, there is no extra check.
+
+### Repeated-procedure suggestions
+
+`lazyel distill --json` finds the check-command sequences of 3 or more distinct runs in this workspace that were closed after verification, and only displays the content and usage of `scripts/lz-*.sh`. Old receipts not bound to a workspace and run ID are not used. It does not rerun commands or reuse past approvals. Only when a person has reviewed the suggestion and approved its fingerprint in `distill-approvals.json` in the external Lazyel home, in the same format as scenarios, does `lazyel distill --save <지문>` save a new file. Existing files are not overwritten.
+
+### Safe refactoring (opt-in)
+
+For refactors and migrations, give `open` or `brief` a repeatable `--golden "node main.mjs A"`. Or list local Node entry points, one per line, in a single `golden` code block in `.lazyel/golden.md`. Expose function calls through a small CLI wrapper. A person registers only trusted commands under the workspace key of `approved-checks.json` in the external Lazyel home. The commands actually run project code, so they do not replace isolation tools.
+
+At start and at completion, the bytes for the same inputs are compared. Use `refactor update <지문>` only after a person has reviewed the change fingerprint from `refactor compare` and pinned it in the home's `refactor-approvals.json` as `{"approvals":[{"workspace":"절대 경로","pin":"변경 지문"}]}`. The existing baseline is preserved. Only up to two files by default are changed since the last green check (`lz.refactorRadius` 1–16). If changed files cannot be checked through the shell, use the file-editing tool. The counts of functions, duplicates and unreferenced exports in the receipt are static estimates. External consumers and who made changes are not estimated.
+
+`lazyel refactor preview --snapshot <편집표>` only previews locations. If the source text has moved, is duplicated or has changed, it is not applied automatically.
+
+## Development
+
+The CLI below can be checked with local synthetic files. `commit-msg` needs a closed run, and `local-review` needs a separately configured local reviewer. `vaccinate` requires a real TAP containing a single supported failure. Antigravity input-box commands (`/lz`, `/btw`, `/compact`, `/clear`, `/model`) and the plugin loading and permission screens are outside the scope of these CLI tests.
+
+```
+node bin/lazyel lint <파일>   # 글의 존재 여부·슬롭·구조 검사
+node bin/lazyel cover --source <원본> --target <결과>   # 원본의 표 행·목록 항목이 결과에 다 있는지
+node bin/lazyel failures      # 지난 실행에서 같은 지문으로 되풀이된 실패
+node bin/lazyel failures --repairs repairs.json   # 최신 실패의 경계·같은 전제 반복·다음 행동
+node bin/lazyel excerpt build.log [--grep "<정규식>"]   # 긴 출력의 실패·끝·질문 구간과 생략량만
+node bin/lazyel playbook [이름]  # 일 종류별 길잡이
+node bin/lazyel prompt-lint <파일>   # 이미지 프롬프트 규칙 검사
+node bin/lazyel open "CSV 내보내기" --artifact export.csv --source input.csv --id order_id --amount total
+node bin/lazyel quality report --artifact report.md --source approved-facts.md
+node bin/lazyel vaccinate incident.tap --test test/limit.test.mjs
+node bin/lazyel local-review summary --artifact report.md   # verify·slop도 가능
+node bin/lazyel impact [<파일>...] [--base <ref>]   # 바뀐 파일에 닿는 시험 파일
+node bin/lazyel stats [--json]   # 닫힌 실행의 결과와, 보고를 되돌린 관문마다 고쳐서 닫힌 횟수 (비용은 세지 않는다)
+node bin/lazyel commit-msg [실행 ID]   # 닫힌 실행의 목표·한 일·완료 확인 영수증으로 지은 커밋 글 초안
+node bin/lazyel methods       # 방식 선택 규칙과 측정된 표
+node bin/lazyel methods --ledger ledger.json  # 기존 시도의 분모·비용·발동 감사 (새 실행 없음)
+node --test                   # 전체 시험
+node bin/lazyel doctor        # 오프라인 점검
+node bin/lazyel budget        # 상시 문맥 바이트
+```
+
+The `methods --ledger` input is JSON `{tasks: [과제ID], methods: [{name, cache, feature, attempts}]}`. Each attempt has `task`, `status` (`accepted`/`failed`/`skipped`), `tokens` (`null` if unmetered) and `receipt` (the observation ID of that trigger, `null` if none). If `hold` in the result is not empty, no ranking is made with these costs. Failure costs are summed too. If there are no acceptances or run tokens are missing, cost per acceptance is `null`. The ledger fingerprint only identifies the input version; it does not prove the authenticity of observations or external payments.
+
+`report --criteria handoff.json` only matches handoff evidence without closing the run. The ledger specifies `tree`, `environment`, each criterion's `id`, `artifact`, `kind`, `check`, `input`, and `observations` as `{file,sha256}`. Each referenced observation file records `artifactSha256` and `outcome` (`pass`/`fail`) for the same tree, environment, artifact, check and input. It attaches to a criterion only if it also matches the current artifact version. Old versions, indirect evidence and conflicting observations are unconfirmed. `finish --criteria handoff.json` requires this table in addition to the usual done check, and does not close the run if anything is unconfirmed or failed. The table itself neither runs checks nor authenticates the source of observations.
+
+`refactor preview --snapshot change.json` checks, from `{file,readSha256,before,after}`, the whole file's previous SHA-256 against the current bytes, and that the full line block to replace is unique. Only when they match does it output the line range and a fingerprint of the proposed result. If the version is the same but the full line block is absent, it is `absent`; if there are two or more, `ambiguous`. Because another writer could replace the file right after it is read, it does not write the original. `applied:false` is not an apply receipt.
+
+`excerpt build.log` scans the whole file from disk and returns only the tail lines, the first/last failure lines and the surroundings of `--grep` matches within `--max-bytes` (default 4,096 B). It also outputs the source fingerprint, total/returned/omitted bytes and the omitted line ranges. Even with no failure marker, the verdict is `no-failure-marker`, not a pass. If it went over the read limit (200 KiB) and could not read the end, and there is no failure in the earlier part, it is `undetermined`.
+
+`failures --repairs repairs.json` determines, from `{id,premise,exit,log,control?:{exit,log}}` in `attempts[]`, which boundary the latest attempt broke. A permission or limit refusal in the log or control log is `permission`→`halt` (no probing, no retry); exit 126/127 or a control failure on a normal target with the same runner is `runner`→`fix-runner`; a passing control is `product`. When the same premise, same failure fingerprint and same boundary occur twice, `product` becomes `change-premise`, and without a control it is `discriminate`, telling you to run a control check before the third repair. The same message at a different boundary is not counted as a repeat.
+
+Giving `--artifact` adds that check command to the existing `--done`. CSV checks per-ID amounts and totals; reports and video plans check source lists/tables, figures and slop; research additionally checks a minimum of cited URLs/hosts; image prompts check the `prompt-lint` rules. It fails if the whole source cannot be read or there are no facts to match. Sentence agreement judgment is limited to supported unit, subject and period expressions. Citation counts do not prove the content or the authenticity of sources, and passing the check is not approval for external publication.
+
+`vaccinate` does not execute instructions in logs. It reproduces a single Node TAP error (value mismatch, expected refusal missing) as a real regression test and puts `node --test --test-reporter=tap test/limit.test.mjs` into the brief. The order is `check` failure → record the failure with `vaccinate` → fix the implementation → `check` passes on the same test → `vaccinate`. Weakening the test or making a different test pass produces no draft. `.lazyel/rules/v-<id>.md` is guidance only. Only after a person reviews it is it pinned in `vaccine-approvals.json` in the Lazyel home as `{"approvals":[<출력된 approval 객체>]}`. If the same test and failure are confirmed again in the same workspace, the approved rule outputs `recurrence` (exit 1). Unknown logs are not promoted.
+
+`mutate` checks whether tests catch a real defect. Use it like `node bin/lazyel mutate --file src/add.mjs --find "a+b" --replace "a-b" --check keep="node --test test/add.test.mjs" --check new="node --test test/new.test.mjs" --expect-fail "strictly equal" --require keep`. It copies the workspace to a disposable copy (excluding `.git` and `.lazyel`), first confirms all checks pass before the change, changes exactly one unique location, then sorts each check into `caught` (non-zero exit + expected failure text), `missed` or `other-failure`. A mutation that breaks syntax, or a copy that is red from the start, is undecidable (exit 4). It compares the restored hash with the original and then deletes the copy. If all `--require` checks are `caught`, exit 0; with no `--require`, 0 if any one is `caught`. This is detection power against one mutation, not proof that the test suite as a whole is sufficient.
+
+`companions/lazyel-local` is an optional sibling plugin installed separately. The core does not open sockets or run the companion plugin. Only when the operator has prepared an already-installed local model and keys, write for example `{"lz":{"localReview":{"endpoint":"http://127.0.0.1:11434/v1","model":"local-reader"}}}` in `config.json` in the Lazyel home. Services that relay outside are not supported. The core uses only the public Ed25519 key `local-review-public.pem`, and only the companion plugin reads `local-review-private.pem` (0600) in the home outside the workspace. Keys and models are not installed automatically.
+
+`local-review verify --artifact <파일>` creates `local-review/request.json` for the open run. After the operator calls the sibling plugin's `node bin/review.mjs <작업폴더> <실행ID>`, the same core command checks `response.json`. Only if the signature, model, request ID and current data fingerprint match does it count as local review evidence. Without a response, use the existing human and deterministic checks. `summary` and `slop` are advice, not publication approval or proof of completion. Companion plugin check: `node companions/lazyel-local/bin/doctor.mjs`.
+
+The top acceptance criterion is "clean install → one successful `/lz`" (acceptance criterion 0 in `bench/README.md`). It is looked at in two halves.
+
+- Offline: `node --test test/install.test.mjs`. It copies only the files to be committed into a fresh plugin folder, checks doctor FAIL 0 in an empty Lazyel home, calls the hooks first the way the host would, and checks that verify-skill init → open → brief → check → report via the CLI ends in `결과: 확인됨` (result: confirmed), and that doctor's `hooks.fired` is then PASS.
+- Inside the host (done by a person): ① put a fresh copy in the plugin folder of an empty profile and start without `~/.lazyel` ② `doctor` FAIL 0 (`hooks.fired` WARN is expected) ③ once, in a new conversation, `/lz README의 오타 하나를 고치고 확인 명령으로 확인해 줘` (fix one typo in the README and confirm with the check command) ④ the report is `결과: 확인됨`, the receipt has exit 0, and `hooks.fired` in a rerun `doctor` is PASS. If any of these fails, no paired comparison is done that day. This has not been done even once yet [unverified].
+
+- When a failure of the same shape occurs twice, block it structurally and write it up in `docs/decisions/` (failure type, layer that handles it, test that catches it). `test/decisions.test.mjs` checks that the test exists.
+
+- Always-on rules and their rationale: `rules/AGENTS.md`, `docs/rules.md`
+- Paired comparison kit against lazyneon: `bench/README.md`
+- Goal (optimal per-task combination orchestration, owner's instruction 2026-12-09): `docs/ORCHESTRATION-GOAL.md`, harness survey brief `docs/HARNESS-SURVEY-BRIEF.md`
+- Table re-judging previously dropped features (2026-12-12): `docs/DROPPED-REVIEW-1212.md`
+
+No license has been chosen yet. This is a private repository.
+
+The default `npm test` and CI use synthetic hard-r7, verdict-s120 and Mac fixtures instead of the external corpus, and verify the browser adapter's judgment and cleanup flow without a real browser. To also check the original external files and real Chromium clicks, run `node scripts/test-live.mjs` in a separate environment prepared with that data, Playwright and Chromium. The substitute tests do not mean the original corpus or real rendering passes.
