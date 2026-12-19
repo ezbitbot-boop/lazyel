@@ -309,4 +309,4 @@ node bin/lazyel budget        # 상시 문맥 바이트
 
 ## 라이선스
 
-MIT. [LICENSE](LICENSE) 참고. 저장소는 비공개다.
+MIT. [LICENSE](LICENSE) 참고.

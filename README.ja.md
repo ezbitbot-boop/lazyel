@@ -311,6 +311,8 @@ node bin/lazyel budget        # 상시 문맥 바이트
 - 目標（作業ごとに最適な組み合わせのオーケストレーション、2026-12-09 オーナー指示）: `docs/ORCHESTRATION-GOAL.md`、ハーネス調査ブリーフ `docs/HARNESS-SURVEY-BRIEF.md`
 - 外した機能を再判定した表（2026-12-12）: `docs/DROPPED-REVIEW-1212.md`
 
-ライセンスはまだ決めていない。非公開リポジトリである。
-
 デフォルトの `npm test` と CI は外部コーパスの代わりに合成の hard-r7・verdict-s120・Mac フィクスチャを使い、実際のブラウザなしでブラウザアダプタの判定・後始末の流れを検証する。元の外部ファイルと実際の Chromium のクリックまで確認するには、該当資料・Playwright・Chromium を用意した別環境で `node scripts/test-live.mjs` を実行する。代替テストは、元のコーパスや実際のレンダリングの通過を意味しない。
+
+## ライセンス
+
+MIT。[LICENSE](LICENSE) を参照。

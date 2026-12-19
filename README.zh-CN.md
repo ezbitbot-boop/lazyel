@@ -306,6 +306,8 @@ node bin/lazyel budget        # 상시 문맥 바이트
 - 目标（按任务编排最优组合，2026-12-09 主人指示）：`docs/ORCHESTRATION-GOAL.md`，工具框架调查简报 `docs/HARNESS-SURVEY-BRIEF.md`
 - 重新判定已去除功能的表（2026-12-12）：`docs/DROPPED-REVIEW-1212.md`
 
-许可证尚未确定。这是私有仓库。
-
 默认的 `npm test` 和 CI 使用合成的 hard-r7、verdict-s120、Mac 夹具代替外部语料，在没有真实浏览器的情况下验证浏览器适配器的判定与清理流程。若要确认原始外部文件和真实 Chromium 点击，在准备好相应资料、Playwright、Chromium 的独立环境中运行 `node scripts/test-live.mjs`。替代测试并不意味着原始语料或真实渲染已通过。
+
+## 许可证
+
+MIT。见 [LICENSE](LICENSE)。
