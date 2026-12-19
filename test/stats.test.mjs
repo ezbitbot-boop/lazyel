@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { gateStats, statsLines } from '../lib/stats.mjs';
-import { checkRun, openRun, reportRun, writeBrief } from '../lib/run.mjs';
+import { cancelRun, checkRun, openRun, reportRun, writeBrief } from '../lib/run.mjs';
 import { context, fakeExec, sandbox } from '../fixtures/kit.mjs';
 
 const BRIEF = { goal: '테스트가 통과한다', done: [{ cmd: 'node --test', expect: 0 }], scope: 'src/' };
@@ -35,6 +35,19 @@ test('stats counts how each closed run ended and, per gate, how many returned re
   assert.match(text, /닫힌 실행 3개: 확인됨 1, 실패 2/);
   assert.match(text, /영수증 없는 주장: 되돌림 2번 중 1번 고쳐서 닫음/);
   assert.match(text, /비용은 세지 않는다/);
+});
+
+test('cancelling after a returned report does not count as correcting it', (t) => {
+  const box = sandbox(t);
+  const ctx = context(box, { exec: fakeExec([FAIL]) });
+  openRun(ctx, { task: '실패하는 테스트를 고쳐 줘' });
+  writeBrief(ctx, BRIEF);
+  checkRun(ctx);
+  assert.equal(reportRun(ctx, { did: ['파서를 고쳤다'] }).status, 'unbacked');
+  cancelRun(ctx);
+  const stats = gateStats(box.workspace);
+  assert.deepEqual(stats.outcomes, { cancelled: 1 });
+  assert.deepEqual(stats.gates.claims, { returned: 1, corrected: 0 });
 });
 
 test('a flaky verdict and a same-tree rerun are counted; an open run is not', (t) => {

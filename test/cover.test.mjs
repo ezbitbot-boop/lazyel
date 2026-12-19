@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { linkSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { coverAudit, sourceItems } from '../lib/guards/cover.mjs';
 import { ROOT, sandbox } from '../fixtures/kit.mjs';
@@ -27,6 +27,23 @@ test('source items are table rows (not the header) and list items, keyed by thei
   assert.deepEqual(sourceItems(SOURCE).map((i) => [i.line, i.kind, i.key]), [
     [5, 'row', 'H01'], [6, 'row', 'H02'], [8, 'item', 'retry'], [9, 'item', 'backoff'], [10, 'item', 'jitter'],
   ]);
+});
+
+test('cover refuses the source itself even among other targets or under another name', (t) => {
+  const { workspace, home } = sandbox(t);
+  writeFileSync(join(workspace, 'plan.md'), '- H01\n- H02\n');
+  writeFileSync(join(workspace, 'partial.md'), 'H01');
+  linkSync(join(workspace, 'plan.md'), join(workspace, 'alias.md'));
+  const run = (...args) => spawnSync(process.execPath, [join(ROOT, 'bin/lazyel'), 'cover',
+    '--source', 'plan.md', '--target', 'partial.md', ...args], {
+    cwd: workspace, encoding: 'utf8', env: { ...process.env, LAZYEL_HOME: home },
+  });
+  assert.equal(run().status, 1);
+  for (const target of ['./plan.md', 'alias.md']) {
+    const result = run('--target', target);
+    assert.equal(result.status, 2, result.stdout);
+    assert.match(result.stdout, /원본과 같은 파일/);
+  }
 });
 
 test('every source item is looked for in the targets; the CLI refuses to run without a source', (t) => {

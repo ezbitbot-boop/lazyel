@@ -142,6 +142,15 @@ const OLD_SHIPPED = {
 };
 const lookup = (name, table) => `function ${name}(...args){const t=new Map(JSON.parse(${JSON.stringify(JSON.stringify(table.map(([input, expected]) => [JSON.stringify(name === 'topKFrequent' ? input : [input]), expected])))}));const k=JSON.stringify(args);return t.has(k)?t.get(k):null;}`;
 
+test('B5: distinct seeds no longer share a short topKFrequent L3 input', () => {
+  // Both seeds used to produce topKFrequent(['yak', 'yak'], 3), worth 1 of 5 points.
+  const [hidden] = codingItems('00000000000000000000000000000044:coding', 3);
+  const [guessed] = codingItems('st-20261219-0900-0044:coding', 3);
+  const table = guessed.answer.tests.filter(([input]) => Array.isArray(input));
+  assert.equal(hidden.answer.name, 'topKFrequent');
+  assert.equal(gradeItem(hidden, lookup(hidden.answer.name, table)).points, 0);
+});
+
 test('B5: the lookup-table attack (expected outputs from the plugin source) scores ~0 on fresh secret seeds', (t) => {
   // Nothing to build the table from: the shipped generator holds no test input or expected value.
   const source = readFileSync(join(ROOT, 'lib', 'bench-synth.mjs'), 'utf8');

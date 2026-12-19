@@ -60,6 +60,22 @@ test('research cites the requested number of hosts; a plan is checked against it
   assert.notEqual((await cli('quality','image-prompt','--artifact','report.md')).code,0);
 });
 
+test('research does not count Korean particles after Markdown links as distinct hosts', async t=>{
+  const box=sandbox(t), env={LAZYEL_HOME:box.home,LAZYEL_HEADLESS:'1'};
+  const cli=async (...args)=>{let text='';const code=await main(args,{cwd:box.workspace,env,stdout:{write(s){text+=s;}}});return {code,text};};
+  writeFileSync(`${box.workspace}/spec.md`,'- 기준 문서\n');
+  const open=await cli('open','출처 조사: 출처 2개, 호스트 2곳','--artifact','report.md','--source','spec.md');
+  assert.equal(open.code,0,open.text);
+  const quality=async host=>{
+    writeFileSync(`${box.workspace}/report.md`,`- 기준 문서\n[원문](https://a.test)과 [자료](https://${host})를 참고했다.\n`);
+    const {code,text}=await cli('quality','research','--source','spec.md','--artifact','report.md');
+    const {urls,hosts}=JSON.parse(text).checks;
+    return {code,urls,hosts};
+  };
+  assert.deepEqual(await quality('a.test'),{code:1,urls:1,hosts:1});
+  assert.deepEqual(await quality('b.test'),{code:0,urls:2,hosts:2});
+});
+
 test('default image artifact check satisfies the named playbook without opting out', async t=>{
   const box=sandbox(t);let text='';
   const code=await main(['open','이미지 프롬프트를 작성해','--artifact','prompt.md'],{cwd:box.workspace,env:{LAZYEL_HOME:box.home,LAZYEL_HEADLESS:'1'},stdout:{write(s){text+=s;}}});

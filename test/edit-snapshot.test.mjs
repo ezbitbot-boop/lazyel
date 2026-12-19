@@ -25,6 +25,18 @@ test('matching multiline bytes produce a precise preview, not an applied edit', 
   const r=inspect(); assert.equal(r.status,'preview'); assert.deepEqual(r.range,{startLine:2,endLine:3});
   assert.equal(r.proposedSha256,sha256('é\nA\nB\nc\n')); assert.equal(r.applied,false); assert.equal(readFileSync(target,'utf8'),'é\na\nb\nc\n');
 });
+test('preview recognizes a CRLF boundary and counts both line endings for uniqueness', t=>{
+  const original='first\r\nanchor\r\nlast\r\n';
+  const {target,inspect}=setup(t,original,'anchor','changed');
+  const r=inspect();
+  assert.equal(r.status,'preview');
+  assert.deepEqual(r.range,{startLine:2,endLine:2});
+  assert.equal(r.proposedSha256,sha256('first\r\nchanged\r\nlast\r\n'));
+  assert.equal(readFileSync(target,'utf8'),original);
+  const repeated=setup(t,'anchor\r\nanchor\n','anchor','changed').inspect();
+  assert.equal(repeated.status,'ambiguous');
+  assert.equal(repeated.proposedSha256,null);
+});
 test('two exact anchors cannot be disambiguated by a guessed line', t=>{
   const {inspect}=setup(t,'a\nanchor\nb\nanchor\n','anchor','changed');
   const r=inspect(); assert.equal(r.status,'ambiguous'); assert.equal(r.range,null);
