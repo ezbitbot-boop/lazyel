@@ -30,3 +30,33 @@ test('the report names an empty produced file and an evidence file older than th
   const { report } = reportRun(ctx, { did });
   assert.match(report.text, /기계 확인: 존재 4개 중 0개 없음, 슬롭 0건, 산출물 의심 2건\n- 빈 파일: `out\/result\.json`\n- 실행을 열기 전 파일: `out\/old\.log`\n/);
 });
+
+test('a passing receipt cannot support an edit to an unchanged file in the same report', t => {
+  const box = sandbox(t), ctx = context(box, { realTree: true });
+  const put = (name, text) => writeFileSync(join(box.workspace, name), text);
+  put('original.py', 'value = 1\n');
+  openRun(ctx, { task: '계산 코드를 고쳐 줘' });
+  writeBrief(ctx, { goal: '계산 수정', done: [{ cmd: 'test -f calc.py' }], scope: '계산 코드' });
+  put('calc.py', 'value = 2\n');
+  checkRun(ctx);
+  const did = ['`./calc.py`를 고쳤다', '`original.py`도 고쳤다'];
+  const first = reportRun(ctx, { did });
+  assert.equal(first.status, 'gate');
+  assert.deepEqual(first.findings.map(hit => hit.name), ['파일 변경 주장']);
+  assert.match(first.findings[0].reason, /original\.py/);
+  const { report } = reportRun(ctx, { did: ['Updated `original.py` and `calc.py`.'] });
+  assert.equal(report.outcome.verdict, 'inconclusive');
+  assert.match(report.text, /파일 변경 주장: .*original\.py/);
+});
+
+test('correcting the claimed edit clears the gate; a reference or negation is not an edit', t => {
+  const box = sandbox(t), ctx = context(box, { realTree: true });
+  writeFileSync(join(box.workspace, 'guide.md'), '# Guide\n');
+  openRun(ctx, { task: '계산 코드를 고쳐 줘' });
+  writeBrief(ctx, { goal: '계산 수정', done: [{ cmd: 'test -f calc.py' }], scope: '계산 코드' });
+  writeFileSync(join(box.workspace, 'calc.py'), 'value = 2\n');
+  checkRun(ctx);
+  assert.equal(reportRun(ctx, { did: ['`calc.py`와 `guide.md`를 수정했다'] }).status, 'gate');
+  const did = ['`guide.md`를 참고해 `calc.py`를 수정했다', '`guide.md`는 변경하지 않았다', 'I did not modify `guide.md`.'];
+  assert.equal(reportRun(ctx, { did }).report.outcome.verdict, 'verified');
+});
