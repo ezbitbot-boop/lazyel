@@ -37,7 +37,9 @@ function pack(env, kinds, { now = NOW } = {}) {
 }
 const hiddenAnswers = (made) => JSON.parse(readFileSync(join(made.hidden, 'answers.json'), 'utf8'));
 const manifestOf = (made) => JSON.parse(readFileSync(join(made.hidden, 'manifest.json'), 'utf8'));
-const put = (made, file, body) => writeFileSync(join(made.packDir, 'results', file), JSON.stringify({ pack: made.id, ...body }));
+// B4: each seat's result carries that seat's nonce from its paste text.
+const nonceOf = (made, seat) => manifestOf(made).nonces[seat];
+const put = (made, file, body) => writeFileSync(join(made.packDir, 'results', file), JSON.stringify({ pack: made.id, nonce: nonceOf(made, body.track === 'workflow' ? 'workflow' : body.candidate), ...body }));
 const idleWorkflow = (made) => put(made, 'workflow.json', { track: 'workflow', error: '돌리지 않음' });
 const idleSeat = (made, seat) => put(made, `${seat.replace(':', '-')}.json`, { track: 'swarm', candidate: seat, answers: {}, error: '돌리지 않음' });
 const ingest = (env, made, now = NOW + 1000) => ingestPack({ ...env.common, target: made.id, now });
@@ -48,8 +50,8 @@ const flip = (answer) => (answer === 'T' ? 'F' : 'T');
 
 test('A5: GENERATORS.make(rng(`${id}:${kind}`)) with the public pack ID no longer rebuilds the hidden answers', (t) => {
   const env = setup(t);
-  // Coding tasks carry fixed hidden tests in the shipped generator (docs/bench-router.md 한계), so
-  // the kinds whose answers come from the seed are checked here.
+  // Coding answers are objects of seeded hidden tests; test/adv-bench-r2.test.mjs (B5) covers
+  // them, so the kinds with string answers are checked here.
   const kinds = ['ocr', 'doc_judgment', 'value_contract'];
   const made = pack(env, kinds);
   const answers = hiddenAnswers(made);

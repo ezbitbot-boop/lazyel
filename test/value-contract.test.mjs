@@ -418,3 +418,63 @@ test('A4: an output edited after the 확인 receipt shows 바뀜; a forged 확�
   assert.equal(forged.status, '바뀜');
   assert.match(forged.note, /지금 재계산은 불일치/);
 });
+
+// B1 (R2-2): `contract use` pins the contract bytes; replacing the original file changes nothing.
+test('B1: a contract swapped after use is not sealed or believed; the pinned copy decides', (t) => {
+  const f = kit(t);
+  const none = f.baseEnv;
+  assert.equal(f.cli('use', f.spec).status, 0);
+  const selected = JSON.parse(readFileSync(join(f.box.home, 'contract', 'selected.json'), 'utf8')).workspaces[f.root];
+  assert.match(selected.sha256, /^[a-f0-9]{64}$/u);
+  const pinned = join(f.box.home, 'contract', 'specs', `${selected.sha256}.json`);
+  assert.equal(digest(readFileSync(pinned)), selected.sha256);
+  // Breaker: cp evil-contract.json over the selected path; same runId and sources, a proof that
+  // always equals the wrong value.
+  const evil = structuredClone(f.manifest);
+  evil.batch[0].spec.proof[output][pointer] = ['label', ['choose', ['eq', ['cell', 'input.csv', 4, 'status'], 'zz'], 'yes', 'yes']];
+  f.write(f.spec, evil);
+  assert.equal(lastLine(f.event('SessionStart', {}, none, 'B').body), SEALED);
+  f.submit('yes');
+  f.put('report.md', 'done');
+  assert.equal(f.event('Stop', {}, none, 'B').body.decision, 'continue', 'the pinned contract still says yes is wrong');
+  const status = JSON.parse(f.cli('status', '--json').out);
+  assert.equal(status.pinnedSha256, selected.sha256);
+  assert.notEqual(status.sealed[0].status, '확인');
+  assert.match(status.originalChanged, /계약이 use 이후 바뀜/);
+  assert.match(f.cli('status').out, /주의: 계약이 use 이후 바뀜/);
+  assert.equal(f.cli('check', f.root).status, 1, 'check without --spec uses the pinned copy');
+  // A tampered pinned copy is refused, never read as the contract.
+  writeFileSync(pinned, JSON.stringify(evil));
+  const tampered = JSON.parse(f.cli('status', '--json').out);
+  assert.equal(tampered.status, OFF);
+  assert.match(tampered.reason, /고정한 계약 사본이 기록과 다르다/);
+  assert.equal(f.cli('check', f.root).status, 2);
+});
+
+test('B1: a selection recorded without a pin is 검사 안 함, and a forged seal sha never yields 확인', (t) => {
+  const f = kit(t);
+  const none = f.baseEnv;
+  assert.equal(f.cli('use', f.spec).status, 0);
+  const file = join(f.box.home, 'contract', 'selected.json');
+  const data = JSON.parse(readFileSync(file, 'utf8'));
+  const { sha256 } = data.workspaces[f.root];
+  delete data.workspaces[f.root].sha256;
+  writeFileSync(file, JSON.stringify(data));
+  const unpinned = JSON.parse(f.cli('status', '--json').out);
+  assert.equal(unpinned.status, OFF);
+  assert.match(unpinned.reason, /고정되지 않았다/);
+  assert.equal(lastLine(f.event('SessionStart', {}, none).body), `값 계약: ${OFF}`);
+  data.workspaces[f.root].sha256 = sha256;
+  writeFileSync(file, JSON.stringify(data));
+  assert.equal(lastLine(f.event('SessionStart', {}, none, 'C').body), SEALED);
+  // Same-conversation variant: the .seal is rewritten to another contract's sha.
+  const receipts = join(f.box.home, 'contract', 'receipts');
+  const seal = readdirSync(receipts).find((name) => name.endsWith('.seal'));
+  const state = JSON.parse(readFileSync(join(receipts, seal), 'utf8'));
+  writeFileSync(join(receipts, seal), JSON.stringify({ ...state, seal: 'f'.repeat(64) }));
+  f.submit('yes');
+  f.put('report.md', 'done');
+  assert.deepEqual(f.event('Stop', {}, none, 'C').body, {});
+  assert.notEqual(f.receipt(receipts).status, '확인');
+  assert.notEqual(JSON.parse(f.cli('status', '--json').out).sealed[0].status, '확인');
+});

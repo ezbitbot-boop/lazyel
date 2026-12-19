@@ -135,11 +135,13 @@ test('without scores for this env the pick falls back to all envs and says so', 
 // after every seat has reported.
 function solvedPack(env, kinds, { now = NOW, swarm = ['helium:high', 'neon:high'], data = null } = {}) {
   const made = createPack({ ...env.common, kinds, out: join(env.box.dir, `pack-${now}`), now, env: ENV, exists: ALL, swarmCandidates: swarm, data });
-  writeFileSync(join(made.packDir, 'results', 'workflow.json'), JSON.stringify({ pack: made.id, track: 'workflow', error: '돌리지 않음' }));
+  writeFileSync(join(made.packDir, 'results', 'workflow.json'), JSON.stringify({ pack: made.id, nonce: nonceOf(made, 'workflow'), track: 'workflow', error: '돌리지 않음' }));
   return made;
 }
 const answersOf = (made) => JSON.parse(readFileSync(join(made.hidden, 'answers.json'), 'utf8'));
-const put = (made, file, body) => writeFileSync(join(made.packDir, 'results', file), JSON.stringify({ pack: made.id, track: 'swarm', error: null, ...body }));
+// B4: a seat's result carries that seat's nonce from its paste text.
+const nonceOf = (made, seat) => JSON.parse(readFileSync(join(made.hidden, 'manifest.json'), 'utf8')).nonces[seat];
+const put = (made, file, body) => writeFileSync(join(made.packDir, 'results', file), JSON.stringify({ pack: made.id, nonce: nonceOf(made, body.candidate), track: 'swarm', error: null, ...body }));
 const flip = (answer) => (answer === 'T' ? 'F' : 'T');
 
 test('gate kinds are never auto-moved: a supported result becomes an owner proposal only', (t) => {
