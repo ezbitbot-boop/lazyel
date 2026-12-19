@@ -157,17 +157,28 @@ test('B3: GIT_CONFIG_COUNT/KEY_0/VALUE_0 and GIT_CONFIG_PARAMETERS rewrites are 
 
 // --- B10 ------------------------------------------------------------------------------------------
 
+// The delete after a cross-disk copy fails part-way. On POSIX a read-only folder makes the real rmSync
+// fail. Windows ignores that mode for deletes, so there an injected delete removes part of the folder
+// and then fails with EPERM, as a file another process holds open does.
 test('B10: a cross-disk move whose delete fails is not "busy": no staged record, the kept copy is on record', (t) => {
   const w = world(t);
   update({ ...w.o, tag: 'v0.2.0' });
   const locked = join(w.pluginDir, 'locked');
   mkdirSync(locked);
   writeFileSync(join(locked, 'f'), 'x');
-  chmodSync(locked, 0o500);
+  const posix = process.platform !== 'win32';
+  if (posix) chmodSync(locked, 0o500);
   const unlock = () => { for (const dir of [locked, ...listKept(w.home).map((e) => join(e.path, 'locked'))]) { try { chmodSync(dir, 0o700); } catch { /* gone */ } } };
+  const partial = (path, options) => {
+    if (path === w.pluginDir) {
+      rmSync(join(path, 'plugin.json'), { force: true });
+      throw Object.assign(new Error(`EPERM: operation not permitted, unlink '${join(locked, 'f')}'`), { code: 'EPERM' });
+    }
+    return rmSync(path, options);
+  };
   try {
     const exdev = (from, to) => { if (from === w.pluginDir) throw Object.assign(new Error('cross'), { code: 'EXDEV' }); return renameSync(from, to); };
-    assert.throws(() => update({ ...w.o, rename: exdev }), /설치 폴더를 옮기다 멈췄다/);
+    assert.throws(() => update({ ...w.o, rename: exdev, ...(posix ? {} : { remove: partial }) }), /설치 폴더를 옮기다 멈췄다/);
     assert.equal(existsSync(join(w.home, 'update-pending.json')), false);
     const kept = listKept(w.home);
     assert.deepEqual(kept.map((e) => e.version), ['0.2.0']);
