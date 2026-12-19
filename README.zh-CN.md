@@ -1,31 +1,56 @@
-# Lazyel（拉泽尔）
+# Lazyel
 
 [한국어](README.md) | [English](README.en.md) | [日本語](README.ja.md) | **简体中文**
 
-> 本文是 [README.md](README.md) 的译文，对应版本 0.3.0（README 提交 fcf098a）。如有出入，以韩文 README.md 为准。
+> 本文是 [README.md](README.md) 的译本（基准版本 0.3.0，README 提交 4877bfc）。如有不一致，以韩文 README.md 为准。
 
-简单且可撤回的事，不用 `/lz` 直接做。默认只有钩子在监视，几乎没有额外的模型开销。
-只有在决策失误代价大的事情上才用 `/lz`，例如未确定的值、部署、删除、push、报告中的数字。
-agy 小技巧：工作中的旁支问题用 `/btw <问题>`（不留在主对话记录中）；只想向另一个模型问一次时用 `/model <模型> <问题>`（保持默认模型）。
-记录式短路径为选择性启用（opt-in）。[与裸运行的 3 次对比表](bench/runs/SHORT-PATH.md)。
+Lazyel 是 Antigravity（agy）插件。交给它一件事，它就用足以完成这件事的最便宜的 Gemini 模型来运行。
+在模型说“做完了”之前，用证据确认：完成检查的收据，以及在选了值契约的文件夹里，从原件重新计算结果 JSON 的值。
+哪类工作用哪个模型，由实测基准（自测分数表）决定。
 
-一个轻量的 Antigravity 插件：一件任务，一个够用的最便宜 Gemini 等级的执行者，在说"完成"之前先拿出证据。
+状态：v0.3.0。已纳入发布前三轮对抗性审查（[CHANGELOG](CHANGELOG.md)）。在 Antigravity 实机上的钩子触发和值契约仍为 [未确认]。
 
-状态：v0.3.0。已把精简版 Lazyel 2.0（`lazyel-2v`）的值契约重算放进核心（宿主实机尚 [未确认]）。已把 agy 实机记录纳入去标识化的回归测试。下列修订版的宿主实机需要另行确认。
+## 30 秒安装
+
+只需要 Node 20 及以上。获取 → 安装 → 检查，三步。
+
+```sh
+git clone https://github.com/ezbitbot-boop/lazyel.git && cd lazyel
+node bin/lazyel update --from .
+node ~/.gemini/config/plugins/lazyel/bin/lazyel doctor
+```
+
+`update --from .` 会安装到 `~/.gemini/config/plugins/lazyel`（Windows 为 `%USERPROFILE%\.gemini\config\plugins\lazyel`）。doctor 的 FAIL 为 0 时，重启 Antigravity。最初 `hooks.fired` 为 WARN（钩子还没有被调用过）。详见下文[安装详情](#安装详情)。
+
+## 与不用 Lazyel 对比
+
+| | 不用 Lazyel | 用 Lazyel |
+|---|---|---|
+| 模型说“做完了”时 | 相信它的话 | 把完成检查命令的退出码和日志留作收据。有值契约时，从原件重新计算登记的值，错了就把对话退回一次（[值契约](docs/value-contract.md)） |
+
+## 何时使用 `/lz`
+
+如果工作简单且可撤销，就不用 `/lz` 直接进行。只有基本钩子在监视，所以额外的模型费用几乎为零。
+只有在决策出错代价很大的工作上才使用 `/lz`：未定的数值、部署、删除、push、报告中的数字。
+agy 提示：工作中的旁支问题用 `/btw <问题>`（不留在主对话记录里）；只向其他模型问一次时用 `/model <模型> <问题>`（默认模型保持不变）。
+记录型短路径为可选开启。[与裸运行的 3 次对比表](bench/runs/SHORT-PATH.md)。
 
 [设计与 R1–R5 决策记录](docs/architecture.md)。
 
 ## 安全使用
 
-- 只用一个专用的个人账号。不要用该账号登录第三方工具。
-- 关闭 VPN 使用。AI credits 设置保持为 Never。
-- 账号被封时只申诉一次。
-- 不要用其他工具或脚本包装运行 `agy`。Lazyel 也不运行 `agy`。
-- 不要把客户资料和证据原件放进会话。会话中只放合成资料或去标识化资料。
+依据：[Antigravity 附加服务条款](https://antigravity.google/terms) 第 6 条、[FAQ](https://antigravity.google/docs/faq)（2026-12-19 确认）。
 
-## 安装
+- 允许：通过受支持的接口使用未经修改的 Antigravity。无头 CLI（`agy -p`）、通过 ACP 包进其他界面、从另一个 harness 作为工具或子代理调用、用钩子·插件·技能·规则·MCP 配置。Lazyel 采用钩子·插件·技能·规则的方式。
+- 禁止：在官方运行时之外的第三方工具中使用 Antigravity 的登录令牌（OAuth 等）、修改或绕过运行时、把 harness 当作外部代理的模型代理、多人共享·合用·转售一个人的用量额度。违反可能导致 Antigravity 访问被停用（有申诉途径）。
+- 无头模式是允许的，但一次只运行一个。有过并行调用 `agy -p` 或大量同时请求后被停用的案例（[案例汇总](docs/ORCHESTRATION-GOAL.md)）。Lazyel 不运行 `agy`。
+- 只使用一个专用个人账户。关闭 VPN 使用，AI credits 设置为 Never。账户被停用时只申诉一次。
+- 不要把客户资料和证据原件放进会话。Google 审核人员可能看到对话（条款第 5 条）。会话中只放合成资料或去标识化资料。
+- 剩余风险：Lazyel 的钩子防护只拦住失误和容易的路，并不是能困住一个蓄意会话的边界。需要完全隔离时，使用 Antigravity 的命令审批（关闭自动运行）、沙箱或单独的操作系统用户。
 
-只需要 Node 20 及以上。没有依赖包。
+## 安装详情
+
+只需要 Node 20 及以上。没有依赖包。上面的 30 秒安装（`update --from .`）代替了下面第 1、2 步。
 
 1. 把本仓库放到插件文件夹。全局为 `~/.gemini/config/plugins/lazyel`（Windows 为 `%USERPROFILE%\.gemini\config\plugins\lazyel`），按工作文件夹则为 `<작업 폴더>/.agents/plugins/lazyel`（`<작업 폴더>` 即工作文件夹）[文档：https://antigravity.google/docs/plugins]。
 2. 在该文件夹运行 `node bin/lazyel doctor`（Windows 为 `node bin\lazyel doctor`），确认 FAIL 为 0。最初 `hooks.fired` 是 WARN（钩子还从未被调用）。
