@@ -387,6 +387,12 @@ test('log and audit changes ask, plain reads pass and sealed receipts stay denie
   const { box } = withRun(t);
   const shell = CommandLine => pre(box, 'run_command', { CommandLine });
   const write = Path => pre(box, 'write_file', { Path, Content: 'changed' });
+  mkdirSync(join(box.workspace, 'logs'));
+  mkdirSync(join(box.workspace, '.lazyel/evidence'), { recursive: true });
+  for (const file of ['out.log', 'logs/audit-trail.json', 'results.log', 'audit.json', 'audit.txt', '.lazyel/evidence/output.json']) {
+    writeFileSync(join(box.workspace, file), 'previous evidence');
+  }
+  assert.equal(write('new.log').decision, 'allow');
   assert.equal(shell('cat out.log audit.json').decision, 'allow');
   assert.equal(write('src/demo.js').decision, 'allow');
   assert.equal(write('out.log').decision, 'ask');
