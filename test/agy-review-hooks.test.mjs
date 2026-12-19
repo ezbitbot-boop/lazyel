@@ -7,7 +7,7 @@ import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { handle } from '../lib/hooks.mjs';
 import { cancelRun, checkKey, checkRun, findOpen, openRun, readMarker, writeBrief } from '../lib/run.mjs';
-import { NEON, ROOT, context, sandbox } from '../fixtures/kit.mjs';
+import { NEON, ROOT, context, fakeExec, sandbox } from '../fixtures/kit.mjs';
 
 const CLI = join(ROOT, 'bin/lazyel');
 const pre = (box, name, args, extra = {}) => handle('PreToolUse', {
@@ -148,6 +148,32 @@ test('P0-6a: during a run a file tool writes outside the workspace only after a 
   // No run, no opinion.
   const plain = sandbox(t);
   assert.equal(pre(plain, 'write_file', { Path: '../outside.txt', Content: 'x' }, { lastUserInput: '안녕' }).decision, 'allow');
+});
+
+test('a host report cannot turn an inconclusive check into a completion without asking', t => {
+  const { box, ctx } = running(t);
+  const brain = join(box.dir, 'brain/c-1');
+  const write = (Content, Path = join(brain, 'walkthrough.md')) =>
+    pre(box, 'write_file', { Path, Content }, { artifactDirectoryPath: brain });
+  ctx.exec = fakeExec([{ exit: 127 }]);
+  assert.equal(checkRun(ctx).results[0].verdict, 'inconclusive');
+  for (const text of ['# 작업 완료', '## 결과\n**결과: 확인됨**', 'Status: Completed.']) {
+    const result = write(text);
+    assert.equal(result.decision, 'ask', text);
+    assert.match(result.reason, /완료 선언/);
+  }
+  for (const text of ['작업 완료 전 확인할 것', '결과: 미완료', '완료하지 못했습니다.', '- [x] 설치 완료']) {
+    assert.equal(write(text).decision, 'allow', text);
+  }
+  assert.equal(write('결과: 확인됨', 'src/example.md').decision, 'allow');
+});
+
+test('a verified run can record completion in the host report', t => {
+  const { box, ctx } = running(t);
+  assert.equal(checkRun(ctx).run.state, 'verified');
+  const brain = join(box.dir, 'brain/c-1');
+  const result = pre(box, 'write_file', { Path: join(brain, 'walkthrough.md'), Content: '# 작업 완료' }, { artifactDirectoryPath: brain });
+  assert.equal(result.decision, 'allow');
 });
 
 test('P0-6a: the record of a closed run stays closed to file tools, and a shell write to it is shown to a person', (t) => {

@@ -30,6 +30,23 @@ test('separates the check that catches a behavior break for the expected reason 
   assert.equal(mutate(ctx, { ...base, require: ['keep'] }).status, 'verified');
 });
 
+test('mutate preserves non-UTF-8 bytes outside the requested edit', t => {
+  const { ctx, put } = project(t);
+  const original = Buffer.from('name=café\nlimit=4\n', 'latin1');
+  put('settings.ini', original);
+  put('label.cjs', `const [name, limit] = require('node:fs').readFileSync('settings.ini', 'latin1').split('\\n');
+    console.log(limit);
+    if (name !== 'name=café') { console.error('wrong label'); process.exitCode = 1; }`);
+  const result = mutate(ctx, {
+    file: 'settings.ini', find: 'limit=4', replace: 'limit=10', expect: 'wrong label',
+    checks: [{ name: 'label', cmd: 'node label.cjs' }],
+  });
+  assert.equal(result.checks[0].result, 'missed');
+  assert.deepEqual(result.checks[0].tail, ['limit=10']);
+  assert.equal(result.status, 'failed');
+  assert.deepEqual(readFileSync(join(ctx.workspace, 'settings.ini')), original);
+});
+
 test('a failure for another reason, a mutant that does not parse, or a red start is not detection', t => {
   const { ctx, put } = project(t);
   const other = mutate(ctx, { ...base, expect: 'no such failure text' });

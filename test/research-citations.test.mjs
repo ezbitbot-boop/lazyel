@@ -2,6 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { researchCitations } from '../lib/guards/research-citations.mjs';
 
+test('a link and a bare citation retain the same balanced parentheses in their URL', () => {
+  const url = 'https://a.test/article_(one)';
+  const counts = researchCitations('출처 2개', `[문서](${url})와 ${url}.`);
+  assert.deepEqual([counts.urls, counts.hosts], [1, 1]);
+  assert.equal(researchCitations('', `[문서](${url})와 [다른 문서](https://a.test/article_(two))`).urls, 2);
+});
+
 test('source floors belong to their noun, not a neighboring perspective, ceiling or example count', () => {
   for (const [task, urls, hosts] of [
     ['읽은 출처 8개·호스트 5곳에서 인용 9개를 포함.', 9, 5],
@@ -15,4 +22,18 @@ test('source floors belong to their noun, not a neighboring perspective, ceiling
     const counts = researchCitations(task, '');
     assert.deepEqual([counts.minUrls, counts.minHosts], [urls, hosts], task);
   }
+});
+
+test('Korean particles after Markdown links do not turn a repeated citation into new sources', () => {
+  const report = '[공식](https://a.test/wiki/A_(B))과 [원문](https://www.a.test/wiki/A_(B))을 참고. https://a.test/wiki/A_(B)#ref';
+  const counts = researchCitations('출처 2개', report);
+  assert.deepEqual([counts.urls, counts.hosts], [1, 1]);
+  assert.equal(researchCitations('', report + ' [다른 글](https://a.test/wiki/A_(C))').urls, 2);
+});
+
+test('only a matching fence of sufficient length ends a code example', () => {
+  const report = ['````md', '```', 'https://example.test/demo', '```', '````', '[원문](https://a.test/)',
+    '~~~js', '~~~js', 'https://example.test/other', '~~~~', 'https://b.test'].join('\r\n');
+  const counts = researchCitations('출처 3개, 호스트 3곳', report);
+  assert.deepEqual([counts.urls, counts.hosts], [2, 2]);
 });

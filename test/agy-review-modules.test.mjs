@@ -8,7 +8,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { matchSignals, mentionsPath } from '../lib/match.mjs';
 import { checkExists } from '../lib/guards/exists.mjs';
-import { policySources } from '../lib/guards/policy-source.mjs';
+import { pendingPolicy, policySources } from '../lib/guards/policy-source.mjs';
 import { redactSecrets } from '../lib/guards/redact.mjs';
 import { UsageError } from '../lib/util.mjs';
 import { answerRun, checkRun, findOpen, openRun, readReport, readSteps, reportRun, screenDoneCommand, writeBrief } from '../lib/run.mjs';
@@ -67,6 +67,18 @@ test('policy-source: ./file names the same policy document, and ../ still does n
   assert.deepEqual(policySources('docs/policy.md의 할인율을 적용해 줘'), ['docs/policy.md']);
   assert.deepEqual(policySources('../policy.md의 할인율을 적용해 줘'), []);
   assert.deepEqual(policySources('/etc/policy.md의 할인율을 적용해 줘'), []);
+});
+
+test('policy-source: a draft status covers nested headings until the next peer section', t => {
+  const box = sandbox(t);
+  writeFileSync(join(box.workspace, 'policy.md'), '# 회원 안내\n상태: 초안\n\n## 혜택\n회원 할인 15%\n');
+  const opened = openRun(context(box, { model: NEON }), { task: 'policy.md의 할인율을 적용해 줘' });
+  assert.equal(opened.run.state, 'held');
+  assert.equal(opened.policyHold.kind, 'policy');
+  assert.match(opened.policyHold.seen, /15%/);
+  const inspect = text => pendingPolicy(['policy.md'], () => text);
+  assert.match(inspect('Status: draft\n\n# Benefits\nDiscount 15%'), /15%/);
+  assert.equal(inspect('# Branding\nStatus: draft\n## Colors\nBlue\n# Approved\nDiscount 15%'), null);
 });
 
 test('policy-source: a run on protected material is held on a draft policy too', (t) => {

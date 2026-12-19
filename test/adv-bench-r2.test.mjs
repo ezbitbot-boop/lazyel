@@ -142,6 +142,15 @@ const OLD_SHIPPED = {
 };
 const lookup = (name, table) => `function ${name}(...args){const t=new Map(JSON.parse(${JSON.stringify(JSON.stringify(table.map(([input, expected]) => [JSON.stringify(name === 'topKFrequent' ? input : [input]), expected])))}));const k=JSON.stringify(args);return t.has(k)?t.get(k):null;}`;
 
+test('B5: distinct seeds no longer share a short topKFrequent L3 input', () => {
+  // Both seeds used to produce topKFrequent(['yak', 'yak'], 3), worth 1 of 5 points.
+  const [hidden] = codingItems('00000000000000000000000000000044:coding', 3);
+  const [guessed] = codingItems('st-20261219-0900-0044:coding', 3);
+  const table = guessed.answer.tests.filter(([input]) => Array.isArray(input));
+  assert.equal(hidden.answer.name, 'topKFrequent');
+  assert.equal(gradeItem(hidden, lookup(hidden.answer.name, table)).points, 0);
+});
+
 test('B5: the lookup-table attack (expected outputs from the plugin source) scores ~0 on fresh secret seeds', (t) => {
   // Nothing to build the table from: the shipped generator holds no test input or expected value.
   const source = readFileSync(join(ROOT, 'lib', 'bench-synth.mjs'), 'utf8');
@@ -190,6 +199,21 @@ test('B5: over 2,000 fixed seeds the old-source table never scores above 10% on 
   // The rule itself: one lucky case alone does not carry the null cases with it.
   assert.equal(countPassed([[1, 2], [3, 4], [5, null], [6, null]], [true, false, true, true]), 3);
   assert.equal(countPassed([[1, 2], [3, 4], [7, 8], [5, null], [6, null]], [true, false, false, true, true]), 1);
+});
+
+test('B5: over 2,000 fixed seeds the pack-ID table never scores above 10% on topKFrequent L3', () => {
+  const topK = seed => GENERATORS.coding.make(rng(`${seed}:coding`), 1, 3)[0].answer.tests;
+  const over = [];
+  for (let n = 0; n < 2000; n++) {
+    const guessed = topK(`st-20261219-0902-${n.toString(16).padStart(4, '0')}`);
+    const table = new Map(guessed.filter(([input]) => Array.isArray(input))
+      .map(([input, expected]) => [JSON.stringify(input), JSON.stringify(expected)]));
+    const tests = topK(`fixed-${n}`);
+    const passed = tests.map(([input, expected]) => table.get(JSON.stringify(input)) === JSON.stringify(expected));
+    const points = countPassed(tests, passed);
+    if (points > Math.floor(tests.length * 0.1)) over.push(`fixed-${n}: ${points}/${tests.length}`);
+  }
+  assert.deepEqual(over, []);
 });
 
 // ---- B6: smart quotes in pack paths ----
