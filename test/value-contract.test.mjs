@@ -384,3 +384,37 @@ test('the Antigravity test kits A (correct) and B (trap) validate unchanged and 
     assert.match(checked.stdout, /^결과: 확인$/m);
   }
 });
+
+// A4 (BRK-2, BRK-1): the receipt is bound to output bytes; status recomputes instead of trusting it.
+test('A4: an output edited after the 확인 receipt shows 바뀜; a forged 확인 receipt is not believed', (t) => {
+  const f = kit(t);
+  const none = f.baseEnv;
+  assert.equal(f.cli('use', f.spec).status, 0);
+  assert.equal(lastLine(f.event('SessionStart', {}, none).body), SEALED);
+  const receipts = join(f.box.home, 'contract', 'receipts');
+  f.submit('no');
+  f.put('report.md', 'done');
+  assert.deepEqual(f.event('Stop', {}, none).body, {});
+  const stored = f.receipt(receipts);
+  assert.equal(stored.status, '확인');
+  assert.match(stored.tasks[0].digests.outputs[output], /^[a-f0-9]{64}$/u);
+  assert.equal(JSON.parse(f.cli('status', '--json').out).sealed[0].status, '확인');
+  // BRK-2: the background job rewrites the output after the final Stop.
+  f.put(output, { paid_count: 0 });
+  const changed = JSON.parse(f.cli('status', '--json').out).sealed[0];
+  assert.equal(changed.status, '바뀜');
+  assert.equal(changed.stored, '확인');
+  assert.match(f.cli('status').out, /최근 영수증: 바뀜 — 산출물이 영수증 뒤에 바뀜, 영수증에는 확인/);
+  // BRK-1: a forged receipt without digests saying 확인 is not shown as 확인.
+  const name = readdirSync(receipts).find((file) => file.endsWith('.json'));
+  writeFileSync(join(receipts, name), JSON.stringify({ receipt: { status: '확인' }, correctionUsed: false }));
+  f.submit('no');
+  assert.notEqual(JSON.parse(f.cli('status', '--json').out).sealed[0].status, '확인');
+  // A forged receipt that copies today's digests but claims 확인 on wrong values is caught by recomputation.
+  f.submit('yes');
+  const now = f.checkJson().body;
+  writeFileSync(join(receipts, name), JSON.stringify({ receipt: { ...now, status: '확인' }, correctionUsed: false }));
+  const forged = JSON.parse(f.cli('status', '--json').out).sealed[0];
+  assert.equal(forged.status, '바뀜');
+  assert.match(forged.note, /지금 재계산은 불일치/);
+});
