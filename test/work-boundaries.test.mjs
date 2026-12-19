@@ -132,3 +132,19 @@ test('creating the named input during the run does not establish a result from t
     }
   }
 });
+
+test('a broad brief cannot erase an explicit path limit or exclusion in the original task', t => {
+  for (const task of ['`src/app.js`만 고쳐 줘.', 'Fix only src/app.js.', '버그를 고쳐 줘. test/는 건드리지 마.', 'Fix the bug. Do not modify `test/`.']) {
+    const box = sandbox(t), ctx = context(box, { realTree: true });
+    mkdirSync(join(box.workspace, 'src'));
+    mkdirSync(join(box.workspace, 'test'));
+    openRun(ctx, { task });
+    writeBrief(ctx, { goal: '버그 수정', done: [{ cmd: 'test -s src/app.js' }], scope: 'paths:["src","test"]' });
+    writeFileSync(join(box.workspace, 'src/app.js'), 'changed\n');
+    writeFileSync(join(box.workspace, 'test/data.txt'), 'extra\n');
+    checkRun(ctx);
+    const { report } = reportRun(ctx);
+    assert.equal(report.outcome.verdict, 'inconclusive', task);
+    assert.match(report.text, /원문 범위 밖 변경: .*test\/data\.txt/, task);
+  }
+});
