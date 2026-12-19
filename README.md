@@ -179,6 +179,12 @@ agy를 다시 열었을 때 이전 대화의 실행이 남아 있으면, `Sessio
 - 보호 자료는 위임하지 않는다. 서브에이전트 설정을 켜도 마찬가지다.
 - `node bin/lazyel stone`이 원소별 원석 색을 보여 준다.
 
+## 벤치 배정과 자가 시험
+
+일 종류(음성 받아쓰기, OCR, 이미지·영상 내용, 진위, 문서 판정, 로그 집계, 코딩, 시각 생성, 보고서 등)마다 실측 점수표 `config/bench-scores.json`의 1등 모델·단계에 맡긴다. 동점(그 종류의 여유 이내)은 빠른 쪽이다. 보고서·결론, 최종 판정, 계획, 보안, 보호 자료 같은 게이트 종류는 점수가 바뀌어도 자동으로 옮기지 않는다.
+
+Lazyel은 모델을 직접 부르지 못하므로 자가 시험은 반자동이다. `node bin/lazyel selftest ocr doc_judgment coding`이 합성 문항과 Antigravity에 그대로 붙여 넣을 지시문(`PASTE-*.txt`)을 만들고, 숨은 정답은 Lazyel 홈에 둔다. 결과가 돌아오면 `node bin/lazyel bench ingest <팩 폴더>`가 채점하고 평가 무결성 감사를 통과한 결과만 대기 묶음에 넣는다. 사용자가 입력하는 `/lz-bench` 스킬이 같은 순서를 따른다. 자세한 것은 [docs/bench-router.md](docs/bench-router.md).
+
 ## 안전 기본값
 
 | 기본값 | 바꿀 수 있나 |

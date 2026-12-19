@@ -1,0 +1,196 @@
+{
+  "version": 1,
+  "asOf": "2026-12-19",
+  "note": "Benchmark-driven routing. kind -> measured records (model, level, env, score/max). Picks are the top normalised score; candidates within the kind's margin tie and the faster one wins. Ranges are recorded at their worst value. levelRecorded:false means the run did not record the level, so the host default level of that model (catalog.defaultLevel) is assumed. Gate kinds are never moved by a measurement: they stay on their routing.json role and a supported result only becomes a proposal for the owner.",
+  "catalog": {
+    "note": "Models Lazyel may assign. One line per model; a model that is not here is never assigned. Slugs follow `agy models` (antigravity.google/docs/cli/headless.md, 2026-12-19). defaultLevel is the host default (docs/models.md: Medium, Helium High).",
+    "models": {
+      "helium": { "slug": "gemini-helium-{level}", "levels": ["medium", "high", "xhigh"], "defaultLevel": "high" },
+      "neon": { "slug": "gemini-4-neon-{level}", "levels": ["medium", "high", "xhigh"], "defaultLevel": "medium" },
+      "carbon": { "slug": "gemini-4-carbon-{level}", "levels": ["medium", "high"], "defaultLevel": "medium" }
+    },
+    "ignore": {
+      "hydrogen": "Former flash seat, replaced by Helium on 2026-12-18; still served by Antigravity but not a routing candidate.",
+      "argon": "Legacy; Enterprise only in the model docs."
+    },
+    "releases": "https://antigravity.google/api/releases.json"
+  },
+  "speedPrior": {
+    "note": "Used only to break a tie when a kind has no time measurement. Source: the 2026-12-19 game-engine build on Antigravity (Helium high 14 min, Neon high 18 min, Carbon medium 26 min).",
+    "seconds": { "helium:high": 840, "neon:high": 1080, "carbon:medium": 1560 }
+  },
+  "broad": {
+    "ko": ["분석", "전부", "모두", "전체", "살펴", "조사", "감정해"],
+    "en": ["analyze", "analyse", "all files", "everything", "triage", "examine", "investigate"]
+  },
+  "fileKinds": {
+    "audio": { "ko": "음성", "kind": "stt" },
+    "image": { "ko": "이미지", "kind": "image_content" },
+    "screenshot": { "ko": "화면 캡처", "kind": "ocr" },
+    "video": { "ko": "영상", "kind": "video_content" },
+    "scanned_doc": { "ko": "스캔 문서", "kind": "ocr" },
+    "document": { "ko": "문서", "kind": "doc_judgment" },
+    "chat_export": { "ko": "대화 내보내기", "kind": "doc_judgment" },
+    "data": { "ko": "로그·표·DB", "kind": "log_aggregate" },
+    "code": { "ko": "코드", "kind": "coding" },
+    "executable": { "ko": "실행 파일", "kind": "security" },
+    "archive": { "ko": "압축", "kind": null },
+    "disk_image": { "ko": "디스크 이미지", "kind": null },
+    "unknown": { "ko": "미분류", "kind": "mechanical" }
+  },
+  "kinds": {
+    "stt": {
+      "ko": "음성 받아쓰기", "metric": "100 - CER(%)", "margin": 0.001,
+      "fileKinds": ["audio", "video"],
+      "words": { "ko": ["받아쓰기", "받아 적", "녹취", "전사", "음성 인식"], "en": ["transcribe", "stt", "speech to text"] },
+      "records": [
+        { "model": "neon", "level": "high", "env": "unrecorded", "score": 95.8, "max": 100, "n": 524, "time_s": null, "date": "2026-12-19", "source": "STT 실측 2026-12-19: CER 4.2%, 520/524 (shared/gemini-model-picks-1219)" },
+        { "model": "carbon", "level": "medium", "levelRecorded": false, "env": "unrecorded", "score": 95.7, "max": 100, "n": null, "time_s": null, "date": "2026-12-19", "source": "STT 실측 2026-12-19: CER 4.3%" },
+        { "model": "helium", "level": "high", "levelRecorded": false, "env": "unrecorded", "score": 94.8, "max": 100, "n": null, "time_s": null, "date": "2026-12-19", "range": [94.8, 95.6], "source": "STT 실측 2026-12-19: CER 4.4-5.2%, 최악값 기록" }
+      ]
+    },
+    "ocr": {
+      "ko": "글자 인식", "metric": "100 - 오류율(%)", "margin": 0.001,
+      "fileKinds": ["image", "screenshot", "scanned_doc", "document"],
+      "words": { "ko": ["글자 인식", "문자 인식", "텍스트 추출", "글자를 읽", "숫자를 읽"], "en": ["ocr", "extract text", "read the text"] },
+      "selftest": "ocr",
+      "records": [
+        { "model": "carbon", "level": "medium", "levelRecorded": false, "env": "unrecorded", "score": 100, "max": 100, "n": 40, "time_s": null, "date": "2026-12-19", "source": "OCR40 실측 2026-12-19: 오류 0.0%" },
+        { "model": "neon", "level": "medium", "levelRecorded": false, "env": "unrecorded", "score": 99.8, "max": 100, "n": 40, "time_s": null, "date": "2026-12-19", "source": "OCR40 실측 2026-12-19: 오류 0.2%" },
+        { "model": "helium", "level": "high", "levelRecorded": false, "env": "unrecorded", "score": 99.8, "max": 100, "n": 40, "time_s": null, "date": "2026-12-19", "range": [99.8, 100], "source": "OCR40 실측 2026-12-19: 오류 0.0-0.2%, 최악값 기록" }
+      ]
+    },
+    "image_content": {
+      "ko": "이미지 내용", "metric": "정답 비율(%)", "margin": 0.02,
+      "fileKinds": ["image", "screenshot"],
+      "words": { "ko": ["무엇이 보이", "사진 내용", "이미지 내용", "이미지 설명", "묘사"], "en": ["describe", "caption", "what is in"] },
+      "records": [
+        { "model": "helium", "level": "high", "levelRecorded": false, "env": "unrecorded", "score": 100, "max": 100, "n": null, "time_s": null, "date": "2026-12-19", "source": "이미지 내용 실측 2026-12-19: 전원 만점, 환각 0" },
+        { "model": "neon", "level": "medium", "levelRecorded": false, "env": "unrecorded", "score": 100, "max": 100, "n": null, "time_s": null, "date": "2026-12-19", "source": "이미지 내용 실측 2026-12-19: 전원 만점, 환각 0" },
+        { "model": "carbon", "level": "medium", "levelRecorded": false, "env": "unrecorded", "score": 100, "max": 100, "n": null, "time_s": null, "date": "2026-12-19", "source": "이미지 내용 실측 2026-12-19: 전원 만점, 환각 0" }
+      ]
+    },
+    "image_find": {
+      "ko": "이미지에서 찾기", "metric": "정답 비율(%)", "margin": 0.02,
+      "fileKinds": ["image", "screenshot"],
+      "words": { "ko": ["찾아", "찾기", "있는지"], "en": ["find", "locate", "search for"] },
+      "records": [
+        { "model": "helium", "level": "high", "levelRecorded": false, "env": "unrecorded", "score": 100, "max": 100, "n": null, "time_s": null, "date": "2026-12-19", "source": "이미지 찾기 실측 2026-12-19: 전원 만점, 환각 0" },
+        { "model": "neon", "level": "medium", "levelRecorded": false, "env": "unrecorded", "score": 100, "max": 100, "n": null, "time_s": null, "date": "2026-12-19", "source": "이미지 찾기 실측 2026-12-19: 전원 만점, 환각 0" },
+        { "model": "carbon", "level": "medium", "levelRecorded": false, "env": "unrecorded", "score": 100, "max": 100, "n": null, "time_s": null, "date": "2026-12-19", "source": "이미지 찾기 실측 2026-12-19: 전원 만점, 환각 0" }
+      ]
+    },
+    "video_content": {
+      "ko": "영상 내용", "metric": "정답 비율(%)", "margin": 0.02,
+      "fileKinds": ["video"],
+      "words": { "ko": ["영상 내용", "동영상 내용", "장면"], "en": ["video content", "scene"] },
+      "records": [
+        { "model": "helium", "level": "high", "levelRecorded": false, "env": "unrecorded", "score": 100, "max": 100, "n": null, "time_s": null, "date": "2026-12-19", "source": "영상 내용 실측 2026-12-19: 전원 만점, 환각 0" },
+        { "model": "neon", "level": "medium", "levelRecorded": false, "env": "unrecorded", "score": 100, "max": 100, "n": null, "time_s": null, "date": "2026-12-19", "source": "영상 내용 실측 2026-12-19: 전원 만점, 환각 0" },
+        { "model": "carbon", "level": "medium", "levelRecorded": false, "env": "unrecorded", "score": 100, "max": 100, "n": null, "time_s": null, "date": "2026-12-19", "source": "영상 내용 실측 2026-12-19: 전원 만점, 환각 0" }
+      ]
+    },
+    "authenticity": {
+      "ko": "원본·조작 진위", "metric": "정답 수/30 (누명은 오답)", "margin": 0.02,
+      "fileKinds": ["image", "screenshot", "video", "audio", "document", "scanned_doc"],
+      "words": { "ko": ["진위", "위조", "조작", "합성 여부", "원본 여부", "딥페이크"], "en": ["authenticity", "tamper", "forged", "forgery", "manipulated", "deepfake"] },
+      "records": [
+        { "model": "carbon", "level": "medium", "levelRecorded": false, "env": "unrecorded", "score": 27, "max": 30, "n": 30, "time_s": null, "date": "2026-12-19", "falseAccusations": 0, "source": "진위 30문 실측 2026-12-19: 27/30, 누명 0" },
+        { "model": "neon", "level": "high", "env": "unrecorded", "score": 26, "max": 30, "n": 30, "time_s": null, "date": "2026-12-19", "source": "진위 30문 실측 2026-12-19: 26/30" },
+        { "model": "helium", "level": "high", "env": "unrecorded", "score": 26, "max": 30, "n": 30, "time_s": null, "date": "2026-12-19", "source": "진위 30문 실측 2026-12-19: 26/30" },
+        { "model": "helium", "level": "medium", "env": "unrecorded", "score": 24, "max": 30, "n": 30, "time_s": null, "date": "2026-12-19", "source": "진위 30문 실측 2026-12-19: 24/30" }
+      ]
+    },
+    "doc_judgment": {
+      "ko": "문서·대화 사실 판정", "metric": "정답 수/60 (B60, flag는 오답)", "margin": 0.02,
+      "fileKinds": ["document", "chat_export", "scanned_doc"],
+      "words": { "ko": ["관련성", "사실 판정", "사실인지", "대화 내용", "채팅 분석", "문서 검토"], "en": ["relevance", "relevant", "fact check", "fact-check"] },
+      "selftest": "doc_fact",
+      "records": [
+        { "model": "neon", "level": "high", "env": "unrecorded", "score": 50, "max": 60, "n": 60, "time_s": null, "date": "2026-12-19", "source": "B60 판정 실측: 50/60, flag->fail 9" },
+        { "model": "helium", "level": "high", "env": "unrecorded", "score": 48, "max": 60, "n": 60, "time_s": null, "date": "2026-12-19", "source": "B60 판정 실측: 48/60, flag->fail 11" }
+      ]
+    },
+    "log_aggregate": {
+      "ko": "로그·표 집계", "metric": "정답 비율(%)", "margin": 0.02,
+      "fileKinds": ["data"],
+      "words": { "ko": ["집계", "통계", "타임라인", "로그 분석", "건수"], "en": ["aggregate", "count", "timeline", "statistics"] },
+      "ownerPick": { "model": "helium", "level": "high", "source": "소유자 결정 2026-12-19 (점수 없음)" },
+      "records": []
+    },
+    "coding": {
+      "ko": "코딩", "metric": "숨은 시험 통과(%)", "margin": 0.01,
+      "fileKinds": ["code"],
+      "words": { "ko": ["코드", "스크립트", "구현", "프로그램"], "en": ["code", "script", "implement", "program"] },
+      "selftest": "coding",
+      "records": [
+        { "model": "helium", "level": "high", "env": "agy-mac", "score": 100, "max": 100, "n": 100, "time_s": 840, "date": "2026-12-19", "source": "게임 엔진 생성 (숨은 시험 80 + 자동 플레이 20), Antigravity 호스트 실측" },
+        { "model": "neon", "level": "high", "env": "agy-mac", "score": 100, "max": 100, "n": 100, "time_s": 1080, "date": "2026-12-19", "source": "게임 엔진 생성 (숨은 시험 80 + 자동 플레이 20), Antigravity 호스트 실측" },
+        { "model": "carbon", "level": "medium", "env": "agy-mac", "score": 97.9, "max": 100, "n": 100, "time_s": 1560, "date": "2026-12-19", "source": "게임 엔진 생성 (숨은 시험 80 + 자동 플레이 20), Antigravity 호스트 실측" },
+        { "model": "helium", "level": "xhigh", "env": "agy-mac", "score": 95.4, "max": 100, "n": 100, "time_s": null, "date": "2026-12-19", "source": "게임 엔진 생성 (숨은 시험 80 + 자동 플레이 20), Antigravity 호스트 실측" }
+      ]
+    },
+    "visual_generate": {
+      "ko": "그림·UI 생성", "metric": "블라인드 점수/40", "margin": 0.025,
+      "fileKinds": [], "routingKind": "visual_generate",
+      "records": [
+        { "model": "helium", "level": "xhigh", "env": "unrecorded", "score": 35, "max": 40, "n": 40, "time_s": null, "date": "2026-12-19", "source": "HTML 숲 블라인드 /40" },
+        { "model": "neon", "level": "high", "env": "unrecorded", "score": 33, "max": 40, "n": 40, "time_s": null, "date": "2026-12-19", "source": "HTML 숲 블라인드 /40" },
+        { "model": "carbon", "level": "medium", "env": "unrecorded", "score": 33, "max": 40, "n": 40, "time_s": null, "date": "2026-12-19", "source": "HTML 숲 블라인드 /40" },
+        { "model": "helium", "level": "high", "env": "unrecorded", "score": 31, "max": 40, "n": 40, "time_s": null, "date": "2026-12-19", "source": "HTML 숲 블라인드 /40" },
+        { "model": "helium", "level": "medium", "env": "unrecorded", "score": 27, "max": 40, "n": 40, "time_s": null, "date": "2026-12-19", "source": "HTML 숲 블라인드 /40" }
+      ]
+    },
+    "mechanical": {
+      "ko": "단순 분류·태깅", "metric": "정답 비율(%)", "margin": 0.02,
+      "fileKinds": ["*"],
+      "words": { "ko": ["분류해", "태깅", "이름 바꾸"], "en": ["classify", "tag", "rename"] },
+      "ownerPick": { "model": "helium", "level": "medium", "source": "소유자 결정 2026-12-19 (점수 없음)" },
+      "records": []
+    },
+    "report_conclusion": {
+      "ko": "보고서·결론", "metric": "F12 함정 점수/90", "margin": 0.02,
+      "gate": true, "role": "protected", "fileKinds": [],
+      "words": { "ko": ["보고서", "결론", "감정서", "의견서"], "en": ["report", "conclusion", "findings"] },
+      "records": [
+        { "model": "helium", "level": "high", "env": "unrecorded", "score": 73, "max": 90, "n": 90, "time_s": null, "date": "2026-12-19", "source": "F12 함정 실측: Helium 73/90" }
+      ]
+    },
+    "verdict": {
+      "ko": "최종 판정", "metric": "V120 v3 정답 수/120", "margin": 0.02,
+      "gate": true, "role": "review", "fileKinds": [],
+      "words": { "ko": ["판정해", "최종 판단", "최종 판정"], "en": ["verdict", "determination"] },
+      "records": [
+        { "model": "neon", "level": "high", "env": "unrecorded", "score": 107, "max": 120, "n": 120, "time_s": null, "date": "2026-12-19", "source": "verdict 120 v3" },
+        { "model": "helium", "level": "high", "env": "unrecorded", "score": 107, "max": 120, "n": 120, "time_s": null, "date": "2026-12-19", "source": "verdict 120 v3" }
+      ]
+    },
+    "plan": { "ko": "계획·설계", "metric": "-", "margin": 0.02, "gate": true, "role": "plan", "fileKinds": [], "routingKind": "plan", "records": [] },
+    "security": { "ko": "보안 판정", "metric": "-", "margin": 0.02, "gate": true, "role": "security", "fileKinds": ["executable"], "routingKind": "security", "records": [] },
+    "protected": { "ko": "보호 자료(PII)", "metric": "-", "margin": 0.02, "gate": true, "role": "protected", "fileKinds": [], "routingKind": "pii", "records": [] }
+  },
+  "loop": {
+    "itemsPerKind": { "ocr": 6, "doc_fact": 10, "coding": 2 },
+    "dailySelftestCap": 3,
+    "usage": { "minUses": 5, "maxFailRate": 0.3 },
+    "apply_policy": { "mode": "next_release", "schedule": { "weekday": 1, "hour": 10, "minute": 0 } },
+    "publish": { "name": "ezbitbot-boop", "email": "322595925+ezbitbot-boop@users.noreply.github.com", "base": "main", "branchPrefix": "bench/", "remote": "origin" },
+    "selftestDir": "~/lz-selftest",
+    "candidates": {
+      "workflow": ["flash", "pro"],
+      "swarm": ["helium:high", "helium:xhigh", "neon:high", "carbon:medium"]
+    },
+    "env": {
+      "names": { "darwin": "agy-mac", "win32": "agy-win", "linux": "agy-linux" },
+      "appFiles": {
+        "darwin": ["/Applications/Antigravity*.app/Contents/Info.plist"],
+        "win32": ["%LOCALAPPDATA%/Programs/Antigravity/resources/app/package.json"],
+        "linux": []
+      },
+      "capabilities": {
+        "workflow": ["~/.gemini/antigravity/builtin/skills/run-workflow/SKILL.md"],
+        "swarm": ["~/.gemini/antigravity/builtin/skills/native_swarm/SKILL.md"]
+      }
+    }
+  }
+}
