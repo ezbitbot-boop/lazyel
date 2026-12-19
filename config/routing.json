@@ -1,9 +1,8 @@
 {
   "version": 1,
   "provisional": true,
-  "note": "임시 등급표. Role to tier follows the plan's v1 table (notation only); change it only with a new measurement.",
+  "note": "임시 등급표. Role to tier follows the plan's v1 table (notation only); change it only with a new measurement. 2026-12-19 배치(소유자 결정, 오늘 실측): flash 자리 = Gemini Helium(config/elements.json). implement·worker·long_run은 flash high, mechanical은 flash medium, visual_generate(그림·UI·시각 생성)는 flash xhigh, plan·review·security·protected(PII·포렌식 판정·보고서)·default는 pro(Neon) high, long_context·second_pass는 Carbon. low·minimal은 쓰지 않는다(levels의 첫 값이 애드온까지 모든 역할의 하한). 비용 때문에 수준을 내리지 않는다. 근거: [호스트 실측 2026-12-19, Antigravity] 게임 엔진 생성(숨은 시험 80 + 자동 플레이 20): Helium high 100·Neon high 100·Helium medium 97.9·Carbon medium 97.9·Helium xhigh 95.4, 시간 Helium high 14분·Neon 18분·Carbon 26분 → implement는 Helium high(Neon과 동점, 더 빠름). long_run은 앞서 xhigh로 올렸다가 high로 되돌렸다: 로직이 긴 생성 작업에서 high가 최고였고 xhigh(95.4)는 더 낮았다. HTML 숲(시각 생성, 블라인드 /40): Helium xhigh 35·Neon high 33·Carbon medium 33·Helium high 31·Helium medium 27 → visual_generate xhigh. R7 Helium 단독 medium·high 13/13, xhigh 12/13. 포렌식 미디어: OCR 오류 Carbon 0.0·Helium 0.0~0.2·Neon 0.2, STT Neon 4.2%(520/524) 최고·Carbon 4.3·Helium 4.4~5.2, 포렌식 62/62·이미지영상 53/53·찾기 30/30 전원 만점·환각 0, 진위 Carbon 27·Helium high/xhigh·Neon 26·Helium medium 24 → STT·음성은 Neon high(default), OCR은 Carbon 또는 Neon(이 표에는 전용 역할이 없어 Neon 세션; Carbon은 사용자가 여는 세션). [앱 실측 2026-12-19] F12 보고서 Helium 함정 73/90(과잉 단정 주의 문구 17회 누락)·지어낸 숫자 2/377 vs 옛 세 모델 90/90·0 → 보고서는 Neon. R9 적대 검토 Helium 고침 4/4·망침 0(Carbon과 같음, Neon 3/4), V120 v3 Helium 107 = Neon, B60 48/60(flag→fail 11; Neon 50, 9) → 게이트는 Neon 유지. 한글 글쓰기는 세 모델 차이가 심판 잡음 이내(Helium 번역투 최저). [외부 벤치 2026-12-18] Artificial Analysis 지수 medium 40·high 50·xhigh 55, 환각률 low 30%·minimal 59%.",
   "levels": [
-    "low",
     "medium",
     "high",
     "xhigh"
@@ -22,13 +21,13 @@
       "delegation": "allowed"
     },
     "implement": {
-      "tier": "pro",
+      "tier": "flash",
       "level": "high",
       "gate": false,
       "delegation": "allowed"
     },
     "mechanical": {
-      "tier": "pro",
+      "tier": "flash",
       "level": "medium",
       "gate": false,
       "delegation": "allowed"
@@ -42,6 +41,12 @@
     "worker": {
       "tier": "flash",
       "level": "high",
+      "gate": false,
+      "delegation": "allowed"
+    },
+    "visual_generate": {
+      "tier": "flash",
+      "level": "xhigh",
       "gate": false,
       "delegation": "allowed"
     },
@@ -177,6 +182,34 @@
         "long-running",
         "long running",
         "overnight"
+      ]
+    },
+    "visual_generate": {
+      "role": "visual_generate",
+      "ko": [
+        "그림을 그",
+        "그려 줘",
+        "그려줘",
+        "일러스트",
+        "도트 그림",
+        "픽셀 아트",
+        "로고",
+        "아이콘을 만들",
+        "랜딩 페이지",
+        "화면 디자인",
+        "UI 디자인",
+        "시안"
+      ],
+      "en": [
+        "draw",
+        "illustration",
+        "pixel art",
+        "logo",
+        "landing page",
+        "ui design",
+        "mockup",
+        "visual design",
+        "svg art"
       ]
     },
     "security": {

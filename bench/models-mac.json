@@ -13,7 +13,7 @@
   ],
   "seats": {
     "flash-lite": "google-ai-ultra/gemini-3.5-flash-lite",
-    "flash": "google-ai-ultra/gemini-4-hydrogen",
+    "flash": "google-ai-ultra/gemini-helium",
     "pro": "google-ai-ultra/gemini-4-neon",
     "other.second_pass": "google-ai-ultra/gemini-4-carbon"
   },

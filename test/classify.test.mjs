@@ -52,7 +52,7 @@ test('the cheapest adequate tier is reported as advice, not enforced', () => {
   assert.equal(light.tier, 'flash');
   assert.match(light.advice.join('\n'), /flash 등급으로 충분하다/);
 
-  const under = classify('실패하는 테스트를 고쳐 줘', { config, model: HYDROGEN });
+  const under = classify('작업 계획을 세워 줘', { config, model: HYDROGEN });
   assert.match(under.advice.join('\n'), /권장 등급은 pro\(neon\)/);
   assert.equal(under.blocked, false);
 });
@@ -132,4 +132,33 @@ test('independent records risk reason and mustReview for protected, security, an
 
   const gate = run('결제 코드를 리뷰해 줘');
   assert.deepEqual([gate.role, gate.independent.required, gate.independent.mustReview], ['review', true, true]);
+});
+
+test('owner placement 2026-12-19: Helium executes (high; visual xhigh; repetition medium), Neon gates, never low', () => {
+  assert.equal(config.elements.seats.flash, 'helium');
+  assert.equal(config.elements.seats.pro, 'neon');
+  assert.equal(config.elements.seats['other.second_pass'], 'carbon');
+  assert.deepEqual(config.routing.levels, ['medium', 'high', 'xhigh']);
+  for (const [name, role] of Object.entries(config.routing.roles)) assert.notEqual(role.level, 'low', name);
+  const want = {
+    implement: ['flash', 'high'], worker: ['flash', 'high'], long_run: ['flash', 'high'], mechanical: ['flash', 'medium'],
+    visual_generate: ['flash', 'xhigh'], default: ['pro', 'high'], plan: ['pro', 'high'], review: ['pro', 'high'],
+    security: ['pro', 'high'], protected: ['pro', 'high'], long_context: ['pro', 'high'],
+  };
+  for (const [name, [tier, level]] of Object.entries(want)) assert.deepEqual([config.routing.roles[name].tier, config.routing.roles[name].level], [tier, level], name);
+  for (const [task, role, tier, level] of [
+    ['오래 걸리는 로그 정리 작업을 돌려 줘', 'long_run', 'flash', 'high'],
+    ['파일 이름을 일괄로 바꿔 줘', 'mechanical', 'flash', 'medium'],
+    ['숲 풍경 랜딩 페이지를 그려 줘', 'visual_generate', 'flash', 'xhigh'],
+    ['Draw a pixel art logo', 'visual_generate', 'flash', 'xhigh'],
+    ['작업 계획 세워 줘', 'plan', 'pro', 'high'],
+  ]) {
+    const got = run(task);
+    assert.deepEqual([got.role, got.tier, got.level, got.seat.element], [role, tier, level, tier === 'flash' ? 'helium' : 'neon'], task);
+  }
+
+  // A role that asks for low (an add-on, or an edited table) is raised to the first listed level.
+  const lowered = structuredClone(config);
+  lowered.routing.roles.mechanical.level = 'low';
+  assert.equal(classify('파일 이름을 일괄로 바꿔 줘', { config: lowered, model: NEON }).level, 'medium');
 });

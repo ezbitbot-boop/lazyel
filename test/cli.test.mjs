@@ -85,7 +85,7 @@ test('classify prints a Korean summary or JSON and changes nothing', (t) => {
   const box = sandbox(t);
   const text = cli(box, ['classify', '실패하는 테스트를 고쳐 줘', '--model', NEON]);
   assert.equal(text.code, 0);
-  assert.match(text.out, /^종류: implement \| 역할: implement \| 등급: pro·high \[임시\]\n자리: neon \| 세션: gemini-4-neon-high \(neon, pro\)\n위험: 낮음\n크기: 가벼움\n/);
+  assert.match(text.out, /^종류: implement \| 역할: implement \| 등급: flash·high \[임시\]\n자리: helium \| 세션: gemini-4-neon-high \(neon, pro\)\n위험: 낮음\n크기: 가벼움\n/);
 
   const parsed = JSON.parse(cli(box, ['classify', 'Review the address parser', '--model', NEON, '--json']).out);
   assert.deepEqual([parsed.kinds, parsed.role, parsed.gate.pass], [['review'], 'review', true]);

@@ -9,7 +9,8 @@
 호출 명령과 자리 대응은 `bench/models.json`에 있다.
 
 - 실행 명령: `/Users/me/work/omp-ultra-test/node_modules/.bin/omp --profile ultra-test --mode json --no-session`
-- 자리 대응: `flash-lite` → google-ai-ultra/gemini-3.5-flash-lite, `flash` → google-ai-ultra/gemini-4-hydrogen, `pro` → google-ai-ultra/gemini-4-neon, `other.second_pass` → google-ai-ultra/gemini-4-carbon
+- 자리 대응: `flash-lite` → google-ai-ultra/gemini-3.5-flash-lite, `flash` → google-ai-ultra/gemini-helium, `pro` → google-ai-ultra/gemini-4-neon, `other.second_pass` → google-ai-ultra/gemini-4-carbon
+- `flash` 자리는 2026-12-19부터 Gemini Helium이다. `google-ai-ultra/gemini-helium`은 공식 API ID에서 만든 이름이고, omp 프로필에서 실제로 쓰이는지는 [미확인]이다. 그전 실측 행의 `flash`는 google-ai-ultra/gemini-4-hydrogen이다.
 - 제한값: `stageTimeoutMin` 25분
 
 방식 목록은 `config/methods.json`에 있다.

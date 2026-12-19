@@ -1,5 +1,5 @@
 {
-  "note": "Model command and seat bindings for bench methods-run.",
+  "note": "Model command and seat bindings for bench methods-run. flash is Gemini Helium since 2026-12-19; the google-ai-ultra/gemini-helium seat name follows the official API id gemini-helium and is [미확인] on the omp profile until a run records it. Rows measured before 2026-12-19 ran flash on google-ai-ultra/gemini-4-hydrogen.",
   "command": [
     "/Users/me/work/omp-ultra-test/node_modules/.bin/omp",
     "--profile",
@@ -10,7 +10,7 @@
   ],
   "seats": {
     "flash-lite": "google-ai-ultra/gemini-3.5-flash-lite",
-    "flash": "google-ai-ultra/gemini-4-hydrogen",
+    "flash": "google-ai-ultra/gemini-helium",
     "pro": "google-ai-ultra/gemini-4-neon",
     "other.second_pass": "google-ai-ultra/gemini-4-carbon"
   },
