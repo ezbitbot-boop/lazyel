@@ -1,6 +1,69 @@
 # 벤치 배정과 자가 시험 (bench router)
 
-일의 종류마다 실측 점수가 가장 높은 모델·단계에 맡긴다. 점수는 `config/bench-scores.json`에 있고, 합성 자가 시험으로 다시 잰다. 결과는 채점과 평가 무결성 감사를 통과해야 점수표에 들어간다.
+일의 종류마다 실측 점수가 가장 높은 모델·단계에 맡긴다. 점수는 `config/bench-scores.json`에 있고, 합성 자가 시험으로 다시 잰다. 결과는 채점과 평가 무결성 감사를 통과해야 점수표에 들어간다. 한 바퀴는 **새 모델 감지 → 자가 시험 → 반영(대기 묶음 → 적용 정책) → 실제 사용(결과 기록, 여러 환경) → 주인 피드백(연구 과제) → 다시 시험**이다.
+
+## 배정 미리보기 (`lazyel route`)
+
+```sh
+node bin/lazyel route <추출한 폴더> [--task "사진들 진위 확인하고 보고서 써줘"] [--json]
+```
+
+- 아무것도 실행하지 않는다. 입력은 읽기 전용으로 열고 파일마다 SHA-256을 Lazyel 홈 `bench/plans/<배정 ID>.json`에 남긴다. 입력 폴더에는 쓰지 않는다. 링크는 따라가지 않고 목록에만 적는다.
+- 파일 종류는 매직 헤더가 먼저, 확장자가 다음이다(`lib/filekind.mjs`, 순수 Node). 음성·이미지·화면 캡처·영상·스캔 문서(글꼴 없는 PDF)·문서·대화 내보내기(카카오톡·WhatsApp·Telegram)·로그·표·DB·코드·실행 파일·압축·디스크 이미지·미분류. 헤더와 확장자가 다르면 '확장자 위장'으로 표시하고 헤더대로 배정한다.
+- **E01은 열지 않는다.** 순수 Node로 EWF를 파싱하지 않으므로, 다른 도구로 추출한 폴더를 준다. 폴더 안의 E01·Ex01·AFF·VMDK 같은 디스크 이미지와 압축 파일은 '제외'로 표시한다(압축은 풀어서 그 폴더로 다시 route).
+- 일 나누기: 요청에 일 종류 낱말(받아쓰기·OCR·진위·집계·보고서…)이 있으면 그 종류가 파일 종류보다 우선한다. 요청이 파일 종류를 말하면("사진들") 그 파일만 다룬다. 일 종류가 없거나 넓은 요청("분석", "전부")이면 파일 종류별 기본 일(음성→받아쓰기, 이미지→내용, 화면 캡처·스캔→OCR, 문서·대화→사실 판정, 로그·표→집계, 실행 파일→보안 판정, 미분류→단순 분류)로 나눈다. 파일과 무관한 일(보고서·계획·그림)은 요청 전체 하위 작업 하나다.
+- 배정: 게이트 종류(보고서·결론, 최종 판정, 계획, 보안, 보호 자료)는 `config/routing.json` 역할 자리에 고정이다. 나머지는 적용된 배정(대기 묶음을 반영한 것) → 점수 1등(여유 이내 동점은 빠른 쪽) → 점수가 없을 때만 소유자 결정 순이다. 측정이 하나도 없으면 배정하지 않는다.
+- 위임 안내: Antigravity 하위 에이전트·run_workflow는 **등급만** 받는다(flash·pro). 그래서 배정마다 등급 자리(`config/elements.json` seats)와 지시문에 넣을 권장 단계를 보이고, 정확한 모델·단계가 필요하면 swarm 좌석 ID(`gemini-…-high`)를 보인다. 등급 자리가 없는 모델(Carbon)은 swarm 좌석이나 사람이 연 세션이다.
+- 환경(env): 점수에 `env`(agy-mac, agy-win, gemini-app …)가 있다. 현재 env 점수를 먼저 쓰고, 없으면 전체 점수로 폴백하며 미리보기에 그렇게 적는다. env는 `LAZYEL_ENV`, `~/.lazyel/config.json`의 `bench.env`, 운영체제 순으로 정한다.
+
+## 주인 피드백 = 연구 과제 (`lazyel feedback`)
+
+```sh
+node bin/lazyel feedback <하위 작업 ID> "계약 날짜 계산을 틀렸다" [--kind doc_judgment] [--expect "정답 예시"]
+node bin/lazyel feedback --list
+```
+
+피드백 한 건이 과제 하나다(autoresearcher 방식). 원장은 Lazyel 홈 `bench/research/<과제 ID>.json`이고 상태는 `open → reproduced | not-reproduced → classified → experimenting → supported | rejected | needs-owner`다. 단계마다 근거 파일(팩 ID, 무결성 감사 파일)을 남긴다.
+
+1. **재현**: 그 종류를 다시 재기로 표시한다. 다음 `selftest <종류>` 팩에 과제마다 합성 재현 문항 두 개를 넣는다. 그때 배정된 모델이 그 문항을 실제로 틀려야 '재현됨'이다. 맞히면 '재현 안 됨'으로 남기고 주인께 되묻는 글(정답 예시나 같은 실패가 나는 합성 예시를 달라)을 만들며, **배정을 바꾸지 않는다.** 실제 사건 자료로는 재현하지 않는다. 합성 생성기가 없는 종류는 곧바로 `needs-owner`와 질문이다.
+2. **분류**: 하위 작업 종류와 피드백 종류가 다르면 '배정 탓(일 나누기)', 입력에 위장·미분류 파일이 있었으면 '입력 탓', 다른 후보가 재현 문항을 맞히면 '배정 탓(모델)', 모두 틀리면 '시험·채점기 탓 또는 모델 한계'.
+3. **가설**: 주장, 반론(합성 문항과 실제의 차이, 적은 문항), "전제가 틀렸을 수 있음" 메모를 함께 남긴다.
+4. **실험·감사**: 같은 팩의 결과를 무결성 감사가 통과해야 쓴다. 감사 실패면 `needs-owner`이고 아무것도 반영하지 않는다.
+5. **판정**: 배정 탓(모델)이고 1등이 여유를 넘게 앞서면 `supported`이며 전후 점수 차이를 기록한다. 피드백으로 연 팩에서는 지지된 과제가 하나라도 있어야 배정이 바뀐다. 게이트 종류는 지지돼도 `needs-owner`(주인 확인 제안)까지다.
+
+## 실제 사용 결과 (`lazyel outcome`)
+
+하위 작업이 끝날 때 `lazyel outcome <하위 작업 ID> ok|fail [--retries N] [--seconds S]`로 남긴다. 원장 `bench/usage.jsonl`에 종류×모델×env로 쌓이고, 같은 칸에서 5건 이상이고 실패율이 30%를 넘으면(`loop.usage`) 그 종류를 다시 재기로 표시한다. 자동으로 기록하는 경로는 없다(사람이나 /lz 세션이 부른다).
+
+## 새 모델 (`lazyel models`)
+
+- 배정 목록은 데이터다: `config/bench-scores.json`의 `catalog.models` 한 줄 + Lazyel 홈 `bench/models.json`(추가·제거). 코드에 모델 이름이 없다.
+- `models add <모델 ID>`와 자동 감지(훅이 본 세션 모델, `models refresh --from <파일>`이 읽는 공개 `https://antigravity.google/api/releases.json`의 `product:"models"`, `isModelLaunch:true` 항목)는 계열 이름 뒤 **원소 이름**(118개 표, `config/element-names.json`)만 알아본다. 등록된 모델은 medium·high·xhigh 모두 '미측정'이다. 원소 순서나 이름으로 성능을 짐작하지 않는다: 측정 전에는 배정하지 않는다. 코어는 네트워크를 쓰지 않으므로(doctor `safety.static`) 그 JSON은 사람이 받는다(`curl -o releases.json <주소>`). 받지 않으면 이 감지는 건너뛴다. `catalog.ignore`(Hydrogen, Argon)는 등록하지 않는다.
+- `selftest --new-models`는 합성 시험이 있는 모든 종류로, 미측정 모델·단계 좌석과 기준 좌석을 한 팩에 넣는다.
+- `models remove <원소>`: 그 모델이 1등이던 종류는 다음 순위로 내려가고 `changes.jsonl`에 `model-removed`로 남는다.
+
+## 안티 판이 바뀌면
+
+`route`·`selftest`·`loop` 명령이 호스트 판 지문을 읽는다(파일 읽기만: 맥 `/Applications/Antigravity*.app/Contents/Info.plist`의 버전, 이 플러그인 매니페스트의 스키마·키, 배정 목록, 내장 run_workflow·swarm 스킬 파일의 유무). 지문이 달라지면 새 판으로 보고 ① 그 전 점수는 '이전 판 점수'로 폴백에만 쓰고 ② 게이트 아닌 종류를 모두 다시 재기로 표시한다. `lazyel doctor`의 `bench.env`가 "안티 판 바뀜: X→Y, 다시 잴 종류 N개"를 WARN으로 알린다. Antigravity를 실행하거나 조종하지 않는다. run_workflow·swarm을 감지하지 못하면 팩은 모델별 수동 붙여넣기(반자동)로 내려간다.
+
+## 반영: 대기 묶음과 적용 정책
+
+지지된 변경과 측정은 `bench/pending.json`(대기 묶음)에 쌓이고, 실제 배정(`bench/active.json`)은 적용 정책이 올 때만 바뀐다.
+
+- `next_release`(기본): 릴리스·버전 올리기 때 `lazyel loop apply --release`가 묶음을 한 번에 반영한다.
+- `schedule`: `~/.lazyel/config.json`에 `{"bench": {"apply_policy": {"mode": "schedule", "schedule": {"weekday": 1, "hour": 10, "minute": 0}}}}`(요일 0=일요일, 없으면 매일, 이 PC 시각). 그 시각이 지난 뒤 처음 실행되는 `lazyel` 명령(또는 `loop apply`)이 반영한다. 상주 데몬은 없다. 완료 확인 안과 doctor에서는 반영하지 않는다.
+- 반영할 때 같은 종류·env의 변경이 둘 이상이면 표본이 큰 쪽, 같으면 최신을 쓰고 충돌을 기록한다. 반영 기록(묶음 ID·항목·시각·정책)은 `bench/applies.jsonl`, 배정 변경은 `bench/changes.jsonl`이다. 반영에 들어간 종류는 그때 배정을 고정해, 기록이 늘었다는 이유만으로 배정이 움직이지 않게 한다.
+- `lazyel loop status`가 한 화면에 미측정 모델, 다시 재기 대기 종류, 열린 피드백 과제, 대기 묶음 수와 다음 적용 시점, 최근 배정 변경을 보인다. `lazyel route --history`는 변경 기록 전체다.
+
+## 레포에 올리기 (`lazyel loop publish`)
+
+어느 PC에서 바뀌었든 점수표·배정 변경을 레포 PR로 올린다. 병합은 사람이 한다.
+
+- 새 가지 `bench/<env>-<YYYYMMDD>-<내보내기 해시 7자>`에 커밋한다(임시 worktree, 지금 checkout은 그대로). 기준 가지(`main`)에는 절대 올리지 않는다.
+- 올리는 것: `config/bench-scores.json`(반영된 자가 시험 기록을 숫자 칸만), `bench/router/changes.jsonl`, `bench/router/pending.json`(대기 묶음), `bench/router/usage-summary.json`(종류×모델×env 건수만), `bench/router/research-summary.json`(과제 상태만), `bench/router/cases.json`(합성 시험 생성기와 시드만; 숨은 정답은 올리지 않음).
+- 올리지 않는 것: 사건 파일, 파일 경로·이름, 입력 SHA-256, 피드백 원문, 요청 글, 사람 이름. 내보내기 전체를 다시 훑어 절대 경로, 64자리 해시, 메일 주소(커밋 신원 제외), 보호 패턴(주민번호·휴대전화·카드 등), 배정 미리보기의 파일 이름(한글 낱말 포함)·피드백 원문이 보이면 올리지 않는다.
+- 커밋 신원은 설정값이다(`loop.publish.name/email`, `~/.lazyel/config.json`의 `bench.publish`로 바꿈. 기본 ezbitbot-boop noreply).
+- 기본은 올리지 않는다: 커밋과 `git bundle`, push·PR 명령만 만든다. `--push`이고 `gh`가 있고 로그인돼 있을 때만 그 가지를 push하고 `gh pr create --base main`을 부른다. 같은 env의 열린 bench PR이 같은 종류를 다루면 새 PR 대신 그 가지에 이어 붙인다.
 
 ## 무엇이 자동이고 무엇이 아닌가
 
@@ -74,3 +137,11 @@ node bin/lazyel bench ingest ~/lz-selftest/<팩 ID>
 - `ownerPick`: 점수가 없는 종류에 소유자가 정한 배정(로그 집계 Helium high, 단순 분류 Helium medium). 점수가 생기면 점수가 이긴다.
 - `speedPrior`: 시간 측정이 없는 동점을 가를 때만 쓰는 속도(2026-12-19 게임 엔진 실측).
 - 단계는 `config/routing.json`의 `levels`(medium·high·xhigh)만 쓴다. low·minimal 기록은 거절한다.
+
+## 한계
+
+- 자가 시험 실행은 반자동이다(붙여넣기 → 결과 JSON → ingest). run_workflow 경로는 단계를 고를 수 없어 호스트 기본 단계로 기록한다.
+- 합성 생성기는 OCR·문서 사실 판정·코딩 세 가지다. 음성·영상·진위·이미지 내용·그림·게이트 종류는 `--data <SYNTHETIC 폴더>`(items.json + answers.json, exact·tfu 채점)로만 잰다.
+- 12-19 시드 점수는 대부분 env가 기록되지 않아(`unrecorded`) 맥에서도 '전체 점수로 폴백'으로 표시된다. 코딩만 Antigravity 맥 실측이다.
+- 실사용 결과는 사람이 `outcome`으로 남겨야 쌓인다.
+- 파일 종류 판별은 헤더 64 KiB(PDF는 2 MiB)만 본다. 암호화·손상 파일은 미분류가 될 수 있다.
