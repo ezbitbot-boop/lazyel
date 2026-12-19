@@ -51,7 +51,7 @@ test('a pack keeps answers out of everything a model sees and gives complete pas
   assert.ok(!visible.includes(made.hidden));
   const swarm = readFileSync(join(made.packDir, 'PASTE-swarm-neon-high.txt'), 'utf8');
   assert.match(swarm, /model:"gemini-4-neon-high"/);
-  assert.match(swarm, new RegExp(`bench ingest "${made.packDir}"`));
+  assert.ok(swarm.includes(`bench ingest "${made.packDir}"`), 'paste file ends with the ingest command for this pack');
   assert.match(readFileSync(join(made.packDir, 'PASTE-workflow.txt'), 'utf8'), /await parallel\(CANDIDATES, run_one\)/);
   assert.equal(readdirSync(join(made.packDir, 'tasks')).length, 6);
 });
