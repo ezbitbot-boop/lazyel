@@ -138,7 +138,9 @@ node bin/lazyel update --from .
 ## 한계
 
 - 자가 시험 실행은 반자동이다(붙여넣기 → 결과 JSON → ingest). run_workflow 경로는 단계를 고를 수 없어 호스트 기본 단계로 기록한다.
-- 합성 생성기는 OCR·문서 사실 판정·코딩 세 가지다. 음성·영상·진위·이미지 내용·그림·게이트 종류는 `--data <SYNTHETIC 폴더>`(items.json + answers.json, exact·tfu 채점)로만 잰다.
+- 합성 생성기는 OCR·문서 사실 판정·코딩·값 계약 재계산 네 가지이고 각각 난이도 1~3이다. 모든 후보가 만점이면 '천장'으로 보고(변별 안 됨, 동점이라 시간으로 판단) 그 생성기의 다음 팩을 한 단계 올린다(`selftest --level N`으로 직접 정할 수도 있다). 1: 기본. 2: OCR 저대비·소회전, 문서 판정 절반이 함정(이력 덮어쓰기·숨은 단위·이중 부정·과반/전원·취소 뒤 금액), 코딩 경계 조건(한국어 금액 파싱·이력 덮어쓰기 상태). 3: OCR 더 낮은 대비·큰 회전·0/O·1/l/I 구별(대소문자 채점), 문서 판정 7할 함정, 코딩 성능 제한(20만 낱말 1.5초, 따로 5초 상한으로 채점). 값 계약 팩은 정정·중복 수신·취소 후 재결제(단계 2: 추가 취소, 3: 취소 무효 정정·부분 추가 결제)를 반영한 총액을 숫자로 채점한다. 음성·영상·진위·이미지 내용·그림·게이트 종류는 `--data <SYNTHETIC 폴더>`(items.json + answers.json, exact·tfu 채점)로만 잰다.
+- swarm 좌석 이름은 Antigravity 제한(24자, "일 이름으로")에 맞춰 `lzb-<팩 끝 4자>-<모델 3자>-<단계>`(예 `lzb-ebb3-hel-hi`)다.
+- 윈도우: 팩은 그 PC에서 만든다(`selftest --pack win`은 확인용). 붙여넣기 글의 경로는 역슬래시, 명령은 PowerShell에서 그대로 도는 따옴표(`$`·백틱 이스케이프)다. 숨은 정답 폴더(`%USERPROFILE%\.lazyel\bench\selftest`)는 `icacls`로 현재 사용자만 읽게 하고, 실패하면 숨김 표시 뒤 경고한다. env는 `agy-win`, 판은 `%LOCALAPPDATA%\Programs\Antigravity*\resources\app\package.json` 등에서 읽고 못 찾으면 `unknown (fp-…)`이다. `lazyel update`가 실행 중인 플러그인 폴더를 바꾸지 못하면(EPERM·EBUSY) 새 판을 옆에 받아 두고 '다음 AGY 종료 후 적용'을 알린 뒤, 다음 `lazyel` 명령이 교체·doctor·자동 되돌림을 마저 한다. 윈도우에서 잰 점수는 `loop publish` PR의 `config/bench-scores.json`에 `env: agy-win`으로 실리고, 병합되면 맥은 ingest 없이 그 점수를 '전체 점수 폴백'으로 쓴다. 실제 윈도우에서는 돌려 보지 않았다 [미확인]: 시험은 `platform` 주입으로 경로·명령 생성만 확인한다.
 - 12-19 시드 점수는 대부분 env가 기록되지 않아(`unrecorded`) 맥에서도 '전체 점수로 폴백'으로 표시된다. 코딩만 Antigravity 맥 실측이다.
 - 실사용 결과는 사람이 `outcome`으로 남겨야 쌓인다.
 - 파일 종류 판별은 헤더 64 KiB(PDF는 2 MiB)만 본다. 암호화·손상 파일은 미분류가 될 수 있다.
