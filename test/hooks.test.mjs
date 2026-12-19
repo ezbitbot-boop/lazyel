@@ -367,6 +367,26 @@ test('calling the CLI records the live session model and whether the user typed 
   assert.equal(readMarker(other.home), null);
 });
 
+test('media assertions need a file request for that path in this conversation, even without a read verb', t => {
+  const { box, ctx } = withRun(t);
+  for (const name of ['seen.png', 'heard.wav', 'other.JPG', 'voice.mp3', 'todo.png']) {
+    writeFileSync(join(box.workspace, name), 'fixture');
+  }
+  assert.equal(pre(box, 'view_file', { AbsolutePath: join(box.workspace, 'seen.png') }).decision, 'allow');
+  assert.equal(pre(box, 'read_file', { Path: 'heard.wav' }).decision, 'allow');
+  assert.equal(pre(box, 'view_file', { AbsolutePath: join(box.workspace, 'other.JPG') }, { conversationId: 'other' }).decision, 'allow');
+  checkRun(ctx);
+  const did = [
+    '`./seen.png`에는 빨간 선이 있다', 'heard.wav에서 두 목소리가 들린다',
+    '`other.JPG`에는 파란 점이 있다', 'voice.mp3에서 잡음이 들린다',
+    '`todo.png`는 열지 않았다', '링크 https://example.org/photos/public.png',
+  ];
+  const { report } = reportRun(ctx, { did });
+  const warnings = report.outcome.unverified.filter(item => item.name === '미디어 열람 미확인');
+  assert.deepEqual(warnings.map(item => item.reason.match(/`([^`]+)`/)[1]), ['other.JPG', 'voice.mp3']);
+  assert.equal(report.outcome.verdict, 'inconclusive');
+});
+
 test('a report discloses observed skip switches and actual check switches without copying their values', (t) => {
   const { box, ctx } = withRun(t, { brief: { ...BRIEF, done: [{ cmd: 'node verify.mjs --no-check', expect: 0 }] } });
   const shell = (CommandLine, extra) => pre(box, 'run_command', { CommandLine }, extra);
