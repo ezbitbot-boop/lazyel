@@ -25,7 +25,7 @@
 
 ## 규칙은 데이터다
 
-`config/claim-rules.json`(스키마 `contract/claim-rules.schema.json`)에 정규식(플래그 `iu`)으로 있다.
+`config/claim-rules.json`(스키마는 `lib/config.mjs`의 `CLAIM_RULES_SCHEMA`)에 정규식(플래그 `iu`)으로 있다.
 
 - `weakSignals[]`: `{id, match[], caveat, accept[]}`. 본체다. `match`가 계기, `caveat`이 요구하는 단서 문장, `accept`가 같은 뜻으로 인정하는 표현이다. 계기가 있으면 단서를 요구하고, 계기만 근거인 단정을 막는다.
 - `verdicts`, `hedges`, `strongSignals`, `certainty`, `findings`: 단정 낱말, 유보 낱말, 계기 제한을 푸는 강한 신호, 보조 확신어, 결론 낱말.
