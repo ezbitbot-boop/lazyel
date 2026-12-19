@@ -456,6 +456,27 @@ test('report compares read paths with permitted file calls in this conversation,
   assert.equal(report.outcome.verdict, 'inconclusive');
 });
 
+test('local quotes require the cited line in both the read request and the document', t => {
+  const box = sandbox(t);
+  writeFileSync(join(box.workspace, 'guide.md'), 'first line\nred cars only\nblue cars only\n');
+  writeFileSync(join(box.workspace, 'other.md'), 'first line\n');
+  const ctx = context(box, { model: NEON, realTree: true });
+  openRun(ctx, { task: '계산 코드를 고쳐 줘' });
+  writeBrief(ctx, BRIEF);
+  assert.equal(pre(box, 'view_file', { AbsolutePath: join(box.workspace, 'guide.md'), StartLine: 2, EndLine: 3 }).decision, 'allow');
+  mkdirSync(join(box.workspace, 'src'));
+  writeFileSync(join(box.workspace, 'src/calc.mjs'), 'export const count = 1;\n');
+  checkRun(ctx);
+  const did = [
+    '“red cars” [source:guide.md:2]', '"blue cars" [출처:guide.md:2]',
+    '"first line" [source:guide.md:1]', '[source:other.md:1]', '[source:guide.md:3]',
+  ];
+  const { report } = reportRun(ctx, { did });
+  const warnings = report.outcome.unverified.filter(item => item.name === '인용 미확인');
+  assert.deepEqual(warnings.map(item => item.reason.match(/`([^`]+)`/)[1]), ['guide.md:2', 'guide.md:1', 'other.md:1']);
+  assert.equal(report.outcome.verdict, 'inconclusive');
+});
+
 test('reported commit ids must resolve to local commit objects, including short ids', (t) => {
   const box = sandbox(t);
   const git = (...args) => {
