@@ -33,7 +33,10 @@ async function fixture(t) {
   writeFileSync(key, privateKey.export({ type: 'pkcs8', format: 'pem' }), { mode: 0o600 });
   const f = { root, ws, home, dir, active, input, output, key, config, publicKey, hits: 0,
     invoke: (id = runId, operatorHome = home, workspace = ws) => exec(process.execPath, [script, workspace, id], {
-      env: { LAZYEL_HOME: operatorHome, SystemRoot: process.env.SystemRoot }, timeout: 10000,
+      env: { LAZYEL_HOME: operatorHome, SystemRoot: process.env.SystemRoot },
+      // The CLI bounds each Windows ACL check (20 s) and the HTTP request (60 s).
+      // Cancel with the test instead of racing those operations with a 10 s timer.
+      signal: t.signal,
     }) };
   const server = createServer(async (req, res) => {
     f.hits++;
@@ -66,7 +69,9 @@ test('signs the exact bound body with the synthetic operator key; no replay even
   if (process.platform === 'win32') assert.ok(windowsPrivate(f.output));
   else assert.equal(lstatSync(f.output).mode & 0o777, 0o600);
   assert.equal(lstatSync(f.output).nlink, 1);
-  await assert.rejects(f.invoke()); rmSync(f.output); await assert.rejects(f.invoke());
+  await assert.rejects(f.invoke(), { code: 1, stderr: /Response already exists/ });
+  rmSync(f.output);
+  await assert.rejects(f.invoke(), { code: 1, stderr: /Request nonce already claimed/ });
   assert.equal(f.hits, 1);
 });
 
