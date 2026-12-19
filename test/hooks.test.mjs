@@ -367,6 +367,37 @@ test('calling the CLI records the live session model and whether the user typed 
   assert.equal(readMarker(other.home), null);
 });
 
+test('a report discloses observed skip switches and actual check switches without copying their values', (t) => {
+  const { box, ctx } = withRun(t, { brief: { ...BRIEF, done: [{ cmd: 'node verify.mjs --no-check', expect: 0 }] } });
+  const shell = (CommandLine, extra) => pre(box, 'run_command', { CommandLine }, extra);
+  assert.equal(shell('node verify.mjs --skip-other', { conversationId: 'other' }).decision, 'allow');
+  assert.equal(shell('SKIP_LINT=1 pytest -k "not slow" --skip-test --allow-short-guide=private --force').decision, 'allow');
+  checkRun(ctx);
+  const { report } = reportRun(ctx);
+  const flags = report.text.split('\n').find(line => line.startsWith('우회 플래그 사용:'));
+  for (const flag of ['SKIP_LINT=1', '-k not', '--skip-test', '--allow-short-guide', '--force', '--no-check']) {
+    assert.ok(flags?.includes(flag), `${flag}: ${flags}`);
+  }
+  assert.doesNotMatch(flags, /private|--skip-other/);
+  assert.equal(report.summary, null);
+  assert.ok(report.json.bypassFlags.includes('--allow-short-guide'));
+});
+
+test('log and audit changes ask, plain reads pass and sealed receipts stay denied', (t) => {
+  const { box } = withRun(t);
+  const shell = CommandLine => pre(box, 'run_command', { CommandLine });
+  const write = Path => pre(box, 'write_file', { Path, Content: 'changed' });
+  assert.equal(shell('cat out.log audit.json').decision, 'allow');
+  assert.equal(write('src/demo.js').decision, 'allow');
+  assert.equal(write('out.log').decision, 'ask');
+  assert.equal(write('logs/audit-trail.json').decision, 'ask');
+  assert.equal(write('.lazyel/runs/example/logs/check-1.log').decision, 'deny');
+  assert.equal(shell('printf x > results.log').decision, 'ask');
+  assert.equal(shell('truncate -s 0 audit.json').decision, 'ask');
+  assert.notEqual(shell('rm audit.txt').decision, 'allow');
+  assert.notEqual(write('.lazyel/evidence/output.json').decision, 'allow');
+});
+
 test('report compares read paths with permitted file calls in this conversation, not merely existing files', (t) => {
   const { box, ctx } = withRun(t);
   for (const file of ['seen.md', 'other.md', 'unread.md']) writeFileSync(join(box.workspace, file), 'sample');
