@@ -37,6 +37,22 @@ test('a log beyond the read limit with no failure in view is undetermined, never
   assert.equal(early.verdict,'failure'); assert.equal(early.tailRead,false);
 });
 
+test('excerpt bounds a long final line including its truncation notice without splitting UTF-8', t=>{
+  for (const ending of ['', '\n']) {
+    const last='Error: '+'한글'.repeat(300);
+    const r=inspect(t,'start\n'+last+ending,{maxBytes:256});
+    assert.equal(r.verdict,'failure');
+    assert.ok(r.returnedBytes <= 256, `returned ${r.returnedBytes} B`);
+    const [section]=r.sections;
+    assert.equal(section.startLine,2);
+    assert.ok(Buffer.byteLength(section.text) <= 256);
+    const [,head,cut]=/^(Error: [한글]+) …\(\+(\d+) B\)$/.exec(section.text);
+    assert.equal(Number(cut),Buffer.byteLength(last)-Buffer.byteLength(head));
+    assert.equal(r.returnedBytes,Buffer.byteLength(head+ending));
+    assert.equal(r.omittedBytes,Buffer.byteLength('start\n')+Number(cut));
+  }
+});
+
 test('the byte budget holds with many failures; the count stays complete and grep finds asked lines', t=>{
   const lines=Array.from({length:600},(_,i) => i%3 ? `ok ${i+1} - fine` : `not ok ${i+1} - broken ${'x'.repeat(60)}`);
   const r=inspect(t,lines.join('\n')+'\n',{maxBytes:600,grep:'^ok 2 '});
