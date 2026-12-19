@@ -908,6 +908,33 @@ test('the pool figure and the hook notes are the person\'s and the hook\'s, not 
   }
 });
 
+test('an open run asks before changing CI, environment, build, registry and dependency lock files', (t) => {
+  const { box } = withRun(t);
+  for (const path of [
+    '.github/workflows/test.yml', '.gitlab-ci.yml', '.env', 'app/.env.local', 'api/Dockerfile', 'Dockerfile.prod',
+    '.npmrc', 'package-lock.json', 'nested/yarn.lock', 'pnpm-lock.yaml', 'Cargo.lock', 'poetry.lock', 'go.sum',
+  ]) {
+    assert.equal(pre(box, 'write_file', { Path: path, Content: 'x' }).decision, 'ask', path);
+    assert.equal(pre(box, 'run_command', { CommandLine: `echo x > ${path}` }).decision, 'ask', path);
+  }
+  assert.equal(pre(box, 'run_command', { CommandLine: 'cat package-lock.json' }).decision, 'allow');
+  assert.equal(pre(box, 'write_file', { Path: 'docs/Dockerfiles.md', Content: 'x' }).decision, 'allow');
+});
+
+test('file-tool source edits ask about secret patterns without echoing the value', (t) => {
+  const { box } = withRun(t);
+  const sample = `ghp_${'A1b2C3d4E5'.repeat(4)}`;
+  for (const result of [
+    pre(box, 'write_file', { Path: 'src/app.ts', Content: `const userKey = "${sample}"` }),
+    pre(box, 'multi_replace_file_content', { TargetFile: 'api/main.go', ReplacementChunks: [{ ReplacementContent: `key := "${sample}"` }] }),
+  ]) {
+    assert.equal(result.decision, 'ask');
+    assert.match(result.reason, /비밀값/);
+    assert.ok(!JSON.stringify(result).includes(sample));
+  }
+  assert.equal(pre(box, 'edit_file', { file_path: 'src/app.ts', old: sample, new: 'process.env.USER_KEY' }).decision, 'allow');
+});
+
 test('gate file lock asks on file and shell writes during an open run and allows outside', (t) => {
   const gates = [
     '.git/hooks/pre-commit',
