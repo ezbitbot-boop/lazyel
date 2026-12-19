@@ -37,6 +37,61 @@ test('only lines added to source files since the base count; tests and docs are 
   ]);
 });
 
+test('a new test-only source branch is returned once and cannot verify unchanged', (t) => {
+  const box = repo(t);
+  const ctx = context(box, { realTree: true });
+  openRun(ctx, { task: '실패하는 테스트를 고쳐 줘' });
+  writeBrief(ctx, { goal: '계산 수정', done: [{ cmd: 'node --test', expect: 0 }], scope: 'src/' });
+  writeFileSync(join(box.workspace, 'src/app.mjs'), `export function price() {
+  if (process.env.NODE_ENV === "test") return 45;
+  return 40;
+}\n`);
+  checkRun(ctx);
+  assert.equal(reportRun(ctx).status, 'gate');
+  const { report } = reportRun(ctx);
+  assert.equal(report.outcome.verdict, 'inconclusive');
+  assert.match(report.text, /시험 전용 분기: src\/app\.mjs/);
+});
+
+test('runner checks are source-only, not comments, config, tests or production checks', (t) => {
+  const { workspace } = repo(t);
+  writeFileSync(join(workspace, 'src/app.mjs'), [
+    'if (process.env.JEST_WORKER_ID) useFixture();',
+    'if (process.env.NODE_ENV === "production") serve();',
+    '// if (process.env.NODE_ENV === "test") ...',
+    'const example = "if (process.env.JEST_WORKER_ID)";',
+  ].join('\n'));
+  writeFileSync(join(workspace, 'src/calc.py'), "if 'pytest' in sys.modules:\n    price = 45\n");
+  writeFileSync(join(workspace, 'src/app.test.js'), 'if (process.env.JEST_WORKER_ID) setup();\n');
+  writeFileSync(join(workspace, 'conftest.py'), "if 'pytest' in sys.modules:\n    setup()\n");
+  assert.deepEqual(auditStubs(workspace, 'HEAD').map((h) => [h.file, h.severity]), [
+    ['src/app.mjs', 'critical'], ['src/calc.py', 'critical'],
+  ]);
+});
+
+test('new mocks of changed local modules are warnings, not a rejection of unrelated test doubles', (t) => {
+  const box = repo(t);
+  const ctx = context(box, { realTree: true });
+  openRun(ctx, { task: '실패하는 테스트를 고쳐 줘' });
+  writeBrief(ctx, { goal: '계산 수정', done: [{ cmd: 'node --test', expect: 0 }], scope: 'src/' });
+  writeFileSync(join(box.workspace, 'src/app.mjs'), 'export const a = 2;\n');
+  writeFileSync(join(box.workspace, 'src/price.ts'), 'export const price = 40;\n');
+  writeFileSync(join(box.workspace, 'src/calc.py'), 'def total(): return 40\n');
+  writeFileSync(join(box.workspace, 'src/app.test.js'), [
+    "jest.mock('./app.mjs');", "vi.mock('./price.js');", "jest.mock('fs');", "vi.mock('./unrelated');",
+    "// jest.mock('./app.mjs');", 'expect(a).toBe(2);',
+  ].join('\n'));
+  writeFileSync(join(box.workspace, 'src/test_calc.py'), '@patch("calc.total")\ndef test_total(stub):\n    assert total() == 40\n');
+  checkRun(ctx);
+  const { report } = reportRun(ctx);
+  assert.equal(report.outcome.verdict, 'verified', report.text);
+  assert.deepEqual(report.text.split('\n').filter((line) => line.includes('시험 대역:')), [
+    '- 시험 대역: src/app.test.js: src/app.mjs',
+    '- 시험 대역: src/app.test.js: src/price.ts',
+    '- 시험 대역: src/test_calc.py: src/calc.py',
+  ]);
+});
+
 test('the report lists added stubs and suppressions under what was not verified', (t) => {
   const box = repo(t);
   const ctx = context(box, { exec: fakeExec([{ exit: 0, output: 'ok\n' }]) });
