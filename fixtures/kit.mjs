@@ -6,6 +6,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadConfig } from '../lib/config.mjs';
 import { EMPTY_REGISTRY, discoverAddons } from '../lib/registry.mjs';
+import { recordHookObservation } from '../lib/hook-observation.mjs';
 import { makeContext, writeMarker } from '../lib/run.mjs';
 
 export const FIXTURES = dirname(fileURLToPath(import.meta.url));
@@ -46,9 +47,17 @@ export function fakeExec(results) {
 // What the PreToolUse hook would have seen for a CLI call made in a session on `model`.
 export const sessionOf = (model, extra = {}) => ({ model, conversationId: 'c-1', lz: true, alias: false, ...extra });
 
+function observedSession(box, model, extra) {
+  const session = sessionOf(model, extra);
+  recordHookObservation(ROOT, box.home, 'PreToolUse', {
+    cwd: box.workspace, conversationId: session.conversationId, modelName: model, toolCall: { name: 'run_command' },
+  });
+  return session;
+}
+
 // The note the hook leaves in the Lazyel home just before a CLI call, for tests that spawn the CLI.
 export function mark(box, subs, model = NEON, extra = {}) {
-  writeMarker(box.home, { subs: [].concat(subs), ...sessionOf(model, extra), at: new Date().toISOString() });
+  writeMarker(box.home, { subs: [].concat(subs), ...observedSession(box, model, extra), at: new Date().toISOString() });
 }
 
 // `model`: the session the hook saw (omit for "no hook ran"). `fingerprints`: the tree as each check
@@ -63,7 +72,7 @@ export function context(box, { exec = fakeExec([{ exit: 0 }]), registry = EMPTY_
     registry,
     now: now ?? (() => (clock += 1000)),
     exec,
-    session: model === undefined ? null : sessionOf(model),
+    session: model === undefined ? null : observedSession(box, model),
     // By default the worker has changed something before every check round, so no attempt counts as
     // a repeat, and nothing changes between a round and the report, so its receipts stay good.
     fingerprint: realTree ? null : (workspace, phase) => {
