@@ -6,6 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { validate } from '../lib/schema.mjs';
 import { readSkills } from '../lib/budget.mjs';
 import { GUARDED_TOOLS } from '../lib/hooks.mjs';
+import { gitExecutable } from '../lib/win-acl.mjs';
 import { ROOT } from '../fixtures/kit.mjs';
 
 const read = (file) => readFileSync(join(ROOT, file), 'utf8');
@@ -44,9 +45,9 @@ test('plugin.json follows the official schema exactly', () => {
 
 test('the schema checker rejects what the official schema rejects', () => {
   const errors = (extra) => validate(schema, { ...manifest, ...extra }).map((e) => `${e.path}: ${e.message}`);
-  assert.deepEqual(errors({ hooks: {} }), ['$: unknown key "hooks"']);
-  assert.deepEqual(errors({ mcpServers: {} }), ['$: unknown key "mcpServers"']);
-  assert.deepEqual(errors({ name: 'Lazy_El' }), ['$.name: does not match ^[a-z0-9]+(-[a-z0-9]+)*$']);
+  assert.deepEqual(errors({ hooks: {} }), ['$: 모르는 키 "hooks"']);
+  assert.deepEqual(errors({ mcpServers: {} }), ['$: 모르는 키 "mcpServers"']);
+  assert.deepEqual(errors({ name: 'Lazy_El' }), ['$.name: ^[a-z0-9]+(-[a-z0-9]+)*$ 꼴이 아니다']);
   assert.equal(errors({ suggestedPrompts: ['a', 'b', 'c', 'd'] }).length, 1);
   assert.equal(errors({ suggestedPrompts: ['  '] }).length, 1);
   assert.equal(errors({ author: { name: 'x', twitter: '@x' } }).length, 1);
@@ -107,17 +108,21 @@ test('no core, hook or CLI file starts a run on its own or reaches the network',
   // publisher, which starts git and gh and refuses the base branch.
   const usesChildProcess = readdirSync(join(ROOT, 'lib'), { recursive: true })
     .filter((file) => file.endsWith('.mjs') && /node:child_process/.test(read(join('lib', file))));
-  assert.deepEqual(usesChildProcess.sort(), ['bench-grade.mjs', 'bench-publish.mjs', 'exec-check.mjs', 'handoff.mjs', 'run.mjs', 'update.mjs']);
+  assert.deepEqual(usesChildProcess.sort(), ['bench-grade.mjs', 'bench-publish.mjs', 'exec-check.mjs', 'handoff.mjs', 'run.mjs', 'update.mjs', 'win-acl.mjs']);
   assert.deepEqual([...read('lib/bench-grade.mjs').matchAll(/spawnSync\(([^,]+),/g)].map((match) => match[1]), ['process.execPath']);
   assert.match(read('lib/bench-grade.mjs'), /\[PERMISSION, `--allow-fs-read=\$\{dir\}`/);
   assert.deepEqual([...read('lib/bench-publish.mjs').matchAll(/spawn(?:Sync)?\(\s*['"`]([\w-]+)/g)].map((match) => match[1]), ['git', 'gh']);
   assert.match(read('lib/bench-publish.mjs'), /if \(!branch\.startsWith\(branchPrefix\) \|\| branch === base\) throw/);
   const named = (file) => [...read(file).matchAll(/spawn(?:Sync)?\(\s*['"`]([\w-]+)/g)].map((match) => match[1]);
-  assert.deepEqual(named('lib/run.mjs'), ['git']);
+  // run.mjs starts git only, through the one resolved executable (absolute on Windows, B12).
+  assert.deepEqual(named('lib/run.mjs'), []);
+  assert.match(read('lib/run.mjs'), /^const GIT = gitExecutable\(\);$/m);
+  assert.deepEqual([...read('lib/run.mjs').matchAll(/spawn(?:Sync)?\(\s*([\w.]+)\s*,/g)].map((match) => match[1]).filter((name) => name !== 'process.execPath' && name !== 'powershell'), ['GIT', 'GIT', 'GIT']);
+  assert.match(gitExecutable({ env: {}, platform: 'darwin' }), /^git$/);
   assert.deepEqual(named('lib/exec-check.mjs'), ['taskkill']);
   assert.deepEqual(named('lib/handoff.mjs'), ['git']);
   assert.match(read('lib/handoff.mjs'), /'-c','protocol\.allow=never'/);
-  assert.match(read('lib/run.mjs'), /spawnSync\('git', \['-c', 'core\.fsmonitor=false', 'ls-files'/);
+  assert.match(read('lib/run.mjs'), /spawnSync\(GIT, \['-c', 'core\.fsmonitor=false', 'ls-files'/);
 });
 
 test('hooks.json registers three events through one script', () => {

@@ -3,7 +3,7 @@
 // JSON, and always exits 0: the host treats a non-zero exit as "no opinion", which would fail open.
 
 const event = process.argv[2] ?? '';
-const fallback = event === 'PreToolUse' ? { decision: 'ask', reason: 'Lazyel guard could not load' } : {};
+const fallback = event === 'PreToolUse' ? { decision: 'ask', reason: 'Lazyel: 가드를 불러오지 못했다. 이 호출은 사람이 확인한다' } : {};
 
 // A host may leave stdin open after it has written the event (seen with CLI 1.4.12): reading to EOF
 // would hang the tool call. Stop as soon as the bytes form one JSON value, and give up after a

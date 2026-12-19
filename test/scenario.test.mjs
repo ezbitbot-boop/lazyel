@@ -44,7 +44,7 @@ test('browserless workflow records an unavailable web step and stops before the 
   assert.equal(stopped.status,4,stopped.stderr);
   const observed=JSON.parse(stopped.stdout).rows;
   assert.deepEqual(observed.map(({step,type,verdict})=>[step,type,verdict]),[[1,'cli','verified'],[2,'web','inconclusive']]);
-  assert.match(observed[1].reason,/Remote browser configuration is not supported/);
+  assert.match(observed[1].reason,/원격 브라우저 설정은 지원하지 않는다/);
   assert.equal(existsSync(join(box.workspace,'early')),true);
   assert.equal(existsSync(join(box.workspace,'late')),false);
 });

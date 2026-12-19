@@ -125,7 +125,7 @@ test('hook process contract: exit 0 and one JSON object, whatever arrives on std
   const env = { LAZYEL_HOME: box.home, LAZYEL_ADDONS_DIR: addons };
   for (const payload of ['not json', '{}', '{"toolCall":{"name":" "}}']) {
     assert.deepEqual(spawnHook('PreToolUse', payload, env), {
-      status: 0, json: { decision: 'ask', reason: 'Lazyel guard could not identify the tool' }, stderr: '',
+      status: 0, json: { decision: 'ask', reason: 'Lazyel: 어떤 도구인지 읽지 못했다. 이 호출은 사람이 확인한다' }, stderr: '',
     });
   }
   assert.deepEqual(spawnHook('Stop', '', env), { status: 0, json: {}, stderr: '' });
@@ -138,7 +138,7 @@ test('hook process contract: exit 0 and one JSON object, whatever arrives on std
   const start = spawnHook('SessionStart', JSON.stringify(input(box)), env);
   assert.equal(start.status, 0);
   assert.deepEqual(Object.keys(start.json), ['injectSteps']);
-  assert.equal(start.json.injectSteps[0].systemMessage.systemMessage, `Lazyel 0.2.0 | 원석 ◆ Ne neon #FF4E1A (pro·high) | 시작: /lz <업무> | CLI: node "${join(ROOT, 'bin', 'lazyel')}"`);
+  assert.equal(start.json.injectSteps[0].systemMessage.systemMessage, `Lazyel 0.3.0 | 원석 ◆ Ne neon #FF4E1A (pro·high) | 시작: /lz <업무> | CLI: node "${join(ROOT, 'bin', 'lazyel')}"`);
 });
 
 test('LAZYEL_ADDONS_DIR points add-on discovery at the given folder', (t) => {
@@ -413,7 +413,7 @@ test('a guard that cannot decide asks the human instead of failing open', (t) =>
   const box = sandbox(t);
   const got = handle('PreToolUse', { toolCall: { name: 'run_command', args: { CommandLine: 'node bin/lazyel status' } }, cwd: 42 }, { LAZYEL_HOME: box.home });
   assert.equal(got.decision, 'ask');
-  assert.match(got.reason, /^Lazyel guard error: /);
+  assert.match(got.reason, /^Lazyel 가드 오류: /);
   assert.deepEqual(handle('NoSuchEvent', {}, {}), {});
 });
 
@@ -716,7 +716,7 @@ test('a refusal comes before a question: what the delete guard asks about is sti
   if (process.platform === 'win32') {
     const result = decide(heredoc);
     assert.equal(result.decision, 'ask');
-    assert.match(result.reason, /command substitution/);
+    assert.match(result.reason, /명령 치환/);
   } else assert.deepEqual(decide(heredoc), { decision: 'allow' });
   assert.deepEqual(readMarker(box.home).subs, ['status']);
   // The same task inside double quotes would be run by the shell first: a person sees that.
@@ -801,10 +801,10 @@ test('gate file lock asks on file and shell writes during an open run and allows
   for (const path of gates) {
     const fileRes = pre(box, 'write_file', { Path: path, Content: 'x' });
     assert.equal(fileRes.decision, 'ask', `run write_file ${path}`);
-    assert.match(fileRes.reason, /gate file lock/);
+    assert.match(fileRes.reason, /관문 파일 잠금/);
     const shellRes = pre(box, 'run_command', { CommandLine: `echo x > ${path}` });
     assert.equal(shellRes.decision, 'ask', `run shell ${path}`);
-    assert.match(shellRes.reason, /gate file lock/);
+    assert.match(shellRes.reason, /관문 파일 잠금/);
   }
   assert.equal(pre(idle, 'write_file', { Path: '.lazyel/verify.md', Content: 'x' }).decision, 'allow');
   assert.equal(pre(idle, 'run_command', { CommandLine: 'echo x > .lazyel/verify.md' }).decision, 'allow');
@@ -859,7 +859,7 @@ test('repeat guard asks on the third unchanged run, resets on file change, and i
   assert.equal(pre(box, 'run_command', { CommandLine: '  npm   test  ' }).decision, 'allow');
   const third = pre(box, 'run_command', { CommandLine: 'npm test' });
   assert.equal(third.decision, 'ask');
-  assert.match(third.reason, /repeat guard/);
+  assert.match(third.reason, /반복 가드/);
 
   // Writing a file between the second and third run resets the count -> allow.
   assert.equal(pre(box, 'run_command', { CommandLine: 'npm run build' }).decision, 'allow');
@@ -1045,10 +1045,10 @@ test('gate lock: pointing git at other hooks, or skipping them, goes to a person
   for (const line of ask) {
     const got = pre(box, 'run_command', { CommandLine: line });
     assert.equal(got.decision, 'ask', line);
-    assert.match(got.reason, /gate file lock/, line);
+    assert.match(got.reason, /관문 파일 잠금/, line);
     assert.equal(pre(idle, 'run_command', { CommandLine: line }).decision, 'allow', `${line} outside a run`);
   }
-  assert.match(pre(box, 'write_file', { Path: join(box.workspace, '.git/config'), Content: '[core]\n' }).reason, /gate file lock/);
+  assert.match(pre(box, 'write_file', { Path: join(box.workspace, '.git/config'), Content: '[core]\n' }).reason, /관문 파일 잠금/);
 
   for (const line of [
     'git config user.name tester',

@@ -125,7 +125,7 @@ test('independent records risk reason and mustReview for protected, security, an
 
   const pii = run('고객 명단에서 주민등록번호를 마스킹해 줘');
   assert.deepEqual([pii.independent.required, pii.independent.mustReview], [true, true]);
-  assert.match(pii.independent.reason, /protected material/);
+  assert.match(pii.independent.reason, /보호 자료/);
 
   const sec = run('인증 우회 취약점을 점검해 줘');
   assert.deepEqual([sec.independent.required, sec.independent.mustReview], [true, true]);

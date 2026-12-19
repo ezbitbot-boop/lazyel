@@ -37,7 +37,7 @@ test('a broken user config shuts the protected gate even on a verified element',
   const got = classify(PII, { config: loadConfig({ home }), model: NEON });
   assert.equal(got.gate.pass, false);
   assert.equal(got.blocked, true);
-  assert.match(got.gate.reasons.join('; '), /fail closed/);
+  assert.match(got.gate.reasons.join('; '), /게이트를 닫아 둔다/);
 });
 
 test('a broken config never blocks ordinary work, it only tightens it', (t) => {

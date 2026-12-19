@@ -33,5 +33,5 @@ test('contract: prose requests identify possible assertions but never certify an
 test('contract: bounded output never treats truncated evidence as complete', () => {
   const result = inspect(Array.from({ length: 1000 }, (_, i) => `assert.equal(fold(${i}), true);`).join('\n'));
   assert.ok(result.cases.length > 0 && result.cases.length < 1000);
-  assert.ok(result.unresolved.some(u => /limit|bound/i.test(u.reason)));
+  assert.ok(result.unresolved.some(u => /한도/.test(u.reason)));
 });
