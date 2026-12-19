@@ -59,7 +59,7 @@ test('clean install, then one /lz from open to 확인됨', (t) => {
   assert.match(first.stdout, /결과: FAIL 0/);
   assert.match(first.stdout, /WARN  hooks\.fired +현재 호스트 세션 ID 미제공/);
 
-  assert.match(hook('SessionStart').injectSteps[0].systemMessage.systemMessage, /^Lazyel 0\.3\.1 \| 원석 ◆ Ne neon/);
+  assert.match(hook('SessionStart').injectSteps[0].systemMessage.systemMessage, /^Lazyel 0\.3\.2 \| 원석 ◆ Ne neon/);
   assert.equal(call(['verify-skill', 'init']).status, 0);
   const opened = call(['open', '-'], '2+3이 5가 되게 하고 테스트로 확인해 줘\n');
   assert.equal(opened.status, 0, opened.stdout + opened.stderr);

@@ -6,11 +6,12 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { claimChecks, compileClaimRules, findingsLine, mergeClaimRules } from '../lib/guards/claim-checks.mjs';
-import { claimReason, CLAIM_REASON_BYTES } from '../lib/claim-report.mjs';
-import { handle } from '../lib/hooks.mjs';
+import { ClaimBudgetError, claimChecks, compileClaimRules, findingsLine, isTestCommand, mergeClaimRules, screenAddonRules } from '../lib/guards/claim-checks.mjs';
+import { claimReason, CLAIM_REASON_BYTES, stopFindings } from '../lib/claim-report.mjs';
+import { handle, noteConversation } from '../lib/hooks.mjs';
+import { readActivity, noteActivity } from '../lib/hook-activity.mjs';
 import { main } from '../lib/cli.mjs';
 import { discoverAddons } from '../lib/registry.mjs';
 import { bytes } from '../lib/util.mjs';
@@ -102,6 +103,75 @@ test('W2: a citation outside the source set and a quotation not in its source ar
   assert.deepEqual(lines(check('[D5]와 [D6]을 보라.\n', catalog).citations), [1]);
 });
 
+// Regressions from the independent review of 0.3.1 (shared/lazyel-0.3.1-gpt-review.md), each with
+// the reviewer's reproduction and its honest twin.
+const one = (text) => [{ name: 's.md', text }];
+test('N1: a table row is matched by its row name, not by the header both tables share', () => {
+  const source = one('| 항목 | 건수 |\n|---|---|\n| 경고 | 8 |\n| 실패 | 3 |\n');
+  assert.deepEqual(lines(check('| 항목 | 건수 |\n|---|---|\n| 실패 | 8 |\n', source).numbers), [3]);
+  assert.deepEqual(lines(check('실패 8건\n', source).numbers), [1]);
+  assert.deepEqual(lines(check('| 항목 | 건수 |\n|---|---|\n| 실패 | 3 |\n| 경고 | 8 |\n', source).numbers), []);
+  assert.deepEqual(lines(check('경고 건수는 8건이다.\n', source).numbers), []);
+  // A row with no words of its own still leans on its header.
+  assert.deepEqual(lines(check('승인 37건\n', one('| 연도 | 승인 |\n|---|---|\n| 2026 | 37 |\n')).numbers), []);
+});
+
+test('N2: the sign is kept: -8°C is not 8°C, either way round', () => {
+  assert.deepEqual(lines(check('기온 8°C\n', one('기온 -8°C\n')).numbers), [1]);
+  assert.deepEqual(lines(check('기온 -8°C\n', one('기온 8°C\n')).numbers), [1]);
+  assert.deepEqual(lines(check('기온 -8°C\n', one('기온 -8°C\n')).numbers), []);
+  assert.deepEqual(lines(check('매출이 8% 감소했다.\n', one('매출 증감 -8%\n')).numbers), [], 'a decrease word restates the sign');
+  assert.deepEqual(lines(check('경고와 오류는 8-10건이다.\n- 8건 경고\n', one('- 경고 8건\n- 오류 10건\n')).numbers), [], 'a range dash and a list mark are no sign');
+});
+
+test('N3: sums and differences stay inside one unit family', () => {
+  const source = one('대기 12초\n대기 4명\n');
+  assert.deepEqual(lines(check('대기 차이 8원\n', source).numbers), [1]);
+  assert.deepEqual(lines(check('대기 차이 7원\n', source).numbers), [1]);
+  assert.deepEqual(lines(check('대기 차이 8초\n', one('대기 12초\n대기 4초\n')).numbers), []);
+  assert.deepEqual(lines(check('인당 대기 3초\n', source).numbers), [], 'a rate keeps the numerator unit');
+});
+
+test('N4: a conversion is rounded in the unit the report wrote', () => {
+  assert.deepEqual(lines(check('무게 약 1.3 kg\n', one('무게 1,260 g\n')).numbers), []);
+  assert.deepEqual(lines(check('저장량 약 1 MB\n', one('저장량 1,499,999바이트\n')).numbers), []);
+  assert.deepEqual(lines(check('무게 1.3 kg\n', one('무게 1,300 g\n')).numbers), []);
+  assert.deepEqual(lines(check('무게 약 1,260 g\n', one('무게 1,260 g\n')).numbers), []);
+  assert.deepEqual(lines(check('저장량 1 MB\n', one('저장량 1,499,999바이트\n')).numbers), [1], 'no rounding to whole units without 약');
+  assert.deepEqual(lines(check('무게 약 1.5 kg\n', one('무게 1,260 g\n')).numbers), [1]);
+});
+
+test('N5: a date with its year must match with its year', () => {
+  assert.deepEqual(lines(check('감사 2026-12-19\n', one('감사 2024-12-19\n')).numbers), [1]);
+  assert.deepEqual(lines(check('감사 12월 19일\n', one('감사 2024-12-19\n')).numbers), [], 'no year written, any year');
+  assert.deepEqual(lines(check('감사 2024년 12월 19일\n', one('감사 2024-12-19\n')).numbers), []);
+});
+
+const exif = (verdict) => check(`EXIF 없음. 업로드에서도 EXIF가 지워진다. ${verdict}`).signals.map((f) => f.kind);
+test('S1: a Korean fail verdict on its own is a verdict', () => {
+  assert.deepEqual(exif('판정: 실패.'), ['verdict']);
+  assert.deepEqual(exif('판정: FAIL.'), ['verdict']);
+  assert.deepEqual(exif('판정: 주의.'), []);
+});
+
+test('S2: a denied strong signal is no basis', () => {
+  assert.deepEqual(exif('해시 불일치는 없었다. 이 사진은 위조본이다.'), ['verdict']);
+  assert.deepEqual(exif('이 사진은 위조본이다.'), ['verdict']);
+  assert.deepEqual(exif('원본과 대조한 해시가 불일치한다. 이 사진은 위조본이다.'), []);
+});
+
+test('S3: a hedge holds back only its own clause, and only when it is not denied', () => {
+  assert.deepEqual(exif('다른 가능성은 없으며 이 사진은 위조본이다.'), ['verdict']);
+  assert.deepEqual(exif('이 사진은 위조본일 가능성이 있다.'), []);
+  assert.deepEqual(exif('위조로 단정할 수 없다.'), []);
+});
+
+test('S4: 합성본 is a verdict; 합성 흔적 is evidence talk, not one', () => {
+  assert.deepEqual(exif('이 사진은 합성본이다.'), ['verdict']);
+  assert.deepEqual(check('EXIF 없음. 이 사진은 합성본이다.').signals.map((f) => f.kind).sort(), ['caveat', 'verdict']);
+  assert.deepEqual(exif('합성 흔적을 찾지 못했다.'), []);
+});
+
 test('run claims are found per line, negations are not claims', () => {
   assert.deepEqual(lines(check('수정 후 all tests pass.\n테스트를 돌리지 않았다.\n테스트를 모두 통과했다.\n').runClaims), [1, 3]);
 });
@@ -162,10 +232,18 @@ test('quality report: several sources, line numbers out, exit 1 on a claim, 4 on
 function conversation(t, box = sandbox(t), id = 'c-claims') {
   const env = { LAZYEL_HOME: box.home };
   const base = { cwd: box.workspace, workspacePaths: [box.workspace], conversationId: id, modelName: NEON, hookEventName: 'PreToolUse' };
-  const pre = (name, args) => handle('PreToolUse', { ...base, lastUserInput: '보고서 써 줘', toolCall: { id: 't', name, args } }, env);
+  // What scripts/hook.mjs does: the decision first, then the note.
+  const pre = (name, args, extra = {}) => {
+    const input = { ...base, lastUserInput: '보고서 써 줘', toolCall: { id: 't', name, args }, ...extra };
+    const answer = handle('PreToolUse', input, env);
+    noteConversation(input, env, answer);
+    return answer;
+  };
   const file = (name, text) => writeFileSync(join(box.workspace, name), text);
   return {
     box,
+    env,
+    pre,
     file,
     read: (name) => pre('view_file', { AbsolutePath: join(box.workspace, name) }),
     write: (name, text) => {
@@ -174,7 +252,7 @@ function conversation(t, box = sandbox(t), id = 'c-claims') {
       return answer;
     },
     run: (line) => pre('run_command', { CommandLine: line, Cwd: box.workspace }),
-    stop: () => handle('Stop', { cwd: box.workspace, workspacePaths: [box.workspace], conversationId: id, modelName: NEON, terminationReason: 'NO_TOOL_CALL' }, env),
+    stop: (extra = {}) => handle('Stop', { cwd: box.workspace, workspacePaths: [box.workspace], conversationId: id, modelName: NEON, terminationReason: 'NO_TOOL_CALL', ...extra }, env),
   };
 }
 
@@ -248,4 +326,94 @@ test('Stop inside this conversation\'s /lz run: the run owns test claims; report
   const [claims, nudge] = answer.reason.split('\n');
   assert.equal(claims, '라젤 주장 검사: report.md 1행 원문에 없는 수치. 원문을 다시 읽고 고치거나 근거·단서를 적는다.');
   assert.match(nudge, /^\/lz 실행 .*이 열려 있다/);
+});
+
+// Regressions from the security review of 0.3.1 (shared/lazyel-0.3.1-sec-review.md).
+test('F1: the Stop check works under a wall-clock budget and parses sources once', () => {
+  const rows = [];
+  const files = new Map();
+  for (let n = 0; n < 32; n += 1) {
+    const path = `/w/s${n}.csv`;
+    files.set(path, Array.from({ length: 4000 }, (_, i) => `행${i},${i * 7}`).join('\n'));
+    rows.push({ k: 'read', path });
+  }
+  files.set('/w/report.md', Array.from({ length: 300 }, (_, i) => `합계 ${i * 13 + 1}`).join('\n'));
+  rows.push({ k: 'write', path: '/w/report.md' });
+  let reads = 0;
+  const read = (path) => (reads += 1, files.get(path));
+  const started = Date.now();
+  assert.throws(() => stopFindings({ rows, read, rules: RULES, deadline: Date.now() + 200 }), ClaimBudgetError);
+  assert.ok(Date.now() - started < 1500, `${Date.now() - started} ms`);
+  assert.ok(reads <= 33, 'each source read once, and no more than the byte cap allows');
+});
+
+test('F2: test detection looks at the program itself, linearly, in the first 4 KiB only', () => {
+  const long = `git push x # ${'node '.repeat(100000)}`;
+  const started = Date.now();
+  assert.equal(isTestCommand([long], RULES), false);
+  assert.ok(Date.now() - started < 200, `${Date.now() - started} ms`);
+  for (const yes of ['npm test', 'node --test test/a.test.mjs', 'pytest -q', 'python -m pytest', 'lazyel check', 'mvn -q test']) assert.equal(isTestCommand([yes], RULES), true, yes);
+  for (const no of ['echo pytest', 'git commit -m "npm test"', 'cat jest.config.js']) assert.equal(isTestCommand([no], RULES), false, no);
+});
+
+test('F2/F4: the note comes after the decision, only for allowed calls, only for the program run', (t) => {
+  const c = conversation(t);
+  const input = { cwd: c.box.workspace, workspacePaths: [c.box.workspace], conversationId: 'c-claims', modelName: NEON, toolCall: { id: 't', name: 'run_command', args: { CommandLine: 'npm test' } } };
+  assert.equal(handle('PreToolUse', input, c.env).decision, 'allow');
+  assert.deepEqual(readActivity(c.box.home, 'c-claims'), [], 'handle alone writes no note');
+  noteConversation(input, c.env, { decision: 'ask', reason: 'x' });
+  assert.deepEqual(readActivity(c.box.home, 'c-claims'), [], 'a call a person may still decline is not noted');
+  c.run('echo pytest; # go test');
+  assert.deepEqual(readActivity(c.box.home, 'c-claims'), []);
+  const huge = `git status # ${'node '.repeat(200000)}`;
+  const started = Date.now();
+  noteConversation({ ...input, toolCall: { ...input.toolCall, args: { CommandLine: huge } } }, c.env, { decision: 'allow' });
+  assert.ok(Date.now() - started < 1500, `${Date.now() - started} ms`);
+  c.run('cd sub && npm test');
+  assert.deepEqual(readActivity(c.box.home, 'c-claims').map((r) => r.k), ['test']);
+});
+
+test('F3: add-on rules may only add findings, with patterns that are safe to merge and run', () => {
+  const bad = [
+    [{ version: 1, hedges: ['아무'] }, /코어 전용/],
+    [{ version: 1, strongSignals: ['원본'] }, /코어 전용/],
+    [{ version: 1, testCommands: ['\\S'] }, /코어 전용/],
+    [{ version: 1, verdicts: ['.*'] }, /아무 글에나/],
+    [{ version: 1, verdicts: ['(?:\\w+\\s?)+$'] }, /반복 안의 반복/],
+    [{ version: 1, verdicts: ['(?<x>위조)'] }, /캡처 그룹/],
+    [{ version: 1, verdicts: ['(위조)'] }, /캡처 그룹/],
+    [{ version: 1, verdicts: ['(?:위)\\1'] }, /역참조/],
+  ];
+  for (const [rules, why] of bad) assert.throws(() => screenAddonRules(rules), why, JSON.stringify(rules));
+  screenAddonRules({ version: 1, verdicts: ['합성\\s*사진'], weakSignals: [{ id: 'gps-missing', match: ['GPS\\s*(?:없음|absent)'], caveat: 'GPS가 없다는 것만으로는 조작 증거가 아니다.' }] });
+});
+
+test('F4: a full record says so at Stop instead of staying silent', (t) => {
+  const c = conversation(t);
+  const row = { k: 'read', path: `/x/${'a'.repeat(900)}` };
+  for (let n = 0; n < 1300; n += 1) noteActivity(c.box.home, 'c-claims', [row]);
+  assert.ok(readActivity(c.box.home, 'c-claims').some((r) => r.k === 'full'));
+  assert.match(c.stop().reason, /기록이 가득 차 그 뒤는 보지 못했다\. 조용함은 확인이 아니다\./);
+});
+
+test('F5/F6: an artifact report is read only from where the host says the folder is; protected names are never noted', (t) => {
+  const c = conversation(t);
+  const brain = join(c.box.dir, 'brain');
+  mkdirSync(brain);
+  c.pre('write_to_file', { TargetFile: join(brain, 'walkthrough.md'), CodeContent: 'x' }, { artifactDirectoryPath: brain });
+  writeFileSync(join(brain, 'walkthrough.md'), 'all tests pass.\n');
+  const elsewhere = join(c.box.dir, 'other');
+  mkdirSync(elsewhere);
+  assert.deepEqual(c.stop({ artifactDirectoryPath: elsewhere }), {}, 'not in the folder the host names now');
+  renameSync(brain, `${brain}-moved`);
+  assert.deepEqual(c.stop(), {}, 'the folder is gone from where it was noted');
+  renameSync(`${brain}-moved`, brain);
+  assert.match(c.stop({ artifactDirectoryPath: brain }).reason, /walkthrough\.md 1행 실행 주장/);
+
+  const p = conversation(t, sandbox(t), 'c-protected');
+  mkdirSync(join(p.box.workspace, 'secrets'));
+  p.file('secrets/notes.md', 'x');
+  p.read('secrets/notes.md');
+  p.write('secrets/report.md', 'x');
+  assert.deepEqual(readActivity(p.box.home, 'c-protected'), []);
 });
