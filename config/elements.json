@@ -38,6 +38,7 @@
     },
     "helium": {
       "symbol": "He", "color": "#FFB58A", "tier": "flash", "verified": true,
+      "lineage": "hydrogen",
       "evidence": "https://antigravity.google/docs/models (Gemini Helium, 2026-12-18; API id gemini-helium); krypton-bench R7 hard 13/13 in the Gemini app and on Antigravity at medium and high, 12/13 at xhigh, after manual review of grader false positives (2026-12-19)",
       "note": "Successor of Hydrogen in the flash seat. Not a gate: verdict B60 48/60 with flag->fail 11 (Neon 50, 9); verdict 120 v3 107/120 ties Neon, so gates stay on the measured pro seat. R9 adversarial review and OCR40 not measured."
     },

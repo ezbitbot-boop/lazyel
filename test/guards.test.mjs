@@ -30,6 +30,20 @@ for (const [shell, part] of Object.entries(destructive)) {
   });
 }
 
+// Incident shapes only. These strings go to the classifier, never a shell.
+test('657 GB incident: whitespace-separated xargs input cannot authorize deletion', () => {
+  const decision = decide(`printf '%s\\n' 'photos/archive copy' | xargs rm -rf`);
+  assert.ok(['ask', 'deny'].includes(decision), decision);
+});
+
+test('extended Windows C: drive deletion is refused', () => {
+  assert.equal(decide(String.raw`rd /s /q "\\?\C:"`, win), 'deny');
+});
+
+test('deletion of the entire D: drive is refused', () => {
+  assert.equal(decide('Remove-Item -Recurse -Force D:\\', win), 'deny');
+});
+
 test('the one-line home deletes of review round 2 are refused, each for its own reason', () => {
   // POSIX: quoting the reader does not decode, and text handed over through a process substitution.
   for (const command of ["$'rm' -rf ~", "$'\\x72m' -rf ~", '$"rm" -rf ~', "bash <(printf 'rm -rf ~')", "sh <(echo 'rm -rf ~')"]) {

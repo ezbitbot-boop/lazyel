@@ -19,9 +19,9 @@ function setup(t) {
   return { box, config, bench };
 }
 
-function pack(env, { kinds = ['ocr', 'doc_judgment', 'coding'], exists = ALL, now = NOW } = {}) {
+function pack(env, { kinds = ['ocr', 'doc_judgment', 'coding'], exists = ALL, now = NOW, data = null } = {}) {
   const common = { bench: env.bench, config: env.config, home: env.box.home };
-  return { ...createPack({ ...common, kinds, out: join(env.box.dir, `pack-${now}`), now, env: { LAZYEL_ENV: 'agy-mac' }, exists }), common };
+  return { ...createPack({ ...common, kinds, data, out: join(env.box.dir, `pack-${now}`), now, env: { LAZYEL_ENV: 'agy-mac' }, exists }), common };
 }
 
 const hiddenAnswers = (env, made) => JSON.parse(readFileSync(join(made.hidden, 'answers.json'), 'utf8'));
@@ -128,6 +128,50 @@ test('a leaked answer or a mismatched seat fails the audit', (t) => {
   const result = ingestPack({ bench: env.bench, config: env.config, home: env.box.home, target: made.id, now: NOW + 1 });
   assert.equal(result.status, 'audit-fail');
   assert.match(result.audit.findings.join('\n'), /정답 문자열이 모델이 보는 파일에 있다: notes\.txt/);
+});
+
+function mixedPack(t) {
+  const env = setup(t);
+  const data = join(env.box.dir, 'synthetic-data');
+  mkdirSync(data);
+  writeFileSync(join(data, 'SYNTHETIC'), '');
+  writeFileSync(join(data, 'sample.txt'), 'status: pass\nreference 123456\n{"count":8}\n');
+  const items = [
+    { id: 'status', prompt: 'Choose flag or pass.', file: 'sample.txt' },
+    { id: 'result', prompt: 'Is the outcome pass or fail?' },
+    { id: 'count', prompt: 'How many rows are there in an 8 by 8 table?' },
+    { id: 'truth', prompt: 'Choose T, F or U.', answerType: 'tfu' },
+    { id: 'code', prompt: 'Which reference number was used?' },
+  ].map(item => ({ kind: 'doc_judgment', answerType: 'exact', ...item }));
+  writeFileSync(join(data, 'items.json'), JSON.stringify({ items }));
+  writeFileSync(join(data, 'answers.json'), JSON.stringify({ status: 'flag', result: 'pass', count: 8, truth: 'T', code: '123456' }));
+  const made = pack(env, { kinds: ['ocr'], data });
+  const answers = hiddenAnswers(env, made);
+  writeResult(made, 'neon-high.json', { track: 'swarm', candidate: 'neon:high', model: 'gemini-4-neon-high', time_s: 30, answers, error: null });
+  idle(made, 'workflow', 'helium:high', 'helium:xhigh', 'carbon:medium');
+  return { made, answers, ingest: () => ingestPack({ ...made.common, target: made.id, now: NOW + 1 }) };
+}
+
+test('common --data choices and digits in the question and source do not invalidate a mixed pack', t => {
+  const { ingest } = mixedPack(t);
+  const result = ingest();
+  assert.equal(result.audit.verdict, 'PASS', result.audit.findings.join('\n'));
+  assert.equal(result.status, 'graded');
+});
+
+test('a mixed pack still detects labelled answers, item mappings and bare generated secrets', t => {
+  const { made, answers, ingest } = mixedPack(t);
+  const leaks = {
+    'truth.txt': 'd4-truth answer: T',
+    'number.json': '{"d3-count": 8}',
+    'choices.json': '{"answers":{"d1-status":"flag","d2-result":"pass"}}',
+    'code.txt': 'd5-code = 123456',
+    'generated.txt': answers['ocr-1'],
+  };
+  for (const [file, text] of Object.entries(leaks)) writeFileSync(join(made.packDir, file), text);
+  const result = ingest();
+  assert.equal(result.status, 'audit-fail');
+  assert.deepEqual(result.audit.findings.sort(), Object.keys(leaks).map(file => `정답 문자열이 모델이 보는 파일에 있다: ${file}`).sort());
 });
 
 test('workflow results map each tier to its seat element at the host default level', (t) => {
