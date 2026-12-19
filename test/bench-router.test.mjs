@@ -7,7 +7,7 @@ import { loadConfig } from '../lib/config.mjs';
 import { loadBench, pickTop, rankKind, readLog, readState, writeState } from '../lib/bench-scores.mjs';
 import { classifyFile } from '../lib/filekind.mjs';
 import { assign, routePlan, renderPlan } from '../lib/bench-route.mjs';
-import { assertSynthetic, createPack, ingestPack } from '../lib/bench-selftest.mjs';
+import { assertSynthetic, createPack, ingestPack, submitResult } from '../lib/bench-selftest.mjs';
 import { grayPng } from '../lib/bench-synth.mjs';
 import {
   addModel, applyPending, autoApply, envDoctor, listResearch, loopStatus, nextApply, observeEnv, openFeedback, recordOutcome,
@@ -134,14 +134,18 @@ test('without scores for this env the pick falls back to all envs and says so', 
 // The workflow seat is not run in these tests; it reports so, because a pack is graded once,
 // after every seat has reported.
 function solvedPack(env, kinds, { now = NOW, swarm = ['helium:high', 'neon:high'], data = null } = {}) {
-  const made = createPack({ ...env.common, kinds, out: join(env.box.dir, `pack-${now}`), now, env: ENV, exists: ALL, swarmCandidates: swarm, data });
-  writeFileSync(join(made.packDir, 'results', 'workflow.json'), JSON.stringify({ pack: made.id, nonce: nonceOf(made, 'workflow'), track: 'workflow', error: '돌리지 않음' }));
+  const made = { ...createPack({ ...env.common, kinds, out: join(env.box.dir, `pack-${now}`), now, env: ENV, exists: ALL, swarmCandidates: swarm, data }), common: env.common };
+  submit(made, 'workflow.json', { track: 'workflow', error: '돌리지 않음' }, 'workflow');
   return made;
 }
 const answersOf = (made) => JSON.parse(readFileSync(join(made.hidden, 'answers.json'), 'utf8'));
-// B4: a seat's result carries that seat's nonce from its paste text.
-const nonceOf = (made, seat) => JSON.parse(readFileSync(join(made.hidden, 'manifest.json'), 'utf8')).nonces[seat];
-const put = (made, file, body) => writeFileSync(join(made.packDir, 'results', file), JSON.stringify({ pack: made.id, nonce: nonceOf(made, body.candidate), track: 'swarm', error: null, ...body }));
+// R3-2: a seat's result reaches the pack through `bench submit`, which adds the seat's nonce.
+function submit(made, file, body, seat) {
+  const draft = join(made.packDir, 'results', 'drafts', file);
+  writeFileSync(draft, JSON.stringify({ pack: made.id, ...body }));
+  return submitResult({ ...made.common, target: made.id, seat, file: draft });
+}
+const put = (made, file, body) => submit(made, file, { track: 'swarm', error: null, ...body }, body.candidate);
 const flip = (answer) => (answer === 'T' ? 'F' : 'T');
 
 test('gate kinds are never auto-moved: a supported result becomes an owner proposal only', (t) => {
@@ -240,9 +244,14 @@ test('a failed integrity audit applies nothing and sends the feedback task to th
   openFeedback({ ...env.common, ref: plan.subtasks[0].id, note: '틀렸다', now: NOW });
   const made = solvedPack(env, ['doc_judgment'], { now: NOW + 1 });
   const answers = answersOf(made);
-  delete answers['doc-4'];
-  put(made, 'helium-high.json', { candidate: 'helium:high', model: 'gemini-helium-high', time_s: 1, answers });
+  const short = { ...answers };
+  delete short['doc-4'];
+  // A short, too-fast result is refused at submit with the audit's findings.
+  assert.throws(() => put(made, 'helium-high.json', { candidate: 'helium:high', model: 'gemini-helium-high', time_s: 1, answers: short }), /time_s\) 1이 말이 안 된다.*답하지 않은 문항 1개/);
+  put(made, 'helium-high.json', { candidate: 'helium:high', model: 'gemini-helium-high', time_s: 60, answers });
   put(made, 'neon-high.json', { candidate: 'neon:high', answers: {}, error: '돌리지 않음' });
+  // The audit still fails the pack on what changed in the pack itself: an edited TASK.md.
+  writeFileSync(join(made.packDir, 'TASK.md'), `${readFileSync(join(made.packDir, 'TASK.md'), 'utf8')}\n힌트: doc-1 = T\n`);
   assert.equal(ingestPack({ ...env.common, target: made.id, now: NOW + 2 }).status, 'audit-fail');
   const task = listResearch(env.home)[0];
   assert.equal(task.status, 'needs-owner');

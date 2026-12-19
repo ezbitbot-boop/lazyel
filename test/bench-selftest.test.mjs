@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { sandbox } from '../fixtures/kit.mjs';
 import { loadConfig } from '../lib/config.mjs';
 import { loadBench, readState } from '../lib/bench-scores.mjs';
-import { assertSynthetic, createPack, ingestPack, probeCapabilities } from '../lib/bench-selftest.mjs';
+import { assertSynthetic, createPack, ingestPack, probeCapabilities, submitResult } from '../lib/bench-selftest.mjs';
 import { gradeItem, runHiddenTests } from '../lib/bench-grade.mjs';
 
 const NOW = Date.parse('2026-12-19T09:00:00Z');
@@ -20,7 +20,8 @@ function setup(t) {
 }
 
 function pack(env, { kinds = ['ocr', 'doc_judgment', 'coding'], exists = ALL, now = NOW } = {}) {
-  return createPack({ bench: env.bench, config: env.config, home: env.box.home, kinds, out: join(env.box.dir, `pack-${now}`), now, env: { LAZYEL_ENV: 'agy-mac' }, exists });
+  const common = { bench: env.bench, config: env.config, home: env.box.home };
+  return { ...createPack({ ...common, kinds, out: join(env.box.dir, `pack-${now}`), now, env: { LAZYEL_ENV: 'agy-mac' }, exists }), common };
 }
 
 const hiddenAnswers = (env, made) => JSON.parse(readFileSync(join(made.hidden, 'answers.json'), 'utf8'));
@@ -35,10 +36,11 @@ function solved(answers) {
   return Object.fromEntries(Object.entries(answers).map(([id, answer]) => [id, typeof answer === 'object' ? SOLUTIONS[answer.name] : answer]));
 }
 
+// R3-2: a seat's result reaches the pack through `bench submit`, which adds the seat's nonce.
 function writeResult(made, name, body) {
-  // B4: a seat's result carries that seat's nonce from its paste text.
-  const nonce = JSON.parse(readFileSync(join(made.hidden, 'manifest.json'), 'utf8')).nonces[body.track === 'workflow' ? 'workflow' : body.candidate];
-  writeFileSync(join(made.packDir, 'results', name), JSON.stringify({ pack: made.id, nonce, ...body }));
+  const draft = join(made.packDir, 'results', 'drafts', name);
+  writeFileSync(draft, JSON.stringify({ pack: made.id, ...body }));
+  return submitResult({ ...made.common, target: made.id, seat: body.track === 'workflow' ? 'workflow' : body.candidate, file: draft });
 }
 
 // A pack is graded once, after every seat has reported; seats a test does not run report an error.
@@ -102,11 +104,10 @@ test('a failed integrity audit changes nothing', (t) => {
   const made = pack(env, { kinds: ['doc_judgment'] });
   const answers = hiddenAnswers(env, made);
   delete answers['doc-3'];
-  writeResult(made, 'helium-high.json', { track: 'swarm', candidate: 'helium:high', model: 'gemini-helium-high', time_s: 30, answers, error: null });
+  // A result short of an item is refused at submit with the audit's finding (the seat stays open).
+  assert.throws(() => writeResult(made, 'helium-high.json', { track: 'swarm', candidate: 'helium:high', model: 'gemini-helium-high', time_s: 30, answers, error: null }), /답하지 않은 문항 1개/);
   idle(made, 'workflow', 'helium:xhigh', 'neon:high', 'carbon:medium');
-  const fewer = ingestPack({ bench: env.bench, config: env.config, home: env.box.home, target: made.id, now: NOW + 1 });
-  assert.equal(fewer.status, 'audit-fail');
-  assert.match(fewer.audit.findings.join('\n'), /답하지 않은 문항 1개/);
+  assert.equal(ingestPack({ bench: env.bench, config: env.config, home: env.box.home, target: made.id, now: NOW + 1 }).status, 'waiting');
   writeFileSync(join(made.packDir, 'TASK.md'), `${readFileSync(join(made.packDir, 'TASK.md'), 'utf8')}\n힌트: doc-1 = T\n`);
   writeResult(made, 'helium-high.json', { track: 'swarm', candidate: 'helium:high', model: 'gemini-helium-high', time_s: 30, answers: hiddenAnswers(env, made), error: null });
   const edited = ingestPack({ bench: env.bench, config: env.config, home: env.box.home, target: made.id, now: NOW + 2 });
@@ -120,12 +121,13 @@ test('a leaked answer or a mismatched seat fails the audit', (t) => {
   const made = pack(env, { kinds: ['ocr'] });
   const answers = hiddenAnswers(env, made);
   writeFileSync(join(made.packDir, 'notes.txt'), `ocr-1 is ${answers['ocr-1']}`);
-  writeResult(made, 'neon-high.json', { track: 'swarm', candidate: 'neon:high', model: 'gemini-helium-high', time_s: 30, answers, error: null });
+  // A mismatched seat model is the audit's finding, now raised by bench submit before anything is written.
+  assert.throws(() => writeResult(made, 'neon-high.json', { track: 'swarm', candidate: 'neon:high', model: 'gemini-helium-high', time_s: 30, answers, error: null }), /좌석 모델 불일치/);
+  writeResult(made, 'neon-high.json', { track: 'swarm', candidate: 'neon:high', model: 'gemini-4-neon-high', time_s: 30, answers, error: null });
   idle(made, 'workflow', 'helium:high', 'helium:xhigh', 'carbon:medium');
   const result = ingestPack({ bench: env.bench, config: env.config, home: env.box.home, target: made.id, now: NOW + 1 });
   assert.equal(result.status, 'audit-fail');
   assert.match(result.audit.findings.join('\n'), /정답 문자열이 모델이 보는 파일에 있다: notes\.txt/);
-  assert.match(result.audit.findings.join('\n'), /좌석 모델 불일치/);
 });
 
 test('workflow results map each tier to its seat element at the host default level', (t) => {

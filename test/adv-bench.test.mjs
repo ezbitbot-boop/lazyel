@@ -11,7 +11,7 @@ import { loadConfig } from '../lib/config.mjs';
 import { loadBench, readState, writeState } from '../lib/bench-scores.mjs';
 import { GENERATORS, rng } from '../lib/bench-synth.mjs';
 import { gradeItem } from '../lib/bench-grade.mjs';
-import { createPack, currentEnv, ingestPack } from '../lib/bench-selftest.mjs';
+import { createPack, currentEnv, ingestPack, submitResult } from '../lib/bench-selftest.mjs';
 import { envDoctor } from '../lib/bench-loop.mjs';
 import { buildExport, leakScan, publish } from '../lib/bench-publish.mjs';
 import { main } from '../lib/cli.mjs';
@@ -33,13 +33,19 @@ function setup(t, userConfig = null) {
 
 // Two swarm seats and the workflow seat (this machine "has" both skills).
 function pack(env, kinds, { now = NOW } = {}) {
-  return createPack({ ...env.common, kinds, out: join(env.box.dir, `pack-${now}`), now, env: { LAZYEL_ENV: 'agy-mac' }, exists: ALL, swarmCandidates: ['helium:high', 'neon:high'] });
+  return { ...createPack({ ...env.common, kinds, out: join(env.box.dir, `pack-${now}`), now, env: { LAZYEL_ENV: 'agy-mac' }, exists: ALL, swarmCandidates: ['helium:high', 'neon:high'] }), common: env.common };
 }
 const hiddenAnswers = (made) => JSON.parse(readFileSync(join(made.hidden, 'answers.json'), 'utf8'));
 const manifestOf = (made) => JSON.parse(readFileSync(join(made.hidden, 'manifest.json'), 'utf8'));
-// B4: each seat's result carries that seat's nonce from its paste text.
-const nonceOf = (made, seat) => manifestOf(made).nonces[seat];
-const put = (made, file, body) => writeFileSync(join(made.packDir, 'results', file), JSON.stringify({ pack: made.id, nonce: nonceOf(made, body.track === 'workflow' ? 'workflow' : body.candidate), ...body }));
+// R3-2: a seat's result reaches the pack through `bench submit`, which adds the seat's nonce.
+const seatOf = (body) => (body.track === 'workflow' ? 'workflow' : body.candidate);
+const put = (made, file, body, seat = seatOf(body)) => {
+  const draft = join(made.packDir, 'results', 'drafts', file);
+  writeFileSync(draft, JSON.stringify({ pack: made.id, ...body }));
+  return submitResult({ ...made.common, target: made.id, seat, file: draft });
+};
+// A file written straight into results/, never submitted (R3-2: never a seat result).
+const handWrite = (made, file, body) => writeFileSync(join(made.packDir, 'results', file), JSON.stringify({ pack: made.id, ...body }));
 const idleWorkflow = (made) => put(made, 'workflow.json', { track: 'workflow', error: '돌리지 않음' });
 const idleSeat = (made, seat) => put(made, `${seat.replace(':', '-')}.json`, { track: 'swarm', candidate: seat, answers: {}, error: '돌리지 않음' });
 const ingest = (env, made, now = NOW + 1000) => ingestPack({ ...env.common, target: made.id, now });
@@ -102,7 +108,10 @@ test('A5: a second ingest of the same pack fails the integrity audit and reveals
   const queued = pendingItems(env).length;
   assert.ok(existsSync(join(made.hidden, 'ingested.json')));
   // BRK-8: re-ingest with changed answers (the wrong-ID oracle) — refused, nothing re-counted.
-  put(made, 'neon-high.json', { track: 'swarm', candidate: 'neon:high', model: 'gemini-4-neon-high', time_s: 150, answers: key, error: null });
+  // A second submit is refused outright; an overwrite of the submitted file goes to the audit.
+  assert.throws(() => put(made, 'neon-high.json', { track: 'swarm', candidate: 'neon:high', model: 'gemini-4-neon-high', time_s: 150, answers: key, error: null }), /이미 채점/);
+  const submitted = JSON.parse(readFileSync(join(made.packDir, 'results', 'neon-high.json'), 'utf8'));
+  handWrite(made, 'neon-high.json', { ...submitted, answers: key });
   for (const at of [NOW + 2000, NOW + 3000]) {
     const again = ingest(env, made, at);
     assert.equal(again.status, 'audit-fail');
@@ -129,11 +138,15 @@ test('A5: results without model, with a level outside the catalog, for an unassi
     const key = hiddenAnswers(made);
     idleWorkflow(made);
     put(made, 'helium-high.json', { track: 'swarm', candidate: 'helium:high', model: 'gemini-helium-high', time_s: 120, answers: key, error: null });
-    if (forged.candidate !== 'neon:high') idleSeat(made, 'neon:high');
-    put(made, 'forged.json', { track: 'swarm', answers: key, error: null, ...forged });
+    // R3-2: `bench submit` refuses it with the audit's finding and records nothing for the seat.
+    assert.throws(() => put(made, 'forged.json', { track: 'swarm', answers: key, error: null, ...forged }), finding, what);
+    // Written straight into results/ (even with the seat's nonce) it fills no seat and grades nothing.
+    handWrite(made, 'forged.json', { track: 'swarm', answers: key, error: null, nonce: manifestOf(made).nonces[forged.candidate], ...forged });
     const result = ingest(env, made);
-    assert.equal(result.status, 'audit-fail', what);
-    assert.match(result.audit.findings.join('\n'), finding, what);
+    assert.equal(result.status, 'waiting', what);
+    assert.deepEqual(result.missing.map((entry) => entry.seat), ['neon:high'], what);
+    assert.deepEqual(result.ignored, [{ file: 'forged.json', claimed: forged.candidate }], what);
+    assert.equal(existsSync(join(made.hidden, 'ingested.json')), false, what);
     assert.deepEqual(pendingItems(env), [], what);
   }
 });
@@ -207,7 +220,7 @@ test('A6: LAZYEL_ENV that is not a short slug is refused, not exported', (t) => 
   assert.equal(currentEnv(env.bench, {}, 'darwin'), 'agy-mac');
 });
 
-test('A6: candidates "neon:홍길동 2026고합123 Users~kim~cases~seized-phone" and "neon:x/Users/kim/…" are rejected at ingest', (t) => {
+test('A6: candidates "neon:홍길동 2026고합123 Users~kim~cases~seized-phone" and "neon:x/Users/kim/…" are rejected at submit and never graded', (t) => {
   for (const candidate of [KOREAN_CASE, PATH_CASE]) {
     const env = setup(t);
     const made = pack(env, ['doc_judgment']);
@@ -216,10 +229,12 @@ test('A6: candidates "neon:홍길동 2026고합123 Users~kim~cases~seized-phone"
     idleSeat(made, 'helium:high');
     idleSeat(made, 'neon:high');
     // BRK-6 as run: no `model`, time_s 1, the case name in the level.
-    put(made, 'neon-high-x.json', { track: 'swarm', candidate, time_s: 1, answers: key, error: null });
+    const forged = { track: 'swarm', candidate, time_s: 1, answers: key, error: null };
+    assert.throws(() => put(made, 'neon-high-x.json', forged), /<모델>:<단계> 꼴이 아니거나 목록에 없는/, candidate);
+    handWrite(made, 'neon-high-x.json', forged);
     const result = ingest(env, made);
-    assert.equal(result.status, 'audit-fail', candidate);
-    assert.match(result.audit.findings.join('\n'), /<모델>:<단계> 꼴이 아니거나 목록에 없는/);
+    assert.equal(result.status, 'empty', candidate);
+    assert.ok(result.skipped.some((entry) => entry.file === 'neon-high-x.json' && entry.ignored && entry.seat === null), candidate);
     assert.deepEqual(pendingItems(env), []);
     assert.deepEqual(readState(env.home, 'scores.json', { records: [] }).records, []);
   }
