@@ -75,20 +75,25 @@ test('A1: cwd with an ezbitbot-boop/lazyel repo tagged v9.9.9 is never the relea
   });
   // The same rewrite in the environment is never handed to git.
   Object.assign(process.env, { GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: `url.${pathToFileURL(evil).href}.insteadOf`, GIT_CONFIG_VALUE_0: real });
+  // Back to the old folder before the sandbox is removed: Windows cannot delete the current folder
+  // (t.after hooks run in the order added, the sandbox's first).
   process.chdir(project);
-
-  assert.equal(remoteUrl('ezbitbot-boop/lazyel'), 'https://github.com/ezbitbot-boop/lazyel.git');
-  const pluginDir = join(box.dir, 'plugins', 'lazyel');
-  const config = { update: { remote: real, pluginDir } };
-  const seen = check({ config, home: box.home });
-  assert.equal(seen.remoteUrl, real);
-  assert.deepEqual([seen.latest, seen.tags.includes('v9.9.9')], ['0.3.0', false]);
-  let doctored = null;
-  const result = update({ config, home: box.home, doctor: (dir) => { doctored ??= dir; return ok(); }, running: noHost });
-  assert.deepEqual([result.status, installedVersion(pluginDir)], ['installed', '0.3.0']);
-  assert.equal(existsSync(join(pluginDir, 'PWNED')), false);
-  assert.equal(doctored.startsWith(join(box.home, 'staging')), true);
-  assert.ok(lines(result).includes(`받은 곳: ${real}`));
+  try {
+    assert.equal(remoteUrl('ezbitbot-boop/lazyel'), 'https://github.com/ezbitbot-boop/lazyel.git');
+    const pluginDir = join(box.dir, 'plugins', 'lazyel');
+    const config = { update: { remote: real, pluginDir } };
+    const seen = check({ config, home: box.home });
+    assert.equal(seen.remoteUrl, real);
+    assert.deepEqual([seen.latest, seen.tags.includes('v9.9.9')], ['0.3.0', false]);
+    let doctored = null;
+    const result = update({ config, home: box.home, doctor: (dir) => { doctored ??= dir; return ok(); }, running: noHost });
+    assert.deepEqual([result.status, installedVersion(pluginDir)], ['installed', '0.3.0']);
+    assert.equal(existsSync(join(pluginDir, 'PWNED')), false);
+    assert.equal(doctored.startsWith(join(box.home, 'staging')), true);
+    assert.ok(lines(result).includes(`받은 곳: ${real}`));
+  } finally {
+    process.chdir(saved.cwd);
+  }
 });
 
 test('A1: remote --upload-pack=x and other non-URL remotes are refused before git runs', (t) => {
