@@ -1,0 +1,17 @@
+{
+  "note": "Trimmed copy of https://antigravity.google/api/releases.json (2026-12-19): latest.models and the model launch entries only.",
+  "latest": { "models": { "version": "gemini-helium", "date": "2026-12-18" } },
+  "releases": [
+    { "product": "models", "version": "gemini-helium", "date": "2026-12-18", "description": "Gemini Helium", "isModelLaunch": true },
+    { "product": "models", "version": "gemini-4-neon", "date": "2026-11-18", "description": "Gemini 4 Neon", "isModelLaunch": true },
+    { "product": "models", "version": "gemini-4-hydrogen", "date": "2026-11-12", "description": "Gemini 4 Hydrogen", "isModelLaunch": true },
+    { "product": "models", "version": "gemini-4-carbon", "date": "2026-11-10", "description": "Gemini 4 Carbon", "isModelLaunch": true },
+    { "product": "models", "version": "gemini-4-argon", "date": "2026-10-13", "description": "Gemini 4 Argon", "isModelLaunch": true },
+    { "product": "models", "version": "gemini-3.8-flash", "date": "2026-09-02", "description": "Gemini 3.8 Flash", "isModelLaunch": true },
+    { "product": "models", "version": "gemini-3.7-flash", "date": "2026-08-13", "description": "Gemini 3.7 Flash", "isModelLaunch": true },
+    { "product": "models", "version": "gemini-3.6-flash", "date": "2026-07-21", "description": "Gemini 3.6 Flash", "isModelLaunch": true },
+    { "product": "models", "version": "gemini-3.5-flash", "date": "2026-05-19", "description": "Gemini 3.5 Flash", "isModelLaunch": true },
+    { "product": "models", "version": "nano-banana-2", "date": "2026-02-26", "description": "Nano Banana 2", "isModelLaunch": true },
+    { "product": "models", "version": "gemini-3.1-pro", "date": "2026-02-19", "description": "Gemini 3.1 Pro", "isModelLaunch": true }
+  ]
+}
