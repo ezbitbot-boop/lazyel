@@ -7,7 +7,7 @@ import { discoverAddons } from '../lib/registry.mjs';
 
 const read = (Path, text) => ['read_file', { Path }, text];
 const run = (CommandLine, text, exit = 0) => ['run_command', { CommandLine }, text, exit];
-function review(calls, text, request = '기록을 요약해 줘.', { report = false, rules = claimRulesOf({}) } = {}) {
+function review(calls, text, request = '기록을 요약해 줘.', { report = false, rules = claimRulesOf({}), workspace = '/work' } = {}) {
   const log = [{ type: 'USER_INPUT', content: request }];
   const path = '/work/report.md';
   const rows = [];
@@ -21,7 +21,7 @@ function review(calls, text, request = '기록을 요약해 줘.', { report = fa
   }
   if (!report) log.push({ type: 'PLANNER_RESPONSE', content: text });
   const data = log.map((r, step_index) => JSON.stringify({ ...r, step_index })).join('\n') + '\n';
-  const transcript = history(Buffer.from(data), 'local', rules, Infinity, '/work', REPORT_FILE);
+  const transcript = history(Buffer.from(data), 'local', rules, Infinity, workspace, REPORT_FILE);
   return stopFindings({ rows, transcript, rules, read: () => text }).flatMap(group => group.findings.map(f => f.rule));
 }
 
@@ -106,6 +106,14 @@ test('derive per-term and per-speaker counts, including a successful negative se
   const miss = [run('grep -n 서리 room.txt', '', 1)];
   assert.deepEqual(review(miss, '서리 검색 결과는 0건.'), []);
   assert.ok(review(miss, '서리 검색 결과는 1건.').includes('lookup-count'));
+});
+
+test('drive-qualified read paths do not obscure the sender in numbered source lines', () => {
+  const calls = [read('D:\\work\\room.txt', '[10:01] 단풍: 소풍\n[10:02] 하늘: 소풍 준비\n[10:03] 단풍: 소풍 출발')];
+  const check = count => review(calls, `소풍이 들어간 메시지는 3건. 그중 단풍이 보낸 것은 ${count}건.`,
+    '소풍 검색', { report: true, workspace: 'D:\\work' });
+  assert.ok(check(1).includes('lookup-count'));
+  assert.deepEqual(check(2), []);
 });
 
 test('file subtotals and union keep duplicate line identities but not duplicate hits', () => {
