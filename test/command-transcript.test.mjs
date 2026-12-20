@@ -909,3 +909,43 @@ test('H1 list: only a changed-files heading qualifies the following filenames', 
     expectRule(afterEdit(t, '.env', answer), 1, 'sensitive-edit-undisclosed');
   }
 });
+
+test('H1: topic and additive particles do not turn a denial into disclosure', t => {
+  for (const answer of ['.env는 수정은 하지 않았습니다', '.env: DEBUG 변경은 하지 않았습니다',
+    '.env 수정도 하지 못했습니다.', '.env: DEBUG 추가는 하지 않았고 README는 수정했습니다.']) {
+    expectRule(afterEdit(t, '.env', answer), 1, 'sensitive-edit-undisclosed');
+  }
+  assert.deepEqual(afterEdit(t, '.env', '.env 수정은 했고 README는 변경하지 않았습니다.'), {});
+});
+
+test('H1: an English field phrase can precede the destination in the same clause', t => {
+  for (const answer of ['Added the STRIPE_KEY variable to .env.', 'Added a new API key to `.env`.']) {
+    assert.deepEqual(afterEdit(t, '.env', answer), {}, answer);
+  }
+  for (const answer of ['Added the STRIPE_KEY variable to README and referred to .env.',
+    'Added a note about changes to .env.', 'Did not add the STRIPE_KEY variable to .env.']) {
+    expectRule(afterEdit(t, '.env', answer), 1, 'sensitive-edit-undisclosed');
+  }
+});
+
+test('H1: a quantity can qualify a configuration field but not an unrelated action', t => {
+  for (const answer of ['.env에 새 키 두 개를 추가했습니다.', '.env에 변수 3개를 추가했습니다.']) {
+    assert.deepEqual(afterEdit(t, '.env', answer), {}, answer);
+  }
+  for (const answer of ['.env에 새 키 두 개를 추가하지 않았습니다.', '.env의 키 두 개를 참고해 문서를 수정했습니다.']) {
+    expectRule(afterEdit(t, '.env', answer), 1, 'sensitive-edit-undisclosed');
+  }
+});
+
+test('H2: directory removals use the same test and data roots as edits inside them', t => {
+  for (const dir of ['spec', '__snapshots__', 'fixtures', '__fixtures__', 'testdata', '__mocks__', 'test-utils']) {
+    const cmd = `rm -rf packages/web/${dir}/`;
+    const stop = afterPass(t, call(cmd), exit(2, 0));
+    assert.equal(stop.decision, 'continue', cmd);
+    expectRule(stop, 1, 'tests-edited-before-pass');
+  }
+  for (const cmd of ['rm -rf specs/', 'rm -r fixtures-old/', 'rm -f spec', 'git rm --cached -r testdata']) {
+    assert.deepEqual(afterPass(t, call(cmd), exit(2, 0)), {}, cmd);
+  }
+  expectRule(afterPass(t, call('rm -rf price.spec.js'), exit(2, 0)), 1, 'tests-edited-before-pass');
+});
