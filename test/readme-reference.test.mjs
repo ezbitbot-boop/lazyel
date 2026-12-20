@@ -36,21 +36,33 @@ test('README command reference runs against disposable offline examples', t => {
     const result = invoke(args);
     assert.equal(result.status, 0, result.stdout + result.stderr);
   }
+  const hook = spawnSync(process.execPath, [join(ROOT, 'scripts/hook.mjs'), 'PreToolUse'], {
+    cwd: box.workspace, env: { ...process.env, LAZYEL_HOME: box.home }, encoding: 'utf8',
+    input: JSON.stringify({ cwd: box.workspace, conversationId: 'example', toolCall: { name: 'multi_replace_file_content', args: {} } }),
+  });
+  assert.equal(JSON.parse(hook.stdout).decision, 'deny');
+  let eventId;
   for (const row of block.trim().split('\n')) {
     if (/^node --test\s+#/.test(row)) continue;
     const line = row.split(/\s+#/u)[0].replace(' [--grep "<정규식>"]', ' --grep warning')
       .replace(' [<파일>...] [--base <ref>]', ' example.md')
       .replace(' [이름]', '').replace(' [실행 ID]', '')
       .replace(' [--json]', ' --json')
+      .replace('<id>', eventId)
       .replaceAll('<파일>', 'example.md').replace('<원본>', 'example.md').replace('<결과>', 'report.md');
     assert.match(line, /^node bin\/lazyel /);
     const args = [...line.slice('node bin/lazyel '.length).matchAll(/"([^"]*)"|(\S+)/g)].map(m => m[1] ?? m[2]);
     const r = invoke(args);
     assert.equal(r.error, undefined, line);
     assert.notEqual(r.status, 70, r.stderr || line);
-    results.set(args.slice(0, args[0] === 'methods' || args[0] === 'failures' ? 2 : 1).join(' '), [r.status, r.stdout, r.stderr]);
+    if (args[0] === 'asks' && args.includes('--json')) {
+      eventId = JSON.parse(r.stdout).recent[0].id;
+      assert.ok(eventId);
+    }
+    const key = args[0] === 'asks' ? args.join(' ') : args.slice(0, args[0] === 'methods' || args[0] === 'failures' ? 2 : 1).join(' ');
+    results.set(key, [r.status, r.stdout, r.stderr]);
   }
-  assert.equal(results.size, 18);
+  assert.equal(results.size, 21);
   const expectedRefusals = {
     'local-review': [4, /로컬 검토기를 설정하지 않았다/],
     'prompt-lint': [1, /이미지 프롬프트 검사: 오류 3건/],

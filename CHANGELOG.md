@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- `lazyel asks`로 확인 요청·차단·계속 기록을 기간별로 조회하고, 가드별 횟수와 반복 이유를 본다. `asks mark <id> fp|ok`로 오탐 여부를 표시한다. `doctor`는 최근 24시간 확인 요청 수를 보인다.
+
 ### Fixed
 
 - `selftest --data`에서도 `answerType: "number"`를 받는다. 정답을 채점기와 같은 규칙으로 검사해 잘못된 정수 표기는 팩 생성 단계에서 알린다.

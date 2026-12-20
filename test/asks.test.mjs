@@ -1,0 +1,146 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, readFileSync, readdirSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import test from 'node:test';
+import { context, NEON, ROOT, sandbox } from '../fixtures/kit.mjs';
+import { main } from '../lib/cli.mjs';
+import { sessionDigest } from '../lib/hook-observation.mjs';
+import { openRun, writeBrief } from '../lib/run.mjs';
+
+function setup(t) {
+  const box = sandbox(t);
+  const { workspace, home } = box;
+  const env = { ...process.env, HOME: box.dir, USERPROFILE: box.dir, LAZYEL_HOME: home, LAZYEL_CHECK: '' };
+  const hook = (conversationId, toolCall) => {
+    const hookEventName = toolCall ? 'PreToolUse' : 'Stop';
+    const input = { hookEventName, conversationId, cwd: workspace, workspacePaths: [workspace], modelName: NEON,
+      terminationReason: 'NO_TOOL_CALL', fullyIdle: true, lastUserInput: 'private prompt', toolCall };
+    const p = spawnSync(process.execPath, [join(ROOT, 'scripts', 'hook.mjs'), hookEventName],
+      { cwd: workspace, input: JSON.stringify(input), env, encoding: 'utf8' });
+    assert.equal(p.status, 0, p.stderr);
+    return JSON.parse(p.stdout);
+  };
+  const cli = async (...args) => {
+    let text = '';
+    const code = await main(args, { cwd: workspace, env, stdout: { write(s) { text += s; } } });
+    return { code, text };
+  };
+  const asks = async (...args) => {
+    const { code, text } = await cli('asks', ...args, '--json');
+    assert.equal(code, 0, text);
+    return JSON.parse(text);
+  };
+  return { box, env, hook, cli, asks, dir: join(home, 'asks') };
+}
+
+const agent = { name: 'define_subagent', args: { Instructions: 'private content' } };
+const shell = CommandLine => ({ name: 'run_command', args: { CommandLine } });
+
+test('asks counts only emitted decisions, groups repetitions across conversations and marks one event', async t => {
+  const { hook, cli, asks, dir } = setup(t);
+  assert.equal(hook('private-one', shell('pwd')).decision, 'allow');
+  const first = hook('private-one', agent);
+  assert.equal(first.decision, 'ask');
+  assert.equal(hook('private-two', agent).decision, 'ask');
+  assert.equal(hook('private-two', { name: 'multi_replace_file_content', args: {} }).decision, 'deny');
+  const data = await asks('--since', '1d');
+  assert.equal(data.total, 3);
+  assert.equal(data.asks, 2);
+  assert.equal(data.guards.onSubagent, 2);
+  assert.equal(data.repeated.length, 1);
+  assert.equal(data.repeated[0].count, 2);
+  assert.equal(data.repeated[0].reason, first.reason);
+  assert.equal(data.recent[0].decision, 'deny');
+  const row = data.recent[2];
+  assert.equal(row.session, sessionDigest('private-one'));
+  assert.equal(row.tool, 'define_subagent');
+  assert.ok(Number.isFinite(Date.parse(row.at)));
+  assert.equal(readdirSync(dir).length, 2);
+  assert.doesNotMatch(JSON.stringify(data), /private/);
+  const brief = await asks('--limit', '1');
+  assert.equal(brief.recent.length, 1);
+  assert.equal(brief.total, 3);
+  assert.equal((await cli('asks', 'mark', row.id, 'fp')).code, 0);
+  const marked = await asks();
+  assert.deepEqual(marked.recent.filter(r => r.mark === 'fp').map(r => r.id), [row.id]);
+  assert.equal((await cli('asks', 'mark', row.id, 'ok')).code, 0);
+  assert.match((await cli('asks')).text, new RegExp(`${row.id}.*ok`));
+  assert.equal((await cli('asks', 'mark', row.id, 'bad')).code, 2);
+  assert.equal((await cli('asks', 'mark', '../other', 'fp')).code, 2);
+  assert.equal((await cli('asks', '--since', '0d')).code, 2);
+  assert.equal(hook('private-one', shell(`lazyel asks mark ${row.id} fp`)).decision, 'force_ask');
+});
+
+test('asks removes command tails, paths, tokens and file bodies on disk; doctor counts only recent questions', async t => {
+  const { box, hook, cli, asks, dir } = setup(t);
+  const id = 'not-a-public-session';
+  const token = 'ghp_' + 'a'.repeat(30);
+  const answer = hook(id, shell(`lazyel answer proceed --private raw-argument-${token}`));
+  assert.equal(answer.decision, 'force_ask');
+  assert.match(answer.reason, /raw-argument/);
+  assert.equal(hook(id, { name: 'write_to_file', args: { TargetFile: join(box.workspace, 'private.js'), CodeContent: `const body = '${token}';` } }).decision, 'ask');
+  assert.equal(hook(id, shell('rm -rf /')).decision, 'deny');
+  const data = await asks();
+  assert.equal(data.asks, 2);
+  assert.equal(data.guards['delete-root'], 1);
+  assert.match(data.recent.at(-1).reason, /진행·축소·취소/);
+  const file = join(dir, `${sessionDigest(id)}.jsonl`);
+  const raw = readFileSync(file, 'utf8');
+  assert.equal(raw.trim().split('\n').length, 3);
+  assert.doesNotMatch(raw, /raw-argument|ghp_|private|const body|not-a-public-session|--private/);
+  assert.ok(!raw.includes(box.dir));
+  if (process.platform !== 'win32') assert.equal(statSync(file).mode & 0o777, 0o600);
+  const old = { ...data.recent[1], at: new Date(Date.now() - 36 * 3600000).toISOString(), id: 'a'.repeat(data.recent[1].id.length) };
+  writeFileSync(file, raw + JSON.stringify(old) + '\n{broken\n');
+  assert.equal((await asks('--since', '24h')).total, 3);
+  assert.equal((await asks('--since', '2d')).total, 4);
+  const doctor = JSON.parse((await cli('doctor', '--json')).text);
+  assert.match(doctor.checks.find(c => c.id === 'hooks.asks').message, /최근 24시간.*2/);
+});
+
+test('Stop records one actual continue, ignores silent and already spent Stops', async t => {
+  const { box, hook, asks } = setup(t);
+  const ctx = context(box, { model: NEON });
+  assert.deepEqual(hook('c-1'), {});
+  openRun(ctx, { task: '실패하는 테스트를 고쳐 줘' });
+  writeBrief(ctx, { goal: '테스트가 통과한다', done: [{ cmd: 'node --test', expect: 0 }], scope: 'src/' });
+  assert.equal(hook('c-1').decision, 'continue');
+  assert.deepEqual(hook('c-1'), {});
+  const data = await asks();
+  assert.equal(data.total, 1);
+  assert.equal(data.asks, 0);
+  assert.equal(data.recent[0].guard, 'runStop');
+  assert.match(data.recent[0].reason, /lazyel finish/);
+});
+
+test('Stop keeps a claim finding but not the file name or report text', async t => {
+  const { box, hook, asks, dir } = setup(t);
+  const TargetFile = join(box.workspace, 'private-review.md');
+  const CodeContent = 'private content: all tests pass.\n';
+  assert.equal(hook('reports', { name: 'write_to_file', args: { TargetFile, CodeContent } }).decision, 'allow');
+  writeFileSync(TargetFile, CodeContent);
+  assert.match(hook('reports').reason, /private-review\.md/);
+  const data = await asks();
+  assert.equal(data.recent[0].guard, 'claimStop');
+  assert.match(data.recent[0].reason, /실행 주장/);
+  assert.doesNotMatch(readFileSync(join(dir, `${sessionDigest('reports')}.jsonl`), 'utf8'), /private|all tests pass/);
+});
+
+test('rotation keeps the newest event and does not follow a linked log', async t => {
+  const { box, hook, asks, dir } = setup(t);
+  mkdirSync(dir);
+  const file = join(dir, `${sessionDigest('full')}.jsonl`);
+  writeFileSync(file, 'bad\n'.repeat(262144));
+  for (let i = 0; i < 64; i++) writeFileSync(join(dir, `${sessionDigest(`old-${i}`)}.jsonl`), '');
+  assert.equal(hook('full', agent).decision, 'ask');
+  assert.ok(statSync(file).size <= 1024 * 1024);
+  assert.ok(readdirSync(dir).length <= 64);
+  assert.equal((await asks()).total, 1);
+  const outside = join(box.dir, 'other');
+  writeFileSync(outside, 'unchanged');
+  try { symlinkSync(outside, join(dir, `${sessionDigest('linked')}.jsonl`)); }
+  catch (e) { if (process.platform === 'win32' && e.code === 'EPERM') return; throw e; }
+  assert.equal(hook('linked', agent).decision, 'ask');
+  assert.equal(readFileSync(outside, 'utf8'), 'unchanged');
+});
