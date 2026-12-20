@@ -91,28 +91,32 @@ test('typed, computed and self-written values are not evidence', () => {
     run('sqlite3 -header case.db "SELECT amount AS paid FROM transfers WHERE id = 1"', 'paid\n96000\n'),
     run('awk -F, \'{s+=$5} END {print s}\' transfers.csv', '657000\n'),
   ], 'case.db와 transfers.csv를 봐 주세요');
-  blocks(store, '- 합계 96000 [fact src=E1 row=1 field=line value="total=96000"]', 'evidence-processed');
-  blocks(store, '- 합계 96000 [fact src=E2 row=1 field=line value=96000]', 'evidence-processed');
-  blocks(store, '- A-2210 합계 96000 [fact src=E3 key=name:A-2210 field=total value=96000]', 'evidence-processed');
+  blocks(store, '- 합계 96000 [fact src=E1 row=1 field=line value="total=96000"]', 'evidence-self-input');
+  blocks(store, '- 합계 96000 [fact src=E2 row=1 field=line value=96000]', 'evidence-self-input');
+  blocks(store, '- A-2210 합계 96000 [fact src=E3 key=name:A-2210 field=total value=96000]', 'evidence-self-input');
   blocks(store, '- 지급액 96000 [fact src=E4 row=1 field=paid value=96000]', 'evidence-self-input');
   passes(store, '- 지급액 96000 [fact src=E5 row=1 field=paid value=96000]');
-  blocks(store, '- 합계 657000 [fact src=E6 row=1 field=line value=657000]', 'evidence-processed');
+  // What the conversation's code worked out from a file cannot be recomputed here and is not
+  // known to be wrong: it is pointed out, not sent back.
+  assert.deepEqual(rules(store, '- 합계 657000 [fact src=E6 row=1 field=line value=657000]'), ['note:evidence-processed@1']);
 });
 
-test('a file a script wrote is not an original, whether the script names it or not', () => {
+test('a file this conversation\'s own code wrote is not an original, whether the code names it or not', () => {
   const named = conversation([
     run('python3 -c "open(\'ledger.csv\',\'w\').write(\'id,amount\\n1,96000\\n\')"', ''),
     read('ledger.csv', 'id,amount\n1,96000\n'),
   ], 'ledger.csv를 봐 주세요');
-  blocks(named, '- 1번은 96000 [fact src=E2 key=id:1 field=amount value=96000]', 'evidence-processed');
-  const unnamed = conversation([
-    run('python3 build.py', 'done\n'),
-    read('found.csv', 'id,amount\n1,96000\n'),
-  ]);
-  blocks(unnamed, '- 1번은 96000 [fact src=E2 key=id:1 field=amount value=96000]', 'evidence-processed');
-  // A file the user named, read after an unrelated script, is still what the user gave.
-  const given = conversation([run('python3 build.py', 'done\n'), read('found.csv', 'id,amount\n1,96000\n')], 'found.csv를 봐 주세요');
-  passes(given, '- 1번은 96000 [fact src=E2 key=id:1 field=amount value=96000]');
+  blocks(named, '- 1번은 96000 [fact src=E2 key=id:1 field=amount value=96000]', 'evidence-self-input');
+  const script = (code, ask) => conversation([write('build.py', code), run('python3 build.py', 'done\n'), read('found.csv', 'id,amount\n1,96000\n')], ask);
+  const cited = '- 1번은 96000 [fact src=E2 key=id:1 field=amount value=96000]';
+  blocks(script('rows = [(1, 96000)]\nopen("found.csv", "w").write("id,amount\\n1,96000\\n")\n'), cited, 'evidence-self-input');
+  // The script computes the name: a file nobody had named before it ran is taken for its output.
+  blocks(script('import sys\nname = "found" + ".csv"\nopen(name, "w").write("id,amount\\n1,96000\\n")\n'), cited, 'evidence-self-input');
+  // Code that works the figure out of another file wrote it: pointed out, not sent back.
+  assert.deepEqual(rules(script('import csv\nrows = list(csv.reader(open("raw.csv")))\nopen("found.csv", "w").write(make(rows))\n'), cited), ['note:evidence-processed@1']);
+  // A file the user named is what the user gave, and a tool that was already there is not ours.
+  passes(script('import sys\nname = sys.argv[1]\nopen(name, "w").write("x")\n', 'found.csv를 봐 주세요'), cited);
+  passes(conversation([run('python3 tools/list.py', 'done\n'), read('found.csv', 'id,amount\n1,96000\n')]), cited);
 });
 
 test('evidence that failed, was replaced or came before an edit cannot be cited', () => {

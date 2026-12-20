@@ -135,9 +135,9 @@ test('Stop keeps a claim finding but not the file name or report text', async t 
   const CodeContent = 'private content: all tests pass.\n';
   assert.equal(hook('reports', { name: 'write_to_file', args: { TargetFile, CodeContent } }).decision, 'allow');
   writeFileSync(TargetFile, CodeContent);
-  assert.match(hook('reports').reason, /private-review\.md/);
+  assert.deepEqual(hook('reports'), {});
   const data = await asks();
-  assert.equal(data.recent[0].guard, 'claimStop');
+  assert.deepEqual([data.recent[0].decision, data.recent[0].guard], ['note', 'claimNote']);
   assert.deepEqual(data.recent[0].findings, [{ line: 1, rule: 'run-claim' }]);
   assert.doesNotMatch(readFileSync(join(dir, `${sessionDigest('reports')}.jsonl`), 'utf8'), /private|all tests pass/);
 });

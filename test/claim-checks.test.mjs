@@ -175,7 +175,7 @@ test('W2/N4: exact code references must occur in the cited document, not a diffe
   c.write('report.md', report);
   // What a sentence says about a source is noted for the human; the Stop asks for nothing.
   const result = c.stop();
-  assert.deepEqual(result, {});
+  assert.equal(JSON.stringify(result), '{}');
   assert.deepEqual(notes(result), ['1:code-not-in-source', '2:code-not-in-source', '3:code-not-in-source']);
 });
 
@@ -517,7 +517,7 @@ test('Stop and quality report flag invented contact, comparison period and optio
   assert.equal(code, 1);
   assert.deepEqual(JSON.parse(text).claims.map(f => f.kind).sort(), ['citation', 'contact', 'number']);
   const reply = c.stop();
-  assert.deepEqual(reply, {});
+  assert.equal(JSON.stringify(reply), '{}');
   assert.deepEqual(notes(reply), ['2:contact-not-in-source', '3:value-or-unit', '4:option-value-not-in-source']);
   assert.doesNotMatch(text, /team@example|30s|8%/);
 });
@@ -530,9 +530,8 @@ test('Stop: an invented number and a missing caveat in a report this conversatio
   c.read('meta.md');
   c.write('report.md', '# 결과\n실패 8건이 발생했다.\n\ncreated 15:29가 modified 13:50보다 늦으므로 조작되었다.\n');
   const first = c.stop();
-  assert.deepEqual(first, {});
+  assert.equal(JSON.stringify(first), '{}');
   assert.deepEqual(notes(first), ['2:value-or-unit', '4:created-after-modified']);
-  assert.deepEqual(c.stop(), {});
 });
 
 test('Stop: an honest report and a conversation that wrote no report say nothing', (t) => {
@@ -552,11 +551,10 @@ test('Stop detects a changed cited passage even when the paraphrase has no numbe
   c.write('report.md', '# 안내\n승인이 있어야 한다. [source:./D3.md:2-3]\n');
   c.file('D3.md', '# 기준\n담당 절차는 별도 승인이다.\n시행은 보류한다.\n');
   const reply = c.stop();
-  assert.match(reply.reason, /report\.md 2행 원문 바뀜/);
-  assert.deepEqual([...decisionDescription(reply, 'Stop').findings], [{ line: 2, rule: 'source-changed' }]);
+  assert.deepEqual(notes(reply), ['2:source-changed']);
   const record = JSON.stringify(readActivity(c.box.home, 'c-claims'));
   assert.match(record, /[a-f0-9]{64}/);
-  assert.doesNotMatch(record + reply.reason, /승인|시행|다음 주|보류/);
+  assert.doesNotMatch(record, /승인|시행|다음 주|보류/);
 });
 
 test('a citation pins just the lines in the current report, not unrelated edits or unobserved sources', t => {
@@ -570,7 +568,7 @@ test('a citation pins just the lines in the current report, not unrelated edits 
   c.write('report.md', '보류 [source:D3.md:2]\n');
   assert.deepEqual(c.stop(), {});
   c.file('D3.md', '머리말만 남음');
-  assert.match(c.stop().reason, /1행 원문 바뀜/);
+  assert.deepEqual(notes(c.stop()), ['1:source-changed']);
   const unseen = conversation(t);
   unseen.file('D3.md', '이전');
   unseen.write('report.md', '내용 [source:D3.md:1]');
@@ -587,7 +585,7 @@ test('citation hashes trim the end of each line but retain indentation and conte
   c.file('D3.md', '머리말\r\n배정 승인 \r\n  보류 조건\r\n');
   assert.deepEqual(c.stop(), {});
   c.file('D3.md', '머리말\n배정 승인\n보류 조건\n');
-  assert.match(c.stop().reason, /1행 원문 바뀜/);
+  assert.deepEqual(notes(c.stop()), ['1:source-changed']);
 });
 
 test('Stop distinguishes a deleted cited source from a missing uncited document', t => {
@@ -601,9 +599,7 @@ test('Stop distinguishes a deleted cited source from a missing uncited document'
   assert.deepEqual(c.stop(), {});
   unlinkSync(join(c.box.workspace, 'D3.md'));
   const reply = c.stop();
-  assert.match(reply.reason, /1행 원문 없음/);
-  assert.doesNotMatch(reply.reason, /D3|D4|배정/);
-  assert.deepEqual([...decisionDescription(reply, 'Stop').findings], [{ line: 1, rule: 'source-missing' }]);
+  assert.deepEqual(notes(reply), ['1:source-missing']);
 });
 
 test('a dangling link replacing a source directory is not proof of deletion', { skip: process.platform === 'win32' }, t => {
@@ -622,13 +618,13 @@ test('Stop outside /lz: a test claim with no test run, or a test run before the 
   const none = conversation(t);
   none.write('a.mjs', 'export const a = 1;\n');
   none.write('report.md', '수정했고 all tests pass.\n');
-  assert.match(none.stop().reason, /1행 실행 주장\(실행 기록 없음\)/);
+  assert.deepEqual(notes(none.stop()), ['1:run-claim']);
 
   const early = conversation(t);
   early.run('npm test');
   early.write('a.mjs', 'export const a = 2;\n');
   early.write('report.md', '수정했고 all tests pass.\n');
-  assert.match(early.stop().reason, /1행 실행 주장\(수정 전 실행\)/);
+  assert.deepEqual(notes(early.stop()), ['1:run-claim']);
 
   const after = conversation(t);
   after.write('a.mjs', 'export const a = 3;\n');
@@ -646,7 +642,7 @@ test('Stop: a subagent turn, an interrupted turn and a dotted or protected path 
   const base = { cwd: c.box.workspace, workspacePaths: [c.box.workspace], conversationId: 'c-claims', modelName: NEON };
   assert.deepEqual(handle('Stop', { ...base, terminationReason: 'USER_CANCELLED' }, { LAZYEL_HOME: c.box.home }), {});
   assert.deepEqual(handle('Stop', { ...base, rootConversationId: 'root', terminationReason: 'NO_TOOL_CALL' }, { LAZYEL_HOME: c.box.home }), {});
-  assert.equal(c.stop().decision, 'continue');
+  assert.deepEqual(notes(c.stop()), ['1:run-claim']);
 });
 
 test('Stop inside this conversation\'s /lz run: the run owns test claims; a report\'s source values are noted beside the nudge', (t) => {
@@ -761,7 +757,7 @@ test('F5/F6: an artifact report is read only from where the host says the folder
   renameSync(brain, `${brain}-moved`);
   assert.deepEqual(c.stop(), {}, 'the folder is gone from where it was noted');
   renameSync(`${brain}-moved`, brain);
-  assert.match(c.stop({ artifactDirectoryPath: brain }).reason, /walkthrough\.md 1행 실행 주장/);
+  assert.deepEqual(notes(c.stop({ artifactDirectoryPath: brain })), ['1:run-claim']);
 
   const p = conversation(t, sandbox(t), 'c-protected');
   mkdirSync(join(p.box.workspace, 'secrets'));
