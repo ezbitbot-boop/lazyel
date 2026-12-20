@@ -894,3 +894,13 @@ test('equation result: supported on its own line only, while each operand needs 
   assert.deepEqual(check('판매 2 * 425 = 850원', []).numbers, []);
   assert.deepEqual(lines(check('판매 2 * 425 = 860원', []).numbers), [1]);
 });
+
+test('labels: a two-syllable noun that ends in a particle syllable is still a label', () => {
+  const log = text => [{ name: 'run-log.md', text }];
+  for (const line of ['통과 8건', '차이 3건', '회의 3건', '단가 9원', '추가 2건', '평가 4점', '효과 3배']) {
+    assert.deepEqual(check(`${line}\n`, log(`${line}\n`)).numbers, [], line);
+  }
+  assert.deepEqual(check('통과는 8건이다.\n', log('통과 8건\n')).numbers, [], 'the particle still comes off a longer word');
+  assert.deepEqual(lines(check('통과 8건\n', log('경고 8건\n')).numbers), [1], 'another label does not back the figure');
+  assert.deepEqual(lines(check('이는 8건이다.\n', log('이는 경고 8건이다.\n')).numbers), [1], 'a pronoun with its particle is no label');
+});
