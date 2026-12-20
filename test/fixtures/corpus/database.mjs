@@ -5,11 +5,13 @@ import { execFileSync } from 'node:child_process';
 function collect(schema, queries) {
   const boundary = '__end_of_sql_result__';
   const input = [schema, ...queries.map(sql => `${sql};\n.print ${boundary}`), ''].join('\n');
-  const output = execFileSync('sqlite3', ['-batch', '-bail', '-init', '/dev/null', '-header', '-list', ':memory:'],
+  // The macOS shell resets headers when the mode changes. Select the
+  // output format first, or the first data row can be mistaken for labels.
+  const output = execFileSync('sqlite3', ['-batch', '-bail', '-init', '/dev/null', '-list', '-header', ':memory:'],
     { input, encoding: 'utf8' }).split(`${boundary}\n`);
   if (output.length !== queries.length + 1 || output.pop() !== '') throw new Error('Incomplete SQLite transcript');
   return new Map(queries.map((sql, i) => [sql, {
-    command: `sqlite3 -header -list :memory: "${sql};"`, stdout: output[i], exit: 0,
+    command: `sqlite3 -list -header :memory: "${sql};"`, stdout: output[i], exit: 0,
   }]));
 }
 
