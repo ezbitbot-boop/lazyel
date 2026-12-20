@@ -1107,3 +1107,16 @@ test('W7: examples, questions and conditions qualify their own evidence clause o
   const read = [planner(1, '', { name: 'read_file', args: { Path: 'b.log' } }), result(2, 'DONE', '')];
   assert.deepEqual(evidenceReport(t, '예시: `a.log`에 흔적 없음, `b.log`에 흔적 없음.', read), {});
 });
+
+for (const line of [
+  '`logs/auth.log`에서 example.com 접속 흔적이 없습니다.',
+  '`logs/auth.log`: 이상 없음 (if 분기 로그 포함).',
+  '`logs/auth.log`: 이상 없음 (FAQ? 참고).',
+  '`logs/auth.log`에서 policy.if 호출 흔적 없음.',
+  '`logs/auth.log`에서 `if` 호출 흔적 없음.',
+  '`logs/auth.log`에서 /api?example=yes 접속 흔적 없음.',
+]) {
+  test(`W7: literal tokens do not qualify an absence: ${line}`, t => {
+    expectRule(evidenceReport(t, line), 2, 'absence-unchecked');
+  });
+}
