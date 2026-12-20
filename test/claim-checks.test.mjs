@@ -923,3 +923,22 @@ test('GPT H1: a term that looks like a year is still a term of the equation', ()
   assert.deepEqual(lines(check('수량: 2025 * 2 = 4050', doc).numbers), [1]);
   assert.deepEqual(check('연도 2026 - 1990 = 36', [{ name: 'D1.md', text: '설립 1990년, 기준 2026년' }]).numbers, []);
 });
+
+test('GPT H2: a result carried into the next equation keeps its unit, and no other can be put on it', () => {
+  const stock = [{ name: 'D1.md', text: '재고 7개, 반품 3개' }];
+  assert.deepEqual(check('7 + 3 = 10\n10 * 1 = 10원', stock).numbers, [{ line: 2, kind: 'number', rule: 'value-or-unit' }]);
+  assert.deepEqual(check('7 + 3 = 10\n10 - 3 = 7', stock).numbers, []);
+  const price = [{ name: 'D1.md', text: '단가 425원, 수량 2개, 배송비 100원' }];
+  assert.deepEqual(check('425 * 2 = 850\n850 + 100 = 950원', price).numbers, []);
+  assert.deepEqual(check('425 * 2 = 850\n850 * 1 = 850원', price).numbers, [], 'the unit of 425원 travels with the bare result');
+  assert.deepEqual(check('425 * 2 = 850원\n850 * 1 = 850달러', price).numbers, [{ line: 2, kind: 'number', rule: 'value-or-unit' }]);
+});
+
+test('GPT M1: two amounts of money multiplied are not money, whatever else the product holds', () => {
+  const flagged = (report, text) => check(report, [{ name: 'D1.md', text }]).numbers.map(f => f.rule);
+  assert.deepEqual(flagged('7 * 3 * 1 = 21원 [source:D1.md:1]', '재료 7원, 부품 3원'), ['value-or-unit']);
+  assert.deepEqual(flagged('7 * 3 * 2 = 42원', '금액 7원, 수수료 3원, 수량 2개'), ['value-or-unit']);
+  assert.deepEqual(flagged('850 / 425 = 2원', '합계 850원, 단가 425원'), ['value-or-unit']);
+  assert.deepEqual(flagged('425 * 2 * 3 = 2550원', '단가 425원, 수량 2개, 기간 3개월'), []);
+  assert.deepEqual(flagged('7 * 2 + 3 * 2 = 20원', '금액 7원, 수수료 3원, 수량 2개'), []);
+});
