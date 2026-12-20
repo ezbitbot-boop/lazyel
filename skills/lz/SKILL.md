@@ -24,14 +24,14 @@ Only CLI receipts count. From the workspace root use `node "<...>/bin/lazyel"` f
 Explicit Git handoff or retained pool estimate: `lazyel handoff` / `lazyel spend`, no run.
 
 Clear task: open and brief once; name the file and test. `--goal` states the result, not a solution.
-Pass each unchecked belief the plan rests on as `--assume "<belief>"`; close with `--checked "<N>: <evidence>"`.
+Pass each unchecked belief the plan rests on as `--assume "<belief>"`; a passing check closes it: `--checked "<N>: check <K>"`.
 
     lazyel open --goal "<result>" --done "<relevant check>" --scope "<area>" - <<'LZ_TASK'
     <the task verbatim>
     LZ_TASK
 
-On `다음: 짧은 길`, edit with an available tool, then `lazyel finish` once. Relay its line; stop on refusal.
-For small or unclear work use `lazyel open --plain-small --task-file .lazyel/task.md` (or stdin).
+On `다음: 짧은 길`, edit with an available tool; after a successful edit, `lazyel finish` once. Relay its line; stop on refusal.
+Small or unclear work: use `lazyel open --plain-small --task-file .lazyel/task.md` (or stdin).
 Two readings: ask first.
 
 Add `--kind <kind>` (and `--risk high` if risky) when neither Korean nor English.
@@ -39,7 +39,7 @@ Add `--kind <kind>` (and `--risk high` if risky) when neither Korean nor English
 On `다음: 맨 실행`, work here with ordinary checks; no brief, subagent or receipt. If protected, risky or external, stop and reopen with `--kind`, `--risk high`. Never retry a quota refusal.
 
 After a decision use `lazyel brief`. `--final-done` runs only at final check. Use one command or `&&`; `--expect N` sets expected exit. Use `--no-check "<why>"` only without a check. An approved `verify.md` fills an omitted `--done`.
-When asked for human acceptance, add `--owner-check "<criterion>"`; wait for the user's answer. Use path-list drift checking only when explicitly requested.
+For human acceptance add `--owner-check "<criterion>"`; wait for the user's answer. Path-list drift checking only when explicitly requested.
 Prefer test files to `node -e`; quote heredoc delimiters.
 
 ## 2. Work
@@ -52,7 +52,7 @@ Record each effect outside the workspace (push, send, deploy, publish) at once w
 ## 3. Check & Report
 
 Run `lazyel finish` (`check` + `report`) or `lazyel check` then `lazyel report`.
-Any edit after `check` invalidates the receipt, so check last. Add flags as needed:
+An edit after `check` voids its receipt; check last. Flags as needed:
 `--did "<one line>"`, `--unverified "<name>: <reason>"`, `--decision "<item> | <A> / <B> | <rec>"`,
 `--applied "<id>: <change>"`, `--used "<pool>"`.
 
