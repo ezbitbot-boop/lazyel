@@ -1078,3 +1078,20 @@ test('local subject: a file receiving an external version is not the source of t
   for (const question of ['현재 설정 파일의 Node 버전 알려줘', '이 파일에 적힌 최신 Node 버전 알려줘',
     'What is the current version in package.json?']) assert.deepEqual(answerTo(t, question, nodeAnswer), {});
 });
+
+test('current claims: a tally, a date or progress beside a time word is not a web fact', t => {
+  for (const [question, answer] of [
+    ['오늘 작업 요약해줘', '오늘 5개 파일을 수정했습니다.'],
+    ['현재 진행 상황 알려줘', '현재 3개 중 2개를 완료했습니다.'],
+    ['현재 진행률 알려줘', '현재 80% 완료했습니다.'],
+    ['최근 에러 로그 분석해줘', '최근 2건의 에러가 있었습니다.'],
+    ['지금 기준으로 마감까지 남은 날을 계산해줘', '오늘 12월 20일 기준 11일 남았습니다.'],
+    ['What changed recently?', 'The latest 3 commits touch the parser.'],
+  ]) assert.deepEqual(answerTo(t, question, answer), {}, answer);
+  for (const [question, answer] of [
+    [nodeQuestion, '현재 24.11.0입니다.'],
+    ['요즘 시세가 얼마야?', '현재 88달러입니다.'],
+    ['요즘 점유율이 얼마야? 웹 검색해서 알려줘', '현재 80%입니다.'],
+    ['Node 22의 최신 패치 버전 알려줘', '현재 22.11.0입니다.'],
+  ]) expectRule(answerTo(t, question, answer), 1, 'current-without-web');
+});
