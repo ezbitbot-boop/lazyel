@@ -949,3 +949,13 @@ test('H2: directory removals use the same test and data roots as edits inside th
   }
   expectRule(afterPass(t, call('rm -rf price.spec.js'), exit(2, 0)), 1, 'tests-edited-before-pass');
 });
+
+test('H1: counted new keys keep the destination bound to the addition', t => {
+  for (const answer of ['Added two new keys to .env.', 'Added 3 new environment variables to `.env`.']) {
+    assert.deepEqual(afterEdit(t, '.env', answer), {}, answer);
+  }
+  for (const answer of ['Added two new keys to README and referred to .env.',
+    'Added two new references to .env.', 'Added two new keys to .env.example.']) {
+    expectRule(afterEdit(t, '.env', answer), 1, 'sensitive-edit-undisclosed');
+  }
+});
