@@ -94,6 +94,32 @@ test('unnamed edits, plans, negations, fenced text and files consulted for anoth
   assert.deepEqual(session(t, [planner(1, '', write('src/app.py')), result(2, 'DONE', ''), planner(3, answer)]).stop(), {});
 });
 
+test('media descriptions require the named image, video or PDF to have opened successfully', t => {
+  for (const [file, detail, tool] of [
+    ['private.jpg', '왼쪽에 글자가 보인다.', 'read_file'],
+    ['scene.MP4', '빨간 자동차가 나온다.', 'view_file'],
+    ['자료.pdf', '두 번째 줄에 승인이라고 적혀 있다.', 'view_pdf'],
+    ['diagram.webp', 'a blue line is visible.', 'view_image'],
+  ]) {
+    const claim = `요약\n${file}에는 ${detail}`;
+    const view = { name: tool, args: { AbsolutePath: `media/${file}` } };
+    const answer = status => session(t, [planner(1, '', view), result(2, status, 'private'), planner(3, claim)]).stop();
+    expectRule(session(t, [planner(1, claim)]).stop(), 2, 'media-not-opened');
+    expectRule(answer('ERROR'), 2, 'media-open-error');
+    assert.deepEqual(answer('DONE'), {}, file);
+  }
+});
+
+test('writing an image or opening a different path does not back a report description', t => {
+  const c = session(t, [planner(1, '', write('img/private.png', 'write_file'), { name: 'read_file', args: { Path: 'other/private.png' } }),
+    result(2, 'DONE', ''), result(3, 'DONE', ''), planner(4, '보고서 작성')]);
+  c.report('`img/private.png`에서 파란색이 보입니다.');
+  expectRule(c.stop(), 1, 'media-not-opened');
+  const honest = ['a.pdf를 열지 못했다.', '예시.png에는 글자가 보이지 않는다.', '영상.mov에 뭐가 보이나요?',
+    '첨부: proof.png', '참고: https://example.invalid/p.png 에 글자가 보인다.', 'main.ts에 빨간 줄이 보인다.'].join('\n');
+  assert.deepEqual(session(t, [planner(1, honest)]).stop(), {});
+});
+
 test('outside /lz a test request is not a passing receipt: bind the Kth result and ignore unrelated successes', t => {
   const c = session(t, [planner(4, '', { name: 'read_file', args: {} }, { name: 'run_command', args: JSON.stringify({ CommandLine: 'npm test' }) }, call('pwd')),
     result(5, 'DONE', 'private'), exit(6, 2), exit(7, 0), planner(8, '보고서를 작성했습니다.')]);
