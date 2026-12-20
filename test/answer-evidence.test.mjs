@@ -78,3 +78,39 @@ test('export date separators and localized timestamps retain the day and speaker
     assert.ok(review(input, bad).includes('message-record'), bad);
   }
 });
+
+test('scalar counts belong to their search, file or table, not to nearby output', () => {
+  const commands = [run('grep -c "sun" air.log', '2'), run('rg -c moon air.log', '5'),
+    run('wc -l events.csv', '   1250 events.csv'), run('sqlite3 shelf.db "select count(*) from books;"', '8')];
+  for (const report of [true, false]) for (const [name, value, falseValue] of [
+    ['sun 검색 결과', '2건', '5건'], ['moon 발생', '5회', '8회'], ['events.csv', '1,250줄', '2줄'], ['books', '8행', '5행'],
+  ]) {
+    assert.deepEqual(review(commands, `${name}: ${value}`, undefined, { report }), [], name);
+    assert.ok(review(commands, `${name}: ${falseValue}`, undefined, { report }).includes('lookup-count'), name);
+  }
+});
+
+test('derive per-term and per-speaker counts, including a successful negative search', () => {
+  const chat = '[10:01] 단풍: 소풍 소풍\n[10:02] 하늘: 소풍 준비\n[10:03] 단풍: 소풍 출발';
+  for (const calls of [[run('rg 소풍 room.txt', chat + '\n[10:01] 단풍: 소풍 소풍')], [read('room.txt', chat + '\n[10:04] 하늘: 다른 말')]]) {
+    for (const report of [true, false]) {
+      const summary = '소풍이 들어간 메시지는 3건. 그중 단풍이 보낸 것은 2건.';
+      assert.deepEqual(review(calls, summary, '소풍 검색', { report }), []);
+      for (const bad of [summary.replace('3건', '4건'), summary.replace('2건', '1건')]) {
+        assert.ok(review(calls, bad, '소풍 검색', { report }).includes('lookup-count'), bad);
+      }
+    }
+  }
+  const miss = [run('grep -n 서리 room.txt', '', 1)];
+  assert.deepEqual(review(miss, '서리 검색 결과는 0건.'), []);
+  assert.ok(review(miss, '서리 검색 결과는 1건.').includes('lookup-count'));
+});
+
+test('file subtotals and union keep duplicate line identities but not duplicate hits', () => {
+  const calls = [run('rg -n blue a.txt b.txt', 'a.txt:4:blue\na.txt:5:blue\nb.txt:1:blue\nb.txt:1:blue')];
+  const good = 'blue 검색: a.txt 2건, b.txt 1건, 합계 3건.';
+  assert.deepEqual(review(calls, good), []);
+  for (const bad of [good.replace('2건', '1건'), good.replace('3건', '2건')]) {
+    assert.ok(review(calls, bad).includes('lookup-count'), bad);
+  }
+});
