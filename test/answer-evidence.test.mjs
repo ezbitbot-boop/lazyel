@@ -1050,3 +1050,45 @@ test('two English deletion subtotals must match the same grouped COUNT in flag o
     good.replace('6,782', '6,781'), good.replace('106', '105')]);
   assert.ok(review([run(cmd.replace('COUNT(*)', 'SUM(amount)'), table.replace('COUNT(*)', 'SUM(amount)'))], good).length);
 });
+
+test('a headerless transfer listing binds both accounts to the timestamp, amount and id in English', () => {
+  const cmd = 'sqlite3 e.db "SELECT id, ts, from_acct, to_acct, amount FROM transfers WHERE amount >= 5000000 ORDER BY ts;"';
+  const calls = [run(cmd, [
+    '591|2026-03-02 10:52:11|A-1396|A-4840|11300000',
+    '592|2026-03-03 10:30:15|B-2234|S-2252|5300000',
+    '593|2026-03-04 15:20:15|K-1111|A-3287|9000000',
+    '594|2026-03-05 13:35:18|A-5188|K-8689|7600000',
+  ].join('\n'))];
+  const answer = [
+    'There are 4 transfers of 5,000,000 or more.',
+    '- 2026-03-02 10:52:11 A-1396 -> A-4840 11,300,000 KRW (id 591)',
+    '- 2026-03-03 10:30:15 B-2234 -> S-2252 5,300,000 KRW (id 592)',
+    '- 2026-03-04 15:20:15 K-1111 -> A-3287 9,000,000 KRW (id 593)',
+    '- 2026-03-05 13:35:18 A-5188 -> K-8689 7,600,000 KRW (id 594)',
+  ].join('\n');
+  for (const report of [false, true]) {
+    const check = text => review(calls, text, undefined, { report });
+    assert.deepEqual(check(answer), []);
+    for (const [before, after] of [['K-8689', 'S-2252'], ['A-5188', 'B-2234'], ['id 594', 'id 591'],
+      ['13:35:18', '10:30:15'], ['7,600,000', '5,300,000']]) {
+      assert.ok(check(answer.replace(before, after)).includes('sql-row'), before);
+    }
+  }
+});
+
+test('a filtered sum binds account, direction and won amount to one query', () => {
+  const calls = [
+    run(`mysql -e "SELECT SUM(amount) FROM transfers WHERE from_acct='A-5188';"`,
+      '+-------------+\n| SUM(amount) |\n+-------------+\n| 45610000    |\n+-------------+'),
+    run(`sqlite3 e.db "SELECT SUM(amount) FROM transfers WHERE from_acct='S-2252';"`, '71535000'),
+  ];
+  const mysql = 'A-5188 계좌의 송금 합계는 4,561만 원입니다.';
+  const sqlite = '`S-2252`에서 보낸 금액의 합계는 71,535,000원입니다.';
+  for (const group of [[calls[0]], calls]) {
+    checkPair(group, mysql, [mysql.replace('5188', '5189'), mysql.replace('송금', '입금'),
+      mysql.replace('4,561만', '4,561'), mysql.replace('4,561만', '71,535,000')]);
+  }
+  checkPair(calls, sqlite, [sqlite.replace('S-2252', 'A-5188'), sqlite.replace('에서 보낸', '로 들어온'),
+    sqlite.replace('71,535,000', '71,535,001')]);
+  assert.ok(review([run('sqlite3 e.db "SELECT SUM(amount) FROM transfers;"', '45610000')], mysql).length);
+});
