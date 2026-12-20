@@ -490,3 +490,18 @@ test('a one-row SQLite column summary establishes the units of a count and money
   }
   assert.ok(review(calls, 'payments 합계는 4,210,320명입니다.').length);
 });
+
+for (const [command, stdout, good, wrong] of [
+  ['sqlite3 a.db "SELECT COUNT(*) FROM messages WHERE deleted=1;"', '1429',
+    'There are 1,429 messages flagged deleted.', ['There are 1,249 messages flagged deleted.', 'There are 1,429 messages not deleted.']],
+  ['sqlite3 a.db "SELECT COUNT(*) FROM transfers WHERE amount>=1000000;"', '7843',
+    '조회 결과 100만 원 이상 이체: 7,843건.', ['조회 결과 100만 원 이상 이체: 7,842건.', '조회 결과 110만 원 이상 이체: 7,843건.', '조회 결과 100만 원 초과 이체: 7,843건.']],
+  ['mysql chat -e "SELECT COUNT(*) FROM messages WHERE deleted=1;"', '+----------+\n| COUNT(*) |\n+----------+\n|     1463 |\n+----------+',
+    '삭제 표시된 메시지: 1,463건.', ['삭제 표시된 메시지: 1,643건.', '삭제되지 않은 메시지: 1,463건.']],
+  ['sqlite3 a.db "SELECT COUNT(*) FROM logins WHERE ok=0;"', '5681',
+    '실패한 로그인는 5,681건입니다.', ['실패한 로그인는 5,680건입니다.', '성공한 로그인은 5,681건입니다.']],
+]) test(`a filtered scalar supports its condition and no other: ${good}`, () => {
+  const calls = [run(command, stdout)];
+  assert.deepEqual(review(calls, good), []);
+  for (const bad of wrong) assert.ok(review(calls, bad).length, bad);
+});
