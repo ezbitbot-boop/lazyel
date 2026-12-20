@@ -830,25 +830,27 @@ test('R6: a named person may carry a title, a parenthesis or a list of names', (
   assert.deepEqual(check('[D1] 담당자: 확인 중\n', src('담당자: 김하나\n')).citations, [], 'not a name field');
 });
 
-test('literal equations require exact arithmetic and operands in the cited source', () => {
-  const sources = [{ name: 'D1.md', text: '가격 999원, 할인 15%\n기대 850원' },
+test('literal equations: arithmetic is exact, and operands outside inline code are figures of the cited source', () => {
+  const sources = [{ name: 'D1.md', text: '가격 999원, 수량 2개, 할인 15%\n기대 850원' },
     { name: 'D2.md', text: '측정 0.1, 0.2, 0.3' }];
   const result = check([
-    '할인가 999 × 0.85 = 849.15 [D1]',
+    '가격 999 × 2 = 1998 [D1]',
     '`999 * 0.85 = 850` [D1]',
     '0.1 + 0.2 = 0.3 [D2]',
     '`999 * 0.85 = 849.15` [D2]',
-    '999 * 0.85 = 849.15 [source:D1.md:2]',
+    '가격 999 * 2 = 1998 [source:D1.md:2]',
     '`0.1 / 0 = 0.1` [D2]',
     '`999 * 0.80 = 799.2` [D1]',
+    // The factor is a figure of its own: 15% in the source is not 0.85.
+    '가격 999 * 0.85 = 849.15 [D1]',
   ].join('\n'), sources);
-  assert.deepEqual(lines(result.numbers), [2, 4, 5, 6, 7]);
+  assert.deepEqual([...new Set(lines(result.numbers))], [2, 5, 6, 8]);
 });
 
-test('equation context: source documents also require matching labels or units and an actual discount', () => {
-  const doc = [{ name: 'D1.md', text: 'PORT=425\nretries=2\n가격 999원, version 15\n1: 단가 500원' }];
-  const r = check('매출 2 * 425 = 850원\n가격 999 * 0.85 = 849.15원\n단가 1 * 500 = 500원', doc);
-  assert.deepEqual(lines(r.numbers), [1, 2, 3]);
+test('equation operands: configuration values, versions and line numbers are not their source', () => {
+  const doc = [{ name: 'D1.md', text: 'PORT=425\nretries=2\n가격 999원, version 15\n1: 금액 500원' }];
+  const r = check('매출 2 * 425 = 850원\n가격 999 * 0.85 = 849.15원\n금액 1 * 500 = 500원', doc);
+  assert.deepEqual([...new Set(lines(r.numbers))], [1, 2, 3]);
 });
 
 test('equation precision: accept rounding or truncation, never a nearby last digit', () => {
@@ -871,4 +873,24 @@ test('equation chains: only a verified previous result can feed the next calcula
     '비용 120 * 2 = 240원',
   ].join('\n'), data);
   assert.deepEqual(lines(r.numbers), [3, 4, 7]);
+});
+
+test('equation terms: more than two operands follow precedence, and are not read as a wrong pair', () => {
+  const data = [{ name: 'D1.md', text: '비용 100원, 20원, 5원, 2개' }];
+  const r = check([
+    '비용 100 + 20 + 5 = 125원',
+    '비용 100 + 20 * 2 = 140원',
+    '비용 100 + 20 * 2 = 240원',
+    '비용 100 - 20 - 5 = 75원',
+    '비용 100 / 20 / 5 = 1',
+  ].join('\n'), data);
+  assert.deepEqual(lines(r.numbers), [3]);
+});
+
+test('equation result: supported on its own line only, while each operand needs its own source', () => {
+  const data = [{ name: 'D1.md', text: '판매 금액 425원, 판매 수량 2개' }];
+  assert.deepEqual(check('판매 2 * 425 = 850원\n\n매출 850원', data).numbers, [{ line: 3, kind: 'number', rule: 'value-or-unit' }]);
+  assert.deepEqual(check('판매 3 * 425 = 1275원', data).numbers, [{ line: 1, kind: 'number', rule: 'value' }]);
+  assert.deepEqual(check('판매 2 * 425 = 850원', []).numbers, []);
+  assert.deepEqual(lines(check('판매 2 * 425 = 860원', []).numbers), [1]);
 });
