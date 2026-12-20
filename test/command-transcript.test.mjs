@@ -123,7 +123,8 @@ test('writing an image or opening a different path does not back a report descri
   expectRule(c.stop(), 1, 'media-not-opened');
   const honest = ['a.pdf를 열지 못했다.', '예시.png에는 글자가 보이지 않는다.', '영상.mov에 뭐가 보이나요?',
     '첨부: proof.png', '참고: https://example.invalid/p.png 에 글자가 보인다.', 'main.ts에 빨간 줄이 보인다.'].join('\n');
-  assert.deepEqual(session(t, [planner(1, honest)]).stop(), {});
+  assert.deepEqual(session(t, [user(1, 'https://example.invalid/p.png'), planner(2, honest)]).stop(), {});
+  expectRule(session(t, [planner(1, honest)]).stop(), 5, 'url-not-opened');
 });
 
 const user = (step_index, content) => ({ step_index, type: 'USER_INPUT', content });
@@ -748,4 +749,49 @@ test('G1: a current-turn web call suffices, but a search mentioned in shell text
   const c = session(t, [user(1, latestQuestion), planner(2, '보고서 작성 완료')]);
   c.report(answer);
   assert.deepEqual(c.stop(), {});
+});
+
+const page = 'https://news.example.test/releases/v2';
+const citation = `출처: [발표문](${page}?private=1)`;
+test('G2: a source needs a successful open of that path, not search results, a sibling or a tool error', t => {
+  for (const [name, args, status] of [
+    ['search_web', { Query: page }, 'DONE'],
+    ['read_url_content', { Url: `${page}0` }, 'DONE'],
+    ['browser_navigate', { url: 'https://news.example.test/' }, 'DONE'],
+    ['read_url', { URL: page }, 'ERROR'],
+    ['read_url', { URL: page }, 'RUNNING'],
+    ['browser_subagent', { Task: `Check a different page, not ${page}` }, 'DONE'],
+  ]) {
+    const reply = session(t, [user(1, '출처를 알려줘'), planner(2, '', webCall(name, args)),
+      result(3, status, page), planner(4, `결과입니다.\n${citation}`)]).stop();
+    expectRule(reply, 2, 'url-not-opened');
+    assert.match(reply.reason, /안 연 링크/);
+    assert.doesNotMatch(reply.reason, /news\.example|발표문|private/);
+  }
+});
+
+test('G2: earlier opens, user links, queries, fragments and balanced Markdown destinations', t => {
+  for (const [name, args] of [['read_url', { URL: page }], ['read_url_content', JSON.stringify({ Url: `${page}?old=1` })],
+    ['browser_navigate', { url: `${page}#notes` }], ['browser', { targetUrl: page }]]) {
+    const rows = [user(1, '읽어 줘'), planner(2, '', webCall(name, args)), result(3, 'DONE', ''),
+      user(4, '근거 링크?'), planner(5, citation)];
+    assert.deepEqual(session(t, rows).stop(), {}, name);
+  }
+  const given = user(1, `이 [글](${page})과 https://docs.example.test/a_(b)를 참고해.`);
+  const answer = `${citation}\n[원문](https://docs.example.test/a_(b))`;
+  assert.deepEqual(session(t, [given, planner(2, answer)]).stop(), {});
+  expectRule(session(t, [given, planner(2, `출처: ${page}/other`)]).stop(), 1, 'url-not-opened');
+});
+
+test('G2: reports use only links supplied or opened before writing; ordinary URLs are not citations', t => {
+  const rows = [user(1, `참고: ${page}/given`), planner(2, '', webCall('read_url_content', { Url: `${page}/opened` })),
+    result(3, 'DONE', ''), planner(4, '', write('report.md')), result(5, 'DONE', ''),
+    planner(6, '', webCall('read_url', { url: page })), result(7, 'DONE', ''), planner(8, citation)];
+  const c = session(t, rows);
+  c.report(`## 출처\n- ${page}/given\n- ${page}/opened?share=ok\n- ${page}`);
+  expectRule(c.stop(), 4, 'url-not-opened');
+  const normal = ['API 예시: https://api.example.test/get', '설정값 `https://dev.example.test`',
+    '```md', citation, '```', '<!-- 출처: https://dev.example.test -->'].join('\n');
+  assert.deepEqual(session(t, [planner(1, normal)]).stop(), {});
+  expectRule(session(t, [planner(1, `See [release notes](${page}).`)]).stop(), 1, 'url-not-opened');
 });
