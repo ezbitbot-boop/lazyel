@@ -248,3 +248,13 @@ test('file scopes and search terms distinguish equivalent paths, alternatives an
   assert.deepEqual(review(clipped, '출력된 두 줄만 보면 mint는 2건. 전체 건수는 미확인.', req), []);
   assert.ok(review(clipped, '검색 결과 전체 2건.', req).includes('search-incomplete'));
 });
+
+test('CSV prose binds each quantity to its adjacent heading and compatible unit', () => {
+  const data = [read('summary.csv', '매출(원),승인,보류,승인자(명)\n"1,712",119,26,14')];
+  for (const text of ['승인은 119건이고 보류는 26건입니다.', '매출로 1,712원이 잡혔습니다.', '승인자는 14명입니다.']) {
+    assert.deepEqual(review(data, text), [], text);
+  }
+  for (const text of ['승인은 26건이고 보류는 119건입니다.', '승인자는 14건입니다.', '매출은 1712명입니다.', '승인은 119건이며 별도로 642건도 있었다.']) {
+    assert.ok(review(data, text).length, text);
+  }
+});
