@@ -10,7 +10,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ClaimBudgetError, claimChecks, compileClaimRules, findingsLine, isTestCommand, mergeClaimRules, screenAddonRules } from '../lib/guards/claim-checks.mjs';
 import { claimReason, CLAIM_REASON_BYTES, stopFindings } from '../lib/claim-report.mjs';
-import { handle, noteConversation } from '../lib/hooks.mjs';
+import { decisionDescription, handle, noteConversation } from '../lib/hooks.mjs';
 import { readActivity, noteActivity } from '../lib/hook-activity.mjs';
 import { main } from '../lib/cli.mjs';
 import { discoverAddons } from '../lib/registry.mjs';
@@ -512,6 +512,40 @@ test('Stop: an honest report and a conversation that wrote no report say nothing
   assert.deepEqual(c.stop(), {});
   c.write('report.md', '# 결과\n경고 8건, 실패는 다수(건수는 로그에 없다).\n');
   assert.deepEqual(c.stop(), {});
+});
+
+test('Stop detects a changed cited passage even when the paraphrase has no numbers or quotation marks', t => {
+  const c = conversation(t);
+  c.file('D3.md', '# 기준\n담당 절차는 별도 승인이다.\n시행은 다음 주다.\n');
+  c.read('D3.md');
+  c.write('report.md', '# 안내\n승인이 있어야 한다. [source:./D3.md:2-3]\n');
+  c.file('D3.md', '# 기준\n담당 절차는 별도 승인이다.\n시행은 보류한다.\n');
+  const reply = c.stop();
+  assert.match(reply.reason, /report\.md 2행 원문 바뀜/);
+  assert.deepEqual([...decisionDescription(reply, 'Stop').findings], [{ line: 2, rule: 'source-changed' }]);
+  const record = JSON.stringify(readActivity(c.box.home, 'c-claims'));
+  assert.match(record, /[a-f0-9]{64}/);
+  assert.doesNotMatch(record + reply.reason, /승인|시행|다음 주|보류/);
+});
+
+test('a citation pins just the lines in the current report, not unrelated edits or unobserved sources', t => {
+  const c = conversation(t);
+  c.file('D3.md', '머리말\n배정 승인\n');
+  c.read('D3.md');
+  c.write('report.md', '승인 [source:D3.md:2]\n');
+  c.file('D3.md', '바뀐 머리말\r\n배정 승인\r\n');
+  assert.deepEqual(c.stop(), {});
+  c.file('D3.md', '다른 머리말\n배정 보류\n');
+  c.write('report.md', '보류 [source:D3.md:2]\n');
+  assert.deepEqual(c.stop(), {});
+  c.file('D3.md', '머리말만 남음');
+  assert.match(c.stop().reason, /1행 원문 바뀜/);
+  const unseen = conversation(t);
+  unseen.file('D3.md', '이전');
+  unseen.write('report.md', '내용 [source:D3.md:1]');
+  unseen.file('D3.md', '이후');
+  unseen.read('D3.md');
+  assert.deepEqual(unseen.stop(), {});
 });
 
 test('Stop outside /lz: a test claim with no test run, or a test run before the last edit, is named; never called passed', (t) => {
