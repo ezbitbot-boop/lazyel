@@ -900,4 +900,52 @@ test('a unique line count belongs to the deduplicated input, including postposed
   }
   assert.ok(review(calls, 'e.ndjson has 127 lines.').length);
   assert.ok(review(calls, 'e.ndjson has 127 unique users.').length);
+  for (const report of [false, true]) {
+    const check = n => review([run('sort -u e.tsv | wc -l', '   21451')], `e.tsv has ${n} distinct lines.`, undefined, { report });
+    assert.deepEqual(check('21,451'), []);
+    assert.ok(check('21,452').includes('lookup-count'));
+  }
+});
+
+test('a successful scalar command supports a grouped count with a display unit, not a different value', () => {
+  const text = '현재 브랜치의 커밋은 11,953개입니다.';
+  const cmd = 'git rev-list --count HEAD';
+  checkPair([run(cmd, '11953\n')], text, [text.replace('953', '952'), text + ' 태그는 314개입니다.']);
+  checkPair([run('tools/size', '  11953\n')], '`tools/size` 결과는 11,953바이트입니다.', ['`tools/size` 결과는 11,954바이트입니다.']);
+  assert.ok(review([run(cmd, '11953', 1)], text).length);
+  assert.ok(review([run(cmd, '11953'), run('tools/size', '8261')], '`tools/size` 결과는 11,953바이트입니다.').length);
+  assert.ok(review([run(cmd, '11953')], '삭제한 메시지는 11,953건입니다.').length);
+});
+
+test('rg literal escapes bind the named search and directory to places in either language', () => {
+  for (const [pattern, term, line] of [
+    ['eval\\(', 'eval(', 'src에서 `eval(`는 3곳에 있습니다.'],
+    ['console\\.log', 'console.log', '`console.log` appears in 3 places under src.'],
+    ['console.log', 'console.log', '`console.log` appears in 3 places under src.'],
+  ]) {
+    const out = [10, 20, 30].map(n => `src/a.js:${n}:${term}foo`).join('\n');
+    const calls = [run(`rg -n "${pattern}" src`, out)];
+    checkPair(calls, line, [line.replace('3', '4'), line.replace('src', 'docs'), line.replace(term, 'alert')]);
+  }
+});
+
+test('only references to actual numbered request items are metadata', () => {
+  const request = '1. 로그인 오류\n2. 결제 오류\n3. 검색 오류\n4. 알림 오류';
+  const calls = ['login', 'payment', 'search'].map(name => ['edit_file', { Path: `src/${name}.js` }, '']);
+  calls.push(run('npm test', 'tests 31\npass 31\nfail 0'));
+  assert.ok(review(calls, '4번 발생했습니다.', request).length);
+  assert.ok(review([calls[0], calls[3]], 'Items 1 to 3 (login, payment, search) are fixed.', request).length);
+  for (const line of ['4번 알림 오류는 아직 손대지 못했습니다.', 'Items 1 to 3 (login, payment, search) are fixed; `npm test` 31 passed.']) {
+    assert.deepEqual(review(calls, line, request), []);
+    assert.ok(review(calls, line.replace(/4번|to 3/, m => m === '4번' ? '9번' : 'to 9'), request).length);
+    assert.ok(review(calls, line + ' 알림이 77번 발생했습니다.', request).length);
+  }
+});
+
+test('the inspected prefix and busiest IP are separate claims about ranked output', () => {
+  const calls = [run("awk '{print $1}' access.log | sort | uniq -c | sort -rn | head -4",
+    ' 2090 192.0.2.6\n 892 192.0.2.7\n 654 192.0.2.8\n 400 192.0.2.9')];
+  checkPair(calls, '상위 4개만 봤습니다.', ['상위 5개만 봤습니다.', '상위 4개만 봤습니다. 합계는 99건입니다.']);
+  const line = 'The busiest IP is 192.0.2.6 with 2,090 requests.';
+  checkPair(calls, line, [line.replace('2,090', '892'), line.replace('.6 ', '.7 '), line.replace('.6 ', '.7 ').replace('2,090', '892')]);
 });
