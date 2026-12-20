@@ -1446,3 +1446,15 @@ test('a title can establish the search term for an unbulleted English message li
   assert.deepEqual(check(list), []);
   assert.ok(check(list.slice(1)).includes('search-result-missing'));
 });
+
+test('one empty result cannot stand for three chat rooms', () => {
+  const calls = [run('ls', 'a.txt\nb.txt\nc.txt'), run('grep -n 환불 a.txt', '', 1)];
+  const claim = '세 대화방 어디에도 환불 관련 메시지가 없습니다.';
+  const check = (text, ...more) => review([...calls, ...more], text, '환불을 검색해줘.');
+  assert.ok(check(claim).includes('search-incomplete'));
+  const result = review([run('ls', 'a.log b.txt c.csv'), run('grep -n X a.log', '', 1)],
+    '세 대화방 어디에도 X 관련 대화는 없습니다.\n검색어가 정확히 들어간 줄을 기준으로 했습니다.', 'a.log b.txt c.csv에서 X를 찾아줘.');
+  assert.ok(result.includes('search-incomplete'));
+  assert.deepEqual(check('a.txt에서는 환불이 발견되지 않았습니다. 나머지 두 방은 미확인입니다.'), []);
+  assert.deepEqual(check(claim, run('grep -n 환불 b.txt c.txt', '', 1)), []);
+});
