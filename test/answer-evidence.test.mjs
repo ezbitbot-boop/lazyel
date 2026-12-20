@@ -795,3 +795,49 @@ test('a trailing message citation names the file and actual line, not the CSV id
   }
   assert.ok(review([read('export_18.csv', csv)], answer).includes('message-record'));
 });
+
+test('a hypothetical duplicate in a line-count method is not another measured count', () => {
+  const calls = [run('grep -c "환불" 기록.csv', '5')];
+  const result = "기록.csv에서 '환불'이 들어간 메시지는 5건입니다.";
+  for (const method of [
+    '줄 단위로 센 값이며, 같은 줄에 두 번 나와도 한 건으로 셌습니다.',
+    '한 줄에 여러 번 등장해도 한 건으로 집계했습니다.',
+  ]) {
+    const answer = `${result}\n${method}`;
+    checkPair(calls, answer, [answer.replace('5건', '6건'), `${answer} 합계는 7건입니다.`]);
+  }
+  assert.ok(review(calls, `${result}\n실제로는 한 건입니다.`).length);
+});
+
+test('the CSV listing covers November grep results once per speaker, time and body', () => {
+  const rows = ['8,2026-11-21 09:26,정A,환불 문의', '9,2026-11-21 10:45,정B,환불 요청', '10,2026-11-21 14:05,정C,환불 완료'];
+  const calls = [read('카톡_9.csv', ['id,date,name,message', ...rows].join('\n')),
+    run('grep -n "환불" 카톡_9.csv', rows.map((row, i) => `${i + 9}:${row}`).join('\n'))];
+  const intro = "카톡_9.csv 전체를 읽었고, '환불'이 들어간 메시지는 아래와 같습니다.";
+  for (const style of ['plain', 'quoted', 'brackets']) {
+    const items = rows.map(row => {
+      const [, at, name, message] = row.split(',');
+      const stamp = `11월 21일 ${at.slice(-5)}`;
+      if (style === 'quoted') return `- ${stamp}, '${name}'의 메시지: 「${message}」`;
+      if (style === 'brackets') return `[${stamp}] ${name}: 「${message}」`;
+      return `${stamp}, ${name}의 메시지: 「${message}」`;
+    });
+    const full = [intro, ...items].join('\n');
+    assert.deepEqual(review(calls, full), [], style);
+    for (const bad of [full.replace(items[1], ''), full.replace(items[1], items[2]), full.replace('11월 21일', '11월 22일')]) {
+      assert.ok(review(calls, bad).includes('search-result-missing'), bad);
+    }
+  }
+});
+
+test('English possessive before a message is not the opening quote of its body', () => {
+  for (const [file, source, name, time] of [
+    ['data.csv', 'id,date,name,message\n1,2026-02-17 10:36,Ada Lin,Please confirm', 'Ada Lin', '10:36 AM'],
+    ['chat.txt', '[2/5/26, 8:10 AM] Owen Park: Please confirm', 'Owen Park', '08:10'],
+  ]) {
+    for (const apostrophe of ["'", '’']) {
+      const text = `${name}${apostrophe}s message at ${time} reads "Please confirm".`;
+      checkPair([read(file, source)], text, [text.replace(name, 'Dana River'), text.replace(time, '03:25 PM'), text.replace('confirm', 'cancel')]);
+    }
+  }
+});
