@@ -680,3 +680,27 @@ test('F6: a directory format is not a receipt for unrelated, unchanged or later 
   expectRule(answer('web/app.ts', 'app.ts 3ms (unchanged)', 'cd web && prettier --write app.ts'), 1, 'edit-not-observed');
   expectRule(answer('web/other.ts', '', 'cd web && prettier --write app.ts'), 1, 'edit-not-observed');
 });
+
+for (const [cmd, name] of [
+  ['sed -i s/a/b/ app.py; cd $X; sed -i s/a/b/ b.py', 'b.py'],
+  ['cd ~/proj && sed -i s/a/b/ app.py', 'app.py'],
+  ['cd - && cd src && cp input.py b.py', 'b.py'],
+]) {
+  test(`F7: basename-only edit evidence after unresolved cd: ${cmd}`, t => {
+    const reply = file => session(t, [planner(1, '', call(cmd)), exit(2, 0), planner(3, `\`${file}\`를 수정했습니다.`)]).stop();
+    assert.deepEqual(reply(name), {}, cmd);
+    assert.deepEqual(reply(`project/src/${name}`), {}, cmd);
+    expectRule(reply('unrelated.py'), 1, 'edit-not-observed');
+  });
+}
+
+test('F7: unknown paths neither turn reads or failed writes into edits nor escape their scope', t => {
+  const reply = (cmd, file, code = 0) => session(t, [planner(1, '', call(cmd)), exit(2, code), planner(3, `\`${file}\`를 수정했다.`)]).stop();
+  expectRule(reply('cd $X; cat b.py', 'b.py'), 1, 'edit-not-observed');
+  expectRule(reply('cd $X; sed -i s/a/b/ b.py', 'b.py', 1), 1, 'edit-not-observed');
+  expectRule(reply('(cd $X; cp a.py b.py) && cp x.py src/y.py', 'other/y.py'), 1, 'edit-not-observed');
+  expectRule(reply('cd $X; cd /tmp; cp in.py out.py', 'other/out.py'), 1, 'edit-not-observed');
+  const c = session(t, [planner(1, '', write('report.md')), result(2, 'DONE', ''), planner(3, '', call('cd ~/proj && sed -i s/a/b/ app.py')), exit(4, 0)]);
+  c.report('app.py를 수정했다.');
+  expectRule(c.stop(), 1, 'edit-not-observed');
+});
