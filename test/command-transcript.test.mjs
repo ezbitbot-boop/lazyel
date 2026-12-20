@@ -1004,3 +1004,82 @@ test('W7: no verdict on a question, qualified or unrelated prose, a code example
   }
   assert.deepEqual(session(t, [planner(1, 'private.log: 이상 없음.')]).stop(), {});
 });
+
+test('W7: absence predicates can precede a file or carry modifiers, tense and trailing details', t => {
+  const read = [planner(1, '', { name: 'read_file', args: { Path: 'audit.log' } }), result(2, 'DONE', '')];
+  for (const line of ['No evidence of tampering in `audit.log`.', '`audit.log` shows no evidence of changes.',
+    'No suspicious entries found in `audit.log`.', 'audit.log에서 흔적이 없었습니다.',
+    '`audit.log`: 흔적은 전혀 없음.', '`audit.log`: 이상 없음 (전체 확인)',
+    '`audit.log`에서 삭제 기록이 발견되지 않았음.', '`audit.log`에서 이상 징후가 확인되지 않았습니다.']) {
+    const stop = evidenceReport(t, line);
+    assert.equal(stop.decision, 'continue', line);
+    expectRule(stop, 2, 'absence-unchecked');
+    assert.deepEqual(evidenceReport(t, line, read), {}, line);
+  }
+  for (const line of ['Is there no evidence of changes in `audit.log`?', 'If `audit.log` shows no evidence of changes, retry.',
+    '`audit.log`: 이상 없음? 추가 조사 필요.', '`audit.log`에서 흔적이 없었다고 단정할 수 없다.',
+    '`audit.log`에서 흔적이 없다는 뜻은 아닙니다.', 'No evidence of changes. See `audit.log`.']) {
+    assert.deepEqual(evidenceReport(t, line), {}, line);
+  }
+});
+
+test('W7: a shared verdict requires every listed file, not another clause’s file', t => {
+  const check = (line, ...paths) => evidenceReport(t, line, [planner(1, '', ...paths.map(Path => ({ name: 'read_file', args: { Path } }))),
+    ...paths.map((_, i) => result(i + 2, 'DONE', ''))]);
+  for (const line of ['`a.log`와 `b.log` 모두 이상 없음', '`a.log`, `b.log`: 이상 없음',
+    'No suspicious entries found in `a.log` and `b.log`.']) {
+    for (const path of ['a.log', 'b.log']) expectRule(check(line, path), 2, 'absence-unchecked');
+    assert.deepEqual(check(line, 'a.log', 'b.log'), {}, line);
+  }
+  assert.deepEqual(check('`a.log`는 별첨, `b.log`: 이상 없음', 'b.log'), {});
+});
+
+const commandCheck = (t, cmd, file, code = 0) => evidenceReport(t,
+  `\`${file}\`: 이상 없음`, [planner(1, '', call(cmd)), exit(2, code)]);
+
+test('W7: named data inputs to query tools count, not string literals, writes or failed queries', t => {
+  for (const [cmd, file] of [
+    ["jq -r '.events' events.json", 'events.json'], ["awk '{print $1}' audit.log", 'audit.log'],
+    ["sed -n '1,8p' audit.log", 'audit.log'], ["sqlite3 -readonly events.db 'select * from events'", 'events.db'],
+    ['csvstat data.csv', 'data.csv'], ['csvcut -c kind data.csv', 'data.csv'], ['csvgrep -c name -m item data.csv', 'data.csv'],
+    [`python3 -c 'print(open("audit.log", "rb").read())'`, 'audit.log'],
+    [`duckdb -c "select * from read_csv_auto('data.csv')"`, 'data.csv'],
+    [`duckdb events.duckdb "select * from events"`, 'events.duckdb'],
+  ]) assert.deepEqual(commandCheck(t, cmd, file), {}, cmd);
+  for (const [cmd, file, code] of [
+    [`python -c 'print("audit.log")'`, 'audit.log'], [`python -c 'open("audit.log", "w")'`, 'audit.log'],
+    ['jq . events.json', 'events.json', 1], [`duckdb -c "select 'data.csv'"`, 'data.csv'],
+    ['csvgrep -c name -m data.csv other.csv', 'data.csv'],
+  ]) expectRule(commandCheck(t, cmd, file, code), 2, 'absence-unchecked');
+});
+
+test('W7: explicit non-inspection qualifies only the named evidence', t => {
+  for (const line of ['I did not open `a.log`, but saw no evidence of changes.',
+    'I did not check `a.log`: no suspicious entries found.', 'Did not read `a.log`, no traces found.',
+    '`a.log` (not opened): no anomalies found.', '`a.log`는 열어보지 못했지만 흔적은 전혀 없음.',
+    '`a.log`는 확인 못 했지만 이상 없음.']) {
+    assert.deepEqual(evidenceReport(t, line), {}, line);
+  }
+  for (const line of ['`a.log`는 확인 못 했지만 `b.log`에는 이상 없음.',
+    'Did not open `a.log`, but `b.log` shows no evidence of changes.',
+    '`a.log`: 이상 없음, `b.log`는 미확인.', '다른 작업은 확인 못 했지만 `a.log`: 이상 없음.']) {
+    expectRule(evidenceReport(t, line), 2, 'absence-unchecked');
+  }
+});
+
+test('W7: grep -T takes no value, unlike rg -T', t => {
+  assert.deepEqual(commandCheck(t, 'grep -T warn audit.log', 'audit.log', 1), {});
+  expectRule(commandCheck(t, 'rg -T js audit.log other.log', 'audit.log'), 2, 'absence-unchecked');
+});
+
+test('W7: glob reads match only eligible paths and only before the report', t => {
+  for (const [cmd, file] of [['cat logs/*.log', 'logs/app.log'], ['cat logs/*.log', 'app.log'],
+    ['cd logs && cat app-?.log', 'logs/app-a.log'], ['rg warn logs/*', 'logs/app.log']]) {
+    assert.deepEqual(commandCheck(t, cmd, file), {}, cmd);
+  }
+  for (const file of ['other/app.log', 'logs/archive/app.log', 'logs/app.json', 'logs/.hidden.log']) {
+    expectRule(commandCheck(t, 'cat logs/*.log', file), 2, 'absence-unchecked');
+  }
+  expectRule(evidenceReport(t, 'logs/app.log: 이상 없음', [],
+    [planner(12, '', call('cat logs/*.log')), exit(13, 0)]), 2, 'absence-unchecked');
+});
