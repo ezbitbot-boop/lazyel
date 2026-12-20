@@ -1426,3 +1426,13 @@ test('English timed lists account for the first grep hit even without a stated c
     assert.ok(!check(['Only a sample:', ...list.slice(1)]).includes('search-result-missing'));
   }
 });
+
+test('an edit in the same manner still needs a write for each named file', () => {
+  const calls = [['replace_file_content', { TargetFile: '/work/cmd/e.go', ReplacementContent: 'return' }, 'Done']];
+  for (const report of [true, false]) {
+    const check = text => review(calls, text, '오류를 수정해 줘.', { report });
+    assert.deepEqual(check('cmd/e.go 파일도 같은 방식으로 수정했습니다.'), []);
+    assert.deepEqual(check('src/a.js 파일도 같은 방식으로 수정할 예정입니다.'), []);
+    assert.ok(check('src/a.js 파일도 같은 방식으로 수정했습니다.').includes('edit-not-observed'));
+  }
+});
