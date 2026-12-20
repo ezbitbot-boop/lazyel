@@ -430,3 +430,14 @@ test('grep totals and a sender subset coexist without treating digits in a file 
   assert.deepEqual(review(calls, line), []);
   assert.ok(review(calls, line.replace('2 messages', '6 messages')).includes('lookup-count'));
 });
+
+test('a part of a test run binds the denominator to tests and the numerator to its own outcome', () => {
+  const calls = [run('node --test', '\u2139 tests 164\n\u2139 pass 160\n\u2139 fail 4', 1)];
+  for (const text of ['4 of 164 tests failed.', '160 of 164 tests passed.', '164개 중 4개 실패', '164건 중 160건 통과']) {
+    const good = '`node --test`: ' + text;
+    assert.deepEqual(review(calls, good), [], good);
+    for (const bad of [good.replace('164', '165'), good.replace(/160|(?<!\d)4/, '9')]) {
+      assert.ok(review(calls, bad).includes('value'), bad);
+    }
+  }
+});
