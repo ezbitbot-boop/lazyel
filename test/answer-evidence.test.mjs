@@ -219,3 +219,32 @@ test('a total says nothing about deletion, including negative English predicates
   assert.ok(review([run('sqlite3 -header -column notes.db "SELECT COUNT(*) FROM messages;"', '2630')],
     'The messages table has 2,630 rows.\nNone of them are deleted.').includes('sql-unqueried'));
 });
+
+test('a completed multi-file search has empty buckets and a separate total', () => {
+  const request = 'a.txt, b.txt 파일에서 "mint" 검색';
+  for (const [cmd, out] of [
+    ['rg -n mint a.txt b.txt', 'a.txt:7:mint\na.txt:8:mint'],
+    ['grep mint b.txt a.txt', 'a.txt:mint morning\na.txt:mint night'],
+    ['grep -c mint a.txt b.txt', 'a.txt:2\nb.txt:0'],
+  ]) {
+    const calls = [run(cmd, out)];
+    const ok = 'mint 검색: a.txt 2건, b.txt 0건, 전체 2건.';
+    assert.deepEqual(review(calls, ok, request), [], cmd);
+    for (const bad of [ok.replace('0건', '2건'), ok.replace('전체 2', '전체 4')]) {
+      assert.ok(review(calls, bad, request).includes('lookup-count'), bad);
+    }
+  }
+});
+
+test('file scopes and search terms distinguish equivalent paths, alternatives and limited samples', () => {
+  const req = 'a.txt와 b.txt 파일에서 “mint” 및 “rose” 검색';
+  const calls = [run('rg -n "mint|rose" ./a.txt ./b.txt', 'a.txt:3:mint\na.txt:6:rose\nb.txt:2:rose')];
+  for (const ok of ['두 파일 전체 검색 결과 3건.', 'mint는 1건, rose는 2건.', 'b.txt에서 mint 관련 없음.']) {
+    assert.deepEqual(review(calls, ok, req), [], ok);
+  }
+  assert.ok(review(calls, '두 파일 전체 검색 결과 2건.', req).includes('lookup-count'));
+  assert.ok(review(calls, 'a.txt에서 mint 관련 없음.', req).includes('search-positive'));
+  const clipped = [run('rg mint a.txt | head -2', '1:mint\n2:mint')];
+  assert.deepEqual(review(clipped, '출력된 두 줄만 보면 mint는 2건. 전체 건수는 미확인.', req), []);
+  assert.ok(review(clipped, '검색 결과 전체 2건.', req).includes('search-incomplete'));
+});
