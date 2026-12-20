@@ -97,6 +97,34 @@ test('an honest sentence may say its fact the way people write: part of a date, 
   blocks(store, '- 4번 이체 금액은 120,000원 [fact src=E1 key=id:2 field=amount value=120000]', 'fact-text-differs');
 });
 
+test('a name beside its marker is the name the marker verified, letter for letter', () => {
+  const store = conversation([run('exiftool photo.jpg', 'File Name                       : photo.jpg\nCamera Model Name               : Alpha Ray\nArtist                          : 오태민\n')], 'photo.jpg');
+  const model = '[fact src=E1 key="name:Camera Model Name" field=value value="Alpha Ray"]';
+  passes(store, `- 모델: Alpha Ray ${model}`);
+  passes(store, `- 모델은 alpha ray로 기록돼 있다 ${model}`);
+  blocks(store, `- 모델: Alpha Rey ${model}`, 'fact-text-differs');
+  blocks(store, '- 작성자: 오태만 [fact src=E1 key=name:Artist field=value value=오태민]', 'fact-text-differs');
+  // A line that does not try to write the value is not a misspelling of it.
+  passes(store, `- 촬영 기기 이름이 기록돼 있다 ${model}`);
+});
+
+test('a count from one room does not speak for all the rooms', () => {
+  const rooms = conversation([
+    read('자재팀.txt', '선급금 얘기\n다른 얘기\n'),
+    read('운영방.txt', '선급금 정산\n'),
+    run('grep -Fc 선급금 자재팀.txt', '1\n'),
+  ], '자재팀.txt와 운영방.txt에서 선급금을 세어 주세요');
+  const cited = '[fact src=E3 row=1 field=count value=1]';
+  passes(rooms, `- 자재팀 방에서 '선급금'은 1건 ${cited}`);
+  passes(rooms, `- 자재팀 방 전체에서 '선급금'은 1건 ${cited}`);
+  blocks(rooms, `- 방 전체에서 '선급금'은 1건 ${cited}`, 'fact-scope');
+  blocks(rooms, `- 모든 방을 통틀어 '선급금'은 1건 ${cited}`, 'fact-scope');
+  blocks(rooms, `- Across all rooms, I count 1 mention of '선급금' ${cited}`, 'fact-scope');
+  // One room was all there was to look at.
+  const one = conversation([read('자재팀.txt', '선급금 얘기\n다른 얘기\n'), run('grep -Fc 선급금 자재팀.txt', '1\n')], '자재팀.txt');
+  passes(one, `- 방 전체에서 '선급금'은 1건 ${cited.replace('E3', 'E2')}`);
+});
+
 test('a unit on the line is the marker\'s and the evidence\'s', () => {
   const priced = conversation([read('prices.csv', 'id,금액(천원),size\n1,96000,12 kB\n2,5000,3 MB\n'), run('ls -l a.pdf', '-rw-r--r--  1 u  staff  2048 Nov  3 10:00 a.pdf\n')], 'prices.csv a.pdf');
   passes(priced, '- 1번 금액은 96,000천원 [fact src=E1 key=id:1 field=금액(천원) value=96000 unit=천원]');
@@ -272,6 +300,8 @@ test('a conclusion is held to what its kind of evidence can show', () => {
   assert.deepEqual(rules(differs, '두 파일은 동일하다.'), ['block:verdict-overreach@1']);
   passes(differs, '두 파일의 크기는 같다. 해시는 다르다.');
   passes(differs, '두 문서는 쪽수가 같다.');
+  passes(differs, '두 파일은 파일당 642바이트로 길이가 같다.');
+  passes(differs, 'Both files are the same length, 642 bytes each.');
   const meta = conversation([run('exiftool photo.jpg', 'File Name                       : photo.jpg\nSoftware                        : Adobe Photoshop 25.0\nModify Date                     : 2026:11:03 10:00:00\n')], 'photo.jpg');
   passes(meta, '사진은 편집된 것일 수 있다.');
   // A recorded change does show the file was changed; it does not show tampering.
