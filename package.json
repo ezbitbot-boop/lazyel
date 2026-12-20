@@ -9,6 +9,7 @@
   "scripts": {
     "test": "node --test",
     "doctor": "node bin/lazyel doctor",
-    "budget": "node bin/lazyel budget"
+    "budget": "node bin/lazyel budget",
+    "verify:tla": "npm --prefix verify/tla ci --no-audit --no-fund && node verify/tla/check-each.mjs"
   }
 }
