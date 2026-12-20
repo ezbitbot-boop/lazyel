@@ -273,21 +273,39 @@ test('M3: normalize line paths; an unloaded document is not a matched document w
   assert.deepEqual(lines(result.citations), [10]);
 });
 
+test('M4: an ID alone does not turn possessives, labels or emphasis into single-quoted claims', () => {
+  const sources = [{ name: 'D1.md', text: '운송 접수는 정오에 마감한다.' }];
+  const report = [
+    "[D1] The drivers' notes and the users' replies were reviewed.",
+    "[D1] 우리는 '빠르게, 정확하게'를 원칙으로 한다",
+    "[D1] 'shipped', 'returned', 'cancelled'",
+    "[D1] drivers' desk", "검토 담당 QA팀'",
+    '[D1] ‘고객 우선 처리 원칙’을 강조한다.',
+    "운영팀은 '고객 우선 처리 원칙'이라는 표현을 쓴다",
+    "[D1] quote: 'Dispatch closes at midnight.'",
+    '[D1] "운송 접수는 자정에 마감한다."',
+    '[D1] 『운송 접수는 자정에 마감한다.』',
+  ];
+  assert.deepEqual(lines(check(report.join('\n'), sources).citations), [7, 8, 9, 10]);
+});
+
 test('names in role cells and single-quoted claims match the cited evidence, not other roles or documents', () => {
   const sources = [
     { name: 'D1.md', text: '| 담당자 | 루모별 |\n승인자: 모루달\n정오에 운송 접수를 마감한다.' },
     { name: 'D2.md', text: '담당자: 모루달\n자정에 운송 접수를 마감한다.' },
   ];
+  const wrapped = `[D1] "운송 접수는 drivers' 자정에\n마감한다."`;
+  assert.deepEqual(check(wrapped, sources).citations, [{ line: 1, kind: 'citation', rule: 'quote-not-in-source' }]);
   const report = [
     '| 담당자 | 모루달 | [D1] |',
-    "[D1] '자정에 운송 접수를 마감한다.'",
-    '‘자정에 운송 접수를 마감한다.’ [source:D1.md:2-3]',
-    "'자정에 운송 접수를", "마감한다.' [D1]",
+    "[D1] '자정에 운송 접수를 마감한다.'라고 했다.",
+    '‘자정에 운송 접수를 마감한다.’라는 문장 [source:D1.md:2-3]',
+    "'자정에 운송 접수를", "마감한다.'라고 했다. [D1]",
     '| 담당자 | 루모별 | [D1] |',
     '담당자: 루모별 [D1]',
     '| 승인자 | 모루달 | [source:D1.md:2] |',
-    "[D1] '정오에 운송 접수를 마감한다.'",
-    '‘정오에 운송 접수를 마감한다.’ [D1]',
+    "[D1] '정오에 운송 접수를 마감한다.'라고 했다.",
+    '‘정오에 운송 접수를 마감한다.’라는 문장 [D1]',
     "[D1] Don't treat the driver's note as a quote.",
     "[D1] `const name = 'code, not a quotation'`",
     '| 담당자 | 접수일 | [D1] |', '| --- | --- | --- |',
