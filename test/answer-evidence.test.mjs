@@ -1436,3 +1436,13 @@ test('an edit in the same manner still needs a write for each named file', () =>
     assert.ok(check('src/a.js 파일도 같은 방식으로 수정했습니다.').includes('edit-not-observed'));
   }
 });
+
+test('a title can establish the search term for an unbulleted English message list', () => {
+  const rows = [['09:19', 'Nora Bell'], ['10:46', 'Theo Ruiz'], ['11:23', 'Ada Lin'], ['11:55', 'Ivan Shaw']];
+  const calls = [run('grep -n delete t.jsonl', rows.map(([time, from], i) =>
+    `${i + 7}:` + JSON.stringify({ id: i + 7, date: `2026-01-17T${time}:00`, from, text: `delete item ${i}` })).join('\n'))];
+  const list = rows.map(([time, from], i) => `At ${time}, ${from} said: "delete item ${i}"`);
+  const check = items => review(calls, ['Messages in t.jsonl that mention the delete:', ...items].join('\n'));
+  assert.deepEqual(check(list), []);
+  assert.ok(check(list.slice(1)).includes('search-result-missing'));
+});
