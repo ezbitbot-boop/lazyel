@@ -62,6 +62,38 @@ function expectRule(reply, line, rule) {
   assert.doesNotMatch(reply.reason, /private|npm|user@|output/);
 }
 
+const write = (Path, name = 'edit_file') => ({ name, args: { Path } });
+
+test('Stop requires a successful write for a named edit claim, not a read, another path or a pending call', t => {
+  const claim = '작업 결과\n`src/private.js`를 고쳤습니다.';
+  expectRule(session(t, [planner(1, claim)]).stop(), 2, 'edit-not-observed');
+  const rows = [planner(1, '', { name: 'read_file', args: { Path: 'src/private.js' } }, write('other/private.js'), write('src/private.js')),
+    result(2, 'DONE', ''), result(3, 'DONE', ''), result(4, 'ERROR', 'private details')];
+  expectRule(session(t, [...rows, planner(5, claim)]).stop(), 2, 'edit-tool-error');
+  expectRule(session(t, [...rows.slice(0, 3), planner(5, '수정했다: src/private.js')]).stop(), 1, 'edit-not-observed');
+  const fixed = [...rows, planner(5, '', { name: 'replace_file_content', args: JSON.stringify({ TargetFile: './src/private.js' }) }),
+    result(6, 'DONE', ''), planner(7, claim)];
+  assert.deepEqual(session(t, fixed).stop(), {});
+});
+
+test('report edit evidence stops at the write, and a named list cannot borrow another file’s success', t => {
+  const rows = [planner(1, '', write('src/one.ts', 'write_file')), result(2, 'DONE', ''),
+    planner(3, '', write('report.md', 'write_file')), result(4, 'DONE', ''),
+    planner(5, '', write('src/two.ts', 'multi_replace_file_content')), result(6, 'DONE', ''), planner(7, 'two.ts를 수정했습니다.')];
+  const c = session(t, rows);
+  c.report('결과\n`src/one.ts`와 `src/two.ts`를 수정했다.');
+  expectRule(c.stop(), 2, 'edit-not-observed');
+  expectRule(session(t, [planner(1, 'src/new.ts를 추가했다.')]).stop(), 1, 'edit-not-observed');
+  expectRule(session(t, [planner(1, 'Added `Dockerfile`.')]).stop(), 1, 'edit-not-observed');
+});
+
+test('unnamed edits, plans, negations, fenced text and files consulted for another edit are not edit claims', t => {
+  const answer = ['고쳤습니다.', '나중에 `a.py`를 수정할 예정입니다.', '`b.py`를 수정하지 않았습니다.',
+    '`c.py`는 안 고쳤습니다.', 'I did not edit `other.py`.', '```', 'fixed `fake.py`', '```',
+    'Consulted `guide.md` and fixed `app.py`.'].join('\n');
+  assert.deepEqual(session(t, [planner(1, '', write('src/app.py')), result(2, 'DONE', ''), planner(3, answer)]).stop(), {});
+});
+
 test('outside /lz a test request is not a passing receipt: bind the Kth result and ignore unrelated successes', t => {
   const c = session(t, [planner(4, '', { name: 'read_file', args: {} }, { name: 'run_command', args: JSON.stringify({ CommandLine: 'npm test' }) }, call('pwd')),
     result(5, 'DONE', 'private'), exit(6, 2), exit(7, 0), planner(8, '보고서를 작성했습니다.')]);
