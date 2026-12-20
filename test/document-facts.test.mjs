@@ -1,16 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { documentFindings, supportedDocumentLines } from '../lib/guards/document-facts.mjs';
+import { documentFindings } from '../lib/guards/document-facts.mjs';
 
 function check(text, lines, bad, supported) {
   const options = { lines, sources: [{ name: 'notes.md', text }] };
-  const findings = documentFindings(options);
+  const { findings, supported: proven } = documentFindings(options);
   assert.deepEqual(findings.map(f => f.line), bad);
   for (const { line, kind } of findings) {
     assert.match(kind, /^[a-z]+(?:-[a-z]+)+$/);
     assert.deepEqual(findings.find(f => f.line === line), { line, kind, rule: kind });
   }
-  assert.deepEqual([...supportedDocumentLines(options)], supported);
+  assert.deepEqual([...proven], supported);
 }
 
 test('column order is local to each table; sums and rates have named operands', () => {
@@ -78,6 +78,5 @@ test('disagreement and an exhausted shared deadline provide no evidence either w
   check('Audit logs enabled\nAudit logs disabled\nLog retention: 7 days\nLog retention: 3 days',
     ['Audit logs enabled', 'Log retention: 14 days'], [], []);
   const opts = { lines: ['단가: 40원', '단가: 50원'], sources: [{ name: 'a', text: '단가 40원' }], deadline: 0 };
-  assert.deepEqual(documentFindings(opts), []);
-  assert.deepEqual(supportedDocumentLines(opts), new Set());
+  assert.deepEqual(documentFindings(opts), { findings: [], supported: new Set() });
 });
