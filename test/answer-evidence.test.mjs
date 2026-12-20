@@ -1413,3 +1413,16 @@ test('an SQL error is not a zero count of transfers', () => {
     assert.ok(check([run(query, '0')], text.replace('into', 'from')).includes('sql-unqueried'));
   }
 });
+
+test('English timed lists account for the first grep hit even without a stated count', () => {
+  const rows = [['10:57', 'Ada Lin'], ['11:10', 'Ivan Shaw'], ['12:46', 'Theo Ruiz'], ['14:42', 'Nora Bell']];
+  const calls = [run('grep -n delete room.jsonl', rows.map(([time, from], i) =>
+    `${i + 1}:` + JSON.stringify({ from, date: `2026-05-07T${time}:00`, text: `delete note ${i}` })).join('\n'))];
+  for (const prose of [true, false]) {
+    const list = rows.map(([time, from], i) => (prose ? `At ${time}, ${from} said:` : `- ${time} ${from}:`) + ` "delete note ${i}"`);
+    const check = lines => review(calls, lines.join('\n'), 'Tell me who said what and when. Which messages mention the delete?');
+    assert.deepEqual(check(list), []);
+    assert.ok(check(list.slice(1)).includes('search-result-missing'));
+    assert.ok(!check(['Only a sample:', ...list.slice(1)]).includes('search-result-missing'));
+  }
+});
