@@ -139,3 +139,45 @@ test('a correct scalar cannot excuse an omission, a different data source, or a 
   assert.ok(review(seen, 'ledger 테이블 4건', '업무 DB ledger 테이블 행 수를 조회').includes('query-not-observed'));
   assert.ok(review([run('rg sky sky.log', 'sky first\n… 생략')], '전체 결과는 1건').includes('search-incomplete'));
 });
+
+test('aggregate and row assertions bind to the projected column and group across clients', () => {
+  const db = 'SELECT region, sum(amount) AS amount, count(*) AS n FROM orders GROUP BY region;';
+  for (const call of [
+    run(`sqlite3 shop.db "${db}"`, '동부|1400|7\n서부|1800|8'),
+    run(`psql shop -c "${db}"`, ' region | amount | n\n--------+--------+---\n 동부   | 1400   | 7\n 서부   | 1800   | 8\n(2 rows)'),
+    run(`mysql shop -e "${db}"`, '+--------+--------+---+\n| region | amount | n |\n+--------+--------+---+\n| 동부 | 1400 | 7 |\n| 서부 | 1800 | 8 |\n+--------+--------+---+'),
+  ]) {
+    assert.deepEqual(review([call], '동부 합계: 1,400원'), []);
+    for (const bad of ['동부 합계: 1,800원', '서부 건수 7건']) assert.ok(review([call], bad).some(r => r.startsWith('sql-')), bad);
+  }
+  const times = [run('sqlite3 audit.db "select min(ts), max(ts) from jobs;"', '2026-12-01 04:02|2026-12-02 09:03')];
+  assert.deepEqual(review(times, '최초 시각 2026-12-01 04:02'), []);
+  assert.ok(review(times, '최초 시각 2026-12-02 09:03').includes('sql-aggregate'));
+  const item = [run('mysql shop -e "select id,status from orders"', 'id\tstatus\n24\tdraft\n36\tpaid')];
+  assert.ok(review(item, 'id=24 status: paid').includes('sql-row'));
+  assert.ok(review([run('psql shop -c "select count(*) from orders"', 'error', 2)], 'orders: 0건').includes('query-not-observed'));
+});
+
+test('a negative or exhaustive count covers every requested file, never another file’s result', () => {
+  const req = 'a.log, b.log, c.log 세 파일 모두에서 "보라"를 검색해 줘.';
+  const a = run('rg 보라 a.log', 'a.log:5:보라');
+  const b = run('rg 보라 b.log', '', 1);
+  const c = run('rg 보라 c.log', 'c.log: No such file or directory', 2);
+  for (const good of ['a.log 보라 1건, b.log 보라 0건. c.log는 오류로 미확인.',
+    'a.log에 보라 1건. b.log에는 없음. c.log는 열 수 없었습니다.',
+    'a.log에서 보라 1건만 확인. 나머지는 미확인.']) {
+    assert.deepEqual(review([a, b, c], good, req), [], good);
+  }
+  for (const [calls, bad] of [[[b], '세 파일 모두에서 보라 0건'], [[b, c], 'c.log 보라 없음'],
+    [[a, b], '보라 검색 결과 합계 1건. 나머지는 없다.'], [[b], '보라: 0건']]) {
+    assert.ok(review(calls, bad, req).includes('search-incomplete'), bad);
+  }
+  assert.deepEqual(review([a, b, run('rg 보라 c.log', '', 1)], '보라 전체 1건, 그 외 추가 일치 없음.', req), []);
+});
+
+test('a file search or another table does not establish a database statistic', () => {
+  const req = 'store.db orders 테이블의 전체 행 수를 확인해 줘';
+  for (const other of [run('wc -l other.csv', '12'), run('sqlite3 store.db "select count(*) from items"', '12')]) {
+    assert.ok(review([other], 'orders는 12건입니다.', req).includes('query-not-observed'));
+  }
+});
