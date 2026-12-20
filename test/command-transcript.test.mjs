@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import { mkdirSync, renameSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { decisionDescription, handle, noteConversation } from '../lib/hooks.mjs';
+import { commandTranscript } from '../lib/command-transcript.mjs';
+import { claimReason, REPORT_FILE, stopFindings } from '../lib/claim-report.mjs';
+import { compileClaimRules } from '../lib/guards/claim-checks.mjs';
 import { NEON, sandbox } from '../fixtures/kit.mjs';
 
 const id = 'ca98b432-642b-4fc3-a07b-04d594764e2a';
@@ -41,6 +44,7 @@ function session(t, rows, tail = '') {
     noteConversation(input, env, response);
   };
   return { file, folder, stop: (extra = {}) => handle('Stop', { ...base, terminationReason: 'NO_TOOL_CALL', ...extra }, env),
+    home: box.dir,
     test: () => pre('run_command', { CommandLine: 'npm test', Cwd: box.workspace }),
     edit: () => pre('write_to_file', { TargetFile: join(box.workspace, 'a.mjs'), CodeContent: 'export const a = 1;' }),
     report: CodeContent => {
@@ -171,6 +175,22 @@ test('if a transcript omits the write, the hook test order still separates repor
     c.test();
     if (first) expectRule(c.stop(), 1, 'run-exit-nonzero');
     else assert.deepEqual(c.stop(), {});
+  }
+});
+
+test('a Windows transcript report keeps its own failed result across drive, case and separator differences', t => {
+  const workspace = 'C:\\Work';
+  const rules = compileClaimRules({ testCommands: ['npm test'], runClaims: ['테스트 통과'] });
+  for (const Path of ['c:/work/Reports/summary.md', '.\\Reports\\summary.md']) {
+    const c = session(t, [planner(1, '', call('npm test')), exit(2, 1),
+      planner(3, '', { name: 'write_file', args: { Path } }), result(4, 'DONE', ''),
+      planner(5, '', call('npm test')), exit(6, 0), planner(7, '끝')]);
+    const transcript = commandTranscript(c.home, id, rules, Infinity, workspace, REPORT_FILE);
+    const rows = [{ k: 'write', path: 'C:\\Work\\reports\\Summary.MD' }];
+    const findings = stopFindings({ rows, read: () => '테스트 통과', rules, transcript });
+    assert.deepEqual(findings.flatMap(r => r.findings.map(f => f.rule)), ['run-exit-nonzero'], Path);
+    assert.match(claimReason(findings, workspace), /reports\/Summary\.MD 1행/);
+    assert.doesNotMatch(claimReason(findings, 'D:\\Other'), /[cC]:|Work|reports/);
   }
 });
 
