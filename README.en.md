@@ -292,6 +292,9 @@ node bin/lazyel vaccinate incident.tap --test test/limit.test.mjs
 node bin/lazyel local-review summary --artifact report.md   # verify·slop도 가능
 node bin/lazyel impact [<파일>...] [--base <ref>]   # 바뀐 파일에 닿는 시험 파일
 node bin/lazyel stats [--json]   # 닫힌 실행의 결과와, 보고를 되돌린 관문마다 고쳐서 닫힌 횟수 (비용은 세지 않는다)
+node bin/lazyel asks --since 1d --limit 20   # 최근 훅 결정과 가드별 횟수, 반복한 이유
+node bin/lazyel asks --since 24h --json
+node bin/lazyel asks mark <id> fp            # 오탐으로 표시. 적절한 판정이면 ok
 node bin/lazyel commit-msg [실행 ID]   # 닫힌 실행의 목표·한 일·완료 확인 영수증으로 지은 커밋 글 초안
 node bin/lazyel methods       # 방식 선택 규칙과 측정된 표
 node bin/lazyel methods --ledger ledger.json  # 기존 시도의 분모·비용·발동 감사 (새 실행 없음)
@@ -299,6 +302,12 @@ node --test                   # 전체 시험
 node bin/lazyel doctor        # 오프라인 점검
 node bin/lazyel budget        # 상시 문맥 바이트
 ```
+
+`asks` shows confirmation requests (`ask` and `force_ask`), refusals (`deny`) and continuations (`continue`) across workspaces sharing a Lazyel home. `--since` accepts durations such as `30m`, `24h` or `7d` (default: one day). Guard totals cover the whole period. `--limit` caps each list: recent events and repeated combinations of guard, decision and reason (default 20, maximum 500). Times are UTC. `doctor` counts only confirmation requests in the past 24 hours.
+
+Use the event ID (`recent[].id` in JSON) with `asks mark` to label a false positive (`fp`) or an appropriate decision (`ok`). Labels can be changed, never grant approval and do not change guard behavior. A session needs human confirmation to change a label.
+
+After replying, the hook appends one line to `~/.lazyel/asks/<SHA-256 of conversation ID>.jsonl`. Missing IDs share an unknown bucket. It omits arguments and file contents and masks commands, plans, paths and secret patterns in the first reason line. It drops the older half before exceeding 1 MiB per conversation and keeps the 64 most recently updated conversations. Logging failure does not affect the response. Counts reflect retained records, not user approvals or all calls.
 
 The `methods --ledger` input is JSON `{tasks: [과제ID], methods: [{name, cache, feature, attempts}]}`. Each attempt has `task`, `status` (`accepted`/`failed`/`skipped`), `tokens` (`null` if unmetered) and `receipt` (the observation ID of that trigger, `null` if none). If `hold` in the result is not empty, no ranking is made with these costs. Failure costs are summed too. If there are no acceptances or run tokens are missing, cost per acceptance is `null`. The ledger fingerprint only identifies the input version; it does not prove the authenticity of observations or external payments.
 

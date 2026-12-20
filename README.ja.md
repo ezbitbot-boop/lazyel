@@ -296,6 +296,9 @@ node bin/lazyel vaccinate incident.tap --test test/limit.test.mjs
 node bin/lazyel local-review summary --artifact report.md   # verify·slop도 가능
 node bin/lazyel impact [<파일>...] [--base <ref>]   # 바뀐 파일에 닿는 시험 파일
 node bin/lazyel stats [--json]   # 닫힌 실행의 결과와, 보고를 되돌린 관문마다 고쳐서 닫힌 횟수 (비용은 세지 않는다)
+node bin/lazyel asks --since 1d --limit 20   # 최근 훅 결정과 가드별 횟수, 반복한 이유
+node bin/lazyel asks --since 24h --json
+node bin/lazyel asks mark <id> fp            # 오탐으로 표시. 적절한 판정이면 ok
 node bin/lazyel commit-msg [실행 ID]   # 닫힌 실행의 목표·한 일·완료 확인 영수증으로 지은 커밋 글 초안
 node bin/lazyel methods       # 방식 선택 규칙과 측정된 표
 node bin/lazyel methods --ledger ledger.json  # 기존 시도의 분모·비용·발동 감사 (새 실행 없음)
@@ -303,6 +306,12 @@ node --test                   # 전체 시험
 node bin/lazyel doctor        # 오프라인 점검
 node bin/lazyel budget        # 상시 문맥 바이트
 ```
+
+`asks` は同じ Lazyel ホームを使う全作業フォルダの確認要求（`ask`・`force_ask`）、拒否（`deny`）、続行要求（`continue`）を表示する。`--since` は `30m`、`24h`、`7d` などで指定する（既定は直近 1 日）。ガード別の件数は期間全体で集計し、最近の判定と、ガード・判定・理由が同じ繰り返しはそれぞれ `--limit` 件まで表示する（既定 20、最大 500）。時刻は UTC。`doctor` は直近 24 時間の確認要求だけを数える。
+
+`asks mark` に判定 ID（JSON の `recent[].id`）を渡し、誤検知は `fp`、適切な判定は `ok` と記す。後から変更でき、承認や判定規則には影響しない。セッションからの変更には人の確認が必要。
+
+フックは応答後に `~/.lazyel/asks/<会話 ID の SHA-256>.jsonl` に 1 行ずつ記録する。ID がない場合は不明としてまとめる。引数・ファイル本文は保存せず、理由の先頭行に含まれるコマンド・計画・パス・秘密情報のパターンを伏せる。会話ごとに 1 MiB を超える前に古い半分を削除し、最近更新した 64 会話を残す。記録失敗は応答に影響しない。件数は残っている記録に基づき、承認や全呼び出しを示すものではない。
 
 `methods --ledger` の入力は `{tasks: [과제ID], methods: [{name, cache, feature, attempts}]}` の JSON である。試行には `task`、`status`（`accepted`/`failed`/`skipped`）、`tokens`（未計量は `null`）、`receipt`（該当する発動の観察 ID、なければ `null`）を入れる。結果の `hold` が空でなければ、この費用で順位を付けない。失敗の費用も合算する。受理がないか実行トークンが欠けていれば、受理あたりの費用は `null` である。台帳の指紋は入力の版を識別するだけで、観察の真偽や外部への支払額を証明しない。
 

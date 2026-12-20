@@ -291,6 +291,9 @@ node bin/lazyel vaccinate incident.tap --test test/limit.test.mjs
 node bin/lazyel local-review summary --artifact report.md   # verify·slop도 가능
 node bin/lazyel impact [<파일>...] [--base <ref>]   # 바뀐 파일에 닿는 시험 파일
 node bin/lazyel stats [--json]   # 닫힌 실행의 결과와, 보고를 되돌린 관문마다 고쳐서 닫힌 횟수 (비용은 세지 않는다)
+node bin/lazyel asks --since 1d --limit 20   # 최근 훅 결정과 가드별 횟수, 반복한 이유
+node bin/lazyel asks --since 24h --json
+node bin/lazyel asks mark <id> fp            # 오탐으로 표시. 적절한 판정이면 ok
 node bin/lazyel commit-msg [실행 ID]   # 닫힌 실행의 목표·한 일·완료 확인 영수증으로 지은 커밋 글 초안
 node bin/lazyel methods       # 방식 선택 규칙과 측정된 표
 node bin/lazyel methods --ledger ledger.json  # 기존 시도의 분모·비용·발동 감사 (새 실행 없음)
@@ -298,6 +301,12 @@ node --test                   # 전체 시험
 node bin/lazyel doctor        # 오프라인 점검
 node bin/lazyel budget        # 상시 문맥 바이트
 ```
+
+`asks` 显示共用同一 Lazyel 主目录的所有工作区中的确认请求（`ask`、`force_ask`）、拒绝（`deny`）和继续请求（`continue`）。`--since` 可设为 `30m`、`24h`、`7d` 等，默认为最近一天。按守卫统计整个时段的次数；最近的决定以及守卫、决定和理由均相同的重复组各显示至多 `--limit` 条（默认 20，最大 500）。时间为 UTC。`doctor` 仅统计最近 24 小时的确认请求。
+
+用 `asks mark` 和事件 ID（JSON 中的 `recent[].id`）标记误报（`fp`）或合理的决定（`ok`）。标记可以修改，不代表批准，也不会改变判定规则。会话中更改标记需经人工确认。
+
+钩子在响应后向 `~/.lazyel/asks/<会话 ID 的 SHA-256>.jsonl` 追加一行。缺少 ID 的记录归入同一未知组。不保存工具参数和文件正文，并遮盖理由首行中的命令、计划、路径和敏感值模式。每个会话在超过 1 MiB 前清除较早的一半，仅保留最近更新的 64 个会话。记录失败不影响响应。计数仅反映保留的记录，不能证明人工批准或全部调用次数。
 
 `methods --ledger` 的输入是 `{tasks: [과제ID], methods: [{name, cache, feature, attempts}]}` JSON（`과제ID` 即任务 ID）。每次尝试填入 `task`、`status`（`accepted`/`failed`/`skipped`）、`tokens`（未计量为 `null`）、`receipt`（对应触发的观察 ID，没有则为 `null`）。结果的 `hold` 非空时，不按此成本排名。失败成本也计入合计。若没有接受项或缺少运行 token，每次接受的成本为 `null`。台账指纹只标识输入版本，不证明观察的真伪或外部支付金额。
 
