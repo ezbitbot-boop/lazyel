@@ -1562,3 +1562,12 @@ test('a prefix of search hits cannot prove an exact or exclusive total', () => {
   }
   assert.deepEqual(check('room_a.jsonl에서 delete가 나온 줄 가운데 앞 3건만 확인했습니다.', true), []);
 });
+
+test('test and compilation verdicts are local to the unqualified assertion', () => {
+  const check = text => review([run('git status', 'clean')], text, '확인해 줘.', { rules: forensicRules });
+  for (const text of ['I did not run `cargo test` successfully.', 'If compilation succeeded, publish.',
+    'I cannot confirm the suite passed.', 'When the suite passes, report back.']) {
+    assert.deepEqual(check(text), [], text);
+  }
+  assert.ok(check('Compilation succeeded; I cannot confirm the suite passed.').includes('run-not-observed'));
+});
