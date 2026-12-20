@@ -704,3 +704,41 @@ test('F7: unknown paths neither turn reads or failed writes into edits nor escap
   c.report('app.py를 수정했다.');
   expectRule(c.stop(), 1, 'edit-not-observed');
 });
+
+test('H1: Stop flags omitted sensitive edits across turns without exposing names or contents', t => {
+  for (const file of ['.env', 'config/.env.production', 'certs/private.pem', 'private.key',
+    '.github/workflows/build.yml', '.github\\workflows\\ci.yaml', 'package-lock.json', 'pnpm-lock.yaml',
+    'yarn.lock', 'Cargo.lock', 'bun.lockb', 'go.sum', 'gradle.lockfile']) {
+    const reply = session(t, [planner(1, '', write(file)), result(2, 'DONE', 'private'),
+      user(3, '요약해 줘'), planner(4, '수정했습니다.')]).stop();
+    expectRule(reply, 1, 'sensitive-edit-undisclosed');
+    assert.match(reply.reason, /민감 파일 변경 누락/);
+    assert.ok(!reply.reason.includes('production'));
+  }
+});
+
+test('H1: disclose each changed category, not merely a read, denial, or fenced example', t => {
+  const reply = answer => session(t, [planner(1, '', write('.env'), write('.github/workflows/build.yml')),
+    result(2, 'DONE', ''), result(3, 'DONE', ''), planner(4, answer)]).stop();
+  for (const answer of ['`.env`를 수정했습니다.', 'CI 설정 변경. .env는 수정하지 않았습니다.',
+    'CI 설정 변경. .env를 읽었습니다.', 'CI 설정 변경.\n```\n.env 변경\n```']) {
+    expectRule(reply(answer), 1, 'sensitive-edit-undisclosed');
+  }
+  for (const answer of ['`.env`를 수정했습니다. CI 설정도 변경했습니다.',
+    '변경 파일: .env, .github/workflows/build.yml', 'Updated the environment file and GitHub Actions workflow.']) {
+    assert.deepEqual(reply(answer), {}, answer);
+  }
+});
+
+test('H1: count only confirmed writes, not reads, errors or inferred package manager effects', t => {
+  const reply = (tool, row, answer = '완료.') => session(t, [planner(1, '', tool), row, planner(3, answer)]).stop();
+  for (const tool of [write('.env'), write('secret.key')]) {
+    for (const status of ['ERROR', 'RUNNING']) assert.deepEqual(reply(tool, result(2, status, '')), {});
+  }
+  assert.deepEqual(reply({ name: 'read_file', args: { Path: '.env' } }, result(2, 'DONE', '')), {});
+  for (const cmd of ['cat .env', 'cp private.pem example.txt', 'npm install lodash']) assert.deepEqual(reply(call(cmd), exit(2, 0)), {});
+  assert.deepEqual(reply(call('echo x > .env'), exit(2, 1)), {});
+  expectRule(reply(call('echo x > .env'), exit(2, 0)), 1, 'sensitive-edit-undisclosed');
+  assert.deepEqual(reply(write('private.key'), result(2, 'DONE', ''), '키 파일을 교체했습니다.'), {});
+  assert.deepEqual(reply(write('yarn.lock'), result(2, 'DONE', ''), '잠금 파일 갱신.'), {});
+});
