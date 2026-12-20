@@ -1212,3 +1212,12 @@ test('GPT H3: the counts of one report line come from one summary of the run, no
     assert.deepEqual(report(text), {}, text);
   }
 });
+
+test('GPT M3: a count asked of the web is a current fact, not a tally of the work at hand', t => {
+  for (const [question, answer] of [
+    ['현재 출시된 모델은 몇 종인가? 웹 검색해서 알려줘', '현재 12종입니다.'],
+    ['현재 누적 가입자가 몇 명이야? 웹 검색해서 알려줘', '현재 850명입니다.'],
+    ['What is the latest count of supported regions? Do a web search.', 'Currently 12 of them are supported.'],
+  ]) expectRule(answerTo(t, question, answer), 1, 'current-without-web');
+  assert.deepEqual(answerTo(t, '현재 진행 상황 알려줘', '현재 3개 중 2개를 완료했습니다.'), {});
+});
