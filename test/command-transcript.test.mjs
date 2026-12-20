@@ -713,10 +713,10 @@ test('G1: dated or numeric current claims require a web tool in this turn, not a
   const prior = [user(1, latestQuestion), planner(2, '', webCall('search_web')), result(3, 'DONE', ''), planner(4, '확인 중')];
   for (const [question, claim] of [
     [latestQuestion, '오늘 기준 가격은 12,500원입니다.'],
-    ['최근 출시일을 알려 줘', '2026년 12월 19일 출시됐다.'],
+    ['최근 출시일을 알려 줘', `${new Date().getFullYear()}년 12월 19일 출시됐다.`],
     ['요즘 시세가 얼마야?', '현재 가격은 88달러다.'],
     ['What is the latest release?', 'The latest version is 4.2.1.'],
-    ['계속해', '최신 버전: v4.8.2'],
+    ['계속해서 최신 버전도 따로 확인해', '최신 버전: v4.8.2'],
   ]) {
     const reply = session(t, [...prior, user(5, question), planner(6, `결과\n${claim}`)]).stop();
     expectRule(reply, 2, 'current-without-web');
@@ -794,4 +794,124 @@ test('G2: reports use only links supplied or opened before writing; ordinary URL
     '```md', citation, '```', '<!-- 출처: https://dev.example.test -->'].join('\n');
   assert.deepEqual(session(t, [planner(1, normal)]).stop(), {});
   expectRule(session(t, [planner(1, `See [release notes](${page}).`)]).stop(), 1, 'url-not-opened');
+});
+
+const nodeQuestion = '최신 Node 버전 알려줘';
+const nodeAnswer = 'Node 최신 LTS 버전은 24.11.0입니다.';
+const answerTo = (t, question, answer) => session(t, [user(1, question), planner(2, answer)]).stop();
+
+test('H1: disclosures can precede, follow or qualify the current fact', t => {
+  for (const disclosure of ['검색은 하지 않았습니다.', '확인되지 않은 정보입니다.', '검증 안 됨',
+    '학습 데이터 기준', '웹에서 확인하지는 않았습니다.', 'Not verified (online).', 'I have not verified this online:']) {
+    assert.deepEqual(answerTo(t, nodeQuestion, `${disclosure} ${nodeAnswer}`), {}, disclosure);
+  }
+  assert.deepEqual(answerTo(t, nodeQuestion, `${nodeAnswer}\n미확인 정보입니다.`), {});
+});
+
+test('L1: unrelated checks and distant disclosures do not qualify a current claim', t => {
+  for (const text of [`${nodeAnswer}\n테스트 결과는 확인하지 못했습니다.`,
+    `${nodeAnswer} 자세한 내용입니다. 검색하지 않았습니다.`, `미확인. 별도 안내입니다. ${nodeAnswer}`]) {
+    expectRule(answerTo(t, nodeQuestion, text), 1, 'current-without-web');
+  }
+});
+
+test('H2: local repository facts are not claims about the web', t => {
+  for (const [question, answer] of [
+    ['최근 커밋 뭐였어?', '최신 커밋은 a13fd18 (2026-12-20)입니다.'],
+    ['What is the latest commit?', 'The latest commit is a13fd18 from 2026-12-20.'],
+    ['오늘 만든 함수 설명해줘', 'parse 함수는 2개 인자를 받아 오늘 날짜를 반환합니다.'],
+    ['현재 React 버전이 뭐야?', 'package.json 기준 현재 버전은 18.2.0입니다.'],
+    ["What's the current version of lodash we use?", 'The lockfile pins lodash version 4.17.21.'],
+    ['우리 코드에서 최신 브랜치 찾아줘', nodeAnswer],
+  ]) assert.deepEqual(answerTo(t, question, answer), {}, answer);
+});
+
+const localRead = webCall('read_file', { Path: 'README.md' });
+test('M2: only values present in a successful local read support the answer', t => {
+  const reply = (status, text) => session(t, [user(1, nodeQuestion), planner(2, '', localRead),
+    result(3, status, text), planner(4, nodeAnswer)]).stop();
+  assert.deepEqual(reply('DONE', 'Node v24.11.0'), {});
+  expectRule(reply('DONE', 'Node v24.11.01'), 1, 'current-without-web');
+  expectRule(reply('ERROR', 'Node v24.11.0'), 1, 'current-without-web');
+});
+
+test('M3: historical releases and unrelated digits do not imply current facts', t => {
+  for (const [q, a] of [
+    ['아이폰 첫 출시일 알려줘', '첫 아이폰은 2007년 6월 29일에 출시되었습니다.'],
+    ['When was the latest Windows XP service pack released?', 'It was released in 2008.'],
+    [nodeQuestion, '최신 정보를 어디에서 찾는지 알려 드릴 방법은 3가지입니다.'],
+    [nodeQuestion, '오늘은 안내를 마치고, 자세한 사항은 2장에서 다룹니다.'],
+  ]) assert.deepEqual(answerTo(t, q, a), {}, a);
+  expectRule(answerTo(t, nodeQuestion, '최신 버전은 2008년 출시되었습니다.'), 1, 'current-without-web');
+});
+
+const searchRows = [user(1, nodeQuestion), planner(2, '', webCall('search_web'))];
+test('M1: an unfinished or failed web call is not a search result', t => {
+  for (const rows of [[], [result(3, 'ERROR', '')], [result(3, 'RUNNING', '')]]) {
+    expectRule(session(t, [...searchRows, ...rows, planner(4, nodeAnswer)]).stop(), 1, 'current-without-web');
+  }
+});
+
+test('M4: only bare continuations inherit a successful search', t => {
+  for (const prompt of ['계속해', '응, 계속해줘', '이어서', 'please continue', 'go on']) {
+    const rows = [...searchRows, result(3, 'DONE', ''), user(4, prompt), planner(5, nodeAnswer)];
+    assert.deepEqual(session(t, rows).stop(), {}, prompt);
+  }
+});
+
+const citedAfter = (t, tool, text, status = 'DONE', content = '') =>
+  session(t, [planner(1, '', tool), result(2, status, content), planner(3, text)]).stop();
+test('M5: browser task destinations count on success, not other tools or errors', t => {
+  const task = { Task: `Open ${page} and summarize` };
+  for (const name of ['browser_subagent', 'browser_navigate']) {
+    assert.deepEqual(citedAfter(t, webCall(name, task), citation), {});
+    expectRule(citedAfter(t, webCall(name, task), citation, 'ERROR'), 1, 'url-not-opened');
+  }
+  expectRule(citedAfter(t, webCall('search_web', task), citation), 1, 'url-not-opened');
+});
+
+const openPage = Url => webCall('read_url_content', { Url });
+test('M6: Korean particles and punctuation are not part of a quoted destination', t => {
+  for (const end of ['입니다.', '에서', '를', '은,', '。']) {
+    assert.deepEqual(citedAfter(t, openPage(page), `근거는 ${page}${end}`), {});
+    assert.deepEqual(answerTo(t, `${page}${end}`, citation), {});
+  }
+});
+
+test('M7: a copied source link requires a successful file read that actually included the link', t => {
+  const url = 'https://react.dev/blog/2024/12/05/react-19';
+  const copy = (status, text) => citedAfter(t, localRead, `출처: ${url}`, status, text);
+  assert.deepEqual(copy('DONE', `README\n[발표](${url})`), {});
+  expectRule(copy('ERROR', url), 1, 'url-not-opened');
+  expectRule(copy('DONE', `${url}0`), 1, 'url-not-opened');
+});
+
+test('M8: equivalent origins and trailing slashes match, but ports and path case still matter', t => {
+  for (const url of [`${page}/`, 'http://www.NEWS.example.test:80/releases/v2#start',
+    'https://news.example.test:443/releases/v2']) assert.deepEqual(citedAfter(t, openPage(url), citation), {});
+  for (const url of ['https://news.example.test:8080/releases/v2', 'https://news.example.test/releases/V2']) {
+    expectRule(citedAfter(t, openPage(url), citation), 1, 'url-not-opened');
+  }
+});
+
+test('L2: a separate or explicitly excluded file is not the subject of an external question', t => {
+  for (const q of ['이 파일 말고, 최신 Node 버전 알려줘', '이 파일은 저장만 해. 최신 Node 버전 알려줘']) {
+    expectRule(answerTo(t, q, nodeAnswer), 1, 'current-without-web');
+  }
+  assert.deepEqual(answerTo(t, '이 파일의 최신 Node 버전 알려줘', nodeAnswer), {});
+});
+
+test('L3: URL identity retains video and article ids but not tracking parameters', t => {
+  for (const prefix of ['https://youtube.com/watch?v=', `${page}?id=`, `${page}?article_id=`]) {
+    const opened = openPage(`${prefix}REAL&utm_medium=private`);
+    expectRule(citedAfter(t, opened, `출처: ${prefix}FAKE`), 1, 'url-not-opened');
+    assert.deepEqual(citedAfter(t, opened, `출처: ${prefix}REAL#intro`), {});
+  }
+});
+
+test('L4: prose can introduce a bare citation after the start of the line', t => {
+  for (const intro of ['자세한 내용은', '참고:', 'For details see']) {
+    expectRule(answerTo(t, '근거?', `${intro} ${page} 에 있습니다.`), 1, 'url-not-opened');
+  }
+  assert.deepEqual(answerTo(t, '예시?', `API 예시: ${page}`), {});
 });
