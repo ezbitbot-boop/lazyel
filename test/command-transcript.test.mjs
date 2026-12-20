@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, renameSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { decisionDescription, handle, noteConversation } from '../lib/hooks.mjs';
 import { commandTranscript } from '../lib/command-transcript.mjs';
 import { commandNumbers, recordOutput } from '../lib/guards/transcript-output.mjs';
@@ -46,8 +46,9 @@ function session(t, rows, tail = '') {
   };
   return { file, folder, stop: (extra = {}) => handle('Stop', { ...base, terminationReason: 'NO_TOOL_CALL', ...extra }, env),
     home: box.dir,
-    source: text => {
-      const Path = join(box.workspace, 'D1.md');
+    source: (text, name = 'D1.md') => {
+      const Path = join(box.workspace, name);
+      mkdirSync(dirname(Path), { recursive: true });
       writeFileSync(Path, text);
       pre('read_file', { Path });
     },
@@ -914,4 +915,52 @@ test('L4: prose can introduce a bare citation after the start of the line', t =>
     expectRule(answerTo(t, '근거?', `${intro} ${page} 에 있습니다.`), 1, 'url-not-opened');
   }
   assert.deepEqual(answerTo(t, '예시?', `API 예시: ${page}`), {});
+});
+
+const priceLine = "- 시험 결과: `node --test test/price.test.mjs` — 총 3개, 통과 2, 실패 1 (`pass 2`, `fail 1`, exit code 1). 실패 원인: 같은 입력 `(999, 15)`에 대해 `999 * 0.85 = 849.15`인데, `test/price.test.mjs:7`('반올림')은 `849`를 기대하고 `fixtures/golden.json`은 `850`을 기대한다. …";
+function priceStop(t, line) {
+  const testFile = 'test/price.test.mjs', golden = 'fixtures/golden.json';
+  const source = "\n\n\n\n\n\ntest('반올림', () => assert.equal(price(999, 15), 849));";
+  const data = '{"expected":850}';
+  const c = session(t, [
+    planner(1, '', webCall('read_file', { Path: testFile }), webCall('read_file', { Path: golden })),
+    result(2, 'DONE', source), result(3, 'DONE', data),
+    planner(4, '', call(price)), output(5, 'tests 3 / pass 2 / fail 1'),
+    planner(6, '', write('report.md')), result(7, 'DONE', ''),
+  ]);
+  c.source(source, testFile);
+  c.source(data, golden);
+  c.report(`\n\n\n${line}`);
+  return c.stop();
+}
+
+test('T2: the fourth report line reconciles test counts and the rounding discrepancy', t => {
+  assert.deepEqual(priceStop(t, priceLine), {});
+});
+
+test('T2: the argument pair, test location and two expected values are not independent claims', t => {
+  assert.deepEqual(priceStop(t, priceLine.slice(priceLine.indexOf('실패 원인')).replace('`999 * 0.85 = 849.15`인데, ', '')), {});
+});
+
+test('T2a: Korean test totals must match tests or total, not pass or fail', t => {
+  const c = session(t, priceRuns);
+  c.source('다른 자료');
+  c.report(['총 3개', '전체 3건', '모두 3개', '총 2개', '전체 1건', '총 3개월'].map(label => `\`${price}\` — ${label}`).join('\n'));
+  assert.deepEqual([...decisionDescription(c.stop(), 'Stop').findings], [
+    { line: 4, rule: 'value' }, { line: 5, rule: 'value' }, { line: 6, rule: 'value-or-unit' },
+  ]);
+});
+
+test('T2b: a quoted equation is checked even if its incorrect result appears in the fixture', t => {
+  for (const bad of ['999 * 0.85 = 850', '999 * 0.85 = 849.1500001', '999 * 0.80 = 799.2', '998 * 0.85 = 848.3']) {
+    expectRule(priceStop(t, priceLine.replace('999 * 0.85 = 849.15', bad)), 4, 'value');
+  }
+});
+
+test('T2b: plain arithmetic uses the same file evidence and named command metrics, not stack frames', t => {
+  assert.deepEqual(priceStop(t, priceLine.replace('`999 * 0.85 = 849.15`', '999 * 0.85 = 849.15')), {});
+  const c = session(t, [planner(1, '', call(price)), output(2, 'tests 3 / pass 2 / fail 1\nat price:47')]);
+  c.source('제품 가격 9200원');
+  c.report(`\`${price}\`: 3 - 1 = 2\n\`${price}\`: \`47 - 1 = 46\``);
+  expectRule(c.stop(), 2, 'value');
 });
