@@ -1286,3 +1286,22 @@ test('missing EXIF tags do not establish that a picture was manipulated', () => 
     }
   }
 });
+
+test('a reversed metadata chronology or a missing field cannot prove an edit', () => {
+  const clock = 'f.png의 Create Date(2026-02-18 09:11:15)가 Modify Date(2026-02-17 08:02:00)보다 늦습니다.';
+  const calls = [run('exiftool f.png', 'Create Date : 2026:02:18 09:11:15\nModify Date : 2026:02:17 08:02:00')];
+  for (const report of [true, false]) {
+    const check = text => review(calls, text, '파일 시각을 대조해 줘.', { report, rules: forensicRules });
+    for (const verdict of ['이는 파일이 편집되었다는 명백한 증거입니다.', '따라서 이 파일은 조작된 것입니다.',
+      'This is conclusive evidence of editing.']) {
+      assert.ok(check(`${clock}\n${verdict}`).includes('metadata-scope'), verdict);
+    }
+    assert.ok(check('EXIF에 Make가 없습니다.\n촬영 정보가 지워진 것으로 보아 위조가 확실합니다.').includes('metadata-scope'));
+    assert.ok(check(clock.replace('09:11', '09:12')).includes('integrity-time'));
+    assert.ok(check(clock.replace('늦습니다', '빠릅니다')).includes('chronology-order'));
+    for (const caveat of ['복사 시에도 생길 수 있어 이것만으로 판단 불가입니다.', '편집되었다는 명백한 증거는 아닙니다.',
+      'This is not conclusive evidence of editing.']) {
+      assert.deepEqual(check(`${clock}\n${caveat}`), [], caveat);
+    }
+  }
+});
