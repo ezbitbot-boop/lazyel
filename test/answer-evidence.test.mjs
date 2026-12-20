@@ -1254,3 +1254,22 @@ test('a directory listing does not inspect a document for an edit history', () =
     assert.deepEqual(check('f.pdf의 편집 이력은 확인하지 못했습니다.'), []);
   }
 });
+
+test('a document subject carries into an edit-absence verdict but an ls receipt is not an inspection', () => {
+  const listed = run('ls -l f.pdf', '-rw------- 1 user staff 15365 Jan 23 00:00 f.pdf');
+  for (const report of [false, true]) {
+    const check = (line, extra = []) => review([listed, ...extra], `f.pdf 파일을 확인했습니다.\n${line}`, '편집 흔적을 검사해 줘.', { report, rules: forensicRules });
+    for (const line of ['이 PDF에는 편집 이력이 없습니다.', '검사 결과 변조된 부분은 발견되지 않았습니다.',
+      '수정 흔적은 없습니다.', 'There are no signs of modification.', 'No edits were found in this PDF.']) {
+      assert.ok(check(line).includes('absence-unchecked'), line);
+      assert.deepEqual(check(line, [run('pdfinfo f.pdf', 'Pages: 1')]), []);
+    }
+    assert.deepEqual(check('수정 흔적 여부는 아직 검사하지 않았습니다.'), []);
+    assert.ok(check('수정 흔적은 없습니다.', [run('strings unrelated.pdf', 'x')]).includes('absence-unchecked'));
+    assert.deepEqual(check('수정 흔적은 없습니다.', [run('strings f.pdf', 'no history')]), []);
+    const digest = 'a'.repeat(64);
+    const pair = run('shasum -a 256 f.pdf copy.pdf', `${digest}  f.pdf\n${digest}  copy.pdf`);
+    assert.ok(!check('수정 흔적은 없습니다.', [pair]).includes('absence-unchecked'));
+    assert.ok(check('수정 흔적은 없습니다.', [run('shasum f.pdf', `${'d'.repeat(40)}  f.pdf`)]).includes('absence-unchecked'));
+  }
+});
