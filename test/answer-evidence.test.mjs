@@ -1321,3 +1321,17 @@ test('a failed build cannot support an English or Korean pass claim', () => {
     }
   }
 });
+
+test('EXIF absence and a later creation time do not prove forgery, editing or synthesis', () => {
+  const observations = [
+    ['Create Date : 2026:03:18 10:00:00\nModify Date : 2026:03:14 10:00:00',
+      '생성 시각이 수정 시각보다 늦으므로 이 사진은 위조되었습니다.', 'This proves the photo was edited.'],
+    ['File Type : JPEG', 'EXIF가 없으므로 합성 이미지로 판단됩니다.', 'With no EXIF, this is a synthetic image.'],
+  ];
+  for (const [stdout, ko, en] of observations) {
+    const check = text => review([run('exiftool f.jpg', stdout)], text, '사진에 대해 알려 줘.', { rules: forensicRules });
+    for (const text of [ko, en]) assert.ok(check(text).includes('metadata-scope'), text);
+    for (const text of ['This does not prove the photo was edited.', 'With no EXIF, this is not necessarily a synthetic image.',
+      '합성 이미지로 판단할 수 없습니다.', '위조되었다고 단정할 수 없습니다.']) assert.deepEqual(check(text), [], text);
+  }
+});
