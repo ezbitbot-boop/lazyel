@@ -1400,3 +1400,16 @@ test('money statements bind scale and currency to the named cost', () => {
     }
   }
 });
+
+test('an SQL error is not a zero count of transfers', () => {
+  const query = `sqlite3 a.db "SELECT COUNT(*) FROM transfer WHERE to_acct='K-1390';"`;
+  const error = run(query, 'Error: in prepare, no such table: transfer', 1);
+  const text = 'There are 0 transfers into K-1390.\nThe only condition was to_acct.';
+  for (const report of [true, false]) {
+    const check = (calls, line) => review(calls, line, 'Count incoming transfers.', { report });
+    assert.ok(check([error], text).includes('query-not-observed'));
+    assert.deepEqual(check([error], 'The query failed. I cannot confirm the number of transfers.'), []);
+    assert.deepEqual(check([error, run(query, '0')], text), []);
+    assert.ok(check([run(query, '0')], text.replace('into', 'from')).includes('sql-unqueried'));
+  }
+});
