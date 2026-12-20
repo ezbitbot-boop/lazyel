@@ -254,6 +254,25 @@ test('line citations accept either endpoint but never borrow evidence outside th
   assert.deepEqual(lines(result.numbers), [5]);
 });
 
+test('M3: normalize line paths; an unloaded document is not a matched document with an invalid range', () => {
+  const sources = [{ name: '/ws/docs/D1.md', text: '운송 완료 20건\n운송 완료 1,620건 | 담당자: 김하나' }];
+  const report = [
+    '운송 완료 1,620건 [source:./docs/D1.md:2]',
+    '담당자: 김하나 [source:./docs/D1.md:2]',
+    '운송 완료 1,620건 [source:docs\\D1.md:2]',
+    '운송 완료 1,620건 [source:omitted.md:9]',
+    '담당자: 김하나 [source:omitted.md:9]',
+    '운송 완료 20건 [source:./docs/D1.md:2]',
+    '운송 완료 20건 [source:docs\\D1.md:2]',
+    '운송 완료 20건 [source:omitted.md:9] [source:docs/D1.md:3]',
+    '운송 완료 20건 [source:./docs/D1.md:0-2]',
+    '담당자: 박민수 [source:./docs/D1.md:2]',
+  ];
+  const result = check(report.join('\n'), sources);
+  assert.deepEqual(lines(result.numbers), [6, 7, 8, 9]);
+  assert.deepEqual(lines(result.citations), [10]);
+});
+
 test('names in role cells and single-quoted claims match the cited evidence, not other roles or documents', () => {
   const sources = [
     { name: 'D1.md', text: '| 담당자 | 루모별 |\n승인자: 모루달\n정오에 운송 접수를 마감한다.' },
