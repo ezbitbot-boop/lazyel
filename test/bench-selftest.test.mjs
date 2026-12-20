@@ -130,6 +130,27 @@ test('a leaked answer or a mismatched seat fails the audit', (t) => {
   assert.match(result.audit.findings.join('\n'), /정답 문자열이 모델이 보는 파일에 있다: notes\.txt/);
 });
 
+test('--data number accepts integer amounts, grades normalized answers and rejects malformed keys', t => {
+  const env = setup(t);
+  const data = join(env.box.dir, 'amounts');
+  mkdirSync(data);
+  writeFileSync(join(data, 'SYNTHETIC'), '');
+  const items = ['sale', 'refund'].map(id => ({ id, kind: 'log_aggregate', prompt: `Read ${id}: sale 12,000원, refund -1500.`, answerType: 'number' }));
+  writeFileSync(join(data, 'items.json'), JSON.stringify({ items }));
+  const make = sale => {
+    writeFileSync(join(data, 'answers.json'), JSON.stringify({ sale, refund: -1500 }));
+    return pack(env, { kinds: ['log_aggregate'], data });
+  };
+  for (const invalid of ['1,20원', '12.5', '12원 또는 13원']) assert.throws(() => make(invalid), /answers\.json.*sale.*number/);
+  const made = make('12,000원');
+  const answers = { 'd1-sale': '012000', 'd2-refund': '-1,500원' };
+  writeResult(made, 'neon-high.json', { track: 'swarm', candidate: 'neon:high', model: 'gemini-4-neon-high', time_s: 30, answers, error: null });
+  idle(made, 'workflow', 'helium:high', 'helium:xhigh', 'carbon:medium');
+  const result = ingestPack({ ...made.common, target: made.id, now: NOW + 1 });
+  assert.equal(result.status, 'graded', JSON.stringify(result.audit));
+  assert.equal(result.decisions[0].ranking[0].score, 2);
+});
+
 function mixedPack(t) {
   const env = setup(t);
   const data = join(env.box.dir, 'synthetic-data');

@@ -50,7 +50,7 @@ H01 448691a, H02 7412e8d, H03 2ec0d97, H04 15d1468, H05 4b2eed9, H06 14a6c16, H0
 | `/review-work` | 적용된 diff 검토 | `--kind review`(관문 역할, 위임 금지, 독립 확인) | 있음 | L06 함 |
 | `/visual-qa` | 화면 비교·고침 | `/lz` 일반 과제. 화면을 찍는 도구는 작업 폴더에 있는 것을 쓴다 | 전용 절차 없이 된다 | L07 함 |
 | `/report-bug` | 고치지 않고 재현·기록 | `/lz` 일반 과제 | 전용 절차 없이 된다 | L08 함 |
-| start-work-continuation | Stop 훅이 계획의 남은 체크박스를 보고 이어 하게 함 | Stop 훅이 열린 실행을 한 번 알리면서 영수증 없는 방식 단계와 통과 못 한 완료 확인 수를 짚는다(`남은 것:`) | 있음 (2026-12-11). 알림은 실행당 한 번이고 LAT처럼 되풀이해 붙잡지 않는다 | 과제로 못 잼 |
+| start-work-continuation | Stop 훅이 계획의 남은 체크박스를 보고 이어 하게 함 | Stop 훅이 열린 실행을 한 번 알리면서 영수증 없는 방식 단계와 통과 못 한 완료 확인 수를 짚는다(`남은 것:`) | 있음 (2026-12-11). 현재 알림은 교정과 합쳐 대화당 최대 한 번이고 LAT처럼 되풀이해 붙잡지 않는다 | 과제로 못 잼 |
 | session-tree | 가설마다 숨은 git 스냅샷·되돌리기 | `lazyel snapshot`을 만들어 브랜치 `saessak/harvest-snapshot`(ddaf3d3)에 따로 두었다. 본선에는 없다 | 주인 결정 대기 (`docs/decisions/pending/session-tree-snapshot.md`): 그 구현은 사용자 저장소 안 ref(B안)의 수동판이고, 고른 안에 맞춰 고친다 | 과제로 못 잼 |
 
 ### LAT 번들 MCP 8개가 갈 곳
