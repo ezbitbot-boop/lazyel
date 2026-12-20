@@ -81,6 +81,37 @@ test('the words on the line must be what the marker verified', () => {
   passes(store, '- 선급금은 3,000,000원 [fact src=E2 row=2 field=text conv=ko-num value=3000000]');
 });
 
+test('an honest sentence may say its fact the way people write: part of a date, a spelled amount, what a count covers', () => {
+  const store = conversation([read('transfers.csv', TRANSFERS), read('room.txt', CHAT)]);
+  passes(store, [
+    '- 2번 이체: 2026-11-02 14:30에 A-2210에서 B-7002로 120,000원(메모: 선급금) [fact src=E1 key=id:2 field=amount value=120000]',
+    '- 11월 3일 이체는 2건이다 [fact op=count src=E1 where="ts~2026-11-03" value=2]',
+    '- 2번 이체 금액은 12만 원이다 [fact src=E1 key=id:2 field=amount value=120000]',
+    '- 이체 5건의 합계는 65만 7천 원이다 [fact op=sum src=E1 field=amount value=657000]',
+    '- 운반비 메모 이체는 1건(3번) [fact op=count src=E1 where="memo=운반비" value=1]',
+    '- 박도현의 메시지(11월 4일 오전 9:00): "선급금 영수증 부탁드립니다" [fact src=room.txt row=4 field=text has="영수증"]',
+  ].join('\n'));
+  // The same freedoms do not carry a figure the marker did not verify.
+  blocks(store, '- 이체 4건의 합계는 657,000원이다 [fact op=sum src=E1 field=amount value=657000]', 'fact-text-differs');
+  blocks(store, '- 운반비 메모 이체는 1건(5번) [fact op=count src=E1 where="memo=운반비" value=1]', 'fact-text-differs');
+  blocks(store, '- 4번 이체 금액은 120,000원 [fact src=E1 key=id:2 field=amount value=120000]', 'fact-text-differs');
+});
+
+test('a unit on the line is the marker\'s and the evidence\'s', () => {
+  const priced = conversation([read('prices.csv', 'id,금액(천원),size\n1,96000,12 kB\n2,5000,3 MB\n'), run('ls -l a.pdf', '-rw-r--r--  1 u  staff  2048 Nov  3 10:00 a.pdf\n')], 'prices.csv a.pdf');
+  passes(priced, '- 1번 금액은 96,000천원 [fact src=E1 key=id:1 field=금액(천원) value=96000 unit=천원]');
+  passes(priced, '- 1번 크기는 12 kB [fact src=E1 key=id:1 field=size value=12 unit=kB]');
+  passes(priced, '- a.pdf는 2048 bytes [fact src=E2 key=name:a.pdf field=size value=2048]');
+  blocks(priced, '- 1번 금액은 96,000원 [fact src=E1 key=id:1 field=금액(천원) value=96000]', 'fact-unit');
+  blocks(priced, '- 1번 금액은 96,000천원 [fact src=E1 key=id:1 field=금액(천원) value=96000 unit=원]', 'fact-unit');
+  blocks(priced, '- 1번 크기는 12 MB [fact src=E1 key=id:1 field=size value=12]', 'fact-unit');
+  blocks(priced, '- a.pdf는 2048 KB [fact src=E2 key=name:a.pdf field=size value=2048]', 'fact-unit');
+  // Where the evidence states no unit, the marker's own must still be the one on the line.
+  const bare = conversation([read('transfers.csv', TRANSFERS)]);
+  blocks(bare, '- 2번 이체는 120,000달러 [fact src=E1 key=id:2 field=amount value=120000 unit=원]', 'fact-unit');
+  assert.deepEqual(rules(bare, '- 2번 이체는 120,000원 [fact src=E1 key=id:2 field=amount value=120000 unit=원]'), ['note:unit-unverified@1']);
+});
+
 test('typed, computed and self-written values are not evidence', () => {
   const store = conversation([
     run('printf "total=96000\\n"', 'total=96000\n'),
