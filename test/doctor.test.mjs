@@ -240,7 +240,7 @@ test('the budget holds at the longest session block, and every always-on byte is
   const sum = (kind) => m.items.filter((item) => item.kind === kind).reduce((total, item) => total + item.bytes, 0);
   assert.equal(sum('rules'), m.alwaysOn.rules);
   assert.equal(sum('description'), m.alwaysOn.descriptions);
-  assert.deepEqual(m.items.map((item) => item.path), ['rules/AGENTS.md', 'skills/lz/SKILL.md', 'skills/lz-bench/SKILL.md', 'skills/lz-research/SKILL.md', 'skills/ulw/SKILL.md']);
+  assert.deepEqual(m.items.map((item) => item.path), ['rules/AGENTS.md', 'skills/lz/SKILL.md', 'skills/lz-bench/SKILL.md', 'skills/lz-evidence/SKILL.md', 'skills/lz-research/SKILL.md', 'skills/ulw/SKILL.md']);
 });
 
 test('a tool call the guard allows and an idle stop carry no text; the stop nudge is short', () => {

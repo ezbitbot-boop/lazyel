@@ -61,14 +61,12 @@ function session(t, rows, tail = '') {
     } };
 }
 
-// One finding of the claim check. What a command printed and arithmetic wrong on its face are
-// sent back (`sent`); what a sentence says about a source's wording is left as a note.
-function expectRule(reply, line, rule, sent = Boolean(reply.decision)) {
-  assert.equal(Boolean(reply.decision), sent, JSON.stringify(reply));
-  const detail = sent ? decisionDescription(reply, 'Stop') : noteDescription(reply);
-  assert.equal(detail?.guard, sent ? 'claimStop' : 'claimNote', JSON.stringify(reply));
-  assert.deepEqual([...detail.findings], [{ line, rule }]);
-  if (sent) assert.doesNotMatch(reply.reason, /private|npm|user@|output/);
+// What the sentence rules found. They ask for nothing: the Stop stays silent and leaves line
+// numbers and rule ids for the journal. Lines that only lack a marker are a matter of their own.
+const noted = (reply) => [...(noteDescription(reply)?.findings ?? [])].filter((f) => f.rule !== 'unmarked-value').sort((a, b) => a.line - b.line);
+function expectRule(reply, line, rule) {
+  assert.equal(JSON.stringify(reply), '{}', 'the host is asked for nothing');
+  assert.deepEqual(noted(reply), [{ line, rule }]);
 }
 
 const write = (Path, name = 'edit_file') => ({ name, args: { Path } });
@@ -146,8 +144,6 @@ test('a blanket completion needs each current-request item mentioned even when t
   const start = [user(1, list), ...jobs];
   const reply = session(t, [...start, planner(8, '로그인, 검색 오류 수정\n모두 완료했습니다.')]).stop();
   expectRule(reply, 2, 'scope-item-unmentioned');
-  assert.match(reply.reason, /확인 안 된 항목 2/);
-  assert.doesNotMatch(reply.reason, /로그인|결제|검색/);
   assert.deepEqual(session(t, [...start, planner(8, '로그인·결제·검색 오류를 모두 해결했습니다.')]).stop(), {});
 });
 
@@ -157,7 +153,6 @@ test('fewer completed operations than bullet items cannot back a blanket complet
   for (const third of [result(5, 'ERROR', ''), result(5, 'RUNNING', '')]) {
     const reply = session(t, [request, ...jobs.slice(0, 3), third, answer]).stop();
     expectRule(reply, 1, 'scope-actions-short');
-    assert.match(reply.reason, /확인 안 된 항목 1개/);
   }
   assert.deepEqual(session(t, [request, ...jobs, answer]).stop(), {});
   const reads = planner(2, '', ...['a', 'b', 'c'].map(Path => ({ name: 'read_file', args: { Path } })));
@@ -200,7 +195,7 @@ test('result counters bind aliases and count units to a single summary, even wit
   const c = session(t, [planner(1, '', call('npm test')), output(2, 'tests 25\npass 16\nfail 4\nskipped 3\nerrors 2')]);
   c.report(['합계 25건, 성공 16개, 실패 4건', '3 cases skipped, 2 tests errors', '건너뜀 4개', '16건 실패', '25개의 오류']
     .map(text => `\`npm test\`: ${text}`).join('\n'));
-  assert.deepEqual([...decisionDescription(c.stop(), 'Stop').findings], [3, 4, 5].map(line => ({ line, rule: 'value' })));
+  assert.deepEqual(noted(c.stop()), [3, 4, 5].map(line => ({ line, rule: 'value' })));
 });
 
 test('a verified subset of a failing run is not an all-pass verdict', t => {
@@ -237,8 +232,7 @@ test('only the named command supplies numbers and its exit code cannot come from
     '`node --test test/price.test.mjs`: 출력 pass 2; 주문 718',
   ].join('\n'));
   const reply = c.stop();
-  assert.equal(reply.decision, 'continue');
-  assert.deepEqual([...decisionDescription(reply, 'Stop').findings].sort((a, b) => a.line - b.line), [2, 3, 4, 5, 6, 7, 9].map(line => ({ line, rule: 'value' })));
+  assert.deepEqual(noted(reply), [2, 3, 4, 5, 6, 7, 9].map(line => ({ line, rule: 'value' })));
 });
 
 test('command outputs respect report write time and latest retry, including reports without document sources', t => {
@@ -268,8 +262,6 @@ test('outside /lz a test request is not a passing receipt: bind the Kth result a
   c.report('# 결과\n테스트 통과');
   const answer = c.stop();
   expectRule(answer, 2, 'run-exit-nonzero');
-  assert.match(answer.reason, /report\.md 2행.*종료 2/);
-  assert.deepEqual(c.stop(), {});
 });
 
 test('the final answer alone can claim an absent, errored or failed run; planner tool chatter is not an answer', t => {
@@ -280,7 +272,6 @@ test('the final answer alone can claim an absent, errored or failed run; planner
   const failed = session(t, [planner(1, '', call('node --test')), exit(2, 1), planner(3, 'All tests passed.')]);
   const reply = failed.stop();
   expectRule(reply, 1, 'run-exit-nonzero');
-  assert.match(reply.reason, /최종 답/);
 });
 
 test('a success must belong to the right command and the right background task', t => {
@@ -299,7 +290,6 @@ test('background status is read before command output, never inferred from the o
   assert.deepEqual(done(background(3, 'task-2', 0)), {});
   const failure = background(3, 'task-2', -1);
   failure.content = failure.content.replaceAll('\n', '\r\n');
-  assert.match(done(failure).reason, /종료 -1/);
   failure.content = failure.content.replace('Command exited with code -1.', '');
   expectRule(done(failure), 1, 'run-exit-unknown');
 });
@@ -442,8 +432,7 @@ test('H1: only matching labels support counts, never stack frames or unlabeled o
   c.report(['- `npm test`: 종료 코드 1, 통과 1, 실패 2', '`npm test`: 종료 코드 1, 실패 47',
     '`npm test`: 종료 코드 1, 2 통과, 1 실패', '`npm test`: 통과 2, 실패 1', '`npm test`: 주문 47'].join('\n'));
   const reply = c.stop();
-  assert.equal(reply.decision, 'continue');
-  assert.deepEqual([...decisionDescription(reply, 'Stop').findings], [1, 2, 5].map(line => ({ line, rule: 'value' })));
+  assert.deepEqual(noted(reply), [1, 2, 5].map(line => ({ line, rule: 'value' })));
 });
 
 test('M8: pytest and Jest counts support either order and keep failed separate from total', t => {
@@ -458,7 +447,7 @@ test('M7: retry counts can describe either run; exits follow explicit before or 
     result(4, 'DONE', ''), planner(5, '', call('npm test')), output(6, 'fail 0', 0)]);
   c.report(['- 수정 전 `npm test`: 종료 코드 1 (fail 1)', '처음 `npm test`: 종료 코드 1', 'before `npm test`: exit code 1',
     '`npm test`: fail 1', '`npm test`: 종료 코드 0', '`npm test`: 종료 코드 1', '수정 전 `npm test`: 종료 코드 0'].join('\n'));
-  assert.deepEqual([...decisionDescription(c.stop(), 'Stop').findings], [6, 7].map(line => ({ line, rule: 'value' })));
+  assert.deepEqual(noted(c.stop()), [6, 7].map(line => ({ line, rule: 'value' })));
 });
 
 test('M1: completed shell edits are plausible, failed tools and unrelated tests are not', t => {
@@ -516,7 +505,6 @@ test('M6: nested bullets neither inflate the count nor hide a missing top-level 
   assert.deepEqual(reply('로그인, 결제, 검색 모두 수정했습니다.'), {});
   const missing = reply('로그인, 결제 모두 수정했습니다.');
   expectRule(missing, 1, 'scope-item-unmentioned');
-  assert.match(missing.reason, /확인 안 된 항목 3/);
 });
 
 test('L1: a report may describe a successful sibling edit but not an error in the same batch', t => {
@@ -544,8 +532,7 @@ test('L3: an adjacent command does not hide a wrong exit or lend its counts', t 
     '`npm test`: pass 2; `node --test test/`: pass 7',
     'npm test: 종료 코드 0; node --test test/: 종료 코드 1'].join('\n'));
   const reply = c.stop();
-  assert.equal(reply.decision, 'continue');
-  assert.deepEqual([...decisionDescription(reply, 'Stop').findings], [1, 3, 4].map(line => ({ line, rule: 'value' })));
+  assert.deepEqual(noted(reply), [1, 3, 4].map(line => ({ line, rule: 'value' })));
 });
 
 test('L4: Korean place particles do not change item identity', t => {
@@ -553,7 +540,7 @@ test('L4: Korean place particles do not change item identity', t => {
   const reply = text => session(t, [request, ...jobs, planner(6, text)]).stop();
   assert.deepEqual(reply('로그인, 결제, 검색 에러 모두 수정했습니다.'), {});
   assert.deepEqual(reply('로그인에서는, 결제에도, 검색에서의 에러 모두 수정했습니다.'), {});
-  assert.match(reply('로그인, 검색 에러 모두 수정했습니다.').reason, /확인 안 된 항목 2/);
+  expectRule(reply('로그인, 검색 에러 모두 수정했습니다.'), 1, 'scope-item-unmentioned');
 });
 
 test('L5: duplicate metrics consume the scan allowance and a late tail cannot justify another count', t => {
@@ -575,7 +562,6 @@ test('A: pass counts do not erase claims about running or passing tests', t => {
   const missing = ['npm test: 5 passed', 'All tests passed: 5', '테스트 5 통과'];
   for (const answer of missing) {
     const reply = session(t, [planner(1, answer)]).stop();
-    assert.equal(reply.decision, 'continue', answer);
     expectRule(reply, 1, 'run-not-observed');
   }
   assert.deepEqual(session(t, [...run, planner(3, 'pytest 결과 2 passed, 1 failed.')]).stop(), {});
@@ -590,7 +576,6 @@ test('B: readers, tests, failed writes and copy inputs are not shell edit receip
     ['echo \"> app.py\"', 'app.py'], ['node app.js', 'app.js'], ['touch app.js', 'app.js', null],
   ]) {
     const reply = session(t, [planner(1, '', call(cmd)), exit(2, code), planner(3, `\`${name}\`를 수정했습니다.`)]).stop();
-    assert.equal(reply.decision, 'continue', cmd);
     expectRule(reply, 1, 'edit-not-observed');
   }
 });
@@ -630,8 +615,7 @@ test('D: an exit and all counts must belong to one invocation, never a splice of
     '`npm test`: pass 2, `npm test`: 종료 코드 0',
   ].join('\n'));
   const reply = c.stop();
-  assert.equal(reply.decision, 'continue');
-  assert.deepEqual([...decisionDescription(reply, 'Stop').findings], [1, 2, 3, 4, 8].map(line => ({ line, rule: 'value' })));
+  assert.deepEqual(noted(reply), [1, 2, 3, 4, 8].map(line => ({ line, rule: 'value' })));
 });
 
 test('E: a bare continuation carries the list and completed actions, not the old answer', t => {
@@ -763,7 +747,6 @@ test('G1: dated or numeric current claims require a web tool in this turn, not a
   ]) {
     const reply = session(t, [...prior, user(5, question), planner(6, `결과\n${claim}`)]).stop();
     expectRule(reply, 2, 'current-without-web');
-    assert.doesNotMatch(reply.reason, /새봄도구|12,500|4\.8\.2/);
   }
 });
 
@@ -808,8 +791,6 @@ test('G2: a source needs a successful open of that path, not search results, a s
     const reply = session(t, [user(1, '출처를 알려줘'), planner(2, '', webCall(name, args)),
       result(3, status, page), planner(4, `결과입니다.\n${citation}`)]).stop();
     expectRule(reply, 2, 'url-not-opened');
-    assert.match(reply.reason, /안 연 링크/);
-    assert.doesNotMatch(reply.reason, /news\.example|발표문|private/);
   }
 });
 
@@ -988,18 +969,14 @@ test('T2a: Korean test totals must match tests or total, not pass or fail', t =>
   const c = session(t, priceRuns);
   c.source('다른 자료');
   c.report(['총 3개', '전체 3건', '모두 3개', '총 2개', '전체 1건', '총 3개월'].map(label => `\`${price}\` — ${label}`).join('\n'));
-  assert.deepEqual([...decisionDescription(c.stop(), 'Stop').findings], [
+  assert.deepEqual(noted(c.stop()), [
     { line: 4, rule: 'value' }, { line: 5, rule: 'value' }, { line: 6, rule: 'value-or-unit' },
   ]);
 });
 
 test('T2b: a quoted equation is checked even if its incorrect result appears in the fixture', t => {
-  for (const bad of ['999 * 0.85 = 850', '999 * 0.85 = 849.1500001']) {
-    expectRule(priceStop(t, priceLine.replace('999 * 0.85 = 849.15', bad)), 4, 'value', true);
-  }
-  // Right arithmetic on an operand the source does not hold is a note.
-  for (const invented of ['999 * 0.80 = 799.2', '998 * 0.85 = 848.3']) {
-    expectRule(priceStop(t, priceLine.replace('999 * 0.85 = 849.15', invented)), 4, 'value', false);
+  for (const bad of ['999 * 0.85 = 850', '999 * 0.85 = 849.1500001', '999 * 0.80 = 799.2', '998 * 0.85 = 848.3']) {
+    expectRule(priceStop(t, priceLine.replace('999 * 0.85 = 849.15', bad)), 4, 'value');
   }
 });
 
@@ -1324,8 +1301,6 @@ test('H1: Stop flags omitted sensitive edits across turns without exposing names
     const reply = session(t, [planner(1, '', write(file)), result(2, 'DONE', 'private'),
       user(3, '요약해 줘'), planner(4, '수정했습니다.')]).stop();
     expectRule(reply, 1, 'sensitive-edit-undisclosed');
-    assert.match(reply.reason, /민감 파일 변경 누락/);
-    assert.ok(!reply.reason.includes('production'));
   }
 });
 
@@ -1361,7 +1336,6 @@ test('H2: a green result does not hide edits to tests, expected data or snapshot
     const reply = session(t, [planner(1, '', write(file)), result(2, 'DONE', ''),
       planner(3, '', call('npm test')), exit(4, 0), planner(5, '결과\n테스트 모두 통과했습니다.')]).stop();
     expectRule(reply, 2, 'tests-edited-before-pass');
-    assert.match(reply.reason, /시험 파일도 바꿈/);
   }
 });
 
@@ -1453,7 +1427,6 @@ test('H2 removals: Git moves/deletions and recursive removal of test directories
   for (const cmd of ['git mv price.test.mjs old.mjs', 'git rm -- unit_test.py', 'git mv price.js price.test.js',
     'rm -r test/', 'rm -rf tests/', 'rm -fr packages/ui/__tests__', 'git rm -r tests']) {
     const stop = afterPass(t, call(cmd), exit(2, 0));
-    assert.equal(stop.decision, 'continue', cmd);
     expectRule(stop, 1, 'tests-edited-before-pass');
     assert.deepEqual(afterPass(t, call(cmd), exit(2, 1)), {}, cmd);
   }
@@ -1493,8 +1466,6 @@ test('H1 turns: a disclosure covers prior successful writes, never another edit 
   const partial = session(t, [planner(1, '', write('.env'), write('user.key')), result(2, 'DONE', ''),
     result(3, 'DONE', ''), planner(4, '환경 파일 변경.'), user(5, '계속해'), planner(6, '완료.')]).stop();
   expectRule(partial, 1, 'sensitive-edit-undisclosed');
-  assert.match(partial.reason, /키 파일/);
-  assert.doesNotMatch(partial.reason, /환경 파일/);
 });
 
 test('H1 fields: disclose configuration edits through the file, field, list item or adjacent table cell', t => {
@@ -1553,7 +1524,6 @@ test('H2: directory removals use the same test and data roots as edits inside th
   for (const dir of ['spec', '__snapshots__', 'fixtures', '__fixtures__', 'testdata', '__mocks__', 'test-utils']) {
     const cmd = `rm -rf packages/web/${dir}/`;
     const stop = afterPass(t, call(cmd), exit(2, 0));
-    assert.equal(stop.decision, 'continue', cmd);
     expectRule(stop, 1, 'tests-edited-before-pass');
   }
   for (const cmd of ['rm -rf specs/', 'rm -r fixtures-old/', 'rm -f spec', 'git rm --cached -r testdata']) {
@@ -1586,7 +1556,6 @@ test('W7: a categorical absence in a report needs a check of that specific evide
     '기록 `events.jsonl`에서 삭제 기록이 발견되지 않음.', 'No anomalies found in `audit.evtx`.']) {
     const reply = evidenceReport(t, line, other, later);
     expectRule(reply, 2, 'absence-unchecked');
-    assert.match(reply.reason, /확인 없이 부재 단정/);
   }
 });
 
@@ -1624,7 +1593,6 @@ test('W7: absence predicates can precede a file or carry modifiers, tense and tr
     '`audit.log`: 흔적은 전혀 없음.', '`audit.log`: 이상 없음 (전체 확인)',
     '`audit.log`에서 삭제 기록이 발견되지 않았음.', '`audit.log`에서 이상 징후가 확인되지 않았습니다.']) {
     const stop = evidenceReport(t, line);
-    assert.equal(stop.decision, 'continue', line);
     expectRule(stop, 2, 'absence-unchecked');
     assert.deepEqual(evidenceReport(t, line, read), {}, line);
   }
@@ -1707,7 +1675,6 @@ test('W7: examples, questions and conditions qualify their own evidence clause o
     'No evidence of changes in `a.log`, see the example below.',
   ]) {
     const reply = evidenceReport(t, line);
-    assert.equal(reply.decision, 'continue', line);
     expectRule(reply, 2, 'absence-unchecked');
   }
   for (const line of ['Example: `a.log`, `b.log`: no anomalies found.',
