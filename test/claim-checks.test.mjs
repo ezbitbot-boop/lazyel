@@ -916,3 +916,10 @@ test('labels: a two-syllable noun that ends in a particle syllable is still a la
   assert.deepEqual(lines(check('통과 8건\n', log('경고 8건\n')).numbers), [1], 'another label does not back the figure');
   assert.deepEqual(lines(check('이는 8건이다.\n', log('이는 경고 8건이다.\n')).numbers), [1], 'a pronoun with its particle is no label');
 });
+
+test('GPT H1: a term that looks like a year is still a term of the equation', () => {
+  const doc = [{ name: 'D1.md', text: '수량 2개' }];
+  assert.deepEqual(lines(check('수량 2025 * 2 = 4050 [source:D1.md:1]', doc).numbers), [1]);
+  assert.deepEqual(lines(check('수량: 2025 * 2 = 4050', doc).numbers), [1]);
+  assert.deepEqual(check('연도 2026 - 1990 = 36', [{ name: 'D1.md', text: '설립 1990년, 기준 2026년' }]).numbers, []);
+});
