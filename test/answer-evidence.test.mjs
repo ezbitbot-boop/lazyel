@@ -455,3 +455,38 @@ test('pytest totals may be derived only from the same outcome summary', () => {
   assert.ok(review([run('pytest -q', '1 failed, 204 passed\n2 failed, 10 passed', 1)], claim).includes('value'));
   assert.ok(review([run('pytest -q', 'tests 210\n2 failed, 204 passed', 1)], claim).includes('value'));
 });
+
+test('SQLite column mode keeps group names, dates and metric aliases in distinct columns', () => {
+  const output = `  region    n  amount      first_seen            last_seen
+----------  -  ------  -------------------  -------------------
+North Yard  2    1390  2026-07-21 09:31:00  2026-08-01 18:00:00
+South       1     773  2026-10-17 10:16:00  2026-10-17 10:16:00`;
+  const calls = [run('sqlite3 -header -column store.db \"SELECT region, COUNT(*) AS n, SUM(cost) AS amount, MIN(happened) AS first_seen, MAX(happened) AS last_seen FROM events GROUP BY region;\"', output)];
+  for (const [text, before, after] of [
+    ['North Yard 합계는 1,390원입니다.', '1,390', '773'],
+    ['그룹 North Yard는 2건입니다.', '2건', '1건'],
+    ['North Yard의 최초 시각은 2026-07-21 09:31입니다.', '09:31', '18:00'],
+    ['North Yard 최댓 시각은 2026-08-01 18:00:00입니다.', '08-01 18:00', '07-21 09:31'],
+    ['North Yard는 2건이고 합계는 1,390원입니다.', '1,390', '773'],
+    ['South 합계 773원, North Yard 합계 1,390원.', '773', '1,390'],
+  ]) {
+    assert.deepEqual(review(calls, text), [], text);
+    const bad = text.replace(before, after);
+    assert.ok(review(calls, bad).some(rule => /^sql-/.test(rule)), bad);
+  }
+  assert.ok(review(calls, 'North Yard 합계 1,390원, 추가 비용 419원.').length);
+  const groups = [run('sqlite3 -header -column store.db \"select team,count(*) as n,sum(cost) as amount from events group by team;\"',
+    'team  n  amount\n----  -  ------\n가나  1    1000\n모래  2    2800')];
+  assert.deepEqual(review(groups, '모래 합계는 2,800원입니다.'), []);
+  assert.ok(review(groups, '모래 합계는 1,000원입니다.').includes('sql-aggregate'));
+});
+
+test('a one-row SQLite column summary establishes the units of a count and money total separately', () => {
+  const calls = [run('sqlite3 -header -column payments.db \"SELECT count(*) AS n, sum(amount) AS total FROM payments;\"',
+    ' n    total\n---  -------\n127  4210320')];
+  for (const good of ['payments 합계는 4,210,320원입니다.', 'payments 총 127건, 합계 4,210,320원입니다.']) {
+    assert.deepEqual(review(calls, good), [], good);
+    assert.ok(review(calls, good.replace('4,210,320', '127')).includes('sql-aggregate'));
+  }
+  assert.ok(review(calls, 'payments 합계는 4,210,320명입니다.').length);
+});
