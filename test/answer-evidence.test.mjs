@@ -270,3 +270,19 @@ test('literal message numbers describe the message, not the number of search hit
     assert.ok(review(calls, bad, '납품 검색').length, bad);
   }
 });
+
+test('message dates, meridiems and authors agree on one record regardless of word order', () => {
+  for (const [name, source, stamp, wrong] of [
+    ['chat.txt', '[7/21/26, 9:31 AM] Mira: pickup at gate', '9:31 AM on Jul 21, 2026', '9:31 AM on July 22, 2026'],
+    ['chat.csv', 'date,name,body\n2026-02-17 10:36,Mira,pickup at gate', '10:36 AM', '10:36 PM'],
+    ['chat.jsonl', '{"date":"2026-10-16T13:04:00","sender":"Mira","body":"pickup at gate"}', '1:04 PM', '1:04 AM'],
+    ['chat.txt', '[Mira] [오후 12:35] pickup at gate', '12:35', '12:35 AM'],
+    ['chat.txt', '[12/3/26, 12:01 AM] Mira: pickup at gate', '00:01 on December 3, 2026', '12:01 PM on Dec 3, 2026'],
+  ]) {
+    const calls = [read(name, source)];
+    for (const make of [s => `At ${s}, Mira said “pickup at gate”.`, s => `Mira said “pickup at gate” at ${s}.`]) {
+      assert.deepEqual(review(calls, make(stamp)), [], make(stamp));
+      assert.ok(review(calls, make(wrong)).includes('message-record'), make(wrong));
+    }
+  }
+});
