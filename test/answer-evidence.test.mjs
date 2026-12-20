@@ -1473,3 +1473,14 @@ test('a sentence citing an extra case variant in a read export does not end the 
   assert.ok(check(lines.slice(0, 3)).includes('search-result-missing'));
   assert.ok(check(lines.map(s => s.replace('Remy Stone', 'Ivan Shaw'))).includes('message-record'));
 });
+
+test('none of the rooms and 전체 대화 내보내기 require every listed export', () => {
+  for (const [term, claim, request] of [
+    ['refund', 'None of the three rooms mention the refund.', 'Check the three chat exports for refund.'],
+    ['삭제', "전체 대화 내보내기를 확인한 결과 '삭제' 언급은 없습니다.", '세 개 대화 파일에 삭제 언급이 있는지 확인해 줘.'],
+  ]) {
+    const calls = [run('ls', 'a.log b.txt c.csv'), run(`grep -n ${term} a.log`, '', 1)];
+    assert.ok(review(calls, claim, request).includes('search-incomplete'), claim);
+    assert.deepEqual(review([...calls, run(`grep -n ${term} b.txt c.csv`, '', 1)], claim, request), []);
+  }
+});
