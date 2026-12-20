@@ -19,7 +19,7 @@ const seed = 1221;
 const string = { type: 'string' };
 const { values: opts } = parseArgs({ options: {
   out: string, previous: string, 'records-home': string, private: string, addons: string, 'fixtures-only': { type: 'boolean' },
-  prose: { type: 'boolean' },
+  prose: { type: 'boolean' }, variants: { type: 'boolean' },
 } });
 const read = file => JSON.parse(readFileSync(file, 'utf8'));
 const save = (file, value) => writeFileSync(file, JSON.stringify(value) + '\n', { mode: 0o600, flag: 'wx' });
@@ -87,7 +87,10 @@ function detected(good, bad) {
   });
 }
 
-const tracks = opts.prose ? [(await import('../test/fixtures/corpus/prose.mjs')).prose] : [results, general, forensic, database, integrity];
+if (opts.prose && opts.variants) throw new Error('Select one corpus track');
+const tracks = opts.variants ? [(await import('../test/fixtures/corpus/variants.mjs')).variants]
+  : opts.prose ? [(await import('../test/fixtures/corpus/prose.mjs')).prose]
+  : [results, general, forensic, database, integrity];
 const fixtures = tracks.flatMap(generate => [...generate(seed)]);
 const digest = sha256(JSON.stringify(fixtures));
 const ids = new Set();
