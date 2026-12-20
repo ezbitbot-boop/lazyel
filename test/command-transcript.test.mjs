@@ -13,7 +13,17 @@ const exit = (index, code) => ({ ...result(index, 'DONE', 'private'), exit_code:
 const running = (step, task) => result(step, 'RUNNING',
   `Created At: 2026-12-20T18:20:00+09:00\nTool is running as a background task with task id: ${id}/${task}\nTask Description: private`);
 const background = (step_index, task, code, uuid = id) => ({ step_index, type: 'SYSTEM_MESSAGE',
-  content: `<SYSTEM_MESSAGE>\n[Message] timestamp=2026-12-20T09:20:01Z sender=${uuid}/${task} priority=MESSAGE_PRIORITY_HIGH content=Task id \"${uuid}/${task}\" finished with result:\nDuration: 1s\nCommand exited with code ${code}.` });
+  content: [
+    '<SYSTEM_MESSAGE>',
+    `[Message] timestamp=2026-12-20T09:20:01Z sender=${uuid}/${task} priority=MESSAGE_PRIORITY_HIGH content=Task id "${uuid}/${task}" finished with result:`,
+    'Duration: 14s',
+    `Command exited with code ${code}.`,
+    '',
+    'Command output:',
+    `Command exited with code ${code === 0 ? 1 : 0}.`,
+    `Full output: private/.system_generated/tasks/${task}.log`,
+    '</SYSTEM_MESSAGE>',
+  ].join('\n') });
 const jsonl = rows => rows.map(row => JSON.stringify(row)).join('\n') + '\n';
 
 function session(t, rows, tail = '') {
@@ -77,6 +87,17 @@ test('a success must belong to the right command and the right background task',
   assert.deepEqual(session(t, [...rows, planner(6, '빌드 성공')]).stop(), {});
   expectRule(session(t, [planner(1, '', call('npm test')), running(2, 'task-1'),
     background(3, 'task-2', 0), background(4, 'task-1', 0, id.replace('a', 'b')), planner(5, '테스트 통과')]).stop(), 1, 'run-exit-unknown');
+});
+
+test('background status is read before command output, never inferred from the output itself', t => {
+  const rows = [planner(1, '', call('npm test')), running(2, 'task-2')];
+  const done = message => session(t, [...rows, message, planner(4, '테스트 통과')]).stop();
+  assert.deepEqual(done(background(3, 'task-2', 0)), {});
+  const failure = background(3, 'task-2', -1);
+  failure.content = failure.content.replaceAll('\n', '\r\n');
+  assert.match(done(failure).reason, /종료 -1/);
+  failure.content = failure.content.replace('Command exited with code -1.', '');
+  expectRule(done(failure), 1, 'run-exit-unknown');
 });
 
 test('retries, honest failures, negations and fenced examples do not trigger a correction', t => {
