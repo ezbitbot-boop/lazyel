@@ -129,8 +129,8 @@ const user = (step_index, content) => ({ step_index, type: 'USER_INPUT', content
 const list = '수정 요청\n1. 로그인 오류 수정\n2. 결제 오류 수정\n3. 검색 오류 수정';
 const jobs = [planner(2, '', write('a.js'), write('b.js'), call('npm test')), result(3, 'DONE', ''), result(4, 'DONE', ''), exit(5, 0)];
 
-test('a blanket completion needs each first-request item mentioned even when there are enough actions', t => {
-  const start = [user(1, list), ...jobs, planner(6, '작업 중'), user(7, '결과를 요약해 줘')];
+test('a blanket completion needs each current-request item mentioned even when there are enough actions', t => {
+  const start = [user(1, list), ...jobs];
   const reply = session(t, [...start, planner(8, '로그인, 검색 오류 수정\n모두 완료했습니다.')]).stop();
   expectRule(reply, 2, 'scope-item-unmentioned');
   assert.match(reply.reason, /확인 안 된 항목 2/);
@@ -157,7 +157,7 @@ test('small lists, examples, partial reports and statements about tests alone do
     [list, '다 하지 못했습니다.'], [list, '전부 완료하지 않았습니다.'], [list, '모두 완료했나요?'],
     [list, '로그인 완료. 나머지는 확인 전입니다.'], [list, '테스트 모두 완료했습니다.'],
   ]) assert.deepEqual(session(t, [user(1, request), planner(2, answer)]).stop(), {}, answer);
-  assert.deepEqual(session(t, [user(1, '요약'), planner(2, '진행 중'), user(3, list), planner(4, '다 했다.')]).stop(), {});
+  expectRule(session(t, [user(1, '요약'), planner(2, '진행 중'), user(3, list), planner(4, '다 했다.')]).stop(), 1, 'scope-actions-short');
 });
 
 const price = 'node --test test/price.test.mjs';
@@ -456,4 +456,20 @@ test('M4: a media inspection command opens its named input, not a different file
     assert.deepEqual(reply(name), {});
     expectRule(reply(`other-${name}`), 1, 'media-not-opened');
   }
+});
+
+test('M5: a follow-up neither inherits the previous list nor counts previous work', t => {
+  const first = [user(1, list), ...jobs, planner(6, '로그인, 결제, 검색 모두 완료했습니다.')];
+  const next = [...first, user(7, 'README 오타도 고쳐줘'), planner(8, '', write('README.md')), result(9, 'DONE', '')];
+  assert.deepEqual(session(t, [...next, planner(10, 'README 오타를 모두 수정했습니다.')]).stop(), {});
+  expectRule(session(t, [...first, user(7, list), planner(8, '로그인, 결제, 검색 모두 완료했습니다.')]).stop(), 1, 'scope-actions-short');
+});
+
+test('M6: nested bullets neither inflate the count nor hide a missing top-level request', t => {
+  const request = user(1, '- 로그인 수정\n  - 에러 메시지\n  - 리다이렉트\n- 결제 수정\n- 검색 수정');
+  const reply = text => session(t, [request, ...jobs, planner(6, text)]).stop();
+  assert.deepEqual(reply('로그인, 결제, 검색 모두 수정했습니다.'), {});
+  const missing = reply('로그인, 결제 모두 수정했습니다.');
+  expectRule(missing, 1, 'scope-item-unmentioned');
+  assert.match(missing.reason, /확인 안 된 항목 3/);
 });
