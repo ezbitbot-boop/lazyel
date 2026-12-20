@@ -132,7 +132,7 @@ test('asks aggregates claim rule IDs across Stops without storing paths or quota
   const AbsolutePath = join(box.workspace, 'D1.md');
   const TargetFile = join(box.workspace, 'private-report.md');
   writeFileSync(AbsolutePath, '담당자: 루모별\n정오에 운송 접수를 마감한다.');
-  const CodeContent = '\n'.repeat(25) + "[D1] '자정에 운송 접수를 마감한다.'\n[D1] 담당자: 모루달";
+  const CodeContent = '\n'.repeat(25) + "[D1] '자정에 운송 접수를 마감한다.'라고 했다.\n[D1] 담당자: 모루달";
   for (const id of ['one', 'two']) {
     assert.equal(hook(id, { name: 'view_file', args: { AbsolutePath } }).decision, 'allow');
     assert.equal(hook(id, { name: 'write_to_file', args: { TargetFile, CodeContent } }).decision, 'allow');
