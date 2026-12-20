@@ -6,7 +6,7 @@ import { decisionDescription, handle, noteConversation } from '../lib/hooks.mjs'
 import { commandTranscript } from '../lib/command-transcript.mjs';
 import { commandNumbers, recordOutput } from '../lib/guards/transcript-output.mjs';
 import { claimReason, REPORT_FILE, stopFindings } from '../lib/claim-report.mjs';
-import { compileClaimRules } from '../lib/guards/claim-checks.mjs';
+import { ClaimBudgetError, compileClaimRules } from '../lib/guards/claim-checks.mjs';
 import { NEON, sandbox } from '../fixtures/kit.mjs';
 
 const id = 'ca98b432-642b-4fc3-a07b-04d594764e2a';
@@ -1159,4 +1159,13 @@ test('scope: an item named by a noun that ends in a particle syllable is found w
   const done = answer => session(t, [user(1, request), ...jobs, planner(6, answer)]).stop();
   assert.deepEqual(done('평가를 추가했고 통과를 확인했으며 차이를 수정했습니다. 모두 완료했습니다.'), {});
   expectRule(done('평가를 추가했고 통과를 확인했습니다. 모두 완료했습니다.'), 1, 'scope-item-unmentioned');
+});
+
+test('Stop budget: a final answer that was not read through in time yields no partial findings', t => {
+  const rules = compileClaimRules({ testCommands: ['npm test'], runClaims: ['테스트 통과'] });
+  const c = session(t, [user(1, nodeQuestion), planner(2, `${nodeAnswer}\n테스트 통과`)]);
+  const transcript = commandTranscript(c.home, id, rules, Infinity, '/ws', REPORT_FILE);
+  const stop = deadline => stopFindings({ rows: [], read: () => null, rules, transcript, deadline });
+  assert.deepEqual(stop(Infinity).flatMap(r => r.findings.map(f => f.rule)), ['current-without-web', 'run-not-observed']);
+  assert.throws(() => stop(Date.now() - 1), ClaimBudgetError);
 });
