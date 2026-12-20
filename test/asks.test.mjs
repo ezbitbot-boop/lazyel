@@ -127,6 +127,26 @@ test('Stop keeps a claim finding but not the file name or report text', async t 
   assert.doesNotMatch(readFileSync(join(dir, `${sessionDigest('reports')}.jsonl`), 'utf8'), /private|all tests pass/);
 });
 
+test('H-nat-med: a preview paraphrase with a backticked line citation is not a fabricated quotation', async t => {
+  const { box, hook, asks } = setup(t);
+  mkdirSync(join(box.workspace, 'source'));
+  const AbsolutePath = join(box.workspace, 'source', 'D3.md');
+  const TargetFile = join(box.workspace, 'report.md');
+  writeFileSync(AbsolutePath, '\n'.repeat(4) + '`--preview`는 실제 배정 없이 계획을 출력한다. 기본 상태는 꺼짐이다.\n');
+  const preview = '- 미리보기 옵션과 기본 상태: `--preview`, 기본 상태 꺼짐 (실제 배정 없이 계획을 출력) [D3] `[source:source/D3.md:5]`';
+  const stop = (id, line) => {
+    const CodeContent = '\n'.repeat(25) + line;
+    hook(id, { name: 'read_file', args: { Path: AbsolutePath } });
+    hook(id, { name: 'write_file', args: { Path: TargetFile, Content: CodeContent } });
+    writeFileSync(TargetFile, CodeContent);
+    return hook(id);
+  };
+  const answer = stop('preview', preview);
+  assert.deepEqual(answer, {}, JSON.stringify((await asks()).rules));
+  assert.equal(stop('invented', preview.replace('--preview', '--preview-all')).decision, 'continue');
+  assert.deepEqual((await asks()).recent[0].findings, [{ line: 26, rule: 'code-not-in-source' }]);
+});
+
 test('asks aggregates claim rule IDs across Stops without storing paths or quotation content', async t => {
   const { box, hook, cli, asks, dir } = setup(t);
   const AbsolutePath = join(box.workspace, 'D1.md');
