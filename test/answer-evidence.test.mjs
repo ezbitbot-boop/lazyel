@@ -396,3 +396,12 @@ test('direct quotations are checked in chat and reports even without a source ta
     }
   }
 });
+
+test('count suffix particles and thousands separators do not detach a named test summary', () => {
+  const calls = [run('npm test', 'tests 3722\npass 3708\nfail 14', 1)];
+  const good = '`npm test` 결과 전체 3,722건 중 3,708건이 통과했고 14건이 실패했습니다.';
+  assert.deepEqual(review(calls, good), []);
+  for (const bad of [good.replace('14건', '15건'), good.replace('3,708건', '3,722건')]) {
+    assert.ok(review(calls, bad).length, bad);
+  }
+});
