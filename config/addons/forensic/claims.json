@@ -1,0 +1,5 @@
+{
+  "version": 1,
+  "evidenceChecks": ["forensic"],
+  "note": "Compare reported fields with observed extraction results only. This does not verify authenticity or perform an extraction."
+}

@@ -1,0 +1,7 @@
+{
+  "contract": 1,
+  "id": "forensic",
+  "version": "1.0.0",
+  "provides": ["forensic.observations"],
+  "claimRules": "./claims.json"
+}

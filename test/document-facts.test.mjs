@@ -1,0 +1,82 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { documentFindings } from '../lib/guards/document-facts.mjs';
+
+function check(text, lines, bad, supported) {
+  const options = { lines, sources: [{ name: 'notes.md', text }] };
+  const { findings, supported: proven } = documentFindings(options);
+  assert.deepEqual(findings.map(f => f.line), bad);
+  for (const { line, kind } of findings) {
+    assert.match(kind, /^[a-z]+(?:-[a-z]+)+$/);
+    assert.deepEqual(findings.find(f => f.line === line), { line, kind, rule: kind });
+  }
+  assert.deepEqual([...proven], supported);
+}
+
+test('column order is local to each table; sums and rates have named operands', () => {
+  check(`| 지점 | 발송 | 반송 |
+| :--- | ---: | ---: |
+| 북부 | 40건 | 3건 |
+| 남부 | 30건 | 9건 |`, [
+    '| 지점 | 반송 | 발송 |', '|---|---|---|', '| 북부 | 3건 | 40건 |', '| 남부 | 30건 | 9건 |',
+    '', '발송 합계는 70건', '반송 합계: 70건', '북부 반송률(발송 대비) 7.5%',
+    '북부 반송은 9건', '남부 발송 30건, 지연 5건', '서부 발송 50건',
+  ], [4, 7, 9], [3, 6, 8]);
+});
+
+test('bilingual controls compare the named setting, condition, status and restricted group', () => {
+  check(`공개 공유: 비활성화
+감사 로깅: 활성화
+검토 상태: 완료
+접근 검토: 직원만
+종이 영수증은 필수입니다.
+승인 후 철회 가능`, [
+    'Public sharing: enabled', 'Audit logs enabled', 'Review status pending',
+    'Access review: guests only', 'A printed receipt is optional.', 'Withdrawal before approval is allowed.',
+    'Withdrawal after approval is allowed.', 'Public sharing is not enabled.', 'Is a printed receipt optional?',
+  ], [1, 3, 4, 5, 6], []);
+});
+
+test('periods bind to a specific class and convert to equivalent time units', () => {
+  check(`급행 접수 처리: 48시간, 표준 접수: 2주
+로그 보존: 3주
+아카이브 보존: 8주`, [
+    'Expedited application processing: 2 days', 'Standard application processing: 48 hours',
+    'Log retention is 21 days.', 'Archive retention: 21 days.', 'Log retention: 21 days; 8 reports',
+    'Storage retention: 15 days.',
+  ], [2, 4], [1, 3]);
+});
+
+test('an overnight interval and a UTC date change use the same revised start', () => {
+  check(`# 상담 시간 (UTC+02:00)
+Original: 2031-04-12 22:45
+Revised: 2031-04-15 00:15–01:45
+Deadline: 2031-04-12 22:45`, [
+    '새 일정: 4월 12일', '변경 후 시작 2031-04-14 22:15 UTC', '변경 후 시작 2031-04-15 22:15 UTC',
+    '마감 2031-04-12 22:45', 'Revised duration: 1.5 hours', 'Original: 2031-04-12 22:45',
+    '새 일정: 4월 15일, 3회',
+  ], [1, 3], [2, 4, 5, 6]);
+  check('Updated: 2031-05-04 23:30–00:10', ['Updated duration: 40 minutes', 'Updated duration: 50 minutes', 'Updated: 23:30 UTC'], [2], [1]);
+});
+
+test('estimate proofs require all operands and never join two sections', () => {
+  const estimate = `수량: 4개
+단가: 45,000원
+할인율: 20%
+배송비: 3,200원 별도
+중량: 2654 g`;
+  check(estimate, [
+    '할인 전 단가 4.5만원', '할인 전 단가 45만원', '할인 전 합계 4 × 45000 = 180000원',
+    '할인 후 합계 180000 × 0.8 = 144000원', '할인 후 합계 160000 × 0.9 = 144000원',
+    '배송비 포함 총액 147,200원', '배송비 포함 총액 144,000원', '무게 약 2.7 kg',
+    '단가 4.5만원, 세금 400원', '할인 후 합계 180000 × 0.8 = 144000원, 수수료 20원',
+  ], [2, 5, 7], [1, 3, 4, 6, 8]);
+  check('단가 45,000원\n# 별도 주문\n수량 4개', ['할인 전 합계 180000원'], [], []);
+});
+
+test('disagreement and an exhausted shared deadline provide no evidence either way', () => {
+  check('Audit logs enabled\nAudit logs disabled\nLog retention: 7 days\nLog retention: 3 days',
+    ['Audit logs enabled', 'Log retention: 14 days'], [], []);
+  const opts = { lines: ['단가: 40원', '단가: 50원'], sources: [{ name: 'a', text: '단가 40원' }], deadline: 0 };
+  assert.deepEqual(documentFindings(opts), { findings: [], supported: new Set() });
+});
