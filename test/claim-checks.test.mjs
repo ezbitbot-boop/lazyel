@@ -942,3 +942,17 @@ test('GPT M1: two amounts of money multiplied are not money, whatever else the p
   assert.deepEqual(flagged('425 * 2 * 3 = 2550원', '단가 425원, 수량 2개, 기간 3개월'), []);
   assert.deepEqual(flagged('7 * 2 + 3 * 2 = 20원', '금액 7원, 수수료 3원, 수량 2개'), []);
 });
+
+test('GPT M2: a label kept whole for its particle syllable does not back another subject\'s figure', () => {
+  const source = text => [{ name: 'D1.md', text }];
+  assert.deepEqual(lines(check('부산 통과 8건 [source:D1.md:1]', source('서울 통과 8건')).numbers), [1]);
+  assert.deepEqual(lines(check('배포 통과 8건', source('시험 통과 8건')).numbers), [1]);
+  for (const [report, text] of [['통과 8건', '서울 통과 8건'], ['서울 통과 8건', '통과 8건'], ['서울 통과 8건', '서울 통과 8건'],
+    ['통과 8건', '통과 8건']]) assert.deepEqual(check(report, source(text)).numbers, [], `${report} <- ${text}`);
+});
+
+test('GPT M2: the same holds when the weak label carries a particle', () => {
+  const source = text => [{ name: 'D1.md', text }];
+  assert.deepEqual(lines(check('부산 통과는 8건', source('서울 통과는 8건')).numbers), [1]);
+  assert.deepEqual(check('서울 통과는 8건', source('서울 통과 8건')).numbers, []);
+});
