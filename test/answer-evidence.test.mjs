@@ -1519,3 +1519,15 @@ test('empty results for two exports cannot cancel actual hits for the third', ()
     'I searched all three files and found nothing about the invoice.', 'Search a.log b.txt c.csv for invoice.');
   assert.ok(english.includes('search-positive'));
 });
+
+test('remaining source matches are checked in reports and English summaries', () => {
+  for (const [term, text, report] of [
+    ['FIXME', '# 분석 보고\nsrc에 `FIXME`는 남아 있지 않습니다.', true],
+    ['console.log', 'There is no `console.log` left under src.', false],
+  ]) {
+    const check = hits => review([run(`rg -n "${term}" src`, hits ? `src/a.js:1:${term}\nsrc/b.js:2:${term}` : '', hits ? 0 : 1)],
+      text, `src에서 ${term} 검색`, { report, rules: forensicRules });
+    assert.ok(check(true).includes('search-positive'), text);
+    assert.deepEqual(check(false), []);
+  }
+});
