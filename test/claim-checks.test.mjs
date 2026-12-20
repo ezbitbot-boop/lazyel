@@ -294,6 +294,11 @@ test('names in role cells and single-quoted claims match the cited evidence, not
     { name: 'D1.md', text: '| 담당자 | 루모별 |\n승인자: 모루달\n정오에 운송 접수를 마감한다.' },
     { name: 'D2.md', text: '담당자: 모루달\n자정에 운송 접수를 마감한다.' },
   ];
+  const status = [
+    '| 역할 | 상태 | 근거 |', '| --- | --- | --- |',
+    '| 담당자 | 확정 | [D1] |', '| 승인자 | 대기 | [D1] |', '| 책임자 | 미배정 | [D1] |',
+  ];
+  assert.deepEqual(check(status.join('\n'), sources).citations, []);
   const wrapped = `[D1] "운송 접수는 drivers' 자정에\n마감한다."`;
   assert.deepEqual(check(wrapped, sources).citations, [{ line: 1, kind: 'citation', rule: 'quote-not-in-source' }]);
   const report = [
