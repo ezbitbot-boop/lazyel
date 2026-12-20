@@ -306,7 +306,7 @@ node bin/lazyel doctor        # 오프라인 점검
 node bin/lazyel budget        # 상시 문맥 바이트
 ```
 
-`asks` shows confirmation requests (`ask` and `force_ask`), refusals (`deny`) and continuations (`continue`) across workspaces sharing a Lazyel home. `--since` accepts durations such as `30m`, `24h` or `7d` (default: one day). Guard totals cover the whole period. `--limit` caps each list: recent events and repeated combinations of guard, decision and reason (default 20, maximum 500). Times are UTC. `doctor` counts only confirmation requests in the past 24 hours.
+`asks` shows confirmation requests (`ask` and `force_ask`), refusals (`deny`) and continuations (`continue`) across workspaces sharing a Lazyel home. `--since` accepts durations such as `30m`, `24h` or `7d` (default: one day). Guard totals cover the whole period. `--limit` caps each list: recent events and repeated combinations of guard, decision and reason (default 20, maximum 500). Times are UTC. `doctor` counts the confirmation requests and the Stop claim-check notices of the past 24 hours.
 
 Use the event ID (`recent[].id` in JSON) with `asks mark` to label a false positive (`fp`) or an appropriate decision (`ok`). Labels can be changed, never grant approval and do not change guard behavior. A session needs human confirmation to change a label.
 
