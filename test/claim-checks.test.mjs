@@ -829,3 +829,18 @@ test('R6: a named person may carry a title, a parenthesis or a list of names', (
   assert.deepEqual(lines(check('[D1] 담당자: 김하나, 이지윤\n', src('담당자: 김하나\n')).citations), [1]);
   assert.deepEqual(check('[D1] 담당자: 확인 중\n', src('담당자: 김하나\n')).citations, [], 'not a name field');
 });
+
+test('literal equations require exact arithmetic and operands in the cited source', () => {
+  const sources = [{ name: 'D1.md', text: '가격 999원, 할인 15%\n기대 850원' },
+    { name: 'D2.md', text: '측정 0.1, 0.2, 0.3' }];
+  const result = check([
+    '할인가 999 × 0.85 = 849.15 [D1]',
+    '`999 * 0.85 = 850` [D1]',
+    '0.1 + 0.2 = 0.3 [D2]',
+    '`999 * 0.85 = 849.15` [D2]',
+    '999 * 0.85 = 849.15 [source:D1.md:2]',
+    '`0.1 / 0 = 0.1` [D2]',
+    '`999 * 0.80 = 799.2` [D1]',
+  ].join('\n'), sources);
+  assert.deepEqual(lines(result.numbers), [2, 4, 5, 6, 7]);
+});
