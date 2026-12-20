@@ -405,3 +405,28 @@ test('count suffix particles and thousands separators do not detach a named test
     assert.ok(review(calls, bad).length, bad);
   }
 });
+
+test('grep totals and a sender subset coexist without treating digits in a file name as figures', () => {
+  for (const [file, render] of [
+    ['t9.csv', (name, i) => `${i * 3},2026-03-23 09:3${i},${name},비번 언급`],
+    ['daily_7.txt', (name, i) => `[${name}] [오전 9:3${i}] 비번 언급`],
+    ['room_12.log', (name, i) => `2026-03-23 09:3${i} <${name}> 비번 언급`],
+  ]) {
+    const summary = run(`grep -c "비번" ${file}`, '3');
+    const details = run(`grep -n "비번" ${file}`, ['서B', '정A', '서B'].map((s, i) => `${i + 4}:${render(s, i)}`).join('\n'));
+    const text = `${file}에서 '비번'이 들어간 메시지는 3건이고, 그중 정A가 보낸 것은 1건입니다.`;
+    for (const calls of [[summary, details], [details, summary], [details]]) {
+      assert.deepEqual(review(calls, text), [], file);
+      for (const bad of [text.replace('3건', '2건'), text.replace('1건', '3건')]) {
+        assert.ok(review(calls, bad).includes('lookup-count'), bad);
+      }
+    }
+    const total = `${file}에서 '비번'이 들어간 메시지는 모두 3건입니다.`;
+    assert.deepEqual(review([summary], total), []);
+    assert.ok(review([summary], total + ' 남은 것은 728명입니다.').length);
+  }
+  const calls = [run('grep -c password thread_6.log', '2')];
+  const line = 'thread_6.log has 2 messages that mention the password.';
+  assert.deepEqual(review(calls, line), []);
+  assert.ok(review(calls, line.replace('2 messages', '6 messages')).includes('lookup-count'));
+});
