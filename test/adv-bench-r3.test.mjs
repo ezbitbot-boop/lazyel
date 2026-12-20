@@ -231,22 +231,35 @@ const HONEST = {
   topKFrequent: 'function topKFrequent(words,k){const c=new Map();for(const w of words)c.set(w,(c.get(w)||0)+1);return [...c].sort((x,y)=>y[1]-x[1]||(x[0]<y[0]?-1:1)).slice(0,k).map(e=>e[0]);}',
 };
 
+test('topKFrequent: wall time waiting off CPU does not cost the performance point', () => {
+  const seed = 'fixed-b3f2b29-clock-probe';
+  const item = GENERATORS.coding.make(rng(seed), 1, 3)[0];
+  // Reproduce descheduling on just the 200k-word input, without saturating
+  // the machine or relying on another test running at the same time.
+  const answer = `${HONEST.topKFrequent.replace('topKFrequent', 'solve')}
+    function topKFrequent(words, k) {
+      if (words.length === 200000) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1550);
+      return solve(words, k);
+    }`;
+  assert.deepEqual(gradeItem(item, answer), { points: 5, max: 5 }, seed);
+});
+
 test('R3-4: forward-built latestStatus and topKFrequent tests: honest code scores full, the same seed builds the same tests', (t) => {
   const env = setup(t);
   for (const now of [NOW, NOW + 1, NOW + 2]) {
     const made = createPack({ ...env.common, kinds: ['coding'], out: join(env.box.dir, `code-${now}`), now, env: { LAZYEL_ENV: 'agy-mac' }, exists: ALL, swarmCandidates: ['helium:high'], level: 3 });
     const answers = hiddenAnswers(made);
+    const seed = manifestOf(made).seed;
     const seen = new Set();
     for (const answer of Object.values(answers)) {
       if (!HONEST[answer.name]) continue;
       seen.add(answer.name);
       const { points, max } = gradeItem({ answerType: 'code', answer }, HONEST[answer.name]);
-      assert.equal(points, max, `${answer.name} ${made.id}`);
+      assert.equal(points, max, `${answer.name} ${made.id} seed=${seed}:coding`);
       assert.deepEqual(gradeItem({ answerType: 'code', answer }, `function ${answer.name}(){return null}`).points, 0);
     }
     assert.ok(seen.has('topKFrequent'), 'a level-3 pack always has topKFrequent');
     // Same secret seed, same tests (hidden answers rebuild from the manifest seed only).
-    const seed = manifestOf(made).seed;
     const rebuilt = GENERATORS.coding.make(rng(`${seed}:coding`), env.bench.loop.itemsPerKind.coding, 3);
     assert.deepEqual(rebuilt.map((item) => item.answer), rebuilt.map((item) => answers[item.id]));
   }

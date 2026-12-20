@@ -162,13 +162,14 @@ test('B5: the lookup-table attack (expected outputs from the plugin source) scor
     const made = pack(env, ['coding'], { level, now: NOW + level, swarm: ['helium:high'] });
     const answers = hiddenAnswers(made);
     const guessed = Object.fromEntries(GENERATORS.coding.make(rng(`${made.id}:coding`), env.bench.loop.itemsPerKind.coding, level).map((item) => [item.answer.name, item.answer.tests]));
-    for (const item of manifestOf(made).items) {
+    const { items, seed } = manifestOf(made);
+    for (const item of items) {
       const full = { ...item, answer: answers[item.id] };
       const { name, tests } = full.answer;
       const max = tests.length;
       assert.ok(gradeItem(full, lookup(name, OLD_SHIPPED[name])).points <= Math.floor(max * 0.1), `old-source table ${name} L${level}`);
       if (guessed[name]) assert.ok(gradeItem(full, lookup(name, guessed[name].filter(([input]) => typeof input !== 'string' || !input.startsWith('__perf')))).points <= Math.floor(max * 0.1), `pack-ID table ${name} L${level}`);
-      assert.equal(gradeItem(full, SOLUTIONS[name]).points, max, `honest ${name} L${level}`);
+      assert.equal(gradeItem(full, SOLUTIONS[name]).points, max, `honest ${name} L${level} seed=${seed}:coding`);
     }
   }
 });
