@@ -99,3 +99,14 @@ test('byte identity of two files conflicts with distinct digests even without a 
   assert.deepEqual(inspect(['같은 파일이 아닙니다.', 'The two files have identical sizes.', '두 파일의 크기가 같습니다.',
     '같은 파일인지는 모릅니다.', '파일 이름은 동일합니다.', 'a.pdf and b.pdf have the same content type.'], different), []);
 });
+
+test('absence of a named field is contradicted by a non-empty observed EXIF value', () => {
+  const observed = { commands: [cmd('exiftool f.png', 'Software : Adobe Photoshop 25.0\nCamera Model Name : SM-S918N')] };
+  const line = 'f.png에는 편집 프로그램 기록(Software)이 없고 Camera Model Name은 SM-S918N입니다.';
+  const absent = { commands: [cmd('exiftool f.png', 'Camera Model Name : SM-S918N')] };
+  for (const claim of [line, 'Software 기록이 없습니다.', 'Camera Model Name 항목이 없습니다.', 'The Software field is absent.']) {
+    assert.deepEqual(inspect([claim], observed), [finding(1, 'metadata-field')], claim);
+  }
+  assert.deepEqual(inspect([line], absent), []);
+  assert.deepEqual(inspect(['Software 항목이 있는지 확인하지 못했습니다.'], observed), []);
+});
