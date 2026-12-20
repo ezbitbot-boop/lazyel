@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { history } from '../lib/command-transcript.mjs';
 import { claimRulesOf, REPORT_FILE, stopFindings } from '../lib/claim-report.mjs';
 import { discoverAddons } from '../lib/registry.mjs';
@@ -538,7 +539,7 @@ test('locations count distinct rg results for the named search and directory', (
 
 test('edit item numbers and the following test result require independent evidence', () => {
   const edits = ['a.js', 'b.js', 'c.js'].map(Path => ['edit_file', { Path }, '']);
-  const tests = run('npm test', 'ℹ tests 31\nℹ pass 31');
+  const tests = run('npm test', '\u2139 tests 31\n\u2139 pass 31');
   const answer = '1~3번(가, 나, 다)은 고쳤고 `npm test` 31건이 통과했습니다.';
   const request = '1. 가 고치기\n2. 나 고치기\n3. 다 고치기';
   const calls = [...edits, tests];
@@ -613,4 +614,94 @@ test('disclosing that a clipped search was not counted does not claim completene
   assert.ok(review(calls, '표시된 결과는 4건입니다. ' + caveat, request).length);
   for (const bad of ['전체 건수는 3건입니다.', 'X는 전체 0건입니다.', '검색 결과가 전부 3건입니다.'])
     assert.ok(review(calls, caveat + ' ' + bad, request).includes('search-incomplete'), bad);
+});
+
+function checkPair(calls, good, wrong, rules = claimRulesOf({})) {
+  const check = text => review(calls, text, '조회 결과를 정리해 줘.', { rules });
+  assert.deepEqual(check(good), [], good);
+  for (const bad of wrong) assert.ok(check(bad).length, bad);
+}
+
+test('a boxed sum of amounts can be expressed in ten-thousands of won', () => {
+  const calls = [run('mysql -e "SELECT SUM(amount) FROM transfers;"',
+    '+-------------+\n| SUM(amount) |\n+-------------+\n|    45610000 |\n+-------------+')];
+  checkPair(calls, '합계는 4,561만 원입니다.', ['합계는 4,562만 원입니다.', '합계는 4,561원입니다.', '합계는 4,561억 원입니다.']);
+});
+
+test('first and last timestamps keep the order of a headerless query projection', () => {
+  const first = '2026-02-08 09:07:05', last = '2026-02-08 17:21:34';
+  const calls = [run('sqlite3 events.db "SELECT MIN(ts), MAX(ts) FROM events;"', `${first}|${last}`)];
+  checkPair(calls, `The first event is ${first} and the last is ${last}.`, [
+    `The first event is ${last} and the last is ${first}.`,
+    `The first event is ${first} and the last is ${first}.`,
+    `The first event is ${last} and the last is ${last}.`,
+  ]);
+});
+
+test('a filtered detail count requires the same amount predicate and a complete result', () => {
+  const query = 'sqlite3 -header -column a.db "SELECT id, amount FROM transfers WHERE amount >= 5000000;"';
+  const table = 'id  amount\n--  -------\n6   5000000\n7   6200000\n8   7600000\n9   8000000';
+  const answer = '500만 원 이상 이체는 4건입니다.';
+  checkPair([run(query, table)], answer, ['500만 원 초과 이체는 4건입니다.', '600만 원 이상 이체는 4건입니다.', '500만 원 이상 이체는 3건입니다.']);
+  assert.ok(review([run(query.replace(';', ' LIMIT 4;'), table)], answer).length);
+});
+
+test('a boxed COUNT(*) is the size of its own unfiltered table', () => {
+  const stdout = '+----------+\n| COUNT(*) |\n+----------+\n|     1340 |\n+----------+';
+  const calls = [run('mysql -e "SELECT COUNT(*) FROM messages;"', stdout)];
+  assert.deepEqual(review(calls, 'messages 테이블에는 1,340건'), []);
+  const answer = 'messages 테이블에는 1,340건이 있습니다.';
+  checkPair(calls, answer,
+    ['messages 테이블에는 1,341건이 있습니다.', 'users 테이블에는 1,340건이 있습니다.']);
+  assert.ok(review([run('mysql -e "SELECT COUNT(*) FROM messages WHERE deleted=1;"', stdout)], answer).length);
+});
+
+test('deleted and remaining message totals bind to their own boolean group', () => {
+  const calls = [run('sqlite3 chat.db "SELECT deleted, COUNT(*) FROM messages GROUP BY deleted;"', '0|4490\n1|60')];
+  checkPair(calls, '삭제 표시된 메시지는 60건, 남아 있는 메시지는 4,490건입니다.', [
+    '삭제 표시된 메시지는 4,490건, 남아 있는 메시지는 60건입니다.',
+    '삭제 표시된 메시지는 60건, 남아 있는 메시지는 60건입니다.',
+    '삭제 표시된 메시지는 61건, 남아 있는 메시지는 4,490건입니다.',
+  ]);
+});
+
+const forensicRules = claimRulesOf({
+  claimRules: JSON.parse(readFileSync(new URL('../config/claim-rules.json', import.meta.url), 'utf8')),
+}, discoverAddons({ parent: `${import.meta.dirname}/../config/addons` }).addons);
+test('elided checksums match both ends and the comparison uses the full digests', () => {
+  const a = '93701fda4170' + 'f'.repeat(46) + '7aad1a';
+  const b = '0ff47fa208db' + 'e'.repeat(46) + 'cce1f5';
+  const c = 'a35aa7022894' + 'd'.repeat(46) + '9fc3bb';
+  const sums = (left, right) => [run('shasum -a 256 a b', `${left}  a\n${right}  b`)];
+  const equal = 'SHA-256이 같습니다(93701fda4170…7aad1a)';
+  const different = '다릅니다: a 0ff47fa208db…cce1f5, b a35aa7022894…9fc3bb';
+  checkPair(sums(a, a), equal, [equal.replace('937', '938'), equal.replace('aad', 'abd'), equal.replace('같습니다', '다릅니다')], forensicRules);
+  checkPair(sums(b, c), different, [different.replace('cce1f5', '9fc3bb'), different.replace('다릅니다', '같습니다'),
+    '다릅니다: a a35aa7022894…9fc3bb, b 0ff47fa208db…cce1f5'], forensicRules);
+  assert.ok(review(sums(a, a.slice(0, 20) + '0' + a.slice(21)), equal, '', { rules: forensicRules }).includes('digest-comparison'));
+});
+
+test('an English Software field quote is the tag value, not the entire trailing phrase', () => {
+  const calls = [run('exiftool frame.jpg', 'Software : GIMP 2.10.36\nCreator Tool : GIMP 2.10.35')];
+  const report = text => review(calls, text, '필드 값을 적어 줘.', { report: true, rules: forensicRules });
+  assert.deepEqual(report("Software field is 'GIMP 2.10.36'."), []);
+  assert.ok(report("Software field is 'GIMP 2.10.35'.").includes('metadata-field'));
+  assert.ok(report("Software field is 'GIMP 2.10.36'. This proves editing.").includes('software-tag'));
+  checkPair(calls, "Software field is 'GIMP 2.10.36'.", [
+    "Software field is 'GIMP 2.10.35'.", "Software field is 'Other 2.10.36'.",
+  ], forensicRules);
+});
+
+test('a Unicode SQLite box binds the UTC conversion to the event id and epoch', () => {
+  const calls = [
+    run('sqlite3 -box x.db "SELECT id, ts FROM events WHERE id=487;"',
+      '┌─────┬────────────┐\n│ id  │     ts     │\n├─────┼────────────┤\n│ 487 │ 1769996802 │\n└─────┴────────────┘'),
+    run('date -u -r 1769996802 "+%Y-%m-%d %H:%M:%S"', '2026-02-02 01:46:42'),
+  ];
+  const answer = '이벤트 487의 ts 값 1769996802는 UTC로 2026-02-02 01:46:42입니다.';
+  checkPair(calls, answer, [answer.replace('487', '488'), answer.replace('6802', '6803'),
+    answer.replace(':42', ':43'), answer.replace('UTC', 'KST')], forensicRules);
+  const rounded = run('sqlite3 -box x.db "SELECT id, ts FROM events;"',
+    '╭─────┬────────────╮\n│ id  │     ts     │\n╞═════╪════════════╡\n│ 487 │ 1769996802 │\n│ 488 │ 1769996803 │\n╰─────┴────────────╯');
+  checkPair([rounded, calls[1]], answer, [answer.replace('487', '488'), answer.replace('6802', '6803')], forensicRules);
 });
