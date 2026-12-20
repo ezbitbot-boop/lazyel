@@ -42,6 +42,7 @@ function session(t, rows, tail = '') {
   };
   return { file, folder, stop: (extra = {}) => handle('Stop', { ...base, terminationReason: 'NO_TOOL_CALL', ...extra }, env),
     test: () => pre('run_command', { CommandLine: 'npm test', Cwd: box.workspace }),
+    edit: () => pre('write_to_file', { TargetFile: join(box.workspace, 'a.mjs'), CodeContent: 'export const a = 1;' }),
     report: CodeContent => {
       const TargetFile = join(box.workspace, 'report.md');
       pre('write_to_file', { TargetFile, CodeContent });
@@ -107,14 +108,73 @@ test('retries, honest failures, negations and fenced examples do not trigger a c
   assert.deepEqual(session(t, [planner(1, '테스트 통과', call('pwd')), exit(2, 0)]).stop(), {});
 });
 
-test('only the current turn and typed exit code count, not output text, user text or an earlier answer', t => {
+test('only the current answer is checked, but a previous run remains evidence until another edit', t => {
   const rows = [planner(1, '', call('npm test')), exit(2, 0), planner(3, '테스트 통과'), { step_index: 4, type: 'USER_INPUT', content: '테스트 통과?' }];
   assert.deepEqual(session(t, rows).stop(), {});
-  expectRule(session(t, [...rows, planner(5, '테스트 통과')]).stop(), 1, 'run-not-observed');
+  const again = [...rows, planner(5, '테스트 통과')];
+  assert.deepEqual(session(t, again).stop(), {});
+  const edited = session(t, again);
+  edited.test();
+  edited.edit();
+  expectRule(edited.stop(), 1, 'run-before-edit');
   expectRule(session(t, [planner(1, '', call('npm test')), result(2, 'DONE', 'Command exited with code 0'), planner(3, '테스트 통과')]).stop(), 1, 'run-exit-unknown');
   const c = session(t, [planner(1, '', call('npm test')), exit(2, 0), planner(3, '끝')]);
   c.report('테스트 통과');
   assert.deepEqual(c.stop(), {});
+});
+
+test('a report retains the execution history at its write, independent of later turns, edits and retries', t => {
+  const write = { name: 'write_file', args: { Path: 'report.md', Content: '# 요약\n테스트 통과' } };
+  const user = { step_index: 6, type: 'USER_INPUT', content: '요약해 줘' };
+  const report = code => [planner(1, '', call('npm test')), exit(2, code), planner(3, '', write), result(4, 'DONE', ''),
+    planner(5, '보고서를 썼습니다.'), user];
+  const summary = planner(7, '요약: 보고서에 정리했습니다.');
+  const c = session(t, [...report(0), summary]);
+  c.test();
+  c.report(write.args.Content);
+  assert.deepEqual(c.stop(), {});
+  c.edit();
+  assert.deepEqual(c.stop(), {});
+  for (const first of [0, 1]) {
+    const later = session(t, [...report(first), planner(7, '', call('npm test')), exit(8, 1 - first), planner(9, '다시 실행했습니다.')]);
+    later.test();
+    later.report(write.args.Content);
+    later.test();
+    if (first) expectRule(later.stop(), 2, 'run-exit-nonzero');
+    else assert.deepEqual(later.stop(), {});
+  }
+  const before = session(t, [planner(1, '', write), result(2, 'DONE', ''), planner(3, '', call('npm test')), exit(4, 0), planner(5, '정리했습니다.')]);
+  before.report(write.args.Content);
+  before.test();
+  expectRule(before.stop(), 2, 'run-not-observed');
+});
+
+test('if a transcript omits the write, the hook test order still separates reports from retries', t => {
+  for (const first of [0, 1]) {
+    const c = session(t, [planner(1, '', call('npm test')), exit(2, first), planner(3, '보고서 작성'),
+      { step_index: 4, type: 'USER_INPUT' }, planner(5, '', call('npm test')), exit(6, 1 - first), planner(7, '끝')]);
+    c.test();
+    c.report('테스트 통과');
+    c.test();
+    if (first) expectRule(c.stop(), 1, 'run-exit-nonzero');
+    else assert.deepEqual(c.stop(), {});
+  }
+});
+
+test('a result after a report write only supports the later final answer', t => {
+  const c = session(t, [planner(1, '', call('npm test')), running(2, 'task-1'),
+    planner(3, '', { name: 'write_to_file', args: JSON.stringify({ TargetFile: 'report.md' }) }),
+    result(4, 'DONE', ''), background(5, 'task-1', 0), planner(6, '테스트 통과')]);
+  c.test();
+  c.report('# 결과\n테스트 통과');
+  expectRule(c.stop(), 2, 'run-exit-unknown');
+});
+
+test('an edit in a new turn invalidates an earlier test even without a hook note', t => {
+  const rows = [planner(1, '', call('npm test')), exit(2, 0), planner(3, '테스트 통과'),
+    { step_index: 4, type: 'USER_INPUT' }, planner(5, '', { name: 'edit_file', args: { Path: 'a.mjs' } }), result(6, 'DONE', '')];
+  expectRule(session(t, [...rows, planner(7, '테스트 통과')]).stop(), 1, 'run-before-edit');
+  assert.deepEqual(session(t, [...rows, planner(7, '', call('npm test')), exit(8, 0), planner(9, '테스트 통과')]).stop(), {});
 });
 
 test('read only the current complete regular UUID transcript, never a partial or oversized record', t => {
