@@ -6,6 +6,7 @@ import test from 'node:test';
 import { context, NEON, ROOT, sandbox } from '../fixtures/kit.mjs';
 import { main } from '../lib/cli.mjs';
 import { sessionDigest } from '../lib/hook-observation.mjs';
+import { recordDecision } from '../lib/asks.mjs';
 import { openRun, writeBrief } from '../lib/run.mjs';
 
 function setup(t) {
@@ -97,6 +98,20 @@ test('asks removes command tails, paths, tokens and file bodies on disk; doctor 
   assert.equal((await asks('--since', '2d')).total, 4);
   const doctor = JSON.parse((await cli('doctor', '--json')).text);
   assert.match(doctor.checks.find(c => c.id === 'hooks.asks').message, /최근 24시간.*2/);
+});
+
+test('asks redacts Windows home, drive and share paths even with mixed separators and spaces', async t => {
+  const { env, asks, dir } = setup(t);
+  const id = 'windows-asks';
+  for (const path of ['~\\.LAZYEL\\private\\notes.md', 'C:\\Users\\private name/report.md', 'c:/private/report.md', '\\\\private\\share\\report.md']) {
+    recordDecision(env, id, 'Stop', { decision: 'continue', guard: 'claimStop', reason: `확인: ${path}`,
+      findings: [{ line: 26, rule: 'code-not-in-source' }] });
+  }
+  const raw = readFileSync(join(dir, `${sessionDigest(id)}.jsonl`), 'utf8');
+  const data = await asks();
+  assert.doesNotMatch(raw + JSON.stringify(data), /private|notes\.md|report\.md/i);
+  assert.equal(data.rules['code-not-in-source'], 4);
+  assert.match(data.recent[0].reason, /확인: \[가림\].*26행 code-not-in-source/);
 });
 
 test('Stop records one actual continue, ignores silent and already spent Stops', async t => {

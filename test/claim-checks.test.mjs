@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, renameSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ClaimBudgetError, claimChecks, compileClaimRules, findingsLine, isTestCommand, mergeClaimRules, screenAddonRules } from '../lib/guards/claim-checks.mjs';
-import { claimReason, CLAIM_REASON_BYTES, stopFindings } from '../lib/claim-report.mjs';
+import { citationReceipts, claimReason, CLAIM_REASON_BYTES, stopFindings } from '../lib/claim-report.mjs';
 import { decisionDescription, handle, noteConversation } from '../lib/hooks.mjs';
 import { readActivity, noteActivity } from '../lib/hook-activity.mjs';
 import { main } from '../lib/cli.mjs';
@@ -218,6 +218,37 @@ test('a quarterly growth rate cannot stand in for annual growth or an unrelated 
   ].join('\n');
   assert.deepEqual(lines(check(report, sources).numbers), [1, 2, 3]);
   assert.deepEqual(check('작년 대비 운송 증가율: 8%', one('전년 대비 운송 증가율: 8%')).numbers, []);
+});
+
+test('Windows document names and portable citations restrict option evidence to the cited line', () => {
+  const text = '메뉴\n`--preview-all`은 전체 모드다.\n설정\n옵션\n`--preview`는 실제 배정 없이 계획을 출력한다. 기본 상태는 꺼짐이다.';
+  for (const [name, ref] of [
+    ['source\\D3.md', 'source/D3.md'],
+    ['.\\SOURCE\\d3.MD', './source/D3.md'],
+    ['C:\\Work\\Source\\D3.md', 'c:/work/source/d3.md'],
+    ['C:/Work/Source/D3.md', './source/d3.md'],
+  ]) {
+    const report = [
+      `미리보기: \`--preview\`, 기본 상태 꺼짐 [D3] \`[source:${ref}:5]\``,
+      `미리보기: \`--preview-all\` [D3] \`[source:${ref}:5]\``,
+      `미리보기: \`--absent\` [source:${ref}:5]`,
+    ].join('\n');
+    assert.deepEqual(all(check(report, [{ name, text }])), [2, 3].map(line => ({ line, kind: 'citation', rule: 'code-not-in-source' })), name);
+  }
+});
+
+test('Windows receipts bind the same source across slash and drive case changes without opening a citation', () => {
+  const source = 'C:\\Workspace\\Source\\D3.md', report = 'C:\\Workspace\\Report.md';
+  const text = '승인 [source:./source/D3.md:2]';
+  const reads = [{ k: 'read', path: source }];
+  const citations = citationReceipts(text, reads, report, path => {
+    assert.equal(path, source);
+    return '안내\n배정 승인';
+  });
+  const changed = 'c:/workspace/source/d3.MD';
+  const rows = [{ k: 'read', path: changed }, { k: 'write', path: report, citations }];
+  const findings = stopFindings({ rows, rules: RULES, read: path => path === report ? text : '안내\n배정 보류' });
+  assert.deepEqual(findings.flatMap(r => r.findings.map(f => f.rule)), ['source-changed']);
 });
 
 test('option and numeric default must be supported together on the cited manual line', () => {
