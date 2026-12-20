@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- `npm run verify:tla`: 반복 확인과 Stop `continue`(차례·겹침)의 "한 번만" 규칙을 TLA-ts 모델로 검사한다(`verify/tla/`). 플러그인은 이 폴더를 쓰지 않고 `npm test`에도 없다. 훅 코드를 바꾸면 모델도 고친다.
+
 ### Fixed
 
 - `selftest --data`에서도 `answerType: "number"`를 받는다. 정답을 채점기와 같은 규칙으로 검사해 잘못된 정수 표기는 팩 생성 단계에서 알린다.

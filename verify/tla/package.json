@@ -1,0 +1,10 @@
+{
+  "name": "lazyel-verify-tla",
+  "private": true,
+  "type": "module",
+  "description": "TLA-ts models of Lazyel's hook state. Not part of the plugin; run with npm run verify:tla from the root.",
+  "license": "MIT",
+  "devDependencies": {
+    "tla": "0.0.22"
+  }
+}
