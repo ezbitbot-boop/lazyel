@@ -199,6 +199,26 @@ test('option and numeric default must be supported together on the cited manual 
   assert.deepEqual(all(check(report, sources)), [1, 2, 3, 4].map(line => ({ line, kind: 'citation', rule: 'option-value-not-in-source' })));
 });
 
+test('line citations accept either endpoint but never borrow evidence outside the range', () => {
+  const sources = [{ name: 'source/D1.md', text: '# 설정\n`--retry-gap` 기본값: 30초\n`--timeout` 기본값: 12초\n운송 완료 1,620건\n반송 접수 27건' }];
+  const good = [
+    '`--retry-gap 30s` [source:source/D1.md:2-3]',
+    '`--timeout=12s` [D1] `[source:source/D1.md:2-3]`',
+    '운송 완료 1,620건 [source:source/D1.md:3-4]',
+  ];
+  assert.deepEqual(all(check(good.join('\n'), sources)), []);
+  const bad = [
+    '`--timeout 12s` [D1] `[source:source/D1.md:1-2]`',
+    '`--retry-gap 30s` [source:source/D1.md:3-4]',
+    '`--timeout 12s` [source:source/D1.md:3-2]',
+    '`--timeout 12s` [source:source/D1.md:2]',
+    '반송 접수 27건 [source:source/D1.md:3-4]',
+  ];
+  const result = check(bad.join('\n'), sources);
+  assert.deepEqual(lines(result.citations.filter(f => f.rule === 'option-value-not-in-source')), [1, 2, 3, 4]);
+  assert.deepEqual(lines(result.numbers), [5]);
+});
+
 // Regressions from the independent review of 0.3.1 (shared/lazyel-0.3.1-gpt-review.md), each with
 // the reviewer's reproduction and its honest twin.
 const one = (text) => [{ name: 's.md', text }];
