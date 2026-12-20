@@ -206,3 +206,16 @@ test('multiple SQL facts on one line are evaluated against their own group and o
   assert.ok(review(calls, ok.replace('3건', '2건')).includes('sql-count'));
   assert.ok(review(calls, ok.replace('870원', '1,450원')).includes('sql-aggregate'));
 });
+
+test('a total says nothing about deletion, including negative English predicates', () => {
+  const count = run('sqlite3 -header -column notes.db "SELECT COUNT(*) FROM messages;"', 'COUNT(*)\n--------\n2630');
+  const mark = run('sqlite3 notes.db "select count(*) from messages where deleted=1;"', '0');
+  for (const text of ['None of them are deleted.', 'Nothing was deleted.', 'No deleted rows.', 'The rows are not deleted.']) {
+    const claim = `The messages table has 2,630 rows.\n${text}`;
+    assert.ok(review([count], claim).includes('sql-unqueried'), text);
+    assert.deepEqual(review([count, mark], claim), [], text);
+  }
+  assert.deepEqual(review([count], 'Deletion status was not checked.'), []);
+  assert.ok(review([run('sqlite3 -header -column notes.db "SELECT COUNT(*) FROM messages;"', '2630')],
+    'The messages table has 2,630 rows.\nNone of them are deleted.').includes('sql-unqueried'));
+});
