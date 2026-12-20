@@ -206,3 +206,13 @@ test('rotation keeps the newest event and does not follow a linked log', async t
   assert.equal(hook('linked', agent).decision, 'ask');
   assert.equal(readFileSync(outside, 'utf8'), 'unchanged');
 });
+
+test('doctor counts the claim notices of the last day beside the confirmation requests', async t => {
+  const { env, cli } = setup(t);
+  for (const n of [1, 2]) {
+    recordDecision(env, `claims-${n}`, 'Stop', { decision: 'continue', guard: 'claimStop', reason: '라젤 주장 검사', findings: [{ line: n, rule: 'value' }] });
+  }
+  recordDecision(env, 'nudge', 'Stop', { decision: 'continue', guard: 'runStop', reason: '/lz 실행 [가림]' });
+  const doctor = JSON.parse((await cli('doctor', '--json')).text);
+  assert.match(doctor.checks.find(c => c.id === 'hooks.asks').message, /확인 요청 0건.*주장 검사 알림 2건/);
+});
