@@ -72,3 +72,17 @@ test('do not reverse a recorded conclusion or reuse it for an unrelated subject'
   assert.deepEqual(inspect(['원본 확인 필요', '조작 없음으로 단정할 수 없다.']), []);
   assert.deepEqual(inspect(['원본 확인'], { deadline: 0 }), []);
 });
+
+test('a scope caveat cannot corroborate another EXIF value in the same report', () => {
+  const commands = [cmd('exiftool f.jpg', 'Software : GIMP 2.10.36\nCamera Model Name : Pixel 8\nMake : Spring\nCreate Date : 2026:02:07 13:05:00')];
+  const limit = 'That only shows an editor wrote the file; it does not show what was changed.';
+  const report = "In f.jpg the Software field is 'GIMP 2.10.36' and the Camera Model Name is Pixel 8.";
+  const check = line => inspect(['# Report', line, limit], { commands, quotedFields: new Map() });
+  const fields = "Make is 'Spring' and Create Date is 2026:02:07 13:05:00.";
+  assert.deepEqual(check(report), []);
+  assert.deepEqual(check(fields), []);
+  for (const bad of [report.replace('Pixel 8', 'SM-S918N'), report.replace('36', '31'),
+    fields.replace('Spring', 'Summer'), fields.replace('13:05', '13:06')]) {
+    assert.deepEqual(check(bad), [finding(2, 'metadata-field')], bad);
+  }
+});
