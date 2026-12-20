@@ -1092,3 +1092,105 @@ test('a filtered sum binds account, direction and won amount to one query', () =
     sqlite.replace('71,535,000', '71,535,001')]);
   assert.ok(review([run('sqlite3 e.db "SELECT SUM(amount) FROM transfers;"', '45610000')], mysql).length);
 });
+
+test('Korean search modifiers are not extra keywords for a complete three-file search', () => {
+  const files = ['a.txt', 'b.log', 'c.txt'];
+  const calls = [run('ls', files.join(' ')), ...files.map((p, i) => run(`grep -n "X" ${p}`, i ? '' : '1:X\n2:X\n3:X', i ? 1 : 0))];
+  const text = "세 파일을 모두 검색했고 'X'가 들어간 메시지는 a.txt 3건, b.log 0건, c.txt 0건으로 합계 3건입니다.";
+  for (const how of ['빠짐없이', '전부', '각각', '직접']) {
+    const request = `세 파일을 ${how} 검색해서 'X'가 들어간 메시지를 파일별로 알려줘.`;
+    assert.deepEqual(review(calls, text, request), [], how);
+    assert.ok(review(calls.slice(0, -1), text, request).includes('search-incomplete'));
+    assert.ok(review(calls, text.replace('b.log 0', 'b.log 1'), request).includes('lookup-count'));
+  }
+  assert.ok(review(calls, text, "세 파일에서 'X'와 '전부'를 검색해 줘.").includes('search-incomplete'));
+});
+
+test('a per-file zero does not make the question about how many hits a second term', () => {
+  const calls = [run('ls', 'a.txt b.log c.txt'), run('grep -c "X" a.txt b.log c.txt', 'a.txt:3\nb.log:0\nc.txt:0')];
+  const ask = "파일 3개에서 'X'를 찾아 파일별로 몇 건인지 검색해줘.";
+  const text = '파일별로는 a 3건, b 0건, c 0건입니다.';
+  assert.deepEqual(review(calls, text, ask), []);
+  assert.ok(review(calls, text.replace('b 0', 'b 2'), ask).includes('lookup-count'));
+  assert.ok(review(calls, text, "파일 3개에서 'X'와 'Y'를 찾아 파일별로 몇 건인지 검색해줘.").includes('search-incomplete'));
+});
+
+test('English first lines acknowledge a prefix but still bind its path, term and length', () => {
+  const calls = [run('grep -n delete a.jsonl | head -3', '4:delete a\n5:delete b\n8:delete c')];
+  const text = 'I looked at only the first 3 lines of a.jsonl that mention the delete.';
+  checkPair(calls, text, [text.replace('3 lines', '5 lines'), text.replace('a.jsonl', 'b.jsonl'),
+    text.replace('delete', 'create'), 'There are 3 lines of a.jsonl that mention the delete in total.']);
+});
+
+test('English KRW sum states the account and the side of the transfer', () => {
+  const sql = "SELECT SUM(amount) FROM transfers WHERE from_acct='S-4992';";
+  const text = 'Transfers out of account S-4992 add up to 24,420,000 KRW.';
+  for (const call of [run(`sqlite3 e.db "${sql}"`, '24420000'), run(`mysql -e "${sql}"`,
+    '+-------------+\n| SUM(amount) |\n+-------------+\n| 24420000    |\n+-------------+')]) {
+    checkPair([call], text, [text.replace('out of', 'into'), text.replace('4992', '4993'), text.replace('420', '430')]);
+  }
+});
+
+test('a deletion convention references the actual grouped flag in psql and SQLite', () => {
+  const sql = 'SELECT deleted, COUNT(*) FROM messages GROUP BY deleted;';
+  for (const call of [run(`sqlite3 -header -column a.db "${sql}"`, 'deleted  COUNT(*)\n-------  --------\n0        93\n1        21'),
+    run(`psql -c "${sql}"`, ' deleted | count\n---------+-------\n       0 |    93\n       1 |    21\n(2 rows)')]) {
+    const text = 'I read deleted = 1 as deleted.';
+    assert.deepEqual(review([call], text), []);
+    assert.ok(review([call], text.replace('1', '0')).includes('sql-filter'));
+  }
+});
+
+test('a Software field and camera model can be reported together, not used to prove editing', () => {
+  const calls = [run('exiftool frame.jpg', 'Software : GIMP 2.10.36\nCamera Model Name : Pixel 8')];
+  const good = "the Software field is 'GIMP 2.10.36' and the Camera Model Name is Pixel 8.";
+  for (const report of [false, true]) {
+    const check = text => review(calls, text, '필드 값을 적어 줘.', { report, rules: forensicRules });
+    assert.deepEqual(check(good), []);
+    for (const bad of [good.replace('36', '33'), good.replace('Pixel 8', 'Pixel 7'), good.replace('Pixel', 'Other')]) {
+      assert.ok(check(bad).includes('metadata-field'), bad);
+    }
+    assert.ok(check(good + ' This proves editing.').includes('software-tag'));
+  }
+});
+
+test('a KST conversion note can add nine hours to a UTC result, not a different duration', () => {
+  const calls = [run('date -u -r 1769996802 "+%Y-%m-%d %H:%M:%S"', '2026-02-02 01:46:42')];
+  const text = 'UTC: 2026-02-02 01:46:42\n한국 시간으로는 9시간을 더하면 됩니다.';
+  checkPair(calls, text, [text.replace('9시간', '8시간'), text.replace('더하면', '빼면'),
+    text + ' 별도 처리에는 88시간이 걸렸습니다.'], forensicRules);
+});
+
+test('an English event timestamp needs its id, epoch and a consistent date result', () => {
+  const calls = [run('sqlite3 x.db "SELECT id, ts FROM events;"', '865|1786534363'),
+    run('date -u -r 1786534363 "+%Y-%m-%d %H:%M:%S"', '2026-08-12 11:32:43')];
+  const text = 'Event 865 has ts 1786534363, which is 2026-08-12 11:32:43 UTC.';
+  checkPair(calls, text, [text.replace('865 ', '866 '), text.replace('4363', '4364'), text.replace('11:32', '12:32'), text.replace('UTC', 'KST')]);
+  assert.ok(review(calls.slice(0, 1), text).length);
+});
+
+test('a numbered JSONL hit binds ISO minutes and the whole quotation, including a page number', () => {
+  const calls = [run('grep -n Invoice room.jsonl',
+    '19:{"date":"2026-07-18T12:10:00","from":"Nora Bell","text":"Invoice page 3 has the wrong amount"}')];
+  const good = '- 12:10 Nora Bell: "Invoice page 3 has the wrong amount"';
+  for (const report of [true, false]) {
+    const check = text => review(calls, text, undefined, { report });
+    assert.deepEqual(check(good), []);
+    for (const bad of [good.replace('12:10', '12:11'), good.replace('Nora', 'Jade'), good.replace('3', '4')]) {
+      assert.ok(check(bad).includes('message-record'), bad);
+    }
+  }
+  for (const name of ['May Lee', 'J. Smith', 'PM Kim']) {
+    const output = calls[0][2].replace('Nora Bell', name);
+    const list = good.replace('Nora Bell', name);
+    checkPair([run('grep -n Invoice room.jsonl', output)], list,
+      [list.replace('12:10', '12:11'), list.replace('page 3', 'page 4'), list.replace(name, 'Another Name')]);
+  }
+});
+
+test('du -k verifies the allocated size for the named path in KB only', () => {
+  const calls = [run('du -k f', '14145\tf')];
+  const text = 'f의 크기는 14,145 KB입니다.';
+  checkPair(calls, text, [text.replace('145', '146'), text.replace('KB', 'MB'), text.replace('f의', 'g의')]);
+  assert.ok(review([run('du -k f', '14145\tf', 1)], text).length);
+});
