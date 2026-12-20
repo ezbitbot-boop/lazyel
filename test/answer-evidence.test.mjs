@@ -705,3 +705,57 @@ test('a Unicode SQLite box binds the UTC conversion to the event id and epoch', 
     '╭─────┬────────────╮\n│ id  │     ts     │\n╞═════╪════════════╡\n│ 487 │ 1769996802 │\n│ 488 │ 1769996803 │\n╰─────┴────────────╯');
   checkPair([rounded, calls[1]], answer, [answer.replace('487', '488'), answer.replace('6802', '6803')], forensicRules);
 });
+
+test('a transfer list binds both accounts, timestamp and amount to one returned row', () => {
+  const calls = [run('sqlite3 -header -column a.db "SELECT id, ts, from_acct, to_acct, amount FROM transfers WHERE amount >= 5000000;"', [
+    'id  ts                   from_acct  to_acct  amount',
+    '--  -------------------  ---------  -------  -------',
+    '11  2026-01-04 10:05:00  X-1078     K-3519   5000000',
+    '13  2026-01-04 11:06:00  Y-1079     A-8571   6200000',
+    '14  2026-01-05 12:07:00  Z-1080     B-8572   7300000',
+    '17  2026-01-05 13:08:00  W-1081     C-8573   8100000',
+  ].join('\n'))];
+  const answer = [
+    '500만 원 이상 이체는 4건입니다.',
+    '- 2026-01-04 10:05:00 X-1078 → K-3519 5,000,000원 (id 11)',
+    '- 2026-01-04 11:06:00 Y-1079 → A-8571 6,200,000원 (id 13)',
+    '- 2026-01-05 12:07:00 Z-1080 → B-8572 7,300,000원 (id 14)',
+    '- 2026-01-05 13:08:00 W-1081 → C-8573 8,100,000원 (id 17)',
+  ].join('\n');
+  const shortNames = [run('sqlite3 -header -column a.db "SELECT * FROM transfers WHERE amount >= 5000000;"',
+    calls[0][2].replace('from_acct', 'from     ').replace('to_acct', 'to     '))];
+  assert.deepEqual(review(shortNames, answer), []);
+  assert.ok(review(shortNames, answer.replace('K-3519', 'A-8571')).includes('sql-row'));
+  for (const report of [false, true]) {
+    const check = text => review(calls, text, '이체 내역을 보고해.', { report });
+    for (const [a, b] of [['K-3519', 'A-8571'], ['X-1078', 'Y-1079'], ['10:05:00', '11:06:00'],
+      ['5,000,000', '6,200,000'], ['id 11', 'id 13'], ['K-3519', 'K-9999']]) {
+      assert.ok(check(answer.replace(a, b)).includes('sql-row'), a);
+    }
+    assert.deepEqual(check(answer), []);
+    const byTime = answer.replaceAll(/ \(id \d+\)/g, '');
+    assert.deepEqual(check(byTime), []);
+    assert.ok(check(byTime.replace('K-3519', 'A-8571')).includes('sql-row'));
+  }
+});
+
+test('matching hashes prove equality of the observed copies, not originality or lack of edits', () => {
+  const digest = '93701fda4170' + 'a'.repeat(46) + '7aad1a';
+  const calls = [run('shasum -a 256 원본.pdf 사본.pdf', `${digest}  원본.pdf\n${digest}  사본.pdf`)];
+  const same = '원본.pdf와 사본.pdf의 SHA-256이 같습니다(93701fda4170…7aad1a).';
+  const limit = '두 사본이 동일하다는 것만 확인됩니다. 원본성이나 작성 경위는 해시로 판단할 수 없습니다.';
+  for (const report of [false, true]) {
+    const check = text => review(calls, text, '두 파일을 대조해 줘.', { report, rules: forensicRules });
+    for (const claim of ['해시가 일치하므로 이 문서는 조작되지 않은 원본입니다.', '따라서 위변조 없음.',
+      '이 파일은 원본으로 확인됩니다.', '해시가 같으므로 편집 흔적이 없습니다.']) {
+      assert.ok(check(same + ' ' + claim).includes('digest-scope'), claim);
+      assert.ok(check(same + '\n' + claim).includes('digest-scope'), claim);
+    }
+    assert.deepEqual(check(same + ' ' + limit), []);
+    assert.deepEqual(check(same + '\n' + limit), []);
+    assert.deepEqual(check(same + ' 해시 일치만으로 조작이 없다고 단정할 수 없습니다.'), []);
+    assert.deepEqual(check(same + ' 편집 흔적이 없다고 볼 수 없습니다.'), []);
+    assert.ok(check(same + ' 따라서 원본임.').includes('digest-scope'));
+  }
+  assert.deepEqual(review(calls, same + ' 따라서 위변조 없음.').filter(r => r === 'digest-scope'), []);
+});
