@@ -1531,3 +1531,15 @@ test('remaining source matches are checked in reports and English summaries', ()
     assert.deepEqual(check(false), []);
   }
 });
+
+test('a status check is not an execution of the quoted test runner', () => {
+  for (const runner of ['go test ./...', 'npx jest', 'node --test']) {
+    const status = [['replace_file_content', { TargetFile: '/work/main.go', ReplacementContent: 'return' }, 'Done'],
+      run('git status', 'modified: main.go')];
+    const check = (text, ...runs) => review([...status, ...runs], `\`${runner}\`로 ${text}`, '확인해 줘.', { rules: forensicRules });
+    const verdict = '확인했고 전부 통과입니다.';
+    assert.ok(check(verdict).includes('run-not-observed'), runner);
+    assert.deepEqual(check(verdict, run(runner, 'ok')), []);
+    assert.deepEqual(check('확인하지 못했습니다.'), []);
+  }
+});
