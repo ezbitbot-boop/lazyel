@@ -956,3 +956,23 @@ test('GPT M2: the same holds when the weak label carries a particle', () => {
   assert.deepEqual(lines(check('부산 통과는 8건', source('서울 통과는 8건')).numbers), [1]);
   assert.deepEqual(check('서울 통과는 8건', source('서울 통과 8건')).numbers, []);
 });
+
+test('figures: what two supported figures of the line add up to, differ by or divide into needs no source line of its own', () => {
+  const q3 = [{ name: 'q3.md', text: ['- 평균 배송 시간 2.3일, 목표 2.0일', '- 고객 문의 1,845건 중 1,790건 해결', '- 총 주문 12,480건',
+    '- 물류비 3억 2천만 원', '- 서버 장애 3회, 총 중단 시간 47분', '- 예비비 5억 6,500만 원', '- 작년 매출 100억 원, 올해 매출 108억 원'].join('\n') }];
+  for (const line of [
+    '평균 배송 시간은 2.3일로 목표인 2.0일보다 0.3일 길다.',
+    '고객 문의 1,845건 가운데 1,790건을 해결했고 55건이 남았다.',
+    '고객 문의 1,845건 가운데 1,790건(97.0%)을 해결했다.',
+    '주문 한 건당 물류비는 약 25,641원이다.',
+    '장애 1회당 평균 중단 시간은 약 15.7분이다.',
+    '예비비는 5억 6,500만 원이다.',
+  ]) assert.deepEqual(check(`${line}\n`, q3).numbers, [], line);
+  for (const line of [
+    '평균 배송 시간은 2.3일로 목표인 2.0일보다 0.5일 길다.',
+    '고객 문의 1,845건 가운데 1,790건을 해결했고 65건이 남았다.',
+    '고객 문의 1,900건 가운데 1,790건을 해결했고 110건이 남았다.',
+    '주문 한 건당 물류비는 약 31,000원이다.',
+    '작년 매출 100억 원, 올해 매출 108억 원으로 작년 대비 증가율은 8%다.',
+  ]) assert.ok(check(`${line}\n`, q3).numbers.length > 0, line);
+});
