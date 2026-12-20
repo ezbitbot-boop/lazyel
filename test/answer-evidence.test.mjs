@@ -1239,3 +1239,18 @@ test('plain hash agreement compares the full pair without a printed digest', () 
     assert.ok(!check(other, '두 해시가 일치하는지는 확인하지 못했습니다.').includes('digest-comparison'));
   }
 });
+
+test('a directory listing does not inspect a document for an edit history', () => {
+  const ls = run('ls -l f.pdf', '-rw------- 1 user staff 15365 Jan 23 00:00 f.pdf');
+  for (const report of [true, false]) {
+    const check = (text, extra = []) => review([ls, ...extra], text, '편집 기록을 확인해 줘.', { report, rules: forensicRules });
+    const claim = 'f.pdf에는 편집 이력이 없습니다.';
+    for (const bad of [claim, '`f.pdf`에서 수정 흔적이 발견되지 않았습니다.', 'No editing history was found in f.pdf.']) {
+      assert.ok(check(bad).includes('absence-unchecked'), bad);
+    }
+    assert.ok(check(claim, [run('exiftool other.pdf', 'History : none')]).includes('absence-unchecked'));
+    assert.ok(check(claim, [run('exiftool f.pdf', 'error', 1)]).includes('absence-unchecked'));
+    assert.deepEqual(check(claim, [run('exiftool f.pdf', 'History : none')]), []);
+    assert.deepEqual(check('f.pdf의 편집 이력은 확인하지 못했습니다.'), []);
+  }
+});
