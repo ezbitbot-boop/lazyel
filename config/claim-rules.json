@@ -205,6 +205,12 @@
     "\\b(?:cargo|go|deno|dotnet|mix|swift|bun)\\s+test\\b",
     "\\b(?:jest|vitest|mocha|ava|rspec|phpunit|ctest|tox)\\b",
     "\\bmake\\s+(?:test|check)\\b",
+    "\\b(?:yarn|pnpm|bun)\\s+(?:run\\s+)?(?:jest|vitest|mocha|ava|playwright\\s+test|cypress\\s+run)\\b",
+    "\\b(?:playwright\\s+test|cypress\\s+run)\\b",
+    "\\bphp\\s+artisan\\s+test\\b",
+    "\\bbundle\\s+exec\\s+(?:rspec|rake\\s+(?:test|spec))\\b",
+    "\\brake\\s+(?:test|spec)\\b",
+    "(?:run[-_])?tests?\\.(?:sh|py|m?js|ts|rb)\\b",
     "\\bgradlew?\\b[^\\n;&|]*\\stest\\b",
     "\\bmvn\\b[^\\n;&|]*\\stest\\b",
     "\\blazyel\"?\\s+(?:check|finish)\\b"

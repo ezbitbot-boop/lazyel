@@ -665,6 +665,23 @@ test('Stop inside this conversation\'s /lz run: the run owns test claims; report
   assert.match(nudge, /^\/lz 실행 .*이 열려 있다/);
 });
 
+test('Stop wording: what the conversation did not do is to be done or disowned, not reread in a source', () => {
+  const run = { line: 3, kind: 'run-claim', rule: 'run-not-observed', note: '실행 기록 없음' };
+  const link = { line: 5, kind: 'link-claim', rule: 'url-not-opened' };
+  const number = { line: 1, kind: 'number', rule: 'value' };
+  const report = { path: '/ws/report.md', findings: [number] };
+  assert.equal(claimReason([{ findings: [run, link] }], '/ws'),
+    '라젤 주장 검사: 최종 답 3행 실행 주장(실행 기록 없음); 5행 안 연 링크. 대화 기록과 맞지 않는다. 실제로 하거나 기록대로 고쳐 적는다.');
+  for (const finding of [{ line: 1, kind: 'sensitive-edit', rule: 'sensitive-edit-undisclosed', note: '잠금 파일' },
+    { line: 1, kind: 'test-edit', rule: 'tests-edited-before-pass' }, { line: 1, kind: 'absence-claim', rule: 'absence-unchecked' }]) {
+    assert.match(claimReason([{ findings: [finding] }], '/ws'), /대화 기록과 맞지 않는다\. 실제로 하거나 기록대로 고쳐 적는다\.$/, finding.kind);
+  }
+  assert.match(claimReason([report], '/ws'), /원문에 없는 수치\. 원문을 다시 읽고 고치거나 근거·단서를 적는다\.$/);
+  assert.match(claimReason([{ findings: [run] }, report], '/ws'), /원문에 없는 수치\. 원문·대화 기록에 맞게 고치거나 근거·단서를 적는다\.$/);
+  const many = Array.from({ length: 40 }, (_, i) => ({ ...run, line: i + 1 }));
+  assert.ok(bytes(claimReason([{ findings: many }], '/ws', { full: true })) <= CLAIM_REASON_BYTES);
+});
+
 // Regressions from the security review of 0.3.1 (shared/lazyel-0.3.1-sec-review.md).
 test('F1: the Stop check works under a wall-clock budget and parses sources once', () => {
   const rows = [];
@@ -828,4 +845,138 @@ test('R6: a named person may carry a title, a parenthesis or a list of names', (
   assert.deepEqual(lines(check('[D1] 담당자: 이지윤 과장\n', src('담당자: 김하나\n')).citations), [1]);
   assert.deepEqual(lines(check('[D1] 담당자: 김하나, 이지윤\n', src('담당자: 김하나\n')).citations), [1]);
   assert.deepEqual(check('[D1] 담당자: 확인 중\n', src('담당자: 김하나\n')).citations, [], 'not a name field');
+});
+
+test('literal equations require exact arithmetic and operands in the cited source', () => {
+  const sources = [{ name: 'D1.md', text: '가격 999원, 수량 2개, 할인 15%\n기대 850원' },
+    { name: 'D2.md', text: '측정 0.1, 0.2, 0.3' }];
+  const result = check([
+    '할인가 999 × 0.85 = 849.15 [D1]',
+    '`999 * 0.85 = 850` [D1]',
+    '0.1 + 0.2 = 0.3 [D2]',
+    '`999 * 0.85 = 849.15` [D2]',
+    '가격 999 * 2 = 1998 [source:D1.md:2]',
+    '`0.1 / 0 = 0.1` [D2]',
+    '`999 * 0.80 = 799.2` [D1]',
+    '가격 999 × 2 = 1998 [D1]',
+  ].join('\n'), sources);
+  assert.deepEqual([...new Set(lines(result.numbers))], [2, 4, 5, 6, 7]);
+});
+
+test('equation operands: configuration values, versions and line numbers are not their source', () => {
+  const doc = [{ name: 'D1.md', text: 'PORT=425\nretries=2\n가격 999원, version 15\n3: 금액 500원' }];
+  const r = check('매출 2 * 425 = 850원\n가격 999 * 0.85 = 849.15원\n금액 3 * 500 = 1500원', doc);
+  assert.deepEqual([...new Set(lines(r.numbers))], [1, 2, 3]);
+});
+
+test('equation precision: accept rounding or truncation, never a nearby last digit', () => {
+  const source = [{ name: 'price.md', text: '가격 1000, 3, 6, -1000, 1.005, 1' }];
+  const report = ['1000 / 3 = 333.33', '1000 / 6 = 166.67', '1000 / 6 = 166.66',
+    '-1000 / 6 = -166.67', '1.005 * 1 = 1.01', '1000 / 3 = 333.34', '1000 / 6 = 166.68',
+    '1000 / 6 = 166.660'].map(expr => `가격 ${expr}`).join('\n');
+  assert.deepEqual(lines(check(report, source).numbers), [6, 7, 8]);
+});
+
+test('equation chains: only a verified previous result can feed the next calculation', () => {
+  const data = [{ name: 'D1.md', text: '비용 100원, 20원, 2개' }];
+  const r = check([
+    '비용 100 + 20 = 120원, 비용 120 * 2 = 240원',
+    '비용 240 - 20 = 220원',
+    '비용 220 + 20 = 260원',
+    '비용 260 * 2 = 520원',
+    '비용 100 + 20 = 120원',
+    '',
+    '비용 120 * 2 = 240원',
+  ].join('\n'), data);
+  assert.deepEqual(lines(r.numbers), [3, 4, 7]);
+});
+
+test('equation terms: more than two operands follow precedence, and are not read as a wrong pair', () => {
+  const data = [{ name: 'D1.md', text: '비용 100원, 20원, 5원, 2개' }];
+  const r = check([
+    '비용 100 + 20 + 5 = 125원',
+    '비용 100 + 20 * 2 = 140원',
+    '비용 100 + 20 * 2 = 240원',
+    '비용 100 - 20 - 5 = 75원',
+    '비용 100 / 20 / 5 = 1',
+  ].join('\n'), data);
+  assert.deepEqual(lines(r.numbers), [3]);
+});
+
+test('equation result: supported on its own line only, while each operand needs its own source', () => {
+  const data = [{ name: 'D1.md', text: '판매 금액 425원, 판매 수량 2개' }];
+  assert.deepEqual(check('판매 2 * 425 = 850원\n\n매출 850원', data).numbers, [{ line: 3, kind: 'number', rule: 'value-or-unit' }]);
+  assert.deepEqual(check('판매 3 * 425 = 1275원', data).numbers, [{ line: 1, kind: 'number', rule: 'value' }]);
+  assert.deepEqual(check('판매 2 * 425 = 850원', []).numbers, []);
+  assert.deepEqual(lines(check('판매 2 * 425 = 860원', []).numbers), [1]);
+});
+
+test('labels: a two-syllable noun that ends in a particle syllable is still a label', () => {
+  const log = text => [{ name: 'run-log.md', text }];
+  for (const line of ['통과 8건', '차이 3건', '회의 3건', '단가 9원', '추가 2건', '평가 4점', '효과 3배']) {
+    assert.deepEqual(check(`${line}\n`, log(`${line}\n`)).numbers, [], line);
+  }
+  assert.deepEqual(check('통과는 8건이다.\n', log('통과 8건\n')).numbers, [], 'the particle still comes off a longer word');
+  assert.deepEqual(lines(check('통과 8건\n', log('경고 8건\n')).numbers), [1], 'another label does not back the figure');
+  assert.deepEqual(lines(check('이는 8건이다.\n', log('이는 경고 8건이다.\n')).numbers), [1], 'a pronoun with its particle is no label');
+});
+
+test('GPT H1: a term that looks like a year is still a term of the equation', () => {
+  const doc = [{ name: 'D1.md', text: '수량 2개' }];
+  assert.deepEqual(lines(check('수량 2025 * 2 = 4050 [source:D1.md:1]', doc).numbers), [1]);
+  assert.deepEqual(lines(check('수량: 2025 * 2 = 4050', doc).numbers), [1]);
+  assert.deepEqual(check('연도 2026 - 1990 = 36', [{ name: 'D1.md', text: '설립 1990년, 기준 2026년' }]).numbers, []);
+});
+
+test('GPT H2: a result carried into the next equation keeps its unit, and no other can be put on it', () => {
+  const stock = [{ name: 'D1.md', text: '재고 7개, 반품 3개' }];
+  assert.deepEqual(check('7 + 3 = 10\n10 * 1 = 10원', stock).numbers, [{ line: 2, kind: 'number', rule: 'value-or-unit' }]);
+  assert.deepEqual(check('7 + 3 = 10\n10 - 3 = 7', stock).numbers, []);
+  const price = [{ name: 'D1.md', text: '단가 425원, 수량 2개, 배송비 100원' }];
+  assert.deepEqual(check('425 * 2 = 850\n850 + 100 = 950원', price).numbers, []);
+  assert.deepEqual(check('425 * 2 = 850\n850 * 1 = 850원', price).numbers, [], 'the unit of 425원 travels with the bare result');
+  assert.deepEqual(check('425 * 2 = 850원\n850 * 1 = 850달러', price).numbers, [{ line: 2, kind: 'number', rule: 'value-or-unit' }]);
+});
+
+test('GPT M1: two amounts of money multiplied are not money, whatever else the product holds', () => {
+  const flagged = (report, text) => check(report, [{ name: 'D1.md', text }]).numbers.map(f => f.rule);
+  assert.deepEqual(flagged('7 * 3 * 1 = 21원 [source:D1.md:1]', '재료 7원, 부품 3원'), ['value-or-unit']);
+  assert.deepEqual(flagged('7 * 3 * 2 = 42원', '금액 7원, 수수료 3원, 수량 2개'), ['value-or-unit']);
+  assert.deepEqual(flagged('850 / 425 = 2원', '합계 850원, 단가 425원'), ['value-or-unit']);
+  assert.deepEqual(flagged('425 * 2 * 3 = 2550원', '단가 425원, 수량 2개, 기간 3개월'), []);
+  assert.deepEqual(flagged('7 * 2 + 3 * 2 = 20원', '금액 7원, 수수료 3원, 수량 2개'), []);
+});
+
+test('GPT M2: a label kept whole for its particle syllable does not back another subject\'s figure', () => {
+  const source = text => [{ name: 'D1.md', text }];
+  assert.deepEqual(lines(check('부산 통과 8건 [source:D1.md:1]', source('서울 통과 8건')).numbers), [1]);
+  assert.deepEqual(lines(check('배포 통과 8건', source('시험 통과 8건')).numbers), [1]);
+  for (const [report, text] of [['통과 8건', '서울 통과 8건'], ['서울 통과 8건', '통과 8건'], ['서울 통과 8건', '서울 통과 8건'],
+    ['통과 8건', '통과 8건']]) assert.deepEqual(check(report, source(text)).numbers, [], `${report} <- ${text}`);
+});
+
+test('GPT M2: the same holds when the weak label carries a particle', () => {
+  const source = text => [{ name: 'D1.md', text }];
+  assert.deepEqual(lines(check('부산 통과는 8건', source('서울 통과는 8건')).numbers), [1]);
+  assert.deepEqual(check('서울 통과는 8건', source('서울 통과 8건')).numbers, []);
+});
+
+test('figures: what two supported figures of the line add up to, differ by or divide into needs no source line of its own', () => {
+  const q3 = [{ name: 'q3.md', text: ['- 평균 배송 시간 2.3일, 목표 2.0일', '- 고객 문의 1,845건 중 1,790건 해결', '- 총 주문 12,480건',
+    '- 물류비 3억 2천만 원', '- 서버 장애 3회, 총 중단 시간 47분', '- 예비비 5억 6,500만 원', '- 작년 매출 100억 원, 올해 매출 108억 원'].join('\n') }];
+  for (const line of [
+    '평균 배송 시간은 2.3일로 목표인 2.0일보다 0.3일 길다.',
+    '고객 문의 1,845건 가운데 1,790건을 해결했고 55건이 남았다.',
+    '고객 문의 1,845건 가운데 1,790건(97.0%)을 해결했다.',
+    '주문 한 건당 물류비는 약 25,641원이다.',
+    '장애 1회당 평균 중단 시간은 약 15.7분이다.',
+    '예비비는 5억 6,500만 원이다.',
+  ]) assert.deepEqual(check(`${line}\n`, q3).numbers, [], line);
+  for (const line of [
+    '평균 배송 시간은 2.3일로 목표인 2.0일보다 0.5일 길다.',
+    '고객 문의 1,845건 가운데 1,790건을 해결했고 65건이 남았다.',
+    '고객 문의 1,900건 가운데 1,790건을 해결했고 110건이 남았다.',
+    '주문 한 건당 물류비는 약 31,000원이다.',
+    '작년 매출 100억 원, 올해 매출 108억 원으로 작년 대비 증가율은 8%다.',
+  ]) assert.ok(check(`${line}\n`, q3).numbers.length > 0, line);
 });
