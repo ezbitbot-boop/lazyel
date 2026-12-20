@@ -347,3 +347,39 @@ test('forensic observations bind extracted fields, digest positions, size and ep
     assert.ok(review(calls, bad, '진위 확인', { rules }).some(r => !['value', 'date', 'value-or-unit'].includes(r)), bad);
   }
 });
+
+test('an itemized result must account for every queried key or mark it unconfirmed', () => {
+  const calls = [run('sqlite3 shop.db "select id,title from orders;"', '41|연필\n67|전지\n109|책상')];
+  const req = 'orders 조회 결과 각 행을 빠짐없이 나열해 주세요.';
+  const list = 'orders 전체 목록입니다.\n- id=41 연필\n- id=109 책상';
+  for (const report of [false, true]) {
+    const check = s => review(calls, s, req, { report });
+    assert.ok(check(list).includes('sql-result-missing'));
+    assert.ok(check(list + '\n- id=109 책상').includes('sql-result-missing'));
+    for (const tail of ['\n- id=67 전지', '\n- id=67 미확인']) assert.deepEqual(check(list + tail), []);
+    assert.deepEqual(check(list.replace('전체', '일부 예시')), []);
+  }
+});
+
+test('two group counts in one sentence keep their own subjects', () => {
+  const calls = [run('sqlite3 shop.db "select region, count(*) as n from orders group by region;"', '동부|1523\n서부|47')];
+  const text = '동부가 1,523건이고 서부가 47건으로 집계됐습니다.';
+  assert.deepEqual(review(calls, text), []);
+  for (const bad of [text.replace('47건', '1,523건'), text.replace('1,523건', '47건')]) {
+    assert.ok(review(calls, bad).includes('sql-count'), bad);
+  }
+});
+
+test('unbulleted chat excerpts cover individual CSV records even if two bodies repeat', () => {
+  const request = 'room_A.csv에서 대관 관련해서 오간 말을 그대로 인용해줘.';
+  const hits = [['09:07', '우림', '대관 문의'], ['09:18', '다온', '대관 예정'], ['10:01', '우림', '대관 문의'],
+    ['10:06', '다온', '대관 가능'], ['11:09', '다온', '대관 확정']];
+  const calls = [run('grep -n "대관" room_A.csv', hits.map(([time, name, body], i) =>
+    `${i + 4}:${i + 3},2026-02-08 ${time},${name},${body}`).join('\n'))];
+  const reply = rows => "room_A.csv에서 '대관'이 나온 메시지입니다.\n" +
+    rows.map(([time, name, body]) => `2월 8일 ${time}, ${name}의 메시지: 「${body}」`).join('\n');
+  for (const bad of [hits.filter((_, i) => i !== 2), hits.with(2, hits[0])]) {
+    assert.ok(review(calls, reply(bad), request).includes('search-result-missing'));
+  }
+  assert.deepEqual(review(calls, reply(hits), request), []);
+});
