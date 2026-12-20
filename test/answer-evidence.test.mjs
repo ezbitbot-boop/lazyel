@@ -1388,3 +1388,15 @@ test('a condition note cannot cover a transposed headered SQL count', () => {
     assert.ok(check(text.replace('843', '834')).includes('sql-count'));
   }
 });
+
+test('money statements bind scale and currency to the named cost', () => {
+  const calls = [read('costs.txt', 'Logistics cost 60 million USD\nVenue cost 60 thousand USD')];
+  const text = 'The logistics cost is 60 million USD.';
+  for (const report of [false, true]) {
+    const check = line => review(calls, line, 'Summarize costs.', { report });
+    assert.deepEqual(check(text), []);
+    for (const bad of [text.replace('million', 'thousand'), text.replace('USD', 'EUR')]) {
+      assert.ok(check(bad).includes('value-or-unit'), bad);
+    }
+  }
+});
