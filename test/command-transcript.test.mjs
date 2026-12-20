@@ -1126,3 +1126,17 @@ test('test totals: coloured output and the wording of mocha, JUnit and RSpec are
   expectRule(report('npx vitest run', vitest, '`npx vitest run`: 11 passed, 종료 코드 0', 0), 1, 'value');
   expectRule(report('npx mocha', mocha, '`npx mocha`: 통과 13, 실패 1'), 1, 'value');
 });
+
+test('edit claims: after a command that rewrites files it does not name, the claim is left unjudged', t => {
+  const after = (command, row) => session(t, [user(1, '고쳐 줘'), planner(2, '', call(command)), row,
+    planner(4, 'src/a.js를 수정했습니다.')]).stop();
+  for (const command of ['git apply fix.patch', 'patch -p1 < fix.patch', 'git checkout main -- src', 'git stash pop',
+    'git -C . cherry-pick abc1234', 'cd src && git restore .']) assert.deepEqual(after(command, output(3, '', 0)), {}, command);
+  for (const [command, row] of [
+    ['git apply fix.patch', output(3, 'error: patch failed', 1)],
+    ['git apply fix.patch', result(3, 'ERROR', '')],
+    ['git status', output(3, '', 0)],
+    ['git log --grep apply', output(3, '', 0)],
+    ['git apply --check fix.patch', output(3, '', 0)],
+  ]) expectRule(after(command, row), 1, 'edit-not-observed');
+});
