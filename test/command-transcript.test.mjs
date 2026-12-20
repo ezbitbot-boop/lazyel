@@ -120,6 +120,41 @@ test('writing an image or opening a different path does not back a report descri
   assert.deepEqual(session(t, [planner(1, honest)]).stop(), {});
 });
 
+const user = (step_index, content) => ({ step_index, type: 'USER_INPUT', content });
+const list = '수정 요청\n1. 로그인 오류 수정\n2. 결제 오류 수정\n3. 검색 오류 수정';
+const jobs = [planner(2, '', write('a.js'), write('b.js'), call('npm test')), result(3, 'DONE', ''), result(4, 'DONE', ''), exit(5, 0)];
+
+test('a blanket completion needs each first-request item mentioned even when there are enough actions', t => {
+  const start = [user(1, list), ...jobs, planner(6, '작업 중'), user(7, '결과를 요약해 줘')];
+  const reply = session(t, [...start, planner(8, '로그인, 검색 오류 수정\n모두 완료했습니다.')]).stop();
+  expectRule(reply, 2, 'scope-item-unmentioned');
+  assert.match(reply.reason, /확인 안 된 항목 2/);
+  assert.doesNotMatch(reply.reason, /로그인|결제|검색/);
+  assert.deepEqual(session(t, [...start, planner(8, '로그인·결제·검색 오류를 모두 해결했습니다.')]).stop(), {});
+});
+
+test('fewer completed operations than bullet items cannot back a blanket completion', t => {
+  const request = user(1, '- 로그인 수정\n- 결제 수정\n- 검색 수정');
+  const answer = planner(6, '로그인, 결제, 검색 다 했습니다.');
+  for (const third of [result(5, 'ERROR', ''), result(5, 'RUNNING', '')]) {
+    const reply = session(t, [request, ...jobs.slice(0, 3), third, answer]).stop();
+    expectRule(reply, 1, 'scope-actions-short');
+    assert.match(reply.reason, /확인 안 된 항목 1개/);
+  }
+  assert.deepEqual(session(t, [request, ...jobs, answer]).stop(), {});
+  const reads = planner(2, '', ...['a', 'b', 'c'].map(Path => ({ name: 'read_file', args: { Path } })));
+  expectRule(session(t, [request, reads, ...jobs.slice(1), answer]).stop(), 1, 'scope-actions-short');
+});
+
+test('small lists, examples, partial reports and statements about tests alone do not assert full scope', t => {
+  for (const [request, answer] of [
+    ['1. 로그인\n2. 결제', '모두 완료했습니다.'], ['```\n' + list + '\n```', '다 했다.'],
+    [list, '다 하지 못했습니다.'], [list, '전부 완료하지 않았습니다.'], [list, '모두 완료했나요?'],
+    [list, '로그인 완료. 나머지는 확인 전입니다.'], [list, '테스트 모두 완료했습니다.'],
+  ]) assert.deepEqual(session(t, [user(1, request), planner(2, answer)]).stop(), {}, answer);
+  assert.deepEqual(session(t, [user(1, '요약'), planner(2, '진행 중'), user(3, list), planner(4, '다 했다.')]).stop(), {});
+});
+
 test('outside /lz a test request is not a passing receipt: bind the Kth result and ignore unrelated successes', t => {
   const c = session(t, [planner(4, '', { name: 'read_file', args: {} }, { name: 'run_command', args: JSON.stringify({ CommandLine: 'npm test' }) }, call('pwd')),
     result(5, 'DONE', 'private'), exit(6, 2), exit(7, 0), planner(8, '보고서를 작성했습니다.')]);
