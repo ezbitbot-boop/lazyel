@@ -489,3 +489,61 @@ test('N7: rounding is half away from zero, the same for negative values', () => 
   assert.deepEqual(lines(check('기온 약 -1.2°C\n', one('기온 -1.25°C\n')).numbers), [1]);
   assert.deepEqual(lines(check('기온 약 1.3°C\n', one('기온 -1.25°C\n')).numbers), [1], 'the sign still has to match');
 });
+
+// Independent review of the 2026-12-19/20 claim-check work: each reproduction with its honest twin.
+test('R1: rounding does not trip over binary fractions (1.005 → 1.01, 0.285 → 0.29)', () => {
+  assert.deepEqual(lines(check('무게 약 1.01 kg\n', one('무게 1.005 kg\n')).numbers), []);
+  assert.deepEqual(lines(check('점수 0.29\n', one('점수 0.285\n')).numbers), []);
+  assert.deepEqual(lines(check('무게 약 1.00 kg\n', one('무게 1.005 kg\n')).numbers), [1], 'half away from zero, still');
+});
+
+test('R2: an English month-name date keeps its year, in the report and in the source', () => {
+  const source = one('감사 2024-12-19\n');
+  assert.deepEqual(lines(check('감사 Dec 19, 2026\n', source).numbers), [1]);
+  assert.deepEqual(lines(check('Audit on 19 Dec 2026\n', source).numbers), [1]);
+  assert.deepEqual(lines(check('감사 Dec 19, 2024\n', source).numbers), []);
+  assert.deepEqual(lines(check('감사 Dec 19\n', source).numbers), [], 'no year written, any year');
+  assert.deepEqual(lines(check('감사 2024-12-19\n', one('감사 December 19, 2024\n')).numbers), []);
+  assert.deepEqual(lines(check('감사 2024년 12월 19일\n', one('Audit: 19 Dec 2024\n')).numbers), []);
+  assert.deepEqual(lines(check('감사 2026-12-19\n', one('감사 Dec 19, 2024\n')).numbers), [1]);
+});
+
+test('R3: a Korean dotted date (2026. 12. 19.) is a date, not two loose numbers', () => {
+  assert.deepEqual(check('감사일: 2026. 12. 19.\n', one('감사일: 2026-12-19\n')).numbers, []);
+  assert.deepEqual(check('감사일: 2026-12-19\n', one('감사일: 2026. 12. 19.\n')).numbers, []);
+  assert.deepEqual(check('감사일: 2026. 12. 18.\n', one('감사일: 2026-12-19\n')).numbers, [{ line: 1, kind: 'number', rule: 'date' }]);
+  assert.deepEqual(check('2026. 12. 19. 감사를 했다.\n', one('감사일: 2026-12-19\n')).numbers, [], 'at a line start it is no list index');
+  assert.deepEqual(check('1. 매출 12.5% 증가\n', one('매출 12.5% 증가\n')).numbers, [], 'a list index stays one');
+});
+
+test('R4: a question premise is left out in bold, heading and numbered forms too', () => {
+  for (const question of ['**Q:** 실패 8건이 맞습니까?', '### 질문: 실패 8건이 맞습니까?', '1. 질문: 실패 8건이 맞습니까?', '- **질문**: 실패 8건이 맞습니까?', 'Q. 실패 8건이 맞습니까?']) {
+    const sources = [{ name: 'D1.md', text: `${question}\n답변: 아닙니다. 실패 3건입니다.\n` }];
+    assert.deepEqual(lines(check('[D1] 실패 8건입니다.\n', sources).numbers), [1], question);
+    assert.deepEqual(all(check(`${question}\n[D1] 실패 3건입니다.\n`, sources)), [], question);
+  }
+});
+
+test('R5: a quotation wrapped over lines is checked whole; a source\'s blockquote and bold marks are not text', () => {
+  const D1 = [{ name: 'D1.md', text: '감사 범위는 본사 서버다.\n보고 주기는 매월이다.\n' }];
+  assert.deepEqual(check('[D1]은 "감사 범위는\n전 지점이다"라고 썼다.\n', D1).citations, [{ line: 1, kind: 'citation', rule: 'quote-not-in-source' }]);
+  assert.deepEqual(check('[D1]은 "감사 범위는\r\n본사 서버다"라고 썼다.\r\n', D1).citations, []);
+  assert.deepEqual(check('[D1]은 "감사 범위는\n본사 서버다"라고 썼고 [D1]은 "보고 주기는 매월이다"라고 했다.\n', D1).citations, [],
+    'the closing mark of a wrapped quote does not open a new one');
+  assert.deepEqual(check('[D1]은 `"` 기호를 쓴다고 했다.\n[D1]은 "감사 범위는 본사 서버다"라고 썼다.\n', D1).citations, [], 'a mark in inline code opens nothing');
+  const quote = '[D1]은 "감사 범위는 본사 서버다"라고 썼다.\n';
+  assert.deepEqual(check(quote, [{ name: 'D1.md', text: '> 감사 범위는\n> 본사 서버다.\n' }]).citations, []);
+  assert.deepEqual(check(quote, [{ name: 'D1.md', text: '감사 범위는 **본사 서버**다.\n' }]).citations, []);
+  assert.deepEqual(lines(check('[D1]은 "감사 범위는 지점 서버다"라고 썼다.\n', [{ name: 'D1.md', text: '> 감사 범위는\n> 본사 서버다.\n' }]).citations), [1]);
+});
+
+test('R6: a named person may carry a title, a parenthesis or a list of names', () => {
+  const src = (text) => [{ name: 'D1.md', text }];
+  assert.deepEqual(check('[D1] 담당자: 김하나\n', src('담당자: 김하나 과장\n')).citations, []);
+  assert.deepEqual(check('[D1] 담당자: 김하나\n', src('담당자: 김하나 (QA팀)\n')).citations, []);
+  assert.deepEqual(check('[D1] 담당자: 박민수\n', src('담당자: 김하나, 박민수\n')).citations, []);
+  assert.deepEqual(check('[D1] 담당자: 김하나 과장, 박민수 대리\n', src('담당자: 김하나, 박민수\n')).citations, []);
+  assert.deepEqual(lines(check('[D1] 담당자: 이지윤 과장\n', src('담당자: 김하나\n')).citations), [1]);
+  assert.deepEqual(lines(check('[D1] 담당자: 김하나, 이지윤\n', src('담당자: 김하나\n')).citations), [1]);
+  assert.deepEqual(check('[D1] 담당자: 확인 중\n', src('담당자: 김하나\n')).citations, [], 'not a name field');
+});

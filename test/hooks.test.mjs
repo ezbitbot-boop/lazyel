@@ -501,6 +501,26 @@ test('local quotes require the cited line in both the read request and the docum
   assert.equal(report.outcome.verdict, 'inconclusive');
 });
 
+test('a local quote followed by 라고 or a period before its [source:…] mark is still compared with the line', t => {
+  const box = sandbox(t);
+  writeFileSync(join(box.workspace, 'guide.md'), '감사 범위는 본사 서버다.\r\n보고 주기는 매월이다.\r\n');
+  const ctx = context(box, { model: NEON, realTree: true });
+  openRun(ctx, { task: '계산 코드를 고쳐 줘' });
+  writeBrief(ctx, BRIEF);
+  assert.equal(pre(box, 'view_file', { AbsolutePath: join(box.workspace, 'guide.md'), StartLine: 1, EndLine: 2 }).decision, 'allow');
+  mkdirSync(join(box.workspace, 'src'));
+  writeFileSync(join(box.workspace, 'src/calc.mjs'), 'export const count = 1;\n');
+  checkRun(ctx);
+  const did = [
+    '"감사 범위는 전 지점이다"라고 적혀 있다 [source:guide.md:1]', '“보고 주기는 매주이다”. [출처:guide.md:2]',
+    '"감사 범위는 본사 서버다"라고 [source:guide.md:1]', '“보고 주기는 매월이다”. [출처:guide.md:2]',
+    '"감사 범위는 본사 서버다" [source:guide.md:1] [source:guide.md:2]',
+  ];
+  const { report } = reportRun(ctx, { did });
+  const warnings = report.outcome.unverified.filter(item => item.name === '인용 미확인');
+  assert.deepEqual(warnings.map(item => item.reason), ['`guide.md:1` 해당 줄에 인용문이 없다', '`guide.md:2` 해당 줄에 인용문이 없다']);
+});
+
 test('reported commit ids must resolve to local commit objects, including short ids', (t) => {
   const box = sandbox(t);
   const git = (...args) => {
