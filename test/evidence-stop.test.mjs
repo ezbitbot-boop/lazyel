@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { NEON, context, sandbox } from '../fixtures/kit.mjs';
+import { NEON, context, mark, sandbox } from '../fixtures/kit.mjs';
 import { main } from '../lib/cli.mjs';
 import { checkExists } from '../lib/guards/exists.mjs';
 import { decisionDescription, handle, noteConversation } from '../lib/hooks.mjs';
@@ -126,6 +126,29 @@ test('lazyel evidence lines gives each report line its verdict, also when Stop s
   writeFileSync(join(c.box.home, 'config.json'), JSON.stringify({ claims: { stop: 'off' } }));
   assert.deepEqual(c.stop(), {});
   assert.equal((await run('report.md', '--json')).out, json.out);
+});
+
+test('the /lz receipt names the report lines a silent Stop only noted, for the person it is relayed to', async (t) => {
+  const closed = async (config) => {
+    const box = sandbox(t);
+    if (config) writeFileSync(join(box.home, 'config.json'), JSON.stringify(config));
+    const ctx = context(box, { model: NEON });
+    openRun(ctx, { task: '이체 보고서를 써 줘' });
+    writeBrief(ctx, { goal: '보고서', done: [{ cmd: 'node --test', expect: 0 }], scope: 'report.md' });
+    const report = ['# 결과', '- 2번 이체는 120,000원이다 [fact src=E1 key=id:2 field=amount value=120000]', '- 3번 이체는 45,000원이다.', '- 수수료는 모두 3,500원이었다.', ''].join('\n');
+    const c = session(t, [{ read: 'transfers.csv', out: TRANSFERS }, { write: 'report.md', content: report }], { box });
+    mark(box, 'report', NEON, { conversationId: ID });
+    let out = '';
+    await main(['report'], { cwd: box.workspace, env: c.env, stdout: { write: (s) => { out += s; } } });
+    return { out, stop: c.stop() };
+  };
+  const { out, stop } = await closed();
+  assert.match(out, /^결과: 판정불가$/m);
+  assert.match(out, /\n\n근거 확인 \(참고: 사람이 볼 목록이다\. 보고서는 고치지 않는다\. 줄별 규칙: lazyel evidence lines\)\n- report\.md: 참고 2줄: L3, L4\n$/);
+  assert.doesNotMatch(out.split('근거 확인')[1], /45,000|3,500/, 'line numbers only');
+  assert.equal(JSON.stringify(stop), '{}', 'the host is told nothing at Stop');
+  // With the Stop check off the receipt is as before.
+  assert.doesNotMatch((await closed({ claims: { stop: 'off' } })).out, /근거 확인/);
 });
 
 test('lint and report do not read a query, a condition or a database column as missing code', (t) => {
