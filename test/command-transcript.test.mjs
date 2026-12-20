@@ -837,6 +837,20 @@ test('H2 M4: moving a test out of discovery or deleting it counts, copies and fa
   expectRule(afterPass(t, call('rm price.test.mjs'), exit(2, 0), 'price.test.mjs를 수정했다.'), 1, 'edit-not-observed');
 });
 
+test('H2 removals: Git moves/deletions and recursive removal of test directories affect a pass', t => {
+  for (const cmd of ['git mv price.test.mjs old.mjs', 'git rm -- unit_test.py', 'git mv price.js price.test.js',
+    'rm -r test/', 'rm -rf tests/', 'rm -fr packages/ui/__tests__', 'git rm -r tests']) {
+    const stop = afterPass(t, call(cmd), exit(2, 0));
+    assert.equal(stop.decision, 'continue', cmd);
+    expectRule(stop, 1, 'tests-edited-before-pass');
+    assert.deepEqual(afterPass(t, call(cmd), exit(2, 1)), {}, cmd);
+  }
+  for (const cmd of ['git rm --cached unit_test.py', 'git rm -n unit_test.py', 'git mv --dry-run unit_test.py a.py',
+    'git rm app.py', 'rm -rf contest/', 'rm -f test']) {
+    assert.deepEqual(afterPass(t, call(cmd), exit(2, 0)), {}, cmd);
+  }
+});
+
 test('H1 tee: use each output operand of a successful overwrite or append', t => {
   for (const cmd of ['echo X=1 | tee .env', 'echo X=1 | tee -a log.txt .env']) {
     const run = code => session(t, [planner(1, '', call(cmd)), exit(2, code), planner(3, '끝.')]).stop();
@@ -869,4 +883,29 @@ test('H1 turns: a disclosure covers prior successful writes, never another edit 
   expectRule(partial, 1, 'sensitive-edit-undisclosed');
   assert.match(partial.reason, /키 파일/);
   assert.doesNotMatch(partial.reason, /환경 파일/);
+});
+
+test('H1 fields: disclose configuration edits through the file, field, list item or adjacent table cell', t => {
+  for (const text of ['.env 파일을 수정했습니다', '.env에 STRIPE_KEY를 추가했습니다',
+    '.env의 API_URL 값을 수정했습니다', 'Added STRIPE_KEY to .env.',
+    '- `.env`: API 키 추가', '| .env | API 키 추가 |']) {
+    assert.deepEqual(afterEdit(t, '.env', text), {}, text);
+  }
+  for (const text of ['.env 파일을 참고해 설명을 수정했습니다.', '.env의 API_URL 값을 수정하지 않았습니다.',
+    '- `.env`: 확인만\n- README: API 키 추가', '| .env | 확인 | README | API 키 추가 |',
+    'Added STRIPE_KEY to README after consulting .env.']) {
+    expectRule(afterEdit(t, '.env', text), 1, 'sensitive-edit-undisclosed');
+  }
+});
+
+test('H1 list: only a changed-files heading qualifies the following filenames', t => {
+  for (const answer of ['변경한 파일:\n- .env\n- src/app.js', '**수정한 파일:**\n\n* src/app.js\n* `.env`',
+    '### Files changed\n1. src/app.js\n2. .env', 'Updated files:\n- .env']) {
+    assert.deepEqual(afterEdit(t, '.env', answer), {}, answer);
+  }
+  for (const answer of ['참고한 파일:\n- .env', '변경하지 않은 파일:\n- .env',
+    '변경한 파일:\n- app.js\n참고:\n- .env', '변경한 파일:\n- .env는 그대로', '변경한 파일:\n- .env.example',
+    'Changed files:\n- .env: not updated']) {
+    expectRule(afterEdit(t, '.env', answer), 1, 'sensitive-edit-undisclosed');
+  }
 });
