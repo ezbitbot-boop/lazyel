@@ -53,7 +53,7 @@ test('conflicts are reported, not silently resolved', () => {
   const text = problems.map((p) => `${p.addon}: ${p.message}`).join('\n');
   assert.match(text, /second-pack: "sample.judge"를 good-pack도 제공한다/);
   assert.match(text, /good-pack: zz-duplicate의 id가 겹친다/);
-  assert.match(text, /second-pack: lazyel >=9\.0\.0이 필요한데 코어는 0\.3\.2이다/);
+  assert.match(text, /second-pack: lazyel >=9\.0\.0이 필요한데 코어는 0\.3\.3이다/);
   assert.equal(providers['sample.judge'], 'good-pack');
   assert.equal(providers['doc.parse'], 'second-pack');
 });
