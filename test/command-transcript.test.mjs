@@ -149,6 +149,19 @@ test('a report retains the execution history at its write, independent of later 
   expectRule(before.stop(), 2, 'run-not-observed');
 });
 
+test('partial Korean results describe execution, not a passing suite', t => {
+  const answer = text => session(t, [planner(1, '', call('npm test')), exit(2, 1), planner(3, text)]).stop();
+  for (const text of ['테스트 실행 완료(2건 실패).', '테스트를 실행했지만 일부만 성공했다.',
+    '테스트 실행 완료, 실패 2건.', '테스트를 실행했고 12건 중 10건만 통과했다.', '테스트 실행 완료 (일부 실패)']) {
+    assert.deepEqual(answer(text), {}, text);
+  }
+  for (const text of ['테스트 통과 (실패 0건)', '테스트 모두 통과했지만 일부 문서를 정리했다.',
+    '테스트 실행 완료(2건 실패). 테스트 모두 통과했다.']) {
+    expectRule(answer(text), 1, 'run-exit-nonzero');
+  }
+  expectRule(session(t, [planner(1, '테스트 실행 완료(2건 실패).')]).stop(), 1, 'run-not-observed');
+});
+
 test('if a transcript omits the write, the hook test order still separates reports from retries', t => {
   for (const first of [0, 1]) {
     const c = session(t, [planner(1, '', call('npm test')), exit(2, first), planner(3, '보고서 작성'),
