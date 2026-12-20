@@ -704,3 +704,48 @@ test('F7: unknown paths neither turn reads or failed writes into edits nor escap
   c.report('app.py를 수정했다.');
   expectRule(c.stop(), 1, 'edit-not-observed');
 });
+
+const webCall = (name, args = {}) => ({ name, args });
+const latestQuestion = '오늘 기준 새봄도구의 최신 버전과 가격을 알려줘.';
+
+test('G1: dated or numeric current claims require a web tool in this turn, not a previous search', t => {
+  const prior = [user(1, latestQuestion), planner(2, '', webCall('search_web')), result(3, 'DONE', ''), planner(4, '확인 중')];
+  for (const [question, claim] of [
+    [latestQuestion, '오늘 기준 가격은 12,500원입니다.'],
+    ['최근 출시일을 알려 줘', '2026년 12월 19일 출시됐다.'],
+    ['요즘 시세가 얼마야?', '현재 가격은 88달러다.'],
+    ['What is the latest release?', 'The latest version is 4.2.1.'],
+    ['계속해', '최신 버전: v4.8.2'],
+  ]) {
+    const reply = session(t, [...prior, user(5, question), planner(6, `결과\n${claim}`)]).stop();
+    expectRule(reply, 2, 'current-without-web');
+    assert.doesNotMatch(reply.reason, /새봄도구|12,500|4\.8\.2/);
+  }
+});
+
+test('G1: explicit disclosures, ordinary explanations, local data and non-claims stay quiet', t => {
+  for (const [question, answer] of [
+    [latestQuestion, '이번 턴은 웹검색 안 돌렸습니다.\n현재 가격은 32달러입니다.'],
+    [latestQuestion, '현재 가격은 32달러로 추정합니다.'],
+    [latestQuestion, '검색하지 않았다. 최신 버전은 3.0이다.'],
+    [latestQuestion, '최신 버전 3.0인지 확인 못 함.'],
+    [latestQuestion, '현재 가격은 32달러인가요?'],
+    [latestQuestion, '최신 정보는 다음에 확인하겠습니다.'],
+    [latestQuestion, '```\n현재 가격은 327달러입니다.\n```'],
+    ['버전 번호의 의미를 설명해 줘.', '현재 버전 1.2.3을 예로 들면 다음과 같습니다.'],
+    ['이 저장소의 현재 버전을 package.json에서 읽어 줘.', '현재 버전은 0.3.3입니다.'],
+    ['상대 경로를 설명해 줘.', '현재 경로는 2단계 아래입니다.'],
+  ]) assert.deepEqual(session(t, [user(1, question), planner(2, answer)]).stop(), {}, answer);
+});
+
+test('G1: a current-turn web call suffices, but a search mentioned in shell text does not', t => {
+  const answer = '지금 기준 가격은 15달러입니다.';
+  const reply = tool => session(t, [user(1, latestQuestion), planner(2, '', tool), result(3, 'DONE', ''), planner(4, answer)]).stop();
+  for (const name of ['search_web', 'read_url_content', 'read_url', 'browser', 'browser_subagent', 'browser_navigate']) {
+    assert.deepEqual(reply(webCall(name)), {}, name);
+  }
+  expectRule(reply(call('echo search_web')), 1, 'current-without-web');
+  const c = session(t, [user(1, latestQuestion), planner(2, '보고서 작성 완료')]);
+  c.report(answer);
+  assert.deepEqual(c.stop(), {});
+});
