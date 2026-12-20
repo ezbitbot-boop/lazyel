@@ -38,6 +38,8 @@ const broken = {
   'unparseable JSON': '{ "lz": ',
   'unknown top-level key': { lz: { workers: 'parallel' }, autoUpdate: true },
   'unknown lz key': { lz: { swarm: true } },
+  'unknown claims.stop value': { claims: { stop: 'of' } },
+  'off inside an invalid config': { claims: { stop: 'off' }, typo: true },
   'unknown lz.auto value': { lz: { auto: 'always' } },
   'parallel above the cap of 3': { lz: { workers: 'parallel', parallel: { max: 4 } } },
   'verified element without evidence': { elements: { krypton: { tier: 'pro', verified: true } }, seats: { pro: 'krypton' } },
@@ -54,6 +56,7 @@ for (const [name, userConfig] of Object.entries(broken)) {
     assert.equal(config.lz.workers, 'session');
     // The broken file may have asked for more caution than the defaults, so every run asks.
     assert.equal(config.lz.ask, 'always');
+    assert.equal(config.claims.stop, 'block');
     assert.equal(config.elements.seats.pro, 'neon');
     assert.equal(config.elements.elements.krypton.verified, false);
   });
