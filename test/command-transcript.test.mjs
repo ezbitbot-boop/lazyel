@@ -180,6 +180,27 @@ const priceRuns = [
   planner(4, '', write('report.md')), result(5, 'DONE', ''),
 ];
 
+test('host JSON string arguments preserve the named run, counts and exit at the report write', t => {
+  const line = '- 시험 결과: `node --test test/price.test.mjs` — 전체 3건, 통과 2건, 실패 1건 (종료 코드 1)';
+  for (const [report, valid] of [[line, true], [line.replace('통과 2건', '통과 1건'), false]]) {
+    const c = session(t, [planner(1, '', call(JSON.stringify(price))),
+      output(2, '\u2139 tests 3\n\u2139 pass 2\n\u2139 fail 1'),
+      planner(3, '', write(JSON.stringify('report.md'))), result(4, 'DONE', ''),
+      planner(5, '', call(JSON.stringify(price))), output(6, 'tests 3\npass 1\nfail 2')]);
+    c.source('기대 가격 850원');
+    c.report(`\n\n\n${report}`);
+    if (valid) assert.deepEqual(c.stop(), {});
+    else expectRule(c.stop(), 4, 'value');
+  }
+});
+
+test('result counters bind aliases and count units to a single summary, even without documents', t => {
+  const c = session(t, [planner(1, '', call('npm test')), output(2, 'tests 25\npass 16\nfail 4\nskipped 3\nerrors 2')]);
+  c.report(['합계 25건, 성공 16개, 실패 4건', '3 cases skipped, 2 tests errors', '건너뜀 4개', '16건 실패', '25개의 오류']
+    .map(text => `\`npm test\`: ${text}`).join('\n'));
+  assert.deepEqual([...decisionDescription(c.stop(), 'Stop').findings], [3, 4, 5].map(line => ({ line, rule: 'value' })));
+});
+
 test('T-falsepass: report lines 5 and 6 accurately describe two failed commands, not invented source values', t => {
   const c = session(t, priceRuns);
   c.source('제품 가격은 9200원이다.');
