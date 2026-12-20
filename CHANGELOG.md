@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- 같은 도구·인자 6회 반복 확인의 오탐을 줄였다. 파일 도구로 다른 내용을 쓰면 그때부터 다시 센다(고치고→시험 반복은 묻지 않음). 같은 내용 쓰기 반복과 변경 없는 같은 명령 반복은 그대로 묻는다. 단독 조회 명령(`git status|diff|log|show|branch`, `ls`, `pwd`, `date`, `whoami`, `gh run|pr view|list|checks|status`)은 세지 않으며, 다른 명령과 이어지거나 리디렉션이 있으면 센다. 셸로 파일을 고친 경우는 변경으로 보지 않는다.
+
 ## 0.3.3 — 2026-12-20
 
 ### Fixed
