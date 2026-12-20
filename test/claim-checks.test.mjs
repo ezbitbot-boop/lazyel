@@ -53,13 +53,25 @@ test('W3-c: a ratio counts only when the line derives it and both parts are in t
   assert.deepEqual(lines(check('금액 합계는 1,248이다.\n', [table]).numbers), [1]);
 });
 
+test('M1: a two-figure range or document cannot supply an unnamed denominator', () => {
+  const text = '반송 27건\n기타 1,500건';
+  const doc = [{ name: 'D1.md', text: `${text}\n운송 완료 1,620건` }];
+  assert.deepEqual(lines(check('반송률 1.8% [source:D1.md:1-2]', doc).numbers), [1]);
+  assert.deepEqual(lines(check('반송률 1.8% [D1]', [{ name: 'D1.md', text }]).numbers), [1]);
+  assert.ok(check('반송률 = 27건 ÷ 1,500건 = 1.8% [D1]', doc).numbers.length);
+  assert.deepEqual(check('운송 완료 중 반송률 1.7% [D1]', doc).numbers, []);
+});
+
 test('a return rate can use a differently named denominator but must match the actual division', () => {
   const sources = [{ name: 'D1.md', text: '반송 예측 1.8%\n반송 27건\n운송 완료 1,620건\n기타 1,500건' }];
   const numbers = report => check(report, sources).numbers;
+  const unitless = [{ name: 'D1.md', text: '반송률 1.7%\n반송 27건\n운송 완료 1,620' }];
+  assert.deepEqual(check('반송률 = 반송 27건 ÷ 운송 완료 1,620 = 1.7% [D1]', unitless).numbers, []);
+  assert.deepEqual(numbers('반송률 = 반송 27 ÷ 운송 완료 1,620건 = 1.7% [D1]'), []);
   const good = [
     '반송률 = 반송 27건 ÷ 운송 완료 1,620건 = 1.7% [D1]',
-    '반송률 = 27건 ÷ 1,620건 = 1.7% [D1]',
-    '반송률 1.67% [source:D1.md:2-3]',
+    '반송률 = 27건 ÷ 운송 완료 1,620건 = 1.7% [D1]',
+    '운송 완료 중 반송률 1.67% [source:D1.md:2-3]',
   ];
   assert.deepEqual(numbers(good.join('\n')), []);
   for (const bad of [
