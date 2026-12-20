@@ -419,7 +419,7 @@ test('M7: retry counts can describe either run; exits follow explicit before or 
 
 test('M1: completed shell edits are plausible, failed tools and unrelated tests are not', t => {
   for (const [cmd, name] of [['npm install lodash', 'package.json'], ['pnpm add lodash', 'pnpm-lock.yaml'],
-    ['sed -i s/a/b/ src/app.py', 'src/app.py'], ['prettier --write .', 'src/app.ts'], ['touch src/a.py', 'a.py']]) {
+    ['sed -i s/a/b/ src/app.py', 'src/app.py'], ['prettier --write src/app.ts', 'src/app.ts'], ['cp orig.py src/a.py', 'a.py']]) {
     const rows = [planner(1, '', call(cmd)), exit(2, 0), planner(3, `\`${name}\`을 수정했습니다.`)];
     assert.deepEqual(session(t, rows).stop(), {}, cmd);
   }
@@ -554,7 +554,7 @@ test('B: readers, tests, failed writes and copy inputs are not shell edit receip
 test('B: only successful shell writes substantiate their destination', t => {
   for (const cmd of ['sed -i s/a/b/ app.py', 'perl -pi -e s/a/b/ app.py', 'prettier --write app.py',
     'eslint --fix app.py', 'ruff check --fix app.py', 'black app.py', 'gofmt -w app.py', 'mv old.py app.py',
-    'cp template.py app.py', 'echo foo >app.py', 'echo bar >> app.py', 'touch app.py']) {
+    'cp template.py app.py', 'echo foo >app.py', 'echo bar >> app.py']) {
     const rows = [planner(1, '', call(cmd)), exit(2, 0), planner(3, 'app.py를 수정했습니다.')];
     assert.deepEqual(session(t, rows).stop(), {}, cmd);
   }
@@ -630,4 +630,53 @@ test('F2: short acknowledgements and go on extend scope, but not with a new requ
   for (const message of ['응, 계속해줘. 단 검색은 제외', 'go on to the next report', '네, 결제만 고쳐']) {
     assert.deepEqual(reply(message), {}, message);
   }
+});
+
+test('F3: a successful touch is not evidence of editing file contents', t => {
+  for (const cmd of ['touch src/app.py', 'touch -m src/app.py']) {
+    const rows = [planner(1, '', call(cmd)), exit(2, 0), planner(3, '`src/app.py`를 수정했습니다.')];
+    expectRule(session(t, rows).stop(), 1, 'edit-not-observed');
+  }
+});
+
+test('F4: relative shell targets follow literal cd only within their command and group', t => {
+  const rows = [planner(1, '', call('cd packages/web && sed -i s/a/b/ src/app.py'),
+    call('cd docs; echo hello > summary.txt'), call('(cd src && cp a.py b.py) && cp a.py lib/c.py'),
+    call('cd packages && cd api && npm install lodash'), call('cp old.py lib/root.py'))];
+  for (let i = 2; i <= 6; i++) rows.push(exit(i, 0));
+  const answer = name => session(t, [...rows, planner(7, `\`${name}\`를 수정했다.`)]).stop();
+  for (const name of ['packages/web/src/app.py', 'docs/summary.txt', 'src/b.py', 'lib/c.py', 'packages/api/package.json', 'lib/root.py']) {
+    assert.deepEqual(answer(name), {}, name);
+  }
+  for (const name of ['other/src/app.py', 'src/lib/c.py', 'packages/api/lib/root.py']) {
+    expectRule(answer(name), 1, 'edit-not-observed');
+  }
+});
+
+test('F5: DONE without exit_code is inconclusive only for that shell write target', t => {
+  const reply = (cmd, name, row) => session(t, [planner(1, '', call(cmd)), row, planner(3, `\`${name}\`를 수정했습니다.`)]).stop();
+  const done = result(2, 'DONE', '');
+  const cmd = 'cd src && sed -i s/a/b/ app.py';
+  assert.deepEqual(reply(cmd, 'src/app.py', done), {});
+  assert.deepEqual(reply('echo foo > app.py', 'app.py', done), {});
+  expectRule(reply(cmd, 'src/other.py', done), 1, 'edit-not-observed');
+  expectRule(reply(cmd, 'src/app.py', exit(2, 1)), 1, 'edit-not-observed');
+  expectRule(reply('cat app.py', 'app.py', done), 1, 'edit-not-observed');
+  expectRule(session(t, [planner(1, '', call('npm test')), done, planner(3, '테스트 통과')]).stop(), 1, 'run-exit-unknown');
+});
+
+test('F6: a directory format is not a receipt for unrelated, unchanged or later files', t => {
+  const answer = (name, content, cmd = 'cd web && npx prettier --write .') => session(t, [
+    planner(1, '', call(cmd)), output(2, content, 0), user(3, '다음 작업'), planner(4, `\`${name}\`를 수정했습니다.`),
+  ]).stop();
+  const log = 'Command output:\nsrc/app.ts 33ms\nsrc/old.ts 5ms (unchanged)\nstyles.css 12ms\n';
+  for (const name of ['web/src/old.ts', 'web/src/future.ts', 'other/src/app.ts', 'README.md']) {
+    expectRule(answer(name, log), 1, 'edit-not-observed');
+  }
+  assert.deepEqual(answer('web/src/app.ts', log), {});
+  assert.deepEqual(answer('web/styles.css', log), {});
+  expectRule(answer('app.ts', ''), 1, 'edit-not-observed');
+  assert.deepEqual(answer('web/app.ts', '', 'cd web && prettier --write app.ts'), {});
+  expectRule(answer('web/app.ts', 'app.ts 3ms (unchanged)', 'cd web && prettier --write app.ts'), 1, 'edit-not-observed');
+  expectRule(answer('web/other.ts', '', 'cd web && prettier --write app.ts'), 1, 'edit-not-observed');
 });
