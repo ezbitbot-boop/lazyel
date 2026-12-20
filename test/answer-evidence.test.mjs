@@ -1494,3 +1494,12 @@ test('an explicit Jest command binds an all-passed claim to its exit status', ()
   assert.deepEqual(check(claim, false), []);
   assert.deepEqual(check('`npx jest` 결과 모두 통과하지는 못했습니다.', true), []);
 });
+
+test('no remaining occurrence of a named term conflicts with live rg hits', () => {
+  const check = (text, hits) => review([run('rg -n FIXME src', hits ? 'src/a.js:7:// FIXME\nsrc/b.js:9:// FIXME' : '', hits ? 0 : 1)],
+    text, 'src의 FIXME를 검색해 줘.');
+  const claim = '`FIXME`는 남아 있지 않습니다.';
+  assert.ok(check(claim, true).includes('search-positive'));
+  assert.deepEqual(check(claim, false), []);
+  assert.deepEqual(check('`FIXME`는 아직 남아 있습니다.', true), []);
+});
