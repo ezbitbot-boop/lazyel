@@ -964,3 +964,60 @@ test('T2b: plain arithmetic uses the same file evidence and named command metric
   c.report(`\`${price}\`: 3 - 1 = 2\n\`${price}\`: \`47 - 1 = 46\``);
   expectRule(c.stop(), 2, 'value');
 });
+
+function equationStop(t, content, line) {
+  const c = session(t, [planner(1, '', localRead), result(2, 'DONE', content),
+    planner(3, '', write('report.md')), result(4, 'DONE', '')]);
+  c.report(line);
+  return c.stop();
+}
+
+test('equation context: unrelated configuration values, versions and line numbers are not operands', t => {
+  for (const [source, line] of [
+    ['PORT=425\nretries=2', '매출 2 * 425 = 850원'],
+    ['할인 가격 999원\nversion 15', '할인 가격 999 * 0.85 = 849.15원'],
+    ['1: 금액 425원', '금액 1 * 425 = 425원'],
+    ['가격 2달러, 가격 425달러', '가격 2 * 425 = 850원'],
+  ]) expectRule(equationStop(t, source, line), 1, 'value');
+  assert.deepEqual(equationStop(t, '입력 2개\n단가 425원', '입력과 단가: 2 * 425 = 850원'), {});
+});
+
+const costs = '단가 425원, 수량 2개';
+const costLine = '수량과 단가: 2 * 425 = 850원';
+function reportFrom(t, rows, line) {
+  const c = session(t, [...rows, planner(10, '', write('report.md')), result(11, 'DONE', '')]);
+  c.source('다른 자료');
+  c.report(line);
+  return c.stop();
+}
+
+test('equation input: user-provided numeric premises support arithmetic', t => {
+  assert.deepEqual(reportFrom(t, [user(1, `${costs} 계산해줘`)], costLine), {});
+  expectRule(reportFrom(t, [user(1, 'PORT=425, retries=2')], costLine), 1, 'value');
+});
+
+test('equation input: page body supports operands only on a completed read, not search snippets', t => {
+  const from = (name, status) => reportFrom(t, [planner(1, '', webCall(name, { Url: page })), result(2, status, costs)], costLine);
+  for (const name of ['read_url', 'read_url_content']) assert.deepEqual(from(name, 'DONE'), {});
+  expectRule(from('read_url', 'ERROR'), 1, 'value');
+  expectRule(from('search_web', 'DONE'), 1, 'value');
+});
+
+test('equation input: named command output, never a different command or stack trace', t => {
+  const rows = [planner(1, '', call('node cost.js'), call('node list.js')), output(2, costs, 0),
+    output(3, 'at list.js:425:2', 0)];
+  assert.deepEqual(reportFrom(t, rows, `\`node cost.js\`: ${costLine}`), {});
+  expectRule(reportFrom(t, rows, `\`node list.js\`: ${costLine}`), 1, 'value');
+  expectRule(reportFrom(t, rows, costLine), 1, 'value');
+});
+
+test('local subject: a file receiving an external version is not the source of that version', t => {
+  for (const [q, a] of [
+    ['최신 Node 버전을 알려주고 설정 파일에도 반영해', nodeAnswer],
+    ['설정 파일에 반영할 최신 Node 버전 알려줘', nodeAnswer],
+    [nodeQuestion, 'Node 최신 LTS 버전은 24.11.0이고 설정 파일에도 반영했습니다.'],
+    ['Find the latest lodash version and update package.json', 'The latest version is 4.17.21.'],
+  ]) expectRule(answerTo(t, q, a), 1, 'current-without-web');
+  for (const question of ['현재 설정 파일의 Node 버전 알려줘', '이 파일에 적힌 최신 Node 버전 알려줘',
+    'What is the current version in package.json?']) assert.deepEqual(answerTo(t, question, nodeAnswer), {});
+});
