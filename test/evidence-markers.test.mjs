@@ -123,6 +123,13 @@ test('a count from one room does not speak for all the rooms', () => {
   // One room was all there was to look at.
   const one = conversation([read('자재팀.txt', '선급금 얘기\n다른 얘기\n'), run('grep -Fc 선급금 자재팀.txt', '1\n')], '자재팀.txt');
   passes(one, `- 방 전체에서 '선급금'은 1건 ${cited.replace('E3', 'E2')}`);
+  // The other rooms were only named in the request, run together with commas.
+  const asked = conversation([run("grep -Fc '선급금' a.txt", '4\n')], 'a.txt,b.jsonl,c.csv 기준 선급금 포함 발화 전체 건수를 알려 주세요');
+  const only = '[fact src=E1 row=1 field=count value=4]';
+  blocks(asked, `방 전체에서 선급금 포함 발화 4건입니다. ${only}`, 'fact-scope');
+  blocks(asked, `Across all rooms, I count 4 posts mentioning 선급금. ${only}`, 'fact-scope');
+  passes(asked, `a.txt에서 선급금 포함 발화는 4건입니다. ${only}`);
+  passes(asked, `a.txt 방 전체에서 선급금 포함 발화는 4건입니다. ${only}`);
 });
 
 test('a unit on the line is the marker\'s and the evidence\'s', () => {
