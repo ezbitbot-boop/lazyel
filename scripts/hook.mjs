@@ -66,9 +66,19 @@ try {
 } catch {
   output = fallback;
 }
-// The decision goes out first; the conversation's note for the Stop claim check comes after it and
-// can never hold it back.
-process.stdout.write(`${JSON.stringify(output)}\n`, () => {
+// Neither diagnostic can delay or change the decision. Keep the fallback
+// observable even when the event was unreadable or the guards failed to load.
+process.stdout.write(`${JSON.stringify(output)}\n`, async error => {
+  if (error) return;
   if (hooks && event === 'PreToolUse') hooks.noteConversation(input ?? {}, process.env, output);
+  if (!output.decision || output.decision === 'allow') return;
+  try {
+    const { recordDecision } = await import('../lib/asks.mjs');
+    const name = event === 'Stop' ? 'Stop' : input?.toolCall?.name;
+    const detail = hooks ? hooks.decisionDescription(output, name) : { ...output, guard: 'hookInput' };
+    recordDecision(process.env, input?.conversationId, name, detail);
+  } catch {
+    // Missing or read-only journal: the host already has the decision.
+  }
 });
 process.exitCode = 0;
