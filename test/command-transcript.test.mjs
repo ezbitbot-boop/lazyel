@@ -1140,3 +1140,16 @@ test('edit claims: after a command that rewrites files it does not name, the cla
     ['git apply --check fix.patch', output(3, '', 0)],
   ]) expectRule(after(command, row), 1, 'edit-not-observed');
 });
+
+test('a failed edit after the tests does not make the test run stale; a completed one does', t => {
+  const rows = status => [planner(1, '', call('npm test')), exit(2, 0), planner(3, '', write('a.mjs', 'write_to_file')),
+    result(4, status, 'private'), planner(5, '테스트 통과했습니다.')];
+  const stop = status => {
+    const c = session(t, rows(status));
+    c.test();
+    c.edit();
+    return c.stop();
+  };
+  assert.deepEqual(stop('ERROR'), {});
+  expectRule(stop('DONE'), 1, 'run-before-edit');
+});
