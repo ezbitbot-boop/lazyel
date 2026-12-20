@@ -6,7 +6,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, renameSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ClaimBudgetError, claimChecks, compileClaimRules, findingsLine, isTestCommand, mergeClaimRules, screenAddonRules } from '../lib/guards/claim-checks.mjs';
 import { claimReason, CLAIM_REASON_BYTES, stopFindings } from '../lib/claim-report.mjs';
@@ -546,6 +546,34 @@ test('a citation pins just the lines in the current report, not unrelated edits 
   unseen.file('D3.md', '이후');
   unseen.read('D3.md');
   assert.deepEqual(unseen.stop(), {});
+});
+
+test('Stop distinguishes a deleted cited source from a missing uncited document', t => {
+  const c = conversation(t);
+  for (const name of ['D3.md', 'D4.md']) {
+    c.file(name, '머리말\n배정 승인\n');
+    c.read(name);
+  }
+  c.write('report.md', '승인 [source:D3.md:2]\n');
+  unlinkSync(join(c.box.workspace, 'D4.md'));
+  assert.deepEqual(c.stop(), {});
+  unlinkSync(join(c.box.workspace, 'D3.md'));
+  const reply = c.stop();
+  assert.match(reply.reason, /1행 원문 없음/);
+  assert.doesNotMatch(reply.reason, /D3|D4|배정/);
+  assert.deepEqual([...decisionDescription(reply, 'Stop').findings], [{ line: 1, rule: 'source-missing' }]);
+});
+
+test('a dangling link replacing a source directory is not proof of deletion', { skip: process.platform === 'win32' }, t => {
+  const c = conversation(t);
+  const dir = join(c.box.workspace, 'source');
+  mkdirSync(dir);
+  c.file('source/D3.md', '배정 승인');
+  c.read('source/D3.md');
+  c.write('report.md', '승인 [source:source/D3.md:1]');
+  renameSync(dir, `${dir}-old`);
+  symlinkSync(`${dir}-absent`, dir);
+  assert.deepEqual(c.stop(), {});
 });
 
 test('Stop outside /lz: a test claim with no test run, or a test run before the last edit, is named; never called passed', (t) => {
