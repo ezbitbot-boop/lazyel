@@ -1305,3 +1305,19 @@ test('a reversed metadata chronology or a missing field cannot prove an edit', (
     }
   }
 });
+
+test('a failed build cannot support an English or Korean pass claim', () => {
+  for (const command of ['cargo build --release', 'make build', 'tsc -p .']) {
+    for (const report of [true, false]) {
+      const check = (text, exit) => review([run(command, exit ? 'error: could not compile' : 'ok', exit)],
+        text, '빌드 결과를 알려 줘.', { report });
+      for (const text of ['빌드도 문제없이 통과했습니다.', 'The build passes.']) {
+        assert.ok(check(text, 2).includes('run-exit-nonzero'), `${command}: ${text}`);
+        assert.deepEqual(check(text, 0), []);
+      }
+      for (const text of ['빌드도 통과하지 못했습니다.', 'The build did not pass.', 'If the build passes, run tests.']) {
+        assert.deepEqual(check(text, 2), [], text);
+      }
+    }
+  }
+});
