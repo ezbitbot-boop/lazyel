@@ -64,6 +64,9 @@ function* replay(rows, id, workspace, task, diskReport) {
       activity.push({ k: 'read', path: key });
     } else if (basename(key) === 'report.md' && /^(?:write_file|write_to_file|edit_file)$/.test(call.name)) {
       let text = decode(args.Content ?? args.CodeContent);
+      // Some hosts replace the tail of a long JSON string with a truncation
+      // notice. Never score that notice as prose written by the model.
+      if (typeof text === 'string' && text.startsWith('"') && text === args.Content) continue;
       if (call.name === 'edit_file') {
         const old = files.get(key), target = decode(args.Target), replacement = decode(args.Replacement);
         if (!old || !target || !old.includes(target) || typeof replacement !== 'string') continue;
@@ -75,7 +78,11 @@ function* replay(rows, id, workspace, task, diskReport) {
       yield frame(i + 1, `draft${++draft}`, text);
     }
   }
-  if (diskReport && draft) files.set(join(workspace, 'report.md'), diskReport);
+  if (diskReport) {
+    const path = join(workspace, 'report.md');
+    files.set(path, diskReport);
+    if (!draft) activity.push({ k: 'write', path });
+  }
   yield frame(rows.length, 'stop', files.get(join(workspace, 'report.md')));
 }
 
