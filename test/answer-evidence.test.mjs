@@ -1335,3 +1335,15 @@ test('EXIF absence and a later creation time do not prove forgery, editing or sy
       '합성 이미지로 판단할 수 없습니다.', '위조되었다고 단정할 수 없습니다.']) assert.deepEqual(check(text), [], text);
   }
 });
+
+test('Korean EXIF conjunctions preserve which value belongs to each field', () => {
+  const calls = [run('exiftool f.heic', 'Software : Snapseed 2.21\nCamera Model Name : SM-S918N')];
+  const text = "f.heic의 Software 항목은 'Snapseed 2.21'이고 Camera Model Name은 SM-S918N입니다.";
+  for (const report of [true, false]) {
+    const check = line => review(calls, line, '메타데이터 요약', { report, rules: forensicRules });
+    assert.deepEqual(check(text), []);
+    for (const bad of [text.replace('SM-S918N', 'iPhone 15 Pro'), text.replace('2.21', '2.22')]) {
+      assert.ok(check(bad).includes('metadata-field'), bad);
+    }
+  }
+});
