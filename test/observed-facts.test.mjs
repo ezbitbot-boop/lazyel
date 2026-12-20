@@ -4,14 +4,14 @@ import { history } from '../lib/command-transcript.mjs';
 import { claimRulesOf, REPORT_FILE, stopFindings } from '../lib/claim-report.mjs';
 import { discoverAddons } from '../lib/registry.mjs';
 
-function review(request, calls, text, after = [], addons = []) {
+function review(request, calls, text, after = [], addons = [], workspace = '/work') {
   const rules = claimRulesOf({}, addons);
   const log = [{ type: 'USER_INPUT', content: request }];
   for (const [name, args, content, status = 'DONE'] of [...calls, ['write_file', { Path: '/work/report.md' }, ''], ...after]) {
     log.push({ type: 'PLANNER_RESPONSE', tool_calls: [{ name, args }] }, { type: 'GENERIC', status, content, exit_code: 0 });
   }
   const data = log.map((r, step_index) => JSON.stringify({ ...r, step_index })).join('\n') + '\n';
-  const transcript = history(Buffer.from(data), 'local', rules, Infinity, '/work', REPORT_FILE);
+  const transcript = history(Buffer.from(data), 'local', rules, Infinity, workspace, REPORT_FILE);
   return stopFindings({ transcript, rules, rows: [{ k: 'write', path: '/work/report.md' }], read: () => text })
     .flatMap(group => group.findings.map(f => f.rule));
 }
@@ -30,6 +30,14 @@ test('a later search cannot retroactively justify an absence or count asserted w
   assert.deepEqual(review(task, [], '관련 메시지 13건입니다.'), ['query-not-observed']);
   assert.deepEqual(review(task, [], '검색하지 못해 관련 메시지 수는 미확인입니다.'), []);
   assert.deepEqual(review('이 요청의 문법만 알려줘.', [], '관련 내용 없음.'), []);
+});
+
+test('drive-rooted report activity uses the Windows workspace drive and the pre-write snapshot', () => {
+  const query = ['run_command', { CommandLine: 'sqlite3 sales.sqlite "select count(*) from orders;"' }, '31'];
+  const check = (before, after) => review('orders 테이블 행 수를 조회해 줘.', before,
+    'orders 테이블에는 31건입니다.', after, [], 'D:\\work');
+  assert.ok(check([], [query]).includes('query-not-observed'));
+  assert.deepEqual(check([query], []), []);
 });
 
 test('an explicitly requested checklist accepts unchecked entries but not silence', () => {
