@@ -100,9 +100,13 @@ test('direction words keep their order, and labels such as "Example usage:" are 
   const box = sandbox(t);
   writeFileSync(join(box.workspace, 'GEMINI.md'), [
     '# Deploy', '', '- Always copy from staging to production.', '- Never copy from production to staging.',
-    '- 항상 스테이징에서 운영으로 복사한다.', '- 운영에서 스테이징으로 복사 금지.', '',
+    '- 항상 스테이징에서 운영으로 복사한다.', '- 운영에서 스테이징으로 복사 금지.',
+    '- Always copy staging → production.', '- Never copy staging ← production.',
+    '- Always deploy build -> server.', '- Never deploy build <- server.', '',
     '## Build', '', 'Example usage:', '', '## Test', '', 'Example usage:', '',
   ].join('\n'));
+  const same = lintInstructions([{ label: 'GEMINI.md', text: '- Always copy staging → production.\n- Never copy staging -> production.\n' }]);
+  assert.equal(same.conflictCount, 1);
   const check = lint(box);
   assert.equal(check.level, 'PASS', check.message);
 });
