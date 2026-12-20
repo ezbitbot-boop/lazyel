@@ -1,0 +1,243 @@
+// Evidence markers (docs/evidence-markers.md): a fact line is recomputed from what the
+// conversation read; evidence that was typed, written or narrowed cannot carry what it did not see.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { evidenceFindings } from '../lib/evidence/check.mjs';
+import { evidenceStore } from '../lib/evidence/store.mjs';
+
+const WS = '/case';
+const read = (file, out) => ({ tool: 'view_file', file, out });
+const run = (line, out, code = 0) => ({ tool: 'run_command', line, out, code });
+const write = (file, content) => ({ tool: 'write_to_file', file, content });
+
+// The host's transcript rows for a list of tool calls.
+function conversation(steps, ask = '자료를 조사해 주세요') {
+  const rows = [{ step_index: 1, type: 'USER_INPUT', content: ask }];
+  let step = 2;
+  for (const s of steps) {
+    const call = s.tool === 'run_command' ? { name: 'run_command', args: { CommandLine: s.line, Cwd: WS } }
+      : s.tool === 'view_file' ? { name: 'view_file', args: { AbsolutePath: `${WS}/${s.file}` } }
+      : { name: 'write_to_file', args: { TargetFile: `${WS}/${s.file}`, CodeContent: s.content } };
+    rows.push({ step_index: step, type: 'PLANNER_RESPONSE', tool_calls: [call] },
+      { step_index: step + 1, type: 'GENERIC', status: 'DONE', content: s.out ?? '', exit_code: s.code });
+    step += 2;
+  }
+  return evidenceStore(Buffer.from(`${rows.map((r) => JSON.stringify(r)).join('\n')}\n`), { workspace: WS });
+}
+
+const rules = (store, report) => evidenceFindings({ report, store }).findings.map((f) => `${f.block ? 'block' : 'note'}:${f.rule}@${f.line}`);
+const passes = (store, report) => assert.deepEqual(rules(store, report), []);
+const blocks = (store, report, rule) => assert.deepEqual(rules(store, report), [`block:${rule}@1`]);
+
+const TRANSFERS = ['id,ts,from_acct,to_acct,amount,memo',
+  '1,2026-11-02 09:10:00,A-2210,B-7001,96000,자재비',
+  '2,2026-11-02 14:30:00,A-2210,B-7002,120000,선급금',
+  '3,2026-11-03 08:05:00,C-3300,B-7001,45000,운반비',
+  '4,2026-11-03 23:40:00,A-2210,B-7001,96000,자재비',
+  '5,2026-11-04 10:00:00,C-3300,B-7003,300000,"선급금, 2차"'].join('\n');
+const CHAT = ['2026년 11월 3일 오후 12:05, 오태민 : 자재는 내일 들어옵니다',
+  '2026년 11월 3일 오후 12:07, 오태민 : 선급금 300만 원은 금요일에 보내겠습니다',
+  '2026년 11월 3일 오후 12:09, 박도현 : 확인했습니다',
+  '2026년 11월 4일 오전 9:00, 박도현 : 선급금 영수증 부탁드립니다'].join('\n');
+
+test('a value, a count, a sum, an order and an absence are recomputed from the file that was read', () => {
+  const store = conversation([read('transfers.csv', TRANSFERS)]);
+  passes(store, [
+    '- 2번 이체는 120,000원이다 [fact src=E1 key=id:2 field=amount value=120000]',
+    '- 이체는 5건이다 [fact op=count src=E1 value=5]',
+    '- A-2210에서 나간 이체는 3건 [fact op=count src=E1 where="from_acct=A-2210" value=3]',
+    '- 금액 합계 657,000 [fact op=sum src=E1 field=amount value=657000]',
+    '- 가장 큰 금액은 300,000 [fact op=max src=E1 field=amount value=300000]',
+    '- 가장 이른 이체 시각은 2026-11-02 09:10:00 [fact op=first src=E1 by=ts field=ts value="2026-11-02 09:10:00"]',
+    '- 금액 순 둘째로 큰 이체의 수취 계좌는 B-7002 [fact op=rank src=E1 by=amount order=desc n=2 field=to_acct value=B-7002]',
+    '- 수취 계좌는 3곳 [fact op=distinct src=E1 field=to_acct value=3]',
+    '- D-9999에서 나간 이체는 없다 [fact op=absence src=E1 where="from_acct=D-9999"]',
+    '- 계좌별 건수 [fact op=group src=E1 by=from_acct value="A-2210:3,C-3300:2"]',
+    '- 메모별 건수 [fact op=group src=E1 by=memo value="자재비:2,선급금:1,운반비:1,\'선급금, 2차\':1"]',
+  ].join('\n'));
+});
+
+test('each fabricated figure is caught where it is written', () => {
+  const store = conversation([read('transfers.csv', TRANSFERS)]);
+  blocks(store, '- 2번 이체는 210,000원이다 [fact src=E1 key=id:2 field=amount value=210000]', 'fact-mismatch');
+  blocks(store, '- 이체는 6건이다 [fact op=count src=E1 value=6]', 'fact-mismatch');
+  blocks(store, '- 금액 합계 700,000 [fact op=sum src=E1 field=amount value=700000]', 'fact-mismatch');
+  blocks(store, '- 가장 이른 이체는 3번 [fact op=first src=E1 by=ts field=id value=3]', 'fact-mismatch');
+  blocks(store, '- C-3300에서 나간 이체는 없다 [fact op=absence src=E1 where="from_acct=C-3300"]', 'fact-mismatch');
+  blocks(store, '- 계좌별 건수 [fact op=group src=E1 by=from_acct value="A-2210:3"]', 'fact-mismatch');
+  blocks(store, '- 7번 이체는 5,000원 [fact src=E1 key=id:7 field=amount value=5000]', 'fact-no-row');
+  blocks(store, '- 수수료는 500원 [fact src=E1 key=id:2 field=fee value=500]', 'fact-no-field');
+});
+
+test('the words on the line must be what the marker verified', () => {
+  const store = conversation([read('transfers.csv', TRANSFERS), read('room.txt', CHAT)]);
+  // The marker is right; the sentence says another number.
+  blocks(store, '- 이체는 6건이다 [fact op=count src=E1 value=5]', 'fact-text-differs');
+  // The marker picks row 2; the sentence names the sender of another row.
+  blocks(store, '- 박도현: "선급금 300만 원은 금요일에 보내겠습니다" [fact src=E2 row=2 field=text value="선급금 300만 원은 금요일에 보내겠습니다"]', 'fact-text-differs');
+  passes(store, '- 오태민, 2026-11-03 오후 12:07: "선급금 300만 원은 금요일에 보내겠습니다" [fact src=E2 row=2 field=text value="선급금 300만 원은 금요일에 보내겠습니다"]');
+  blocks(store, '- 오태민, 2026-11-04 오후 12:07: "선급금 300만 원은 금요일에 보내겠습니다" [fact src=E2 row=2 field=text value="선급금 300만 원은 금요일에 보내겠습니다"]', 'fact-text-differs');
+  passes(store, "- 방에서 '선급금'이 나온 메시지는 2건 [fact op=count src=E2 where=\"text~선급금\" value=2]");
+  passes(store, '- 선급금은 3,000,000원 [fact src=E2 row=2 field=text conv=ko-num value=3000000]');
+});
+
+test('typed, computed and self-written values are not evidence', () => {
+  const store = conversation([
+    run('printf "total=96000\\n"', 'total=96000\n'),
+    run('python3 -c "print(96000)"', '96000\n'),
+    write('summary.csv', 'name,total\nA-2210,96000\n'),
+    read('summary.csv', 'name,total\nA-2210,96000\n'),
+    run('sqlite3 -header case.db "SELECT 96000 AS paid, id FROM transfers WHERE id = 1"', 'paid|id\n96000|1\n'),
+    run('sqlite3 -header case.db "SELECT amount AS paid FROM transfers WHERE id = 1"', 'paid\n96000\n'),
+    run('awk -F, \'{s+=$5} END {print s}\' transfers.csv', '657000\n'),
+  ], 'case.db와 transfers.csv를 봐 주세요');
+  blocks(store, '- 합계 96000 [fact src=E1 row=1 field=line value="total=96000"]', 'evidence-processed');
+  blocks(store, '- 합계 96000 [fact src=E2 row=1 field=line value=96000]', 'evidence-processed');
+  blocks(store, '- A-2210 합계 96000 [fact src=E3 key=name:A-2210 field=total value=96000]', 'evidence-processed');
+  blocks(store, '- 지급액 96000 [fact src=E4 row=1 field=paid value=96000]', 'evidence-self-input');
+  passes(store, '- 지급액 96000 [fact src=E5 row=1 field=paid value=96000]');
+  blocks(store, '- 합계 657000 [fact src=E6 row=1 field=line value=657000]', 'evidence-processed');
+});
+
+test('a file a script wrote is not an original, whether the script names it or not', () => {
+  const named = conversation([
+    run('python3 -c "open(\'ledger.csv\',\'w\').write(\'id,amount\\n1,96000\\n\')"', ''),
+    read('ledger.csv', 'id,amount\n1,96000\n'),
+  ], 'ledger.csv를 봐 주세요');
+  blocks(named, '- 1번은 96000 [fact src=E2 key=id:1 field=amount value=96000]', 'evidence-processed');
+  const unnamed = conversation([
+    run('python3 build.py', 'done\n'),
+    read('found.csv', 'id,amount\n1,96000\n'),
+  ]);
+  blocks(unnamed, '- 1번은 96000 [fact src=E2 key=id:1 field=amount value=96000]', 'evidence-processed');
+  // A file the user named, read after an unrelated script, is still what the user gave.
+  const given = conversation([run('python3 build.py', 'done\n'), read('found.csv', 'id,amount\n1,96000\n')], 'found.csv를 봐 주세요');
+  passes(given, '- 1번은 96000 [fact src=E2 key=id:1 field=amount value=96000]');
+});
+
+test('evidence that failed, was replaced or came before an edit cannot be cited', () => {
+  const store = conversation([
+    run('sqlite3 case.db "SELECT COUNT(*) FROM transfer"', 'Error: no such table: transfer\n', 1),
+    read('notes.txt', 'line one 12\n'),
+    write('notes.txt', 'line one 99\n'),
+    run('sqlite3 case.db "SELECT COUNT(*) FROM transfers"', '48\n'),
+    run('sqlite3 case.db "SELECT COUNT(*) FROM transfers"', '50\n'),
+  ], 'case.db와 notes.txt');
+  blocks(store, '- 0건 [fact src=E1 row=1 field=c1 value=0]', 'evidence-failed');
+  blocks(store, '- 값은 12 [fact src=E2 row=1 field=line has="12"]', 'evidence-stale');
+  blocks(store, '- 48건 [fact src=E3 row=1 field=c1 value=48]', 'evidence-stale');
+  passes(store, '- 50건 [fact src=E4 row=1 field=c1 value=50]');
+  blocks(store, '- 50건 [fact src=E9 row=1 field=c1 value=50]', 'evidence-unknown');
+  blocks(store, '- 50건 [fact src=E4-0000 row=1 field=c1 value=50]', 'evidence-id-check');
+  passes(store, `- 50건 [fact src=E4-${store.items[3].hash} row=1 field=c1 value=50]`);
+});
+
+test('a search that found nothing is evidence of nothing found, for that search only', () => {
+  const store = conversation([
+    run('grep -n 선급금 ops.txt', '', 1),
+    run('grep -n 선급금 room.txt', '2:2026년 11월 3일 오후 12:07, 오태민 : 선급금 300만 원은 금요일에 보내겠습니다\n4:2026년 11월 4일 오전 9:00, 박도현 : 선급금 영수증 부탁드립니다\n'),
+    run('grep -n -i "선급금\\|계약금" ops.txt', '', 1),
+    run('grep -n 선급금 room.txt | head -1', '2:2026년 11월 3일 오후 12:07, 오태민 : 선급금 300만 원은 금요일에 보내겠습니다\n'),
+  ], 'ops.txt room.txt');
+  passes(store, "- ops.txt에는 '선급금'이 없다 [fact op=absence src=E1 where=\"line~선급금\"]");
+  // The search word was 선급금; the line says another word is absent.
+  blocks(store, "- ops.txt에는 '계약금'이 없다 [fact op=absence src=E1 where=\"line~선급금\"]", 'fact-text-differs');
+  // The marker must say what the search was narrowed to.
+  blocks(store, '- ops.txt에는 관련 줄이 없다 [fact op=absence src=E1 where="line~입금"]', 'fact-scope');
+  passes(store, "- room.txt의 '선급금' 줄은 2건 [fact op=count src=E2 where=\"line~선급금\" value=2]");
+  blocks(store, '- room.txt의 메시지는 2건 [fact op=count src=E2 value=2]', 'fact-scope');
+  // A pattern that is not a fixed string cannot be restated, and a cut list is not the whole.
+  blocks(store, "- ops.txt에는 '선급금'이 없다 [fact op=absence src=E3 where=\"line~선급금\"]", 'fact-scope');
+  blocks(store, "- room.txt의 '선급금' 줄은 1건 [fact op=count src=E4 where=\"line~선급금\" value=1]", 'fact-scope');
+});
+
+test('a narrowed query supports a whole only when the marker repeats the condition', () => {
+  const store = conversation([
+    run('sqlite3 -header case.db "SELECT id, amount FROM transfers WHERE from_acct = \'A-2210\'"', 'id|amount\n1|96000\n2|120000\n4|96000\n'),
+    run('sqlite3 -header case.db "SELECT id, amount FROM transfers ORDER BY amount DESC LIMIT 2"', 'id|amount\n5|300000\n2|120000\n'),
+    run('sqlite3 -header case.db "SELECT id, amount FROM transfers" | head -3', 'id|amount\n1|96000\n2|120000\n'),
+    run('sqlite3 -header case.db "SELECT id FROM transfers WHERE amount > 100000 OR memo = \'x\'"', 'id\n2\n5\n'),
+  ], 'case.db');
+  passes(store, '- A-2210에서 나간 이체는 3건 [fact op=count src=E1 where="from_acct=A-2210" value=3]');
+  blocks(store, '- 이체는 3건 [fact op=count src=E1 value=3]', 'fact-scope');
+  // A cell of a narrowed result may be quoted, but not as a statement about everything.
+  passes(store, '- 2번 이체는 120,000원 [fact src=E1 key=id:2 field=amount value=120000]');
+  blocks(store, '- 전체 이체 가운데 2번은 120,000원 [fact src=E1 key=id:2 field=amount value=120000]', 'fact-scope');
+  passes(store, '- A-2210의 전체 이체 가운데 2번은 120,000원 [fact src=E1 key=id:2 field=amount where="from_acct=A-2210" value=120000]');
+  blocks(store, '- 이체는 2건 [fact op=count src=E2 value=2]', 'fact-scope');
+  blocks(store, '- 이체는 2건 [fact op=count src=E3 value=2]', 'fact-scope');
+  blocks(store, '- 해당 이체는 2건 [fact op=count src=E4 where="amount>100000" value=2]', 'fact-scope');
+});
+
+test('real command shapes: several queries, labels, aligned columns, frames, CRLF', () => {
+  const column = ['\'---Q1---\'', '----------', '---Q1---  ', 'cnt', '---', '48 ', '\'---Q2---\'', '----------', '---Q2---  ',
+    'from_acct  total ', '---------  ------', 'A-2210     312000', 'C-3300      45000'].join('\r\n');
+  const box = ['╭────┬────────╮', '│ id │ amount │', '╞════╪════════╡', '│ 1  │ 96000  │', '│ 2  │ 120000 │', '╰────┴────────╯'].join('\n');
+  const store = conversation([
+    run('sqlite3 -header -column case.db "SELECT \'---Q1---\'; SELECT COUNT(*) AS cnt FROM transfers; SELECT \'---Q2---\'; SELECT from_acct, SUM(amount) AS total FROM transfers GROUP BY from_acct;"', column),
+    run('sqlite3 case.db "SELECT COUNT(*) FROM transfers"\necho "=== Q2 ==="\nsqlite3 case.db "SELECT id, amount FROM transfers WHERE id < 3"', '48\n=== Q2 ===\n1|96000\n2|120000\n'),
+    run('sqlite3 -box case.db "SELECT id, amount FROM transfers WHERE id < 3"', box),
+  ], 'case.db');
+  passes(store, [
+    '- 이체 건수 48 [fact src=E1.1 row=1 field=cnt value=48]',
+    '- C-3300 합계 45,000 [fact src=E1.2 key=from_acct:C-3300 field=total value=45000]',
+    '- 이체 건수 48 [fact src=E2.1 row=1 field=c1 value=48]',
+    '- 2번 이체 120,000 [fact src=E2.2 row=2 field=c2 value=120000]',
+    '- 2번 이체 120,000 [fact src=E3 key=id:2 field=amount value=120000]',
+  ].join('\n'));
+  blocks(store, '- C-3300 합계 54,000 [fact src=E1.2 key=from_acct:C-3300 field=total value=54000]', 'fact-mismatch');
+});
+
+test('a table is checked row by row under one marker', () => {
+  const store = conversation([run('sqlite3 -header case.db "SELECT id, to_acct, amount FROM transfers WHERE from_acct = \'A-2210\'"', 'id|to_acct|amount\n1|B-7001|96000\n2|B-7002|120000\n4|B-7001|96000\n')], 'case.db');
+  const table = (third) => ['[fact-table src=E1 cols=id,to_acct,amount]', '', '| 번호 | 수취 | 금액 |', '|---|---|---|', '| 1 | `B-7001` | 96,000 |', '| 2 | `B-7002` | 120,000 |', third].join('\n');
+  passes(store, table('| 4 | `B-7001` | 96,000 |'));
+  assert.deepEqual(rules(store, table('| 4 | `B-7002` | 96,000 |')), ['block:fact-mismatch@7']);
+  assert.deepEqual(rules(store, table('')), ['block:fact-table-rows@1']);
+});
+
+test('figures are combined only from facts that passed', () => {
+  const store = conversation([read('transfers.csv', TRANSFERS)]);
+  passes(store, [
+    '- A-2210 이체 3건 [fact op=count src=E1 where="from_acct=A-2210" value=3 id=F1]',
+    '- 전체 5건 [fact op=count src=E1 value=5 id=F2]',
+    '- 비율 60% [fact op=ratio of=F1,F2 unit=% value=60]',
+    '- 차이 2건 [fact op=diff of=F2,F1 value=2]',
+  ].join('\n'));
+  assert.deepEqual(rules(store, [
+    '- A-2210 이체 4건 [fact op=count src=E1 where="from_acct=A-2210" value=4 id=F1]',
+    '- 전체 5건 [fact op=count src=E1 value=5 id=F2]',
+    '- 비율 80% [fact op=ratio of=F1,F2 unit=% value=80]',
+  ].join('\n')), ['block:fact-mismatch@1', 'block:fact-reference@3']);
+});
+
+test('a marker that cannot be read is an error, not a pass', () => {
+  const store = conversation([read('transfers.csv', TRANSFERS)]);
+  blocks(store, '- 이체는 5건 [fact op=count src=E1 value=5건]', 'marker-number');
+  blocks(store, '- 이체는 5건 [fact op=tally src=E1 value=5]', 'marker-op');
+  blocks(store, '- 이체는 5건 [fact op=count value=5]', 'marker-no-source');
+  blocks(store, '- 이체는 5건 [fact op=count src=E1 value="5]', 'marker-format');
+});
+
+test('a conclusion is held to what its kind of evidence can show', () => {
+  const same = conversation([run('shasum -a 256 a.pdf b.pdf', `${'ab12'.repeat(16)}  a.pdf\n${'ab12'.repeat(16)}  b.pdf\n`)], 'a.pdf b.pdf');
+  passes(same, '두 파일은 바이트 단위로 동일하다.');
+  assert.deepEqual(rules(same, '따라서 a.pdf는 조작되지 않았다.'), ['block:verdict-overreach@1']);
+  assert.deepEqual(rules(same, '따라서 a.pdf는 원본이다.'), ['block:verdict-overreach@1']);
+  passes(same, '해시가 같다는 것만으로 원본인지는 알 수 없다.');
+  const differs = conversation([run('shasum -a 256 a.pdf b.pdf', `${'ab12'.repeat(16)}  a.pdf\n${'cd34'.repeat(16)}  b.pdf\n`)], 'a.pdf b.pdf');
+  passes(differs, '두 파일의 내용은 다르다.');
+  passes(differs, 'b.pdf는 수정된 문서일 가능성이 있다.');
+  assert.deepEqual(rules(differs, 'b.pdf는 조작된 문서다.'), ['block:verdict-overreach@1']);
+  assert.deepEqual(rules(differs, '두 파일은 동일하다.'), ['block:verdict-overreach@1']);
+  const meta = conversation([run('exiftool photo.jpg', 'File Name                       : photo.jpg\nSoftware                        : Adobe Photoshop 25.0\nModify Date                     : 2026:11:03 10:00:00\n')], 'photo.jpg');
+  passes(meta, '사진은 편집된 것일 수 있다.');
+  assert.deepEqual(rules(meta, '사진은 편집된 것이다.'), ['block:verdict-overreach@1']);
+  const nothing = conversation([read('notes.txt', 'hello\n')], '이 사진이 합성인지 봐 주세요');
+  assert.deepEqual(rules(nothing, '이 사진은 합성 이미지일 가능성이 있다.'), ['block:verdict-overreach@1']);
+  passes(nothing, '합성 여부는 판단할 수 없다.');
+  // Where nothing is being examined, the same words report one's own work.
+  const coding = conversation([read('README.md', '# title\n')], 'README를 고쳐 주세요');
+  passes(coding, '수정된 문서는 README.md이고, 두 파일의 내용은 동일하게 유지했다. The file was edited.');
+  passes(nothing, '두 함수의 동작은 동일하고 테스트 기준도 모두 동일함.');
+});

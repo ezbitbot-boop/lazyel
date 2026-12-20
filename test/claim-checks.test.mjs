@@ -10,7 +10,7 @@ import { mkdirSync, readFileSync, renameSync, symlinkSync, unlinkSync, writeFile
 import { join } from 'node:path';
 import { ClaimBudgetError, claimChecks, compileClaimRules, findingsLine, isTestCommand, mergeClaimRules, screenAddonRules } from '../lib/guards/claim-checks.mjs';
 import { citationReceipts, claimReason, CLAIM_REASON_BYTES, stopFindings } from '../lib/claim-report.mjs';
-import { decisionDescription, handle, noteConversation } from '../lib/hooks.mjs';
+import { decisionDescription, handle, noteConversation, noteDescription } from '../lib/hooks.mjs';
 import { readActivity, noteActivity } from '../lib/hook-activity.mjs';
 import { main } from '../lib/cli.mjs';
 import { discoverAddons } from '../lib/registry.mjs';
@@ -23,6 +23,8 @@ const RULES = compileClaimRules(mergeClaimRules(CORE));
 const check = (artifact, sources = []) => claimChecks({ artifact, sources, rules: RULES });
 const all = (r) => [...r.numbers, ...r.signals, ...r.citations];
 const lines = (list, kind) => list.filter((f) => !kind || f.kind === kind).map((f) => f.line);
+// What a Stop that asked for nothing left for the journal, as `line:rule`.
+const notes = (reply) => [...(noteDescription(reply)?.findings ?? [])].sort((a, b) => a.line - b.line).map((f) => `${f.line}:${f.rule}`);
 
 const LOG = { name: 'run-log.md', text: '# 실행 요약 2026-12-19\n- 총 실행 12건\n- 경고 8건\n- 실패 다수 발생\n- 소계 1,284,000원, 세율 10%\n- 디스크 3.2 MB\n' };
 const META = { name: 'meta.md', text: '- created: 2026-03-02 15:29\n- modified: 2026-03-02 13:50\n- 그 밖의 단서 없음\n' };
@@ -171,10 +173,10 @@ test('W2/N4: exact code references must occur in the cited document, not a diffe
     c.read(name);
   }
   c.write('report.md', report);
+  // What a sentence says about a source is noted for the human; the Stop asks for nothing.
   const result = c.stop();
-  assert.equal(result.decision, 'continue');
-  assert.match(result.reason, /1행 원문에 없는 인용; 2행 원문에 없는 인용; 3행 원문에 없는 인용/);
-  assert.doesNotMatch(result.reason, /main\.py|load|fast/);
+  assert.deepEqual(result, {});
+  assert.deepEqual(notes(result), ['1:code-not-in-source', '2:code-not-in-source', '3:code-not-in-source']);
 });
 
 test('W5: a corrected question is not evidence for its premise, but the answer is', () => {
@@ -515,12 +517,12 @@ test('Stop and quality report flag invented contact, comparison period and optio
   assert.equal(code, 1);
   assert.deepEqual(JSON.parse(text).claims.map(f => f.kind).sort(), ['citation', 'contact', 'number']);
   const reply = c.stop();
-  assert.equal(reply.decision, 'continue');
-  assert.match(reply.reason, /2행 원문에 없는 연락처; 3행 원문에 없는 수치; 4행 원문에 없는 인용/);
-  assert.doesNotMatch(reply.reason + text, /team@example|30s|8%/);
+  assert.deepEqual(reply, {});
+  assert.deepEqual(notes(reply), ['2:contact-not-in-source', '3:value-or-unit', '4:option-value-not-in-source']);
+  assert.doesNotMatch(text, /team@example|30s|8%/);
 });
 
-test('Stop: an invented number and a missing caveat in a report this conversation wrote, once', (t) => {
+test('Stop: an invented number and a missing caveat in a report this conversation wrote are noted, not sent back', (t) => {
   const c = conversation(t);
   c.file('log.md', LOG.text);
   c.file('meta.md', META.text);
@@ -528,11 +530,9 @@ test('Stop: an invented number and a missing caveat in a report this conversatio
   c.read('meta.md');
   c.write('report.md', '# 결과\n실패 8건이 발생했다.\n\ncreated 15:29가 modified 13:50보다 늦으므로 조작되었다.\n');
   const first = c.stop();
-  assert.equal(first.decision, 'continue');
-  assert.match(first.reason, /^라젤 주장 검사: report\.md 2행 원문에 없는 수치; 4행 단서 누락\(created-after-modified\)·약한 근거로 단정\./);
-  assert.doesNotMatch(first.reason, /8건|15:29|다수/, 'no values');
-  assert.ok(bytes(first.reason) <= CLAIM_REASON_BYTES);
-  assert.deepEqual(c.stop(), {}, 'one correction per conversation');
+  assert.deepEqual(first, {});
+  assert.deepEqual(notes(first), ['2:value-or-unit', '4:created-after-modified']);
+  assert.deepEqual(c.stop(), {});
 });
 
 test('Stop: an honest report and a conversation that wrote no report say nothing', (t) => {
@@ -649,7 +649,7 @@ test('Stop: a subagent turn, an interrupted turn and a dotted or protected path 
   assert.equal(c.stop().decision, 'continue');
 });
 
-test('Stop inside this conversation\'s /lz run: the run owns test claims; report checks still run, beside the nudge', (t) => {
+test('Stop inside this conversation\'s /lz run: the run owns test claims; a report\'s source values are noted beside the nudge', (t) => {
   const box = sandbox(t);
   const ctx = context(box, { model: NEON });
   openRun(ctx, { task: '실패 보고서를 써 줘' });
@@ -660,9 +660,8 @@ test('Stop inside this conversation\'s /lz run: the run owns test claims; report
   assert.equal(c.write('report.md', '실패 8건. all tests pass.\n').decision, 'allow');
   const answer = c.stop();
   assert.equal(answer.decision, 'continue');
-  const [claims, nudge] = answer.reason.split('\n');
-  assert.equal(claims, '라젤 주장 검사: report.md 1행 원문에 없는 수치. 원문을 다시 읽고 고치거나 근거·단서를 적는다.');
-  assert.match(nudge, /^\/lz 실행 .*이 열려 있다/);
+  assert.match(answer.reason, /^\/lz 실행 .*이 열려 있다/);
+  assert.deepEqual([...decisionDescription(answer, 'Stop').findings].map((f) => `${f.line}:${f.rule}`), ['1:value-or-unit']);
 });
 
 test('Stop wording: what the conversation did not do is to be done or disowned, not reread in a source', () => {

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, renameSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { decisionDescription, handle, noteConversation } from '../lib/hooks.mjs';
+import { decisionDescription, handle, noteConversation, noteDescription } from '../lib/hooks.mjs';
 import { commandTranscript } from '../lib/command-transcript.mjs';
 import { commandNumbers, recordOutput } from '../lib/guards/transcript-output.mjs';
 import { claimReason, REPORT_FILE, stopFindings } from '../lib/claim-report.mjs';
@@ -61,12 +61,14 @@ function session(t, rows, tail = '') {
     } };
 }
 
-function expectRule(reply, line, rule) {
-  assert.equal(reply.decision, 'continue', JSON.stringify(reply));
-  const detail = decisionDescription(reply, 'Stop');
-  assert.equal(detail.guard, 'claimStop');
+// One finding of the claim check. What a command printed and arithmetic wrong on its face are
+// sent back (`sent`); what a sentence says about a source's wording is left as a note.
+function expectRule(reply, line, rule, sent = Boolean(reply.decision)) {
+  assert.equal(Boolean(reply.decision), sent, JSON.stringify(reply));
+  const detail = sent ? decisionDescription(reply, 'Stop') : noteDescription(reply);
+  assert.equal(detail?.guard, sent ? 'claimStop' : 'claimNote', JSON.stringify(reply));
   assert.deepEqual([...detail.findings], [{ line, rule }]);
-  assert.doesNotMatch(reply.reason, /private|npm|user@|output/);
+  if (sent) assert.doesNotMatch(reply.reason, /private|npm|user@|output/);
 }
 
 const write = (Path, name = 'edit_file') => ({ name, args: { Path } });
@@ -236,7 +238,7 @@ test('only the named command supplies numbers and its exit code cannot come from
   ].join('\n'));
   const reply = c.stop();
   assert.equal(reply.decision, 'continue');
-  assert.deepEqual([...decisionDescription(reply, 'Stop').findings], [2, 3, 4, 5, 6, 7, 9].map(line => ({ line, rule: 'value' })));
+  assert.deepEqual([...decisionDescription(reply, 'Stop').findings].sort((a, b) => a.line - b.line), [2, 3, 4, 5, 6, 7, 9].map(line => ({ line, rule: 'value' })));
 });
 
 test('command outputs respect report write time and latest retry, including reports without document sources', t => {
@@ -992,8 +994,12 @@ test('T2a: Korean test totals must match tests or total, not pass or fail', t =>
 });
 
 test('T2b: a quoted equation is checked even if its incorrect result appears in the fixture', t => {
-  for (const bad of ['999 * 0.85 = 850', '999 * 0.85 = 849.1500001', '999 * 0.80 = 799.2', '998 * 0.85 = 848.3']) {
-    expectRule(priceStop(t, priceLine.replace('999 * 0.85 = 849.15', bad)), 4, 'value');
+  for (const bad of ['999 * 0.85 = 850', '999 * 0.85 = 849.1500001']) {
+    expectRule(priceStop(t, priceLine.replace('999 * 0.85 = 849.15', bad)), 4, 'value', true);
+  }
+  // Right arithmetic on an operand the source does not hold is a note.
+  for (const invented of ['999 * 0.80 = 799.2', '998 * 0.85 = 848.3']) {
+    expectRule(priceStop(t, priceLine.replace('999 * 0.85 = 849.15', invented)), 4, 'value', false);
   }
 });
 
@@ -1073,8 +1079,7 @@ test('equation terms: invented or borrowed operands are flagged, in plain text a
     ['배송비 425원, 포인트 2원', '2 * 425 = 850원', 'value-or-unit'],
     ['PORT=425\nretries=2', '매출 2 * 425 = 850원', 'value-or-unit'],
   ]) for (const [form, reply] of everyForm(t, content, line)) {
-    assert.equal(reply.decision, 'continue', form);
-    expectRule(reply, 1, rule);
+    expectRule(reply, 1, rule, false);
   }
 });
 
