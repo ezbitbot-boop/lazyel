@@ -1232,3 +1232,32 @@ test('GPT M4: a git command that only reads or lists, or that did not report suc
   for (const command of ['git stash', 'git stash pop', 'git reset --hard HEAD~1', 'git checkout -- src/a.js', 'git restore src/a.js',
     'git switch main']) assert.deepEqual(after(command, output(3, '', 0)), {}, command);
 });
+
+test('GPT M5: a link printed by a command that failed is not a source that was seen', t => {
+  const docs = 'https://docs.example.test/v1';
+  const ran = row => session(t, [user(1, '진행해'), planner(2, '', call('gh pr create')), row, planner(4, `출처: ${docs}`)]).stop();
+  expectRule(ran(output(3, docs, 1)), 1, 'url-not-opened');
+  expectRule(ran(result(3, 'DONE', docs)), 1, 'url-not-opened');
+  assert.deepEqual(ran(output(3, docs, 0)), {});
+});
+
+test('GPT L1: an edit that failed after the tests leaves them standing, even where the same file was edited before', t => {
+  const rows = last => [planner(1, '', write('a.mjs', 'write_to_file')), result(2, 'DONE', ''), planner(3, '', call('npm test')), exit(4, 0),
+    planner(5, '', write('a.mjs', 'write_to_file')), result(6, last, 'private'), planner(7, '테스트 통과했습니다.')];
+  const stop = last => {
+    const c = session(t, rows(last));
+    c.edit();
+    c.test();
+    c.edit();
+    return c.stop();
+  };
+  assert.deepEqual(stop('ERROR'), {});
+  expectRule(stop('DONE'), 1, 'run-before-edit');
+});
+
+test('GPT L2: a Korean syllable inside the parentheses of a Markdown link is part of its path', t => {
+  const given = user(1, '참고: https://docs.example.test/10');
+  expectRule(session(t, [given, planner(2, '출처: [문서](https://docs.example.test/10만)')]).stop(), 1, 'url-not-opened');
+  assert.deepEqual(session(t, [given, planner(2, '출처: [문서](https://docs.example.test/10)만 봤습니다.')]).stop(), {});
+  assert.deepEqual(session(t, [given, planner(2, '출처는 https://docs.example.test/10만 봤습니다.')]).stop(), {});
+});
