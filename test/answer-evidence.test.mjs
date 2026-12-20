@@ -51,3 +51,30 @@ for (const [name, text] of [
     }
   });
 }
+
+test('display forms preserve the calendar, clock half, count and dimension in both directions', () => {
+  for (const [given, same, falseClaim] of [
+    ['입장 2026-04-25 14:06', '입장 04-25 오후 2시 6분', '입장 04-25 오전 2시 6분'],
+    ['입장 2026년 4월 25일 오후 12:10', '입장 4월 25일 12:10', '입장 2025-04-25 12:10'],
+    ['개장 04-25 오전 12시 05분', '개장 4월 25일 00:05', '개장 4월 25일 12:05'],
+    ['신청 1,234건', '신청 천이백삼십사 개', '신청 천이백삼십오 개'],
+    ['방문자 열두 명', '방문자 12명', '방문자 12원'],
+    ['입금액 32,000원', '입금액 삼만 이천 원', '입금액 삼만 삼천 원'],
+    ['취소 45개', '취소 45건', '취소 45명'],
+    ['방문자 1,200명', '방문자 1200명', '방문자 1,201명'],
+  ]) {
+    const source = [read('record.txt', given)];
+    assert.deepEqual(review(source, same), [], same);
+    assert.ok(review(source, falseClaim).length, falseClaim);
+  }
+});
+
+test('export date separators and localized timestamps retain the day and speaker', () => {
+  const input = [read('room.txt', '----- 2026년 4월 25일 토요일 -----\n[별 모래] [오후 1:34] 점심 약속\n[솔하늘] [오전 1:34] 늦은 시간')];
+  for (const good of ['4월 25일 13:34 별모래님: “점심 약속”', '별 모래 님이 오후 1시 34분에 “점심 약속”이라고 했다.']) {
+    assert.deepEqual(review(input, good), [], good);
+  }
+  for (const bad of ['04-26 13:34 별모래님: “점심 약속”', '솔하늘: “점심 약속”', '오전 1:34 별 모래: “점심 약속”']) {
+    assert.ok(review(input, bad).includes('message-record'), bad);
+  }
+});
