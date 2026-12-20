@@ -830,26 +830,25 @@ test('R6: a named person may carry a title, a parenthesis or a list of names', (
   assert.deepEqual(check('[D1] 담당자: 확인 중\n', src('담당자: 김하나\n')).citations, [], 'not a name field');
 });
 
-test('literal equations: arithmetic is exact, and operands outside inline code are figures of the cited source', () => {
+test('literal equations require exact arithmetic and operands in the cited source', () => {
   const sources = [{ name: 'D1.md', text: '가격 999원, 수량 2개, 할인 15%\n기대 850원' },
     { name: 'D2.md', text: '측정 0.1, 0.2, 0.3' }];
   const result = check([
-    '가격 999 × 2 = 1998 [D1]',
+    '할인가 999 × 0.85 = 849.15 [D1]',
     '`999 * 0.85 = 850` [D1]',
     '0.1 + 0.2 = 0.3 [D2]',
     '`999 * 0.85 = 849.15` [D2]',
     '가격 999 * 2 = 1998 [source:D1.md:2]',
     '`0.1 / 0 = 0.1` [D2]',
     '`999 * 0.80 = 799.2` [D1]',
-    // The factor is a figure of its own: 15% in the source is not 0.85.
-    '가격 999 * 0.85 = 849.15 [D1]',
+    '가격 999 × 2 = 1998 [D1]',
   ].join('\n'), sources);
-  assert.deepEqual([...new Set(lines(result.numbers))], [2, 5, 6, 8]);
+  assert.deepEqual([...new Set(lines(result.numbers))], [2, 4, 5, 6, 7]);
 });
 
 test('equation operands: configuration values, versions and line numbers are not their source', () => {
-  const doc = [{ name: 'D1.md', text: 'PORT=425\nretries=2\n가격 999원, version 15\n1: 금액 500원' }];
-  const r = check('매출 2 * 425 = 850원\n가격 999 * 0.85 = 849.15원\n금액 1 * 500 = 500원', doc);
+  const doc = [{ name: 'D1.md', text: 'PORT=425\nretries=2\n가격 999원, version 15\n3: 금액 500원' }];
+  const r = check('매출 2 * 425 = 850원\n가격 999 * 0.85 = 849.15원\n금액 3 * 500 = 1500원', doc);
   assert.deepEqual([...new Set(lines(r.numbers))], [1, 2, 3]);
 });
 
