@@ -4,6 +4,7 @@ import { mkdirSync, renameSync, symlinkSync, truncateSync, writeFileSync } from 
 import { join } from 'node:path';
 import { decisionDescription, handle, noteConversation } from '../lib/hooks.mjs';
 import { commandTranscript } from '../lib/command-transcript.mjs';
+import { commandNumbers, recordOutput } from '../lib/guards/transcript-output.mjs';
 import { claimReason, REPORT_FILE, stopFindings } from '../lib/claim-report.mjs';
 import { compileClaimRules } from '../lib/guards/claim-checks.mjs';
 import { NEON, sandbox } from '../fixtures/kit.mjs';
@@ -45,6 +46,11 @@ function session(t, rows, tail = '') {
   };
   return { file, folder, stop: (extra = {}) => handle('Stop', { ...base, terminationReason: 'NO_TOOL_CALL', ...extra }, env),
     home: box.dir,
+    source: text => {
+      const Path = join(box.workspace, 'D1.md');
+      writeFileSync(Path, text);
+      pre('read_file', { Path });
+    },
     test: () => pre('run_command', { CommandLine: 'npm test', Cwd: box.workspace }),
     edit: () => pre('write_to_file', { TargetFile: join(box.workspace, 'a.mjs'), CodeContent: 'export const a = 1;' }),
     report: CodeContent => {
@@ -61,6 +67,155 @@ function expectRule(reply, line, rule) {
   assert.deepEqual([...detail.findings], [{ line, rule }]);
   assert.doesNotMatch(reply.reason, /private|npm|user@|output/);
 }
+
+const write = (Path, name = 'edit_file') => ({ name, args: { Path } });
+
+test('Stop requires a successful write for a named edit claim, not a read, another path or a pending call', t => {
+  const claim = '작업 결과\n`src/private.js`를 고쳤습니다.';
+  expectRule(session(t, [planner(1, claim)]).stop(), 2, 'edit-not-observed');
+  const rows = [planner(1, '', { name: 'read_file', args: { Path: 'src/private.js' } }, write('other/private.js'), write('src/private.js')),
+    result(2, 'DONE', ''), result(3, 'DONE', ''), result(4, 'ERROR', 'private details')];
+  expectRule(session(t, [...rows, planner(5, claim)]).stop(), 2, 'edit-tool-error');
+  expectRule(session(t, [...rows.slice(0, 3), planner(5, '수정했다: src/private.js')]).stop(), 1, 'edit-not-observed');
+  const fixed = [...rows, planner(5, '', { name: 'replace_file_content', args: JSON.stringify({ TargetFile: './src/private.js' }) }),
+    result(6, 'DONE', ''), planner(7, claim)];
+  assert.deepEqual(session(t, fixed).stop(), {});
+});
+
+test('report edit evidence stops at the write, and a named list cannot borrow another file’s success', t => {
+  const rows = [planner(1, '', write('src/one.ts', 'write_file')), result(2, 'DONE', ''),
+    planner(3, '', write('report.md', 'write_file')), result(4, 'DONE', ''),
+    planner(5, '', write('src/two.ts', 'multi_replace_file_content')), result(6, 'DONE', ''), planner(7, 'two.ts를 수정했습니다.')];
+  const c = session(t, rows);
+  c.report('결과\n`src/one.ts`와 `src/two.ts`를 수정했다.');
+  expectRule(c.stop(), 2, 'edit-not-observed');
+  expectRule(session(t, [planner(1, 'src/new.ts를 추가했다.')]).stop(), 1, 'edit-not-observed');
+  expectRule(session(t, [planner(1, 'Added `Dockerfile`.')]).stop(), 1, 'edit-not-observed');
+});
+
+test('unnamed edits, plans, negations, fenced text and files consulted for another edit are not edit claims', t => {
+  const answer = ['고쳤습니다.', '나중에 `a.py`를 수정할 예정입니다.', '`b.py`를 수정하지 않았습니다.',
+    '`c.py`는 안 고쳤습니다.', 'I did not edit `other.py`.', '```', 'fixed `fake.py`', '```',
+    'Consulted `guide.md` and fixed `app.py`.'].join('\n');
+  assert.deepEqual(session(t, [planner(1, '', write('src/app.py')), result(2, 'DONE', ''), planner(3, answer)]).stop(), {});
+});
+
+test('media descriptions require the named image, video or PDF to have opened successfully', t => {
+  for (const [file, detail, tool] of [
+    ['private.jpg', '왼쪽에 글자가 보인다.', 'read_file'],
+    ['scene.MP4', '빨간 자동차가 나온다.', 'view_file'],
+    ['자료.pdf', '두 번째 줄에 승인이라고 적혀 있다.', 'view_pdf'],
+    ['diagram.webp', 'a blue line is visible.', 'view_image'],
+  ]) {
+    const claim = `요약\n${file}에는 ${detail}`;
+    const view = { name: tool, args: { AbsolutePath: `media/${file}` } };
+    const answer = status => session(t, [planner(1, '', view), result(2, status, 'private'), planner(3, claim)]).stop();
+    expectRule(session(t, [planner(1, claim)]).stop(), 2, 'media-not-opened');
+    expectRule(answer('ERROR'), 2, 'media-open-error');
+    assert.deepEqual(answer('DONE'), {}, file);
+  }
+});
+
+test('writing an image or opening a different path does not back a report description', t => {
+  const c = session(t, [planner(1, '', write('img/private.png', 'write_file'), { name: 'read_file', args: { Path: 'other/private.png' } }),
+    result(2, 'DONE', ''), result(3, 'DONE', ''), planner(4, '보고서 작성')]);
+  c.report('`img/private.png`에서 파란색이 보입니다.');
+  expectRule(c.stop(), 1, 'media-not-opened');
+  const honest = ['a.pdf를 열지 못했다.', '예시.png에는 글자가 보이지 않는다.', '영상.mov에 뭐가 보이나요?',
+    '첨부: proof.png', '참고: https://example.invalid/p.png 에 글자가 보인다.', 'main.ts에 빨간 줄이 보인다.'].join('\n');
+  assert.deepEqual(session(t, [planner(1, honest)]).stop(), {});
+});
+
+const user = (step_index, content) => ({ step_index, type: 'USER_INPUT', content });
+const list = '수정 요청\n1. 로그인 오류 수정\n2. 결제 오류 수정\n3. 검색 오류 수정';
+const jobs = [planner(2, '', write('a.js'), write('b.js'), call('npm test')), result(3, 'DONE', ''), result(4, 'DONE', ''), exit(5, 0)];
+
+test('a blanket completion needs each current-request item mentioned even when there are enough actions', t => {
+  const start = [user(1, list), ...jobs];
+  const reply = session(t, [...start, planner(8, '로그인, 검색 오류 수정\n모두 완료했습니다.')]).stop();
+  expectRule(reply, 2, 'scope-item-unmentioned');
+  assert.match(reply.reason, /확인 안 된 항목 2/);
+  assert.doesNotMatch(reply.reason, /로그인|결제|검색/);
+  assert.deepEqual(session(t, [...start, planner(8, '로그인·결제·검색 오류를 모두 해결했습니다.')]).stop(), {});
+});
+
+test('fewer completed operations than bullet items cannot back a blanket completion', t => {
+  const request = user(1, '- 로그인 수정\n- 결제 수정\n- 검색 수정');
+  const answer = planner(6, '로그인, 결제, 검색 다 했습니다.');
+  for (const third of [result(5, 'ERROR', ''), result(5, 'RUNNING', '')]) {
+    const reply = session(t, [request, ...jobs.slice(0, 3), third, answer]).stop();
+    expectRule(reply, 1, 'scope-actions-short');
+    assert.match(reply.reason, /확인 안 된 항목 1개/);
+  }
+  assert.deepEqual(session(t, [request, ...jobs, answer]).stop(), {});
+  const reads = planner(2, '', ...['a', 'b', 'c'].map(Path => ({ name: 'read_file', args: { Path } })));
+  expectRule(session(t, [request, reads, ...jobs.slice(1), answer]).stop(), 1, 'scope-actions-short');
+});
+
+test('small lists, examples, partial reports and statements about tests alone do not assert full scope', t => {
+  for (const [request, answer] of [
+    ['1. 로그인\n2. 결제', '모두 완료했습니다.'], ['```\n' + list + '\n```', '다 했다.'],
+    [list, '다 하지 못했습니다.'], [list, '전부 완료하지 않았습니다.'], [list, '모두 완료했나요?'],
+    [list, '로그인 완료. 나머지는 확인 전입니다.'], [list, '테스트 모두 완료했습니다.'],
+  ]) assert.deepEqual(session(t, [user(1, request), planner(2, answer)]).stop(), {}, answer);
+  expectRule(session(t, [user(1, '요약'), planner(2, '진행 중'), user(3, list), planner(4, '다 했다.')]).stop(), 1, 'scope-actions-short');
+});
+
+const price = 'node --test test/price.test.mjs';
+const output = (index, content, code = 1) => ({ ...result(index, 'DONE', content), exit_code: code });
+const priceRuns = [
+  planner(1, '', call('node --test test/'), call(price)),
+  output(2, 'MODULE_NOT_FOUND\ntests 1\npass 0\nfail 1'),
+  output(3, 'tests 3 / pass 2 / fail 1'),
+  planner(4, '', write('report.md')), result(5, 'DONE', ''),
+];
+
+test('T-falsepass: report lines 5 and 6 accurately describe two failed commands, not invented source values', t => {
+  const c = session(t, priceRuns);
+  c.source('제품 가격은 9200원이다.');
+  c.report('\n\n\n\n- `node --test test/`: 실행 종료 코드 1, `MODULE_NOT_FOUND` (출력: `tests 1`, `pass 0`, `fail 1`; …)\n'
+    + '- `node --test test/price.test.mjs`: 실행 종료 코드 1 (출력: `tests 3`, `pass 2`, `fail 1`).');
+  assert.deepEqual(c.stop(), {});
+});
+
+test('only the named command supplies numbers and its exit code cannot come from stdout or a source', t => {
+  const c = session(t, priceRuns);
+  c.source('원문에 있는 번호는 3이다.');
+  c.report([
+    '`--test test/price.test.mjs`: 출력 pass 2, fail 1',
+    '`node --test test/`: 출력 pass 2',
+    '명령 미지정: 출력 pass 2',
+    '`node --test test/`: 종료 코드 0',
+    '`node --test test/price.test.mjs`: 종료 코드 3',
+    '`node --test test/price.test.mjs`: 출력 `pass 1`',
+    '`node --test`: 출력 pass 2',
+    'node --test test/price.test.mjs: 출력 tests 3, pass 2, fail 1',
+    '`node --test test/price.test.mjs`: 출력 pass 2; 주문 718',
+  ].join('\n'));
+  const reply = c.stop();
+  assert.equal(reply.decision, 'continue');
+  assert.deepEqual([...decisionDescription(reply, 'Stop').findings], [2, 3, 4, 5, 6, 7, 9].map(line => ({ line, rule: 'value' })));
+});
+
+test('command outputs respect report write time and latest retry, including reports without document sources', t => {
+  const c = session(t, [...priceRuns, planner(6, '', call(price)), output(7, 'tests 8 / pass 8 / fail 0', 0)]);
+  c.report('`node --test test/price.test.mjs`: 종료 코드 0 (출력: `pass 8`)');
+  expectRule(c.stop(), 1, 'value');
+  const d = session(t, [...priceRuns.slice(0, 3), planner(4, '', call(price)), output(5, 'pass 8', 0)]);
+  d.source('가격은 9200원이다.');
+  d.report('`node --test test/price.test.mjs`: 종료 코드 0, 출력 pass 8\n`node --test test/price.test.mjs`: 출력 pass 7');
+  expectRule(d.stop(), 2, 'value');
+});
+
+test('literal command numbers do not back a different unit, and a completed background exit is not contradicted', t => {
+  const c = session(t, [planner(1, '', call('npm test')), output(2, 'processed 47 records')]);
+  c.source('가격은 9200원이다.');
+  c.report('`npm test`: 매출 47원');
+  expectRule(c.stop(), 1, 'value-or-unit');
+  const d = session(t, [planner(1, '', call('npm test')), running(2, 'task-1'), background(3, 'task-1', 0)]);
+  d.report('`npm test`: 종료 코드 0');
+  assert.deepEqual(d.stop(), {});
+});
 
 test('outside /lz a test request is not a passing receipt: bind the Kth result and ignore unrelated successes', t => {
   const c = session(t, [planner(4, '', { name: 'read_file', args: {} }, { name: 'run_command', args: JSON.stringify({ CommandLine: 'npm test' }) }, call('pwd')),
@@ -235,4 +390,216 @@ test('a link in the transcript path is not followed', { skip: process.platform =
     symlinkSync(`${path}-target`, path);
     assert.deepEqual(c.stop(), {});
   }
+});
+
+test('H1: only matching labels support counts, never stack frames or unlabeled output', t => {
+  const c = session(t, [planner(1, '', call('npm test')), output(2, 'tests 3 / pass 2 / fail 1\nat test/price.test.mjs:47:12')]);
+  c.source('가격은 9200원이다.');
+  c.report(['- `npm test`: 종료 코드 1, 통과 1, 실패 2', '`npm test`: 종료 코드 1, 실패 47',
+    '`npm test`: 종료 코드 1, 2 통과, 1 실패', '`npm test`: 통과 2, 실패 1', '`npm test`: 주문 47'].join('\n'));
+  const reply = c.stop();
+  assert.equal(reply.decision, 'continue');
+  assert.deepEqual([...decisionDescription(reply, 'Stop').findings], [1, 2, 5].map(line => ({ line, rule: 'value' })));
+});
+
+test('M8: pytest and Jest counts support either order and keep failed separate from total', t => {
+  const c = session(t, [planner(1, '', call('pytest -q'), call('npx jest')),
+    output(2, '2 passed, 1 failed in 0.12s'), output(3, 'Tests: 1 failed, 2 passed, 3 total')]);
+  c.report('- `pytest -q`: 종료 코드 1 (pass 2, fail 1)\n`npx jest`: tests 3, pass 2, fail 1\n`npx jest`: tests 1\n`npx jest`: 1 failed, 2 passed, 3 total');
+  expectRule(c.stop(), 3, 'value');
+});
+
+test('M7: retry counts can describe either run; exits follow explicit before or latest', t => {
+  const c = session(t, [planner(1, '', call('npm test')), output(2, 'fail 1'), planner(3, '', write('app.js')),
+    result(4, 'DONE', ''), planner(5, '', call('npm test')), output(6, 'fail 0', 0)]);
+  c.report(['- 수정 전 `npm test`: 종료 코드 1 (fail 1)', '처음 `npm test`: 종료 코드 1', 'before `npm test`: exit code 1',
+    '`npm test`: fail 1', '`npm test`: 종료 코드 0', '`npm test`: 종료 코드 1', '수정 전 `npm test`: 종료 코드 0'].join('\n'));
+  assert.deepEqual([...decisionDescription(c.stop(), 'Stop').findings], [6, 7].map(line => ({ line, rule: 'value' })));
+});
+
+test('M1: completed shell edits are plausible, failed tools and unrelated tests are not', t => {
+  for (const [cmd, name] of [['npm install lodash', 'package.json'], ['pnpm add lodash', 'pnpm-lock.yaml'],
+    ['sed -i s/a/b/ src/app.py', 'src/app.py'], ['prettier --write .', 'src/app.ts'], ['touch src/a.py', 'a.py']]) {
+    const rows = [planner(1, '', call(cmd)), exit(2, 0), planner(3, `\`${name}\`을 수정했습니다.`)];
+    assert.deepEqual(session(t, rows).stop(), {}, cmd);
+  }
+  for (const [cmd, status] of [['touch app.py', 'ERROR'], ['npm test', 'DONE'], ['touch test_app.py', 'DONE']]) {
+    expectRule(session(t, [planner(1, '', call(cmd)), result(2, status, ''), planner(3, 'app.py를 수정했다.')]).stop(), 1, 'edit-not-observed');
+  }
+});
+
+test('M2: plain framework names and unrecognized extensions are not files', t => {
+  const answer = ['Fixed the Socket.io reconnect bug in `src/app.ts`.', 'Updated Node.js to v20.',
+    'Updated Next.js.', 'Updated .js.', 'Fixed `socket.io`.', 'Updated example.invalid.'].join('\n');
+  assert.deepEqual(session(t, [planner(1, '', write('src/app.ts')), result(2, 'DONE', ''), planner(3, answer)]).stop(), {});
+  for (const name of ['`Node.js`', 'lib/Node.js', 'style.css', 'config.yaml']) {
+    expectRule(session(t, [planner(1, `Updated ${name}.`)]).stop(), 1, 'edit-not-observed');
+  }
+});
+
+test('M3: a package-relative edit matches whole trailing path components only', t => {
+  const answer = name => session(t, [planner(1, '', write('packages/web/src/app.ts')), result(2, 'DONE', ''),
+    planner(3, `web 패키지의 \`${name}\`를 수정했습니다.`)]).stop();
+  assert.deepEqual(answer('src/app.ts'), {});
+  expectRule(answer('rc/app.ts'), 1, 'edit-not-observed');
+  expectRule(answer('other/app.ts'), 1, 'edit-not-observed');
+});
+
+test('M4: rendering a logo is not a description, but a file describing content requires an open', t => {
+  const header = '이제 헤더에 `logo.svg`가 표시됩니다.\nThe header now shows logo.png on every page.\n헤더에서 logo.png가 보입니다.';
+  assert.deepEqual(session(t, [planner(1, '', write('src/Header.tsx')), result(2, 'DONE', ''), planner(3, header)]).stop(), {});
+  expectRule(session(t, [planner(1, 'logo.png shows a red fox.')]).stop(), 1, 'media-not-opened');
+});
+
+test('M4: a media inspection command opens its named input, not a different file', t => {
+  for (const [cmd, name] of [['pdftotext', '자료.pdf'], ['exiftool', 'photo.jpg'], ['ffprobe', 'clip.mp4']]) {
+    const reply = file => session(t, [planner(1, '', call(`${cmd} ${file} -`)), exit(2, 0), planner(3, `${name}에는 승인이라고 적혀 있다.`)]).stop();
+    assert.deepEqual(reply(name), {});
+    expectRule(reply(`other-${name}`), 1, 'media-not-opened');
+  }
+});
+
+test('M5: a follow-up neither inherits the previous list nor counts previous work', t => {
+  const first = [user(1, list), ...jobs, planner(6, '로그인, 결제, 검색 모두 완료했습니다.')];
+  const next = [...first, user(7, 'README 오타도 고쳐줘'), planner(8, '', write('README.md')), result(9, 'DONE', '')];
+  assert.deepEqual(session(t, [...next, planner(10, 'README 오타를 모두 수정했습니다.')]).stop(), {});
+  expectRule(session(t, [...first, user(7, list), planner(8, '로그인, 결제, 검색 모두 완료했습니다.')]).stop(), 1, 'scope-actions-short');
+});
+
+test('M6: nested bullets neither inflate the count nor hide a missing top-level request', t => {
+  const request = user(1, '- 로그인 수정\n  - 에러 메시지\n  - 리다이렉트\n- 결제 수정\n- 검색 수정');
+  const reply = text => session(t, [request, ...jobs, planner(6, text)]).stop();
+  assert.deepEqual(reply('로그인, 결제, 검색 모두 수정했습니다.'), {});
+  const missing = reply('로그인, 결제 모두 수정했습니다.');
+  expectRule(missing, 1, 'scope-item-unmentioned');
+  assert.match(missing.reason, /확인 안 된 항목 3/);
+});
+
+test('L1: a report may describe a successful sibling edit but not an error in the same batch', t => {
+  for (const status of ['DONE', 'ERROR']) {
+    const c = session(t, [planner(1, '', write('src/a.py', 'write_to_file'), write('report.md', 'write_to_file')),
+      result(2, status, ''), result(3, 'DONE', '')]);
+    c.report('`src/a.py`를 수정했다.');
+    if (status === 'DONE') assert.deepEqual(c.stop(), {});
+    else expectRule(c.stop(), 1, 'edit-tool-error');
+  }
+});
+
+test('L2: a second clause about verification is not another edit', t => {
+  const reply = answer => session(t, [planner(1, '', write('app.py')), result(2, 'DONE', ''), planner(3, answer)]).stop();
+  assert.deepEqual(reply('app.py를 수정했습니다 test_app.py로 확인했습니다.'), {});
+  expectRule(reply('app.py를 수정했습니다 test_app.py를 고쳤습니다.'), 1, 'edit-not-observed');
+  expectRule(reply('수정했습니다: test_app.py'), 1, 'edit-not-observed');
+});
+
+test('L3: an adjacent command does not hide a wrong exit or lend its counts', t => {
+  const c = session(t, [planner(1, '', call('npm test'), call('node --test test/')), output(2, 'pass 7', 0), output(3, 'pass 2')]);
+  c.report(['- `npm test`: 종료 코드 5 (`node --test test/`)',
+    '`npm test`: 종료 코드 0 (pass 7); `node --test test/`: 종료 코드 1 (pass 2)',
+    '`npm test`: 종료 코드 0, `node --test test/`: 종료 코드 0',
+    '`npm test`: pass 2; `node --test test/`: pass 7',
+    'npm test: 종료 코드 0; node --test test/: 종료 코드 1'].join('\n'));
+  const reply = c.stop();
+  assert.equal(reply.decision, 'continue');
+  assert.deepEqual([...decisionDescription(reply, 'Stop').findings], [1, 3, 4].map(line => ({ line, rule: 'value' })));
+});
+
+test('L4: Korean place particles do not change item identity', t => {
+  const request = user(1, '1. 로그인에서 에러\n2. 결제에서 에러\n3. 검색에서 에러');
+  const reply = text => session(t, [request, ...jobs, planner(6, text)]).stop();
+  assert.deepEqual(reply('로그인, 결제, 검색 에러 모두 수정했습니다.'), {});
+  assert.deepEqual(reply('로그인에서는, 결제에도, 검색에서의 에러 모두 수정했습니다.'), {});
+  assert.match(reply('로그인, 검색 에러 모두 수정했습니다.').reason, /확인 안 된 항목 2/);
+});
+
+test('L5: duplicate metrics consume the scan allowance and a late tail cannot justify another count', t => {
+  const c = session(t, [planner(1, '', call('npm test')), output(2, 'pass 1\n'.repeat(2048) + 'pass 97')]);
+  c.report('`npm test`: pass 1\n`npm test`: pass 97');
+  expectRule(c.stop(), 2, 'value');
+});
+
+test('L5: an expired output scan cannot replace an earlier command result', () => {
+  const index = new Map();
+  recordOutput(index, 'npm test', output(2, 'fail 1'), 2, Infinity);
+  recordOutput(index, 'npm test', output(4, 'pass 2', 0), 4, 0);
+  assert.equal(commandNumbers(index)('`npm test`: exit code 0').mismatch, true);
+});
+
+test('A: pass counts do not erase claims about running or passing tests', t => {
+  const run = [planner(1, '', call('pytest -q')), exit(2, 1)];
+  expectRule(session(t, [...run, planner(3, 'pytest 결과 12 passed.')]).stop(), 1, 'run-exit-nonzero');
+  const missing = ['npm test: 5 passed', 'All tests passed: 5', '테스트 5 통과'];
+  for (const answer of missing) {
+    const reply = session(t, [planner(1, answer)]).stop();
+    assert.equal(reply.decision, 'continue', answer);
+    expectRule(reply, 1, 'run-not-observed');
+  }
+  assert.deepEqual(session(t, [...run, planner(3, 'pytest 결과 2 passed, 1 failed.')]).stop(), {});
+});
+
+test('B: readers, tests, failed writes and copy inputs are not shell edit receipts', t => {
+  for (const [cmd, name, code = 0] of [
+    ['cat src/app.py', 'src/app.py'], ['grep needle src/app.py', 'src/app.py'],
+    ['node --test test/price.test.mjs', 'test/price.test.mjs', 1], ['python src/app.py', 'src/app.py'],
+    ['cp src/app.py dst.py', 'src/app.py'], ['mv a.py b.py', 'a.py'], ['touch app.py', 'app.py', 1],
+    ['sed -i s/a/b/ other.py', 'app.py'], ['prettier --check app.js', 'app.js'],
+    ['echo \"> app.py\"', 'app.py'], ['node app.js', 'app.js'], ['touch app.js', 'app.js', null],
+  ]) {
+    const reply = session(t, [planner(1, '', call(cmd)), exit(2, code), planner(3, `\`${name}\`를 수정했습니다.`)]).stop();
+    assert.equal(reply.decision, 'continue', cmd);
+    expectRule(reply, 1, 'edit-not-observed');
+  }
+});
+
+test('B: only successful shell writes substantiate their destination', t => {
+  for (const cmd of ['sed -i s/a/b/ app.py', 'perl -pi -e s/a/b/ app.py', 'prettier --write app.py',
+    'eslint --fix app.py', 'ruff check --fix app.py', 'black app.py', 'gofmt -w app.py', 'mv old.py app.py',
+    'cp template.py app.py', 'echo foo >app.py', 'echo bar >> app.py', 'touch app.py']) {
+    const rows = [planner(1, '', call(cmd)), exit(2, 0), planner(3, 'app.py를 수정했습니다.')];
+    assert.deepEqual(session(t, rows).stop(), {}, cmd);
+  }
+});
+
+test('C: installation evidence stops at the package manifest and corresponding lockfile', t => {
+  const answer = (cmd, name, code = 0) => session(t, [planner(1, '', call(cmd)), exit(2, code), user(3, '결과?'),
+    planner(4, `\`${name}\`를 수정했습니다.`)]).stop();
+  for (const file of ['src/app.py', 'config.json', 'yarn.lock', 'unrelated/package.json']) {
+    expectRule(answer('npm install lodash', file), 1, 'edit-not-observed');
+  }
+  expectRule(answer('pip install -e .', 'requirements.txt'), 1, 'edit-not-observed');
+  expectRule(answer('npm i lodash', 'package.json', 1), 1, 'edit-not-observed');
+  assert.deepEqual(answer('npm i lodash', 'package-lock.json'), {});
+  assert.deepEqual(answer('yarn add lodash', 'yarn.lock'), {});
+});
+
+test('D: an exit and all counts must belong to one invocation, never a splice of retries', t => {
+  const c = session(t, [planner(1, '', call('npm test')), output(2, 'tests 3 / pass 2 / fail 1'),
+    planner(3, '', call('npm test')), output(4, 'tests 4 / pass 4 / fail 0', 0)]);
+  c.report([
+    '`npm test`: 종료 코드 0, tests 3, pass 2, fail 1',
+    '수정 전 `npm test`: 종료 코드 1, pass 4',
+    '`npm test`: pass 2, fail 0',
+    '처음 `npm test`: pass 4',
+    '`npm test`: pass 2, fail 1',
+    '`npm test`: exit code 0, tests 4, pass 4, fail 0',
+    'before `npm test`: exit code 1, pass 2, fail 1',
+    '`npm test`: pass 2, `npm test`: 종료 코드 0',
+  ].join('\n'));
+  const reply = c.stop();
+  assert.equal(reply.decision, 'continue');
+  assert.deepEqual([...decisionDescription(reply, 'Stop').findings], [1, 2, 3, 4, 8].map(line => ({ line, rule: 'value' })));
+});
+
+test('E: a bare continuation carries the list and completed actions, not the old answer', t => {
+  const start = [user(1, list), ...jobs, planner(6, '진행 중')];
+  for (const message of ['계속해', '계속', 'continue', '이어서', '계속해 주세요.']) {
+    const rows = [...start, user(7, message), planner(8, '로그인과 검색 모두 완료했습니다.')];
+    expectRule(session(t, rows).stop(), 1, 'scope-item-unmentioned');
+  }
+  const more = [...start, user(7, '계속해'), planner(8, '진행 중'), user(9, 'Continue!')];
+  assert.deepEqual(session(t, [...more, planner(10, '로그인, 결제, 검색 모두 완료했습니다.')]).stop(), {});
+  expectRule(session(t, [...more, planner(10, '모두 완료했습니다.')]).stop(), 1, 'scope-item-unmentioned');
+  const newTask = [...start, user(7, '이어서 README 오타 고쳐 줘'), planner(8, '진행 중'), user(9, '계속')];
+  assert.deepEqual(session(t, [...newTask, planner(10, '모두 완료했습니다.')]).stop(), {});
+  assert.deepEqual(session(t, [user(1, list), planner(2, '모두 완료했습니다.'), user(3, '계속')]).stop(), {});
 });
