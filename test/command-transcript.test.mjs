@@ -1261,3 +1261,13 @@ test('GPT L2: a Korean syllable inside the parentheses of a Markdown link is par
   assert.deepEqual(session(t, [given, planner(2, '출처: [문서](https://docs.example.test/10)만 봤습니다.')]).stop(), {});
   assert.deepEqual(session(t, [given, planner(2, '출처는 https://docs.example.test/10만 봤습니다.')]).stop(), {});
 });
+
+test('edit claims: a file handed to a script or an in-place formatter is not called unedited', t => {
+  const after = (command, code = 0) => session(t, [user(1, '고쳐 줘'), planner(2, '', call(command)), exit(3, code),
+    planner(4, 'src/a.js를 수정했습니다.')]).stop();
+  for (const command of ['python scripts/fix.py src/a.js', 'node scripts/codemod.mjs --write src/a.js', 'bash scripts/update.sh src/a.js',
+    'npx biome format --write src/a.js', 'clang-format -i src/a.js']) assert.deepEqual(after(command), {}, command);
+  for (const command of ['python scripts/fix.py src/b.js', 'node src/a.js', 'python -m pytest src/a.js', 'node --check src/a.js',
+    'cat src/a.js', 'clang-format src/a.js', 'npx biome format src/a.js']) expectRule(after(command), 1, 'edit-not-observed');
+  expectRule(after('python scripts/fix.py src/a.js', 1), 1, 'edit-not-observed');
+});
