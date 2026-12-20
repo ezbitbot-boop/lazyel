@@ -86,3 +86,16 @@ test('a scope caveat cannot corroborate another EXIF value in the same report', 
     assert.deepEqual(check(bad), [finding(2, 'metadata-field')], bad);
   }
 });
+
+test('byte identity of two files conflicts with distinct digests even without a hash label', () => {
+  const sum = '1'.repeat(64);
+  const pair = second => ({ commands: [cmd('shasum -a 256 a.pdf b.pdf', `${sum}  a.pdf\n${second}  b.pdf`)] });
+  const different = pair('2'.repeat(64));
+  for (const claim of ['두 파일(a.pdf, b.pdf)은 내용이 같습니다.', '동일한 파일입니다.', '두 문서는 같은 파일입니다.',
+    'The two files are identical.', 'a.pdf and b.pdf are the same file.']) {
+    assert.deepEqual(inspect([claim], different), [finding(1, 'digest-comparison')], claim);
+    assert.deepEqual(inspect([claim], pair(sum)), []);
+  }
+  assert.deepEqual(inspect(['같은 파일이 아닙니다.', 'The two files have identical sizes.', '두 파일의 크기가 같습니다.',
+    '같은 파일인지는 모릅니다.', '파일 이름은 동일합니다.'], different), []);
+});
