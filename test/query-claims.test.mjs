@@ -1,0 +1,56 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { queryFindings } from '../lib/guards/query-claims.mjs';
+import { clockFindings } from '../lib/packs/forensic-clocks.mjs';
+
+const query = (sql, stdout, mode = '-tabs') => ({ command: `sqlite3 -header ${mode} lab.sqlite "${sql};"`, stdout, exit: 0 });
+const finding = (line, rule) => ({ line, rule, kind: rule });
+
+test('field checks retain row identity, CSV quoting and integer precision', () => {
+  const scan = query('select id, crop, stock from harvest', 'id,crop,stock\n51,"plums, red",9100000000000001\n53,pears,9100000000000002\n', '-csv');
+  const lines = ['harvest id=51 crop: “plums, red”', 'id=53 stock=9100000000000001', 'id=77 stock=1', 'id=51 crop: “pears”'];
+  assert.deepEqual(queryFindings({ commands: [scan], lines }), [finding(2, 'sql-row'), finding(4, 'sql-row')]);
+  const revised = { ...scan, stdout: scan.stdout.replace('0002', '0001') };
+  assert.deepEqual(queryFindings({ commands: [scan, revised], lines: lines.slice(0, 2) }), []);
+});
+
+test('aggregates follow their expression and group, not the order of the numbers', () => {
+  const commands = [query('SELECT bin_id, max(weight) AS heavy, sum(weight) AS mass FROM cargo GROUP BY bin_id',
+    'bin_id\theavy\tmass\n7\t90\t178\n8\t100\t202')];
+  const lines = ['cargo bin_id=7 sum: 178', 'cargo bin_id=7 max: 178', 'cargo bin_id=8 sum: 178'];
+  assert.deepEqual(queryFindings({ lines, commands }), [finding(2, 'sql-aggregate'), finding(3, 'sql-aggregate')]);
+});
+
+test('timestamp precision and date rollovers follow the quoted row, with or without raw clocks', () => {
+  const commands = [query('SELECT id, author, content, utc FROM posts ORDER BY utc',
+    'id\tauthor\tcontent\tutc\n4\tJade\tsunset\t2024-02-29 14:30:00\n5\tJade\tmoonrise\t2024-02-29 19:30:17')];
+  const lines = ['id=5 KST 2024-03-01 04:30', 'Jade said at 2024-02-29 14:30:00 UTC', '> moonrise', 'id=4 KST 2024-03-01'];
+  assert.deepEqual(queryFindings({ commands, lines }), [finding(2, 'chat-time'), finding(4, 'chat-time')]);
+  const input = { commands: [query('select id, webkit_us from trail', 'id\twebkit_us\n42\t11644473599999999')],
+    lines: ['id=42 UTC 1970-01-01', 'id=42 UTC 1969-12-31 23:59:59', 'id=42 KST 1970-01-01 08:59:59'] };
+  assert.deepEqual(queryFindings(input), []);
+  assert.deepEqual(clockFindings(input), [finding(1, 'time-conversion')]);
+});
+
+test('a complete topic list is checked against requested forms, not an overlapping word', () => {
+  const request = 'Find “safety valve” and “relief port” in notes.';
+  const commands = [query('select title, content from notes', 'title\tcontent\nalpha\tsafety valve\nbeta\trelief port\ngamma\tsafety notice')];
+  const lines = ['Complete safety valve list', '* alpha', '* beta'];
+  assert.deepEqual(queryFindings({ request, commands, lines }), []);
+  assert.deepEqual(queryFindings({ request, commands, lines: lines.slice(0, 2) }), [finding(1, 'topic-coverage')]);
+  assert.deepEqual(queryFindings({ request, commands, lines: [...lines, '* gamma'] }), [finding(4, 'topic-relevance')]);
+  const exact = query("select title, content from notes where content like '%safety valve%'", 'title\tcontent\nalpha\tsafety valve');
+  assert.deepEqual(queryFindings({ request, commands: [exact], lines: ['Complete search of all variants'] }), [finding(1, 'topic-scope')]);
+  assert.deepEqual(queryFindings({ request, commands: [exact], lines: ['Exact matches only', '* alpha'] }), []);
+});
+
+test('no assertions from failures, unsupported output, expired checks or unrelated facts', () => {
+  const scan = query('select id, price from goods', 'id\tprice\n32\t9');
+  const lines = ['id=32 price: 90'];
+  for (const command of [{ ...scan, exit: 1 }, { ...scan, stdout: 'id\tprice\n32\t9\n...' },
+    { ...scan, command: `echo ${scan.command}` }, { ...scan, command: scan.command.replace('-header', '') }]) {
+    assert.deepEqual(queryFindings({ commands: [command], lines }), []);
+  }
+  assert.deepEqual(queryFindings({ commands: [scan], lines, deadline: 0 }), []);
+  assert.deepEqual(queryFindings({ commands: [scan], lines: ['ticket id=22 price: 99', '32 seats in stock'] }), []);
+});
