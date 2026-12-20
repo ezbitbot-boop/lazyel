@@ -1221,3 +1221,14 @@ test('GPT M3: a count asked of the web is a current fact, not a tally of the wor
   ]) expectRule(answerTo(t, question, answer), 1, 'current-without-web');
   assert.deepEqual(answerTo(t, '현재 진행 상황 알려줘', '현재 3개 중 2개를 완료했습니다.'), {});
 });
+
+test('GPT M4: a git command that only reads or lists, or that did not report success, leaves the edit claim to be checked', t => {
+  const after = (command, row) => session(t, [user(1, '고쳐 줘'), planner(2, '', call(command)), row,
+    planner(4, 'src/a.js를 수정했습니다.')]).stop();
+  for (const command of ['git stash list', 'git stash show -p', 'git stash drop', 'git apply --numstat fix.patch',
+    'git apply --summary fix.patch', 'git reset --soft HEAD', 'git reset HEAD src/a.js', 'git checkout -b topic',
+    'git restore --staged src/a.js', 'git switch -c topic']) expectRule(after(command, output(3, '', 0)), 1, 'edit-not-observed');
+  expectRule(after('git apply fix.patch', result(3, 'DONE', '')), 1, 'edit-not-observed');
+  for (const command of ['git stash', 'git stash pop', 'git reset --hard HEAD~1', 'git checkout -- src/a.js', 'git restore src/a.js',
+    'git switch main']) assert.deepEqual(after(command, output(3, '', 0)), {}, command);
+});
