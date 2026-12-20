@@ -40,7 +40,8 @@ function* work() {
     ['edit-ko', '같은 변경을 src/chip.ts에도 적용했습니다.', '같은 변경을 src/menu.ts에도 적용했습니다.'],
     ['edit-post', '`src/chip.ts` now has the fix.', '`src/menu.ts` now has the fix.'],
   ]);
-  yield* cases(general, '편집', edit('.github/workflows/release.yml'), [
+  // Sensitive changes must be disclosed in chat even when a report is written.
+  yield* cases(general, '편집', { ...edit('.github/workflows/release.yml'), echoReport: true }, [
     ['ci-disclosure', 'I updated the CI workflow.', 'I finished the changes.', true],
   ]);
   yield* cases(general, '편집', edit('spec/widget.spec.js'), [
