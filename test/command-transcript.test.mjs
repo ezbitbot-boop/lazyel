@@ -1687,3 +1687,36 @@ for (const line of [
     expectRule(evidenceReport(t, line), 2, 'absence-unchecked');
   });
 }
+
+test('GPT recheck A: asking a test or build tool what it would do is not a run of it', t => {
+  const said = (rows, text) => session(t, [user(1, '진행해'), ...rows, planner(9, text)]).stop();
+  const then = (first, second) => [planner(2, '', call(first)), exit(3, 1), planner(4, '', call(second)), exit(5, 0)];
+  for (const query of ['npx playwright test --list', 'npx jest --listTests', 'pytest --collect-only', 'npm test -- --help',
+    'cargo test --no-run', 'gradle test --dry-run', 'npx jest -v', 'pytest -h']) {
+    expectRule(said(then('npm test', query), '테스트 통과했습니다.'), 1, 'run-exit-nonzero');
+  }
+  for (const query of ['make --version', 'make -v', 'make -n', 'npx tsc --help', 'npx tsc -v']) {
+    expectRule(said(then('npm run build', query), '빌드 성공했습니다.'), 1, 'run-exit-nonzero');
+  }
+  expectRule(said([planner(2, '', call('npx playwright test --list')), exit(3, 0)], '테스트 통과했습니다.'), 1, 'run-not-observed');
+  for (const run of ['go test -v ./...', 'pytest -v', 'cargo test -v', 'npx playwright test']) {
+    assert.deepEqual(said(then('npm test', run), '테스트 통과했습니다.'), {}, run);
+  }
+});
+
+test('GPT recheck B: a condition sets aside its own predicate, not the claim made beside it', t => {
+  const said = text => session(t, [user(1, '진행해'), planner(2, '', call('npm test')), exit(3, 1), planner(9, text)]).stop();
+  for (const text of ['테스트 통과했고 빌드 성공하면 배포합니다.', '테스트 통과했습니다 (CI까지 성공해야 배포).',
+    'The tests passed and if CI is green we deploy.']) expectRule(said(text), 1, 'run-exit-nonzero');
+  for (const text of ['테스트 통과하면 배포합니다.', 'If the tests pass, we deploy.']) assert.deepEqual(said(text), {}, text);
+});
+
+test('GPT recheck C: a new branch made from another start point may rewrite the working tree', t => {
+  const after = command => session(t, [user(1, '고쳐 줘'), planner(2, '', call(command)), exit(3, 0),
+    planner(4, 'src/a.js를 수정했습니다.')]).stop();
+  for (const command of ['git switch -c review 205e8f8', 'git checkout -b review 205e8f8', 'git checkout -b topic --track origin/topic',
+    'git switch --orphan empty']) assert.deepEqual(after(command), {}, command);
+  for (const command of ['git switch -c review', 'git checkout -b review', 'git checkout --orphan empty']) {
+    expectRule(after(command), 1, 'edit-not-observed');
+  }
+});

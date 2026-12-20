@@ -36,7 +36,7 @@
 - 요청 목록의 항목 이름이 `평가`·`통과`·`차이`처럼 조사 글자로 끝나도, 답이 `평가를`처럼 조사를 붙여 말하면 언급한 것으로 본다(`확인 안 된 항목` 오탐).
 - Stop 알림의 끝 문장이 지적 종류를 따른다. 안 돌린 시험·안 연 링크·말하지 않은 민감 파일 변경처럼 대화 기록과 대조한 지적에는 `원문을 다시 읽고…` 대신 `대화 기록과 맞지 않는다. 실제로 하거나 기록대로 고쳐 적는다.`를 붙인다.
 - 대화의 한 번뿐인 Stop 알림이 나간 뒤에는 Stop마다 transcript와 보고서를 다시 읽지 않는다(명령 4,000건 대화에서 Stop당 CPU 약 0.3초 → 2 ms). 최종 답 대조가 시간 상한을 넘으면 읽은 데까지의 지적만 보내지 않고 그만둔다.
-- `yarn jest`·`npx playwright test`·`php artisan test`·`bundle exec rspec`·`rake test`·`scripts/test.sh`를 시험 명령으로, `make`·`next build`·`mvn package`·`docker compose build`·`gradle assemble`·`webpack`을 빌드 명령으로 인식한다. 실제로 돌리고 통과했는데 `실행 기록 없음`으로 표시되던 오탐을 고쳤다.
+- `yarn jest`·`npx playwright test`·`php artisan test`·`bundle exec rspec`·`rake test`·`scripts/test.sh`를 시험 명령으로, `make`·`next build`·`mvn package`·`docker compose build`·`gradle assemble`·`webpack`을 빌드 명령으로 인식한다. 실제로 돌리고 통과했는데 `실행 기록 없음`으로 표시되던 오탐을 고쳤다. `--list`·`--help`·`--version`·`--dry-run` 같은 조회는 실행으로 세지 않는다.
 - `테스트가 통과하면 머지하세요`·`If the tests pass, deploy`·`Run npm test to verify that the tests pass` 같은 조건·안내 문장을 실행 주장으로 보지 않는다. `헬스 체크로 검증했습니다`처럼 시험이라고 부르지 않은 확인은 실행한 명령이 있으면 그 결과와 대조한다.
 - 스크립트가 인자로 받은 파일(`python scripts/fix.py src/a.js`)의 편집 주장은 `성공 기록 없음`으로 표시하지 않고 그 파일만 보류한다. `biome --write`·`clang-format -i`·`rustfmt`·`autopep8 -i`를 제자리 편집으로 인식한다.
 - 보고서 줄 안의 근거 있는 두 수치로 계산한 값(`1,845건 가운데 1,790건을 해결했고 55건이 남았다`, `2.0일보다 0.3일 길다`)과 `건당`·`회당` 비율(`장애 1회당 평균 15.7분`)을 `원문에 없는 수치`로 표시하지 않는다. `5억 6,500만 원`을 한 수로 읽는다.
