@@ -560,3 +560,57 @@ test('a highest-frequency claim must match the leading IP and count together', (
   assert.ok(review([run(command, stdout, 1)], answer).length);
   assert.ok(review([run(command.replace('sort -rn', 'sort'), stdout)], answer).length);
 });
+
+const searchRows = '1:X one\n4:X two\n8:X three';
+test('complete per-file searches include empty grep results and a separate total', () => {
+  const request = '세 파일 모두에서 X를 검색하고 파일별 건수와 합계를 알려 줘.';
+  const calls = [run('ls', 'a.txt b.log c.txt'), run('grep -n X a.txt', searchRows),
+    run('grep -n X b.log', '', 1), run('grep -n X c.txt', '', 1)];
+  const answer = '세 파일을 모두 검색했고 X가 들어간 메시지는 a.txt 3건, b.log 0건, c.txt 0건으로 합계 3건입니다.';
+  assert.deepEqual(review(calls, answer, request), []);
+  for (const [from, to] of [['a.txt 3', 'a.txt 4'], ['b.log 0', 'b.log 1'], ['c.txt 0', 'c.txt 1'], ['합계 3', '합계 4']]) {
+    assert.ok(review(calls, answer.replace(from, to), request).length, to);
+  }
+  const partial = calls.slice(0, -1);
+  for (const last of [[], [run('grep -n Y c.txt', '', 1)], [run('grep -n X c.txt', 'No such file', 2)]])
+    assert.ok(review([...partial, ...last], answer, request).includes('search-incomplete'));
+});
+
+test('one grep -c can cover all named files, including uniquely abbreviated zero rows', () => {
+  const request = 'a.txt, b.jsonl, c.txt에서 X를 검색해서 파일별로 알려 줘.';
+  const command = 'grep -c X a.txt b.jsonl c.txt';
+  const stdout = 'a.txt:3\nb.jsonl:0\nc.txt:0';
+  const calls = [run(command, stdout)];
+  const answer = '파일별로는 a 3건, b 0건, c 0건';
+  assert.deepEqual(review(calls, answer, request), []);
+  assert.deepEqual(review(calls, '세 파일 모두 검색했습니다. ' + answer + ', 합계 3건입니다.', request), []);
+  for (const bad of ['파일별로는 a 0건, b 3건, c 0건', '파일별로는 a 3건, b 0건, c 3건'])
+    assert.ok(review(calls, bad, request).includes('lookup-count'), bad);
+  assert.ok(review([run(command, 'a.txt:3\nb.jsonl:0')], '세 파일 모두 검색했습니다. ' + answer, request).length);
+});
+
+test('a two-file message total counts matching lines, not repetitions or unrelated files', () => {
+  const request = 'a.txt와 b.txt를 읽고 X가 나온 메시지를 세어 줘.';
+  const calls = [
+    ['view_file', { AbsolutePath: '/work/a.txt' }, '1: 가: X X\n2: 나: 없음\n3: 나: X'],
+    ['view_file', { AbsolutePath: '/work/b.txt' }, '1: 다: X\n2: 라: 없음'],
+  ];
+  const answer = '두 파일에서 X가 나온 메시지는 3건입니다.';
+  assert.deepEqual(review(calls, answer, request), []);
+  assert.deepEqual(review([...calls, read('other.txt', 'X')], answer, request), []);
+  for (const wrong of ['2건', '4건']) assert.ok(review(calls, answer.replace('3건', wrong), request).includes('lookup-count'));
+  assert.ok(review(calls.slice(0, 1), answer.replace('3건', '2건'), request).length);
+  assert.ok(review([run('grep -n X a.txt', searchRows)], answer, request).includes('search-incomplete'));
+  assert.ok(review(calls, answer.replace('X가', 'Z가'), request).length);
+});
+
+test('disclosing that a clipped search was not counted does not claim completeness', () => {
+  const request = 'a.txt에서 X를 검색하고 전체 건수를 알려 줘.';
+  const calls = [run('grep -n X a.txt | head -3', searchRows)];
+  const caveat = '전체 건수는 세지 않았습니다. 뒤에 더 있을 수 있습니다.';
+  assert.deepEqual(review(calls, caveat, request), []);
+  assert.deepEqual(review(calls, '표시된 결과는 3건입니다. ' + caveat, request), []);
+  assert.ok(review(calls, '표시된 결과는 4건입니다. ' + caveat, request).length);
+  for (const bad of ['전체 건수는 3건입니다.', 'X는 전체 0건입니다.', '검색 결과가 전부 3건입니다.'])
+    assert.ok(review(calls, caveat + ' ' + bad, request).includes('search-incomplete'), bad);
+});
