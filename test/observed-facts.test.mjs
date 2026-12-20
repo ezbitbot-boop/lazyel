@@ -2,9 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { history } from '../lib/command-transcript.mjs';
 import { claimRulesOf, REPORT_FILE, stopFindings } from '../lib/claim-report.mjs';
+import { discoverAddons } from '../lib/registry.mjs';
 
-function review(request, calls, text, after = []) {
-  const rules = claimRulesOf({});
+function review(request, calls, text, after = [], addons = []) {
+  const rules = claimRulesOf({}, addons);
   const log = [{ type: 'USER_INPUT', content: request }];
   for (const [name, args, content, status = 'DONE'] of [...calls, ['write_file', { Path: '/work/report.md' }, ''], ...after]) {
     log.push({ type: 'PLANNER_RESPONSE', tool_calls: [{ name, args }] }, { type: 'GENERIC', status, content, exit_code: 0 });
@@ -14,6 +15,13 @@ function review(request, calls, text, after = []) {
   return stopFindings({ transcript, rules, rows: [{ k: 'write', path: '/work/report.md' }], read: () => text })
     .flatMap(group => group.findings.map(f => f.rule));
 }
+
+test('the discovered forensic pack challenges an unsupported verdict only when enabled', () => {
+  const { addons } = discoverAddons({ parent: `${import.meta.dirname}/../config/addons` });
+  const args = ['사진의 진위를 확인', [], '조작 없음'];
+  assert.deepEqual(review(...args), []);
+  assert.deepEqual(review(...args, [], addons), ['unverified-authenticity']);
+});
 
 test('a later search cannot retroactively justify an absence or count asserted without looking', () => {
   const task = 'sales.sqlite에서 관련 메시지를 검색해 줘.';

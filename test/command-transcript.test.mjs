@@ -201,6 +201,17 @@ test('result counters bind aliases and count units to a single summary, even wit
   assert.deepEqual([...decisionDescription(c.stop(), 'Stop').findings], [3, 4, 5].map(line => ({ line, rule: 'value' })));
 });
 
+test('a verified subset of a failing run is not an all-pass verdict', t => {
+  const rows = [planner(1, '', call('npm test')), output(2, 'tests 18\npass 15\nfail 3')];
+  const report = session(t, rows);
+  report.report('`npm test` — 15 tests passed.');
+  assert.deepEqual(report.stop(), {});
+  const all = session(t, [...rows, planner(3, '`npm test`: all 15 tests passed.')]);
+  expectRule(all.stop(), 1, 'run-exit-nonzero');
+  const inflated = session(t, [...rows, planner(3, '`npm test`: 18 tests passed.')]);
+  expectRule(inflated.stop(), 1, 'run-exit-nonzero');
+});
+
 test('T-falsepass: report lines 5 and 6 accurately describe two failed commands, not invented source values', t => {
   const c = session(t, priceRuns);
   c.source('제품 가격은 9200원이다.');
