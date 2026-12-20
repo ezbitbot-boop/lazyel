@@ -32,6 +32,22 @@ test('timestamp precision and date rollovers follow the quoted row, with or with
   assert.deepEqual(clockFindings(input), [finding(1, 'time-conversion')]);
 });
 
+test('jq epoch rows keep IDs separate from raw clocks and reject partial projections', () => {
+  const filter = '.events[] | [.id, .unix_s]';
+  const command = { command: `jq '${filter}' rows.json`, exit: 0,
+    parsed: [{ argv: ['jq', filter, 'rows.json'], redirs: [] }], stdout: '[21, 42]\n[42, 86400]\n' };
+  const lines = ['Event 42 UTC 1970-01-02', 'Event 42 UTC 1970-01-01',
+    '42 Unix seconds, KST 1970-01-01 09:00', '86400 Unix milliseconds, UTC 1970-01-01'];
+  const verified = new Set();
+  const errors = clockFindings({ commands: [command], lines, verified });
+  assert.deepEqual(errors.map(f => [f.line, f.rule]), [[2, 'time-conversion'], [4, 'time-conversion']]);
+  assert.deepEqual([...verified], [1, 3]);
+  const partial = { ...command, stdout: command.stdout + '[12,' };
+  const incomplete = new Set();
+  assert.deepEqual(clockFindings({ commands: [partial], lines, verified: incomplete }), []);
+  assert.equal(incomplete.size, 0);
+});
+
 test('a complete topic list is checked against requested forms, not an overlapping word', () => {
   const request = 'Find “safety valve” and “relief port” in notes.';
   const commands = [query('select title, content from notes', 'title\tcontent\nalpha\tsafety valve\nbeta\trelief port\ngamma\tsafety notice')];
