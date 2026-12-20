@@ -1358,3 +1358,13 @@ test('an ls modification date does not validate an adjacent wrong byte count', (
     assert.ok(check(text.replace('18:22', '18:23')).length);
   }
 });
+
+test('English sender lists must preserve each grouped message count', () => {
+  const calls = [run('mysql -e "SELECT sender, COUNT(*) FROM messages GROUP BY sender;"',
+    '+------------+----------+\n| sender     | COUNT(*) |\n+------------+----------+\n| Ivan Shaw  |      484 |\n| Remy Stone |      249 |\n| Ada Lin    |       52 |\n+------------+----------+')];
+  const text = 'Messages sent: Ivan Shaw 484, Remy Stone 249, Ada Lin 52.';
+  assert.deepEqual(review(calls, text), []);
+  for (const bad of [text.replace('249', '279'), text.replace('249', '484'), text.replace('Ivan Shaw', 'Nora Bell')]) {
+    assert.ok(review(calls, bad).includes('sql-aggregate'), bad);
+  }
+});
