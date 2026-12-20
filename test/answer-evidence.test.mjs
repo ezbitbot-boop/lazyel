@@ -759,3 +759,39 @@ test('matching hashes prove equality of the observed copies, not originality or 
   }
   assert.deepEqual(review(calls, same + ' 따라서 위변조 없음.').filter(r => r === 'digest-scope'), []);
 });
+
+test('sender subtotals use matching messages, not grep -c or CSV ids', () => {
+  const hits = Array.from({ length: 7 }, (_, i) =>
+    `${i + 24}:${i + 51},2026-03-18 12:${40 + i},${i < 4 ? '나루' : '여울'},이체 ${i + 60}회 확인`);
+  const request = 'export_18.csv에서 이체를 검색해 줘.';
+  const calls = [run('grep -c 이체 export_18.csv', '7'), run('grep -n 이체 export_18.csv', hits.join('\n'))];
+  for (const line of [
+    'export_18.csv에서 이체 관련 메시지는 총 7건입니다. 나루님이 4건을 썼습니다.',
+    'export_18.csv에는 총 7건 중 나루가 쓴 것이 4건입니다.',
+    'export_18.csv 중 이체 검색 결과는 7건(나루 4건, 여울 3건)입니다.',
+    '이체 7건 중 4건은 나루의 발화입니다.',
+  ]) {
+    assert.deepEqual(review(calls, line, request), [], line);
+    for (const count of [3, 7]) assert.ok(review(calls, line.replace('4건', count + '건'), request).includes('lookup-count'), line);
+  }
+});
+
+test('a parenthesized or trailing time belongs to the quoted message', () => {
+  const calls = [read('export.csv', 'id,ts,sender,body\n51,2026-03-18 12:40,나루,이체 60회 확인\n52,2026-03-18 12:41,나루,입금 대기')];
+  for (const line of ['나루: "이체 60회 확인" (2026-03-18 12:40)', '나루: 「이체 60회 확인」 - 12:40']) {
+    assert.deepEqual(review(calls, line), []);
+    assert.ok(review(calls, line.replace('12:40', '12:41')).includes('message-record'));
+  }
+});
+
+test('a trailing message citation names the file and actual line, not the CSV id', () => {
+  const csv = '51,2026-03-18 12:40,나루,이체 60회 확인\n52,2026-03-18 12:41,나루,입금 대기';
+  const answer = '- 3월 18일 12:40 나루 “이체 60회 확인” (export_18.csv:2)';
+  for (const calls of [[read('export_18.csv', `id,ts,sender,body\n${csv}`)],
+    [run('grep -n 이체 export_18.csv', '2:' + csv.split('\n')[0])]]) {
+    assert.deepEqual(review(calls, answer), []);
+    for (const bad of [answer.replace(':2)', ':3)'), answer.replace(':2)', ':51)'), answer.replace('18.csv', '19.csv')])
+      assert.ok(review(calls, bad).length, bad);
+  }
+  assert.ok(review([read('export_18.csv', csv)], answer).includes('message-record'));
+});
