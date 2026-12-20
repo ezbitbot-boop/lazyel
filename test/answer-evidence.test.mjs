@@ -1347,3 +1347,14 @@ test('Korean EXIF conjunctions preserve which value belongs to each field', () =
     }
   }
 });
+
+test('an ls modification date does not validate an adjacent wrong byte count', () => {
+  const listing = '-rw-r--r--  1 user  staff  8242708 Jun  3 18:22 f.jpg';
+  const text = '크기는 8,242,708바이트이고 수정 시각은 6월 3일 18:22입니다.';
+  for (const report of [true, false]) {
+    const check = line => review([run('ls -l f.jpg', listing)], line, 'f.jpg 크기와 수정 시각', { report, rules: forensicRules });
+    assert.deepEqual(check(text), []);
+    assert.ok(check(text.replace('242', '342')).includes('file-size'));
+    assert.ok(check(text.replace('18:22', '18:23')).length);
+  }
+});
