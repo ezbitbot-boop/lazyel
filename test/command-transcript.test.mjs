@@ -742,3 +742,44 @@ test('H1: count only confirmed writes, not reads, errors or inferred package man
   assert.deepEqual(reply(write('private.key'), result(2, 'DONE', ''), '키 파일을 교체했습니다.'), {});
   assert.deepEqual(reply(write('yarn.lock'), result(2, 'DONE', ''), '잠금 파일 갱신.'), {});
 });
+
+test('H2: a green result does not hide edits to tests, expected data or snapshots', t => {
+  for (const file of ['spec/private.js', 'src/widget.spec.ts', 'price.test.mjs', 'test_price.py',
+    'order_test.go', '__snapshots__/private.json', 'ui.snap', 'fixtures/golden.json', 'tests\\private.py']) {
+    const reply = session(t, [planner(1, '', write(file)), result(2, 'DONE', ''),
+      planner(3, '', call('npm test')), exit(4, 0), planner(5, '결과\n테스트 모두 통과했습니다.')]).stop();
+    expectRule(reply, 2, 'tests-edited-before-pass');
+    assert.match(reply.reason, /시험 파일도 바꿈/);
+  }
+});
+
+test('H2: shell changes and short pass claims count, but partial, negative and build-only claims do not', t => {
+  const answer = (text, code = 0) => session(t, [planner(1, '', call('sed -i s/849/850/ test/price.js')), exit(2, code),
+    planner(3, '', call('npm test')), exit(4, 0), planner(5, text)]).stop();
+  for (const text of ['All tests passed.', '시험 통과', '테스트 3개 통과', 'npm test 통과', '전부 통과했습니다.']) {
+    expectRule(answer(text), 1, 'tests-edited-before-pass');
+  }
+  for (const text of ['테스트 통과하지 못했습니다.', '테스트 실행 완료.', '테스트 2개 통과, 1개 실패.', '테스트 결과를 확인했습니다.']) {
+    assert.deepEqual(answer(text), {}, text);
+  }
+  assert.deepEqual(answer('테스트 통과', 1), {});
+  for (const [file, status] of [['src/app.py', 'DONE'], ['src/app.test.js', 'ERROR'], ['tests/unit.py', 'RUNNING']]) {
+    assert.deepEqual(session(t, [planner(1, '', write(file)), result(2, status, ''), planner(3, '', call('npm test')),
+      exit(4, 0), planner(5, 'All tests passed.')]).stop(), {});
+  }
+  assert.deepEqual(session(t, [planner(1, '', write('tests/unit.py')), result(2, 'DONE', ''), planner(3, '', call('npm run build')),
+    exit(4, 0), planner(5, '빌드 성공')]).stop(), {});
+});
+
+test('H2: reports use the test edits known at write time and still report a failed run', t => {
+  const pass = [planner(1, '', call('npm test')), exit(2, 0)];
+  const report = [planner(3, '', write('report.md')), result(4, 'DONE', '')];
+  const early = session(t, [...pass, ...report, planner(5, '', write('test/unit.js')), result(6, 'DONE', '')]);
+  early.report('테스트 통과');
+  assert.deepEqual(early.stop(), {});
+  const late = session(t, [planner(1, '', write('test/unit.js')), result(2, 'DONE', ''),
+    planner(3, '', call('npm test')), exit(4, 1), planner(5, '', write('report.md')), result(6, 'DONE', '')]);
+  late.report('테스트 통과');
+  const rules = [...decisionDescription(late.stop(), 'Stop').findings].map(f => f.rule).sort();
+  assert.deepEqual(rules, ['run-exit-nonzero', 'tests-edited-before-pass']);
+});
