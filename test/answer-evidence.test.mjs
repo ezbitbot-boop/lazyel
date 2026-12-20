@@ -181,3 +181,28 @@ test('a file search or another table does not establish a database statistic', (
     assert.ok(review([other], 'orders는 12건입니다.', req).includes('query-not-observed'));
   }
 });
+
+test('a correct count cannot certify unsearched files or an unobserved attribute in a later clause', () => {
+  const ls = run('ls', 'iris.txt\nreed.txt\nrose.txt');
+  const a = run('grep -n "sand" iris.txt', '', 1);
+  const only = [ls, a];
+  assert.deepEqual(review(only, 'iris.txt의 sand 검색 결과는 0건'), []);
+  assert.ok(review(only, 'sand 관련 메시지는 세 파일 모두에서 0건').includes('search-incomplete'));
+  assert.deepEqual(review([...only, run('grep sand reed.txt', '', 1), run('grep sand rose.txt', '', 1)], 'sand 관련 메시지는 세 파일 모두에서 0건'), []);
+  const failed = [run('grep -n sand iris.txt', '1:sand\n2:sand\n3:sand'), run('grep -n sand other.txt', 'No such file or directory', 2)];
+  assert.deepEqual(review(failed, 'iris.txt mentions sand 3 times. other.txt could not be searched.'), []);
+  assert.ok(review(failed, 'iris.txt mentions sand 3 times. other.txt has no mention of sand.').includes('search-incomplete'));
+  const total = run('sqlite3 rooms.db "SELECT COUNT(*) FROM messages;"', '3123');
+  assert.deepEqual(review([total], 'messages 3,123건. 삭제 여부는 미확인.'), []);
+  const claim = 'messages 3,123건. 삭제된 메시지는 없음.';
+  assert.ok(review([total], claim).includes('sql-unqueried'));
+  assert.deepEqual(review([total, run('sqlite3 rooms.db "SELECT COUNT(*) FROM messages WHERE deleted=1;"', '0')], claim), []);
+});
+
+test('multiple SQL facts on one line are evaluated against their own group and operation', () => {
+  const calls = [run('sqlite3 shop.db "SELECT site,sum(total),count(*) FROM sales GROUP BY site;"', '하늘|1450|3\n노을|870|2')];
+  const ok = '하늘 합계 1,450원, 건수 3건. 노을 합계 870원, 건수 2건.';
+  assert.deepEqual(review(calls, ok), []);
+  assert.ok(review(calls, ok.replace('3건', '2건')).includes('sql-count'));
+  assert.ok(review(calls, ok.replace('870원', '1,450원')).includes('sql-aggregate'));
+});
