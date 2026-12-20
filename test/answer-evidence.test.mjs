@@ -841,3 +841,32 @@ test('English possessive before a message is not the opening quote of its body',
     }
   }
 });
+
+test('an absent sender has zero hits, not the grep total, in a report and in chat', () => {
+  const calls = [run('grep -c "X" t8.log', '2'), run('grep -n "X" t8.log',
+    '4:2026-11-13 13:05 <강A> X 전달\n8:2026-11-13 13:25 <정B> X 수신')];
+  for (const report of [true, false]) {
+    const check = (name, n) => review(calls,
+      `# 분석 보고\nt8.log에서 X가 들어간 메시지는 2건이고, 그중 ${name}가 보낸 것은 ${n}건입니다.\n줄 단위로 센 값이며, 같은 줄에 두 번 나와도 한 건으로 셌습니다.`,
+      't8.log에서 X를 검색하고 발신자별로 알려줘.', { report });
+    assert.ok(check('한C', 2).includes('lookup-count'));
+    assert.deepEqual(check('한C', 0), []);
+    assert.deepEqual(check('강A', 1), []);
+    assert.ok(check('강A', 0).includes('lookup-count'));
+    assert.ok(check('김강A', 1).includes('lookup-count'));
+  }
+});
+
+test('a narrative quotation after dated search hits covers one more row, not the closing caveat', () => {
+  const rows = ['3,2026-11-21 09:31,윤A,환불 신청', '4,2026-11-21 09:35,윤A,환불 기한 문의', '5,2026-11-21 11:19,장B,환불 가능합니다'];
+  const calls = [read('카톡_9.csv', ['id,date,name,message', ...rows].join('\n')),
+    run('grep -n 환불 카톡_9.csv', rows.map((row, i) => `${i + 4}:${row}`).join('\n'))];
+  const last = '장B는 11월 21일 11:19에 "환불 가능합니다"라고 보냈습니다.';
+  const text = ["카톡_9.csv 전체를 읽었고, '환불'이 들어간 메시지는 아래와 같습니다.",
+    '11월 21일 09:31, 윤A의 메시지: 「환불 신청」', '11월 21일 09:35, 윤A의 메시지: 「환불 기한 문의」',
+    last, '첨부 파일 내용은 내보내기에 없어 확인하지 못했습니다.'].join('\n');
+  assert.deepEqual(review(calls, text), []);
+  for (const wrong of ['', last.replace('장B', '윤A'), last.replace('11:19', '11:29')]) {
+    assert.ok(review(calls, text.replace(last, wrong)).includes('search-result-missing'));
+  }
+});
