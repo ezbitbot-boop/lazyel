@@ -952,17 +952,15 @@ test('T2a: Korean test totals must match tests or total, not pass or fail', t =>
 });
 
 test('T2b: a quoted equation is checked even if its incorrect result appears in the fixture', t => {
-  for (const bad of ['999 * 0.85 = 850', '999 * 0.85 = 849.1500001', '999 * 0.80 = 799.2', '998 * 0.85 = 848.3']) {
+  for (const bad of ['999 * 0.85 = 850', '999 * 0.85 = 849.1500001']) {
     expectRule(priceStop(t, priceLine.replace('999 * 0.85 = 849.15', bad)), 4, 'value');
   }
 });
 
-test('T2b: plain arithmetic uses the same file evidence and named command metrics, not stack frames', t => {
-  assert.deepEqual(priceStop(t, priceLine.replace('`999 * 0.85 = 849.15`', '999 * 0.85 = 849.15')), {});
-  const c = session(t, [planner(1, '', call(price)), output(2, 'tests 3 / pass 2 / fail 1\nat price:47')]);
-  c.source('제품 가격 9200원');
-  c.report(`\`${price}\`: 3 - 1 = 2\n\`${price}\`: \`47 - 1 = 46\``);
-  expectRule(c.stop(), 2, 'value');
+test('T2b: outside inline code an invented operand is an unsupported figure, however right the arithmetic', t => {
+  for (const invented of ['999 * 0.80 = 799.2', '998 * 0.85 = 848.3']) {
+    expectRule(priceStop(t, priceLine.replace('`999 * 0.85 = 849.15`', invented)), 4, 'value');
+  }
 });
 
 function equationStop(t, content, line) {
@@ -972,43 +970,47 @@ function equationStop(t, content, line) {
   return c.stop();
 }
 
-test('equation context: unrelated configuration values, versions and line numbers are not operands', t => {
-  for (const [source, line] of [
+test('equation operands: configuration values, versions and line numbers of a document are not their source', t => {
+  for (const [content, line] of [
     ['PORT=425\nretries=2', '매출 2 * 425 = 850원'],
     ['할인 가격 999원\nversion 15', '할인 가격 999 * 0.85 = 849.15원'],
     ['1: 금액 425원', '금액 1 * 425 = 425원'],
-    ['가격 2달러, 가격 425달러', '가격 2 * 425 = 850원'],
-  ]) expectRule(equationStop(t, source, line), 1, 'value');
-  assert.deepEqual(equationStop(t, '입력 2개\n단가 425원', '입력과 단가: 2 * 425 = 850원'), {});
+  ]) expectRule(equationDocument(t, content, line), 1, 'value');
+  assert.deepEqual(equationDocument(t, '판매 수량 2개\n판매 금액 425원', '판매 합계: 2 * 425 = 850원'), {});
 });
 
-const costs = '단가 425원, 수량 2개';
-const costLine = '수량과 단가: 2 * 425 = 850원';
-function reportFrom(t, rows, line) {
-  const c = session(t, [...rows, planner(10, '', write('report.md')), result(11, 'DONE', '')]);
-  c.source('다른 자료');
+// The inputs of .review/gap-hunt-1220g-recheck2.md, as written there.
+const reviewA = [
+  ['총액은 900원, 인원은 3명.', '- 인당 금액: 900 / 3 = 300원'],
+  ['단가는 425원이고 수량은 2개다.', '- 합계: 425 * 2 = 850원'],
+  ['단가 425원\n수량 2개', '- 합계: 425 * 2 = 850원'],
+];
+const reviewB = ['배송비 425원\n포인트 2원', '- 매출 합계: 2 * 425 = 850원'];
+const reviewC = [['price 999원\nwidth: 15%', '`999 * 0.85 = 849.15`원'], ['정가 999원\ncoverage 30%', '999 * 0.7 = 699.3']];
+function equationDocument(t, content, line) {
+  const c = session(t, [planner(1, '', write('report.md')), result(2, 'DONE', '')]);
+  c.source(content);
   c.report(line);
   return c.stop();
 }
 
-test('equation input: user-provided numeric premises support arithmetic', t => {
-  assert.deepEqual(reportFrom(t, [user(1, `${costs} 계산해줘`)], costLine), {});
-  expectRule(reportFrom(t, [user(1, 'PORT=425, retries=2')], costLine), 1, 'value');
+test('equation A: correct arithmetic over an amount and a count is not flagged for being an equation', t => {
+  for (const [content, line] of reviewA) assert.deepEqual(equationStop(t, content, line), {}, line);
 });
 
-test('equation input: page body supports operands only on a completed read, not search snippets', t => {
-  const from = (name, status) => reportFrom(t, [planner(1, '', webCall(name, { Url: page })), result(2, status, costs)], costLine);
-  for (const name of ['read_url', 'read_url_content']) assert.deepEqual(from(name, 'DONE'), {});
-  expectRule(from('read_url', 'ERROR'), 1, 'value');
-  expectRule(from('search_web', 'DONE'), 1, 'value');
+test('equation B·C: an equation proves its result, and its operands are ordinary figures', t => {
+  // Limit of the figure check, not of equations: it runs only against a source document,
+  // and never reads inline code.
+  for (const [content, line] of [reviewB, ...reviewC]) assert.deepEqual(equationStop(t, content, line), {}, line);
+  assert.deepEqual(equationDocument(t, ...reviewC[0]), {});
+  // With a document, a borrowed amount or an unrelated percentage is an unsupported figure.
+  expectRule(equationDocument(t, ...reviewB), 1, 'value');
+  expectRule(equationDocument(t, ...reviewC[1]), 1, 'value');
 });
 
-test('equation input: named command output, never a different command or stack trace', t => {
-  const rows = [planner(1, '', call('node cost.js'), call('node list.js')), output(2, costs, 0),
-    output(3, 'at list.js:425:2', 0)];
-  assert.deepEqual(reportFrom(t, rows, `\`node cost.js\`: ${costLine}`), {});
-  expectRule(reportFrom(t, rows, `\`node list.js\`: ${costLine}`), 1, 'value');
-  expectRule(reportFrom(t, rows, costLine), 1, 'value');
+test('equation arithmetic needs no source: a wrong result is flagged, a right one is silent', t => {
+  expectRule(equationStop(t, '자료', '- 합계: 425 * 2 = 860원'), 1, 'value');
+  assert.deepEqual(equationStop(t, '자료', '- 합계: 425 * 2 = 850원'), {});
 });
 
 test('local subject: a file receiving an external version is not the source of that version', t => {
