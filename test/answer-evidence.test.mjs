@@ -626,6 +626,10 @@ test('a boxed sum of amounts can be expressed in ten-thousands of won', () => {
   const calls = [run('mysql -e "SELECT SUM(amount) FROM transfers;"',
     '+-------------+\n| SUM(amount) |\n+-------------+\n|    45610000 |\n+-------------+')];
   checkPair(calls, '합계는 4,561만 원입니다.', ['합계는 4,562만 원입니다.', '합계는 4,561원입니다.', '합계는 4,561억 원입니다.']);
+  const table = '+-------------+\n| SUM(amount) |\n+-------------+\n|    45610000 |\n+-------------+\n';
+  const mysql = n => [run('mysql -e "SELECT SUM(amount) FROM transfers;"', `${table}${n} row in set (0.00 sec)`)];
+  checkPair(mysql(1), '합계는 4,561만 원', ['합계는 4,562만 원', '합계는 4,561원']);
+  assert.ok(review(mysql(2), '합계는 4,561만 원').length);
 });
 
 test('first and last timestamps keep the order of a headerless query projection', () => {
@@ -1010,4 +1014,39 @@ test('a correct subtotal cannot prove every listed file was read', () => {
     assert.ok(review(partial, text, request).includes('search-incomplete'), claim);
     assert.deepEqual(review(calls, text, request), [], claim);
   }
+});
+
+test('English transfer threshold and total match the same untruncated pipe projection', () => {
+  const cmd = 'sqlite3 tx.db "SELECT id, amount FROM transfers WHERE amount >= 5000000;"';
+  const rows = '17|5000000\n21|5120000\n29|6100000\n32|7000000';
+  const good = 'There are 4 transfers of 5,000,000 or more.';
+  checkPair([run(cmd, rows)], good, [good.replace('4 transfers', '5 transfers'), good.replace('5,000', '6,000'), good.replace('more', 'less')]);
+  assert.ok(review([run(cmd.replace(';', ' LIMIT 4;'), rows)], good).length);
+});
+
+test('disclosing a missing property query does not excuse a separate deletion claim', () => {
+  const calls = [run('sqlite3 a.db "SELECT COUNT(*) FROM messages;"', '3309')];
+  const disclosure = 'I did not query whether any are flagged deleted.';
+  checkPair(calls, disclosure, ['None of them are deleted.', `${disclosure} None of them are deleted.`,
+    'I did not query whether any are flagged deleted, but none are deleted.']);
+});
+
+test('the deletion convention is not a count and cannot excuse a false subtotal', () => {
+  const method = 'deleted 열의 값 1을 삭제로 보았습니다.';
+  for (const calls of [
+    [run('sqlite3 x.db "SELECT COUNT(*) FROM messages WHERE deleted=1;"', '106')],
+    [run('sqlite3 x.db "SELECT deleted,COUNT(*) FROM messages GROUP BY deleted;"', '0|6782\n1|106')],
+  ]) {
+    checkPair(calls, method, [method.replace('1을', '0을'), `${method} 삭제된 메시지는 777건입니다.`]);
+  }
+  assert.ok(review([run('sqlite3 x.db "SELECT COUNT(*) FROM messages;"', '6788')], method).length);
+});
+
+test('two English deletion subtotals must match the same grouped COUNT in flag order', () => {
+  const cmd = 'sqlite3 -header -column a.db "SELECT deleted, COUNT(*) FROM messages GROUP BY deleted;"';
+  const table = 'deleted  COUNT(*)\n-------  --------\n0        6782\n1        106';
+  const good = '106 messages are flagged deleted and 6,782 are not.';
+  checkPair([run(cmd, table)], good, ['6,782 messages are flagged deleted and 106 are not.',
+    good.replace('6,782', '6,781'), good.replace('106', '105')]);
+  assert.ok(review([run(cmd.replace('COUNT(*)', 'SUM(amount)'), table.replace('COUNT(*)', 'SUM(amount)'))], good).length);
 });
