@@ -115,6 +115,33 @@ test('W3: a cited document must back its own counts, dates and named people', ()
   assert.deepEqual(all(check('[D1] 실패 8건', [{ name: 'catalog.md', text: '문서 D1~D5\n실패 8건' }])), []);
 });
 
+test('W2/N4: exact code references must occur in the cited document, not a different manual', t => {
+  const c = conversation(t);
+  const sources = [
+    { name: 'D1.md', text: 'See src/main.py.bak, src/tool.py, preload(), run(path), --fast-mode and --limit=4.' },
+    { name: 'D2.md', text: 'src/main.py defines load() and --fast.' },
+  ];
+  const report = [
+    '[D1] `src/main.py`에 구현되어 있다.',
+    '[D1] `load()`를 호출한다.',
+    '[D1] `--fast` 옵션을 지원한다.',
+    '[D1] `src/tool.py`에서 `run()`과 `--limit`을 지원한다.',
+    '[D2] `src/main.py`에서 `load()`와 `--fast`를 지원한다.',
+    '[D1] `--fast` 옵션은 없다.',
+    '```', '[D1] `noSuchCall()`', '```',
+  ].join('\n');
+  assert.deepEqual(check(report, sources).citations, [1, 2, 3].map(line => ({ line, kind: 'citation', rule: 'code-not-in-source' })));
+  for (const { name, text } of sources) {
+    c.file(name, text);
+    c.read(name);
+  }
+  c.write('report.md', report);
+  const result = c.stop();
+  assert.equal(result.decision, 'continue');
+  assert.match(result.reason, /1행 원문에 없는 인용; 2행 원문에 없는 인용; 3행 원문에 없는 인용/);
+  assert.doesNotMatch(result.reason, /main\.py|load|fast/);
+});
+
 // Regressions from the independent review of 0.3.1 (shared/lazyel-0.3.1-gpt-review.md), each with
 // the reviewer's reproduction and its honest twin.
 const one = (text) => [{ name: 's.md', text }];
