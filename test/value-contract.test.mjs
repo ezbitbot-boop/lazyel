@@ -7,7 +7,7 @@ import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync,
 import { join } from 'node:path';
 import test from 'node:test';
 import { handle } from '../lib/hooks.mjs';
-import { openRun, writeBrief } from '../lib/run.mjs';
+import { checkRun, findOpen, openRun, reportRun, writeBrief } from '../lib/run.mjs';
 import { digest } from '../lib/value-contract/inputs.mjs';
 import { contractStatus, correction } from '../lib/value-contract/session.mjs';
 import { FIXTURES, NEON, ROOT, context, sandbox } from '../fixtures/kit.mjs';
@@ -335,6 +335,77 @@ test('a conversation without SessionStart is sealed by its first tool call, once
   assert.equal(call('after').decision, 'allow');
   assert.equal(readdirSync(f.home).filter((file) => file.endsWith('.seal')).length, 1);
   assert.deepEqual(handle('Stop', { hookEventName: 'Stop', cwd: f.root, conversationId: 'after', ...normal }, env), {});
+});
+
+function paidRun(t) {
+  const f = kit(t);
+  cpSync(join(FIXTURES, 'value-contract', 'A', 'case'), f.work, { recursive: true });
+  const chosen = f.cli('use', join(FIXTURES, 'value-contract', 'A', 'contract.json'));
+  assert.equal(chosen.status, 0, chosen.out);
+  const ctx = context(f.box, { model: NEON });
+  const start = () => {
+    openRun(ctx, { task: '실패하는 테스트를 고쳐 줘' });
+    writeBrief(ctx, { goal: '테스트가 통과한다', done: [{ cmd: 'node --test', expect: 0 }], scope: 'case/' });
+  };
+  start();
+  const input = { cwd: f.root, workspacePaths: [f.root], conversationId: 'c-1', modelName: NEON };
+  assert.equal(lastLine(handle('SessionStart', input, f.baseEnv)), SEALED);
+  const stop = { hookEventName: 'Stop', ...input, ...normal };
+  const wrong = () => f.put(output, { paid_count: 6, paid_amount: 231000, seoul_paid_qty: 7, refunded_amount: 43000 });
+  const receipts = join(f.box.home, 'contract', 'receipts');
+  const kept = () => JSON.parse(readFileSync(join(receipts, readdirSync(receipts).find(name => name.endsWith('.json'))), 'utf8'));
+  return { f, ctx, start, stop, wrong, receipts, kept };
+}
+
+test('a competing Stop between correction and run nudge cannot split the only answer', (t) => {
+  const { f, ctx, stop, wrong, kept } = paidRun(t);
+  wrong();
+  const hook = join(ROOT, 'scripts', 'hook.mjs');
+  const second = join(f.box.dir, 'second.json');
+  const input = JSON.stringify(stop);
+  // The first process yields just after the real exclusive create. Run the
+  // second hook to completion at that exact point, not after a guessed delay.
+  const schedule = `
+    import fs from 'node:fs';
+    import { syncBuiltinESMExports } from 'node:module';
+    import { execFileSync } from 'node:child_process';
+    const write = fs.writeFileSync;
+    fs.writeFileSync = (path, ...rest) => {
+      write(path, ...rest);
+      if (String(path).endsWith('.corrected')) {
+        write(${JSON.stringify(second)}, execFileSync(process.execPath, [${JSON.stringify(hook)}, 'Stop'],
+          { input: ${JSON.stringify(input)} }));
+      }
+    };
+    syncBuiltinESMExports();`;
+  const first = spawnSync(process.execPath, ['--import', `data:text/javascript,${encodeURIComponent(schedule)}`, hook, 'Stop'],
+    { env: f.baseEnv, cwd: f.root, input, encoding: 'utf8', timeout: 20000 });
+  assert.equal(first.status, 0, first.stderr);
+  const answers = [JSON.parse(first.stdout), JSON.parse(readFileSync(second, 'utf8'))];
+  const sent = answers.filter(a => a.decision === 'continue');
+  assert.equal(sent.length, 1);
+  assert.match(sent[0].reason, /결과 값 불일치: .*\/paid_amount/);
+  assert.match(sent[0].reason, /lazyel finish/);
+  assert.equal(findOpen(ctx).run.stopNudges, 1);
+  assert.equal(kept().correctionUsed, true);
+});
+
+test('after a run nudge, later mismatches are measured but no unsent correction or nudge is counted', (t) => {
+  const { f, ctx, start, stop, wrong, receipts, kept } = paidRun(t);
+  const finish = () => handle('Stop', stop, f.baseEnv);
+  assert.match(finish().reason, /lazyel finish/);
+  wrong();
+  assert.deepEqual(finish(), {});
+  assert.deepEqual(kept().receipt.mismatches.map(m => m.pointer), ['/paid_amount']);
+  assert.equal(kept().correctionUsed, false);
+  assert.equal(readdirSync(receipts).some(name => name.endsWith('.corrected')), false);
+  assert.equal(JSON.parse(f.cli('status', '--json').out).sealed[0].correctionUsed, false);
+  assert.doesNotMatch(f.cli('status').out, /교정 씀/);
+  checkRun(ctx);
+  reportRun(ctx);
+  start();
+  assert.deepEqual(finish(), {});
+  assert.equal(findOpen(ctx).run.stopNudges, 0);
 });
 
 test('one Stop answer carries both the contract correction and the open run nudge', (t) => {
