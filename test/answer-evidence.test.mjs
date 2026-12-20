@@ -258,3 +258,15 @@ test('CSV prose binds each quantity to its adjacent heading and compatible unit'
     assert.ok(review(data, text).length, text);
   }
 });
+
+test('literal message numbers describe the message, not the number of search hits', () => {
+  const line = '권별이 말한 납품 수량이 570개 모자랍니다';
+  const calls = [run('grep -n 납품 chat.txt', `19:[권A] [오후 12:35] ${line}\n20:[권B] [오후 12:37] 납품 금액은 450만 원입니다`)];
+  for (const text of [`오후 12:35에 권A가 "${line}"라고 적었다.`, '권B는 “납품 금액은 450만 원입니다”라고 썼다.']) {
+    assert.deepEqual(review(calls, text, '납품 검색'), [], text);
+  }
+  for (const bad of [`권A가 "${line.replace('570', '571')}"라고 적었다.`, `권B가 "${line}"라고 적었다.`,
+    `권A가 "${line}"라고 적었다. 납품 검색 결과는 570건이다.`]) {
+    assert.ok(review(calls, bad, '납품 검색').length, bad);
+  }
+});
