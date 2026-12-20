@@ -53,6 +53,29 @@ test('W3-c: a ratio counts only when the line derives it and both parts are in t
   assert.deepEqual(lines(check('금액 합계는 1,248이다.\n', [table]).numbers), [1]);
 });
 
+test('a return rate can use a differently named denominator but must match the actual division', () => {
+  const sources = [{ name: 'D1.md', text: '반송 예측 1.8%\n반송 27건\n운송 완료 1,620건\n기타 1,500건' }];
+  const numbers = report => check(report, sources).numbers;
+  const good = [
+    '반송률 = 반송 27건 ÷ 운송 완료 1,620건 = 1.7% [D1]',
+    '반송률 = 27건 ÷ 1,620건 = 1.7% [D1]',
+    '반송률 1.67% [source:D1.md:2-3]',
+  ];
+  assert.deepEqual(numbers(good.join('\n')), []);
+  for (const bad of [
+    '반송률 = 반송 27건 ÷ 운송 완료 1,620건 = 1.8% [D1]',
+    '반송률 = 27건 ÷ 1,620건 = 0.0167% [D1]',
+    '반송률 = 27건 ÷ 1,621건 = 1.7% [D1]',
+    '반송률 = 27건 ÷ 0건 = 1.8% [D1]',
+    '반송률 = 27건 ÷ 1,620명 = 1.7% [D1]',
+    '반송률 = 27건 ÷ 분실 1,620건 = 1.7% [D1]',
+    '반송률 = 27건 ÷ 1,620건 = 1.7% [source:D1.md:1-2]',
+    '반송률 1.8% [source:D1.md:2-3]',
+    '분실률 1.7% [source:D1.md:2-3]',
+    '반송 증가율 1.7% [source:D1.md:2-3]',
+  ]) assert.ok(numbers(bad).length, bad);
+});
+
 test('no flags on dates and times in the sources, years, section numbers, list indices, versions or ids', () => {
   const report = [
     '# 3. 결과 (2026년)',
