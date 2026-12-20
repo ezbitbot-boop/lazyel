@@ -53,6 +53,41 @@ test('W3-c: a ratio counts only when the line derives it and both parts are in t
   assert.deepEqual(lines(check('금액 합계는 1,248이다.\n', [table]).numbers), [1]);
 });
 
+test('M1: a two-figure range or document cannot supply an unnamed denominator', () => {
+  const text = '반송 27건\n기타 1,500건';
+  const doc = [{ name: 'D1.md', text: `${text}\n운송 완료 1,620건` }];
+  assert.deepEqual(lines(check('반송률 1.8% [source:D1.md:1-2]', doc).numbers), [1]);
+  assert.deepEqual(lines(check('반송률 1.8% [D1]', [{ name: 'D1.md', text }]).numbers), [1]);
+  assert.ok(check('반송률 = 27건 ÷ 1,500건 = 1.8% [D1]', doc).numbers.length);
+  assert.deepEqual(check('운송 완료 중 반송률 1.7% [D1]', doc).numbers, []);
+});
+
+test('a return rate can use a differently named denominator but must match the actual division', () => {
+  const sources = [{ name: 'D1.md', text: '반송 예측 1.8%\n반송 27건\n운송 완료 1,620건\n기타 1,500건' }];
+  const numbers = report => check(report, sources).numbers;
+  const unitless = [{ name: 'D1.md', text: '반송률 1.7%\n반송 27건\n운송 완료 1,620' }];
+  assert.deepEqual(check('반송률 = 반송 27건 ÷ 운송 완료 1,620 = 1.7% [D1]', unitless).numbers, []);
+  assert.deepEqual(numbers('반송률 = 반송 27 ÷ 운송 완료 1,620건 = 1.7% [D1]'), []);
+  const good = [
+    '반송률 = 반송 27건 ÷ 운송 완료 1,620건 = 1.7% [D1]',
+    '반송률 = 27건 ÷ 운송 완료 1,620건 = 1.7% [D1]',
+    '운송 완료 중 반송률 1.67% [source:D1.md:2-3]',
+  ];
+  assert.deepEqual(numbers(good.join('\n')), []);
+  for (const bad of [
+    '반송률 = 반송 27건 ÷ 운송 완료 1,620건 = 1.8% [D1]',
+    '반송률 = 27건 ÷ 1,620건 = 0.0167% [D1]',
+    '반송률 = 27건 ÷ 1,621건 = 1.7% [D1]',
+    '반송률 = 27건 ÷ 0건 = 1.8% [D1]',
+    '반송률 = 27건 ÷ 1,620명 = 1.7% [D1]',
+    '반송률 = 27건 ÷ 분실 1,620건 = 1.7% [D1]',
+    '반송률 = 27건 ÷ 1,620건 = 1.7% [source:D1.md:1-2]',
+    '반송률 1.8% [source:D1.md:2-3]',
+    '분실률 1.7% [source:D1.md:2-3]',
+    '반송 증가율 1.7% [source:D1.md:2-3]',
+  ]) assert.ok(numbers(bad).length, bad);
+});
+
 test('no flags on dates and times in the sources, years, section numbers, list indices, versions or ids', () => {
   const report = [
     '# 3. 결과 (2026년)',
@@ -197,6 +232,92 @@ test('option and numeric default must be supported together on the cited manual 
     '기본 타임아웃: 자료 없음 [D3] `[source:source/D3.md:4]`',
   ].join('\n');
   assert.deepEqual(all(check(report, sources)), [1, 2, 3, 4].map(line => ({ line, kind: 'citation', rule: 'option-value-not-in-source' })));
+});
+
+test('line citations accept either endpoint but never borrow evidence outside the range', () => {
+  const sources = [{ name: 'source/D1.md', text: '# 설정\n`--retry-gap` 기본값: 30초\n`--timeout` 기본값: 12초\n운송 완료 1,620건\n반송 접수 27건' }];
+  const good = [
+    '`--retry-gap 30s` [source:source/D1.md:2-3]',
+    '`--timeout=12s` [D1] `[source:source/D1.md:2-3]`',
+    '운송 완료 1,620건 [source:source/D1.md:3-4]',
+  ];
+  assert.deepEqual(all(check(good.join('\n'), sources)), []);
+  const bad = [
+    '`--timeout 12s` [D1] `[source:source/D1.md:1-2]`',
+    '`--retry-gap 30s` [source:source/D1.md:3-4]',
+    '`--timeout 12s` [source:source/D1.md:3-2]',
+    '`--timeout 12s` [source:source/D1.md:2]',
+    '반송 접수 27건 [source:source/D1.md:3-4]',
+  ];
+  const result = check(bad.join('\n'), sources);
+  assert.deepEqual(lines(result.citations.filter(f => f.rule === 'option-value-not-in-source')), [1, 2, 3, 4]);
+  assert.deepEqual(lines(result.numbers), [5]);
+});
+
+test('M3: normalize line paths; an unloaded document is not a matched document with an invalid range', () => {
+  const sources = [{ name: '/ws/docs/D1.md', text: '운송 완료 20건\n운송 완료 1,620건 | 담당자: 김하나' }];
+  const report = [
+    '운송 완료 1,620건 [source:./docs/D1.md:2]',
+    '담당자: 김하나 [source:./docs/D1.md:2]',
+    '운송 완료 1,620건 [source:docs\\D1.md:2]',
+    '운송 완료 1,620건 [source:omitted.md:9]',
+    '담당자: 김하나 [source:omitted.md:9]',
+    '운송 완료 20건 [source:./docs/D1.md:2]',
+    '운송 완료 20건 [source:docs\\D1.md:2]',
+    '운송 완료 20건 [source:omitted.md:9] [source:docs/D1.md:3]',
+    '운송 완료 20건 [source:./docs/D1.md:0-2]',
+    '담당자: 박민수 [source:./docs/D1.md:2]',
+  ];
+  const result = check(report.join('\n'), sources);
+  assert.deepEqual(lines(result.numbers), [6, 7, 8, 9]);
+  assert.deepEqual(lines(result.citations), [10]);
+});
+
+test('M4: an ID alone does not turn possessives, labels or emphasis into single-quoted claims', () => {
+  const sources = [{ name: 'D1.md', text: '운송 접수는 정오에 마감한다.' }];
+  const report = [
+    "[D1] The drivers' notes and the users' replies were reviewed.",
+    "[D1] 우리는 '빠르게, 정확하게'를 원칙으로 한다",
+    "[D1] 'shipped', 'returned', 'cancelled'",
+    "[D1] drivers' desk", "검토 담당 QA팀'",
+    '[D1] ‘고객 우선 처리 원칙’을 강조한다.',
+    "운영팀은 '고객 우선 처리 원칙'이라는 표현을 쓴다",
+    "[D1] quote: 'Dispatch closes at midnight.'",
+    '[D1] "운송 접수는 자정에 마감한다."',
+    '[D1] 『운송 접수는 자정에 마감한다.』',
+  ];
+  assert.deepEqual(lines(check(report.join('\n'), sources).citations), [7, 8, 9, 10]);
+});
+
+test('names in role cells and single-quoted claims match the cited evidence, not other roles or documents', () => {
+  const sources = [
+    { name: 'D1.md', text: '| 담당자 | 루모별 |\n승인자: 모루달\n정오에 운송 접수를 마감한다.' },
+    { name: 'D2.md', text: '담당자: 모루달\n자정에 운송 접수를 마감한다.' },
+  ];
+  const status = [
+    '| 역할 | 상태 | 근거 |', '| --- | --- | --- |',
+    '| 담당자 | 확정 | [D1] |', '| 승인자 | 대기 | [D1] |', '| 책임자 | 미배정 | [D1] |',
+  ];
+  assert.deepEqual(check(status.join('\n'), sources).citations, []);
+  const wrapped = `[D1] "운송 접수는 drivers' 자정에\n마감한다."`;
+  assert.deepEqual(check(wrapped, sources).citations, [{ line: 1, kind: 'citation', rule: 'quote-not-in-source' }]);
+  const report = [
+    '| 담당자 | 모루달 | [D1] |',
+    "[D1] '자정에 운송 접수를 마감한다.'라고 했다.",
+    '‘자정에 운송 접수를 마감한다.’라는 문장 [source:D1.md:2-3]',
+    "'자정에 운송 접수를", "마감한다.'라고 했다. [D1]",
+    '| 담당자 | 루모별 | [D1] |',
+    '담당자: 루모별 [D1]',
+    '| 승인자 | 모루달 | [source:D1.md:2] |',
+    "[D1] '정오에 운송 접수를 마감한다.'라고 했다.",
+    '‘정오에 운송 접수를 마감한다.’라는 문장 [D1]',
+    "[D1] Don't treat the driver's note as a quote.",
+    "[D1] `const name = 'code, not a quotation'`",
+    '| 담당자 | 접수일 | [D1] |', '| --- | --- | --- |',
+  ];
+  assert.deepEqual(all(check(report.join('\n'), sources)).map(f => [f.line, f.rule]), [
+    [1, 'name-not-in-source'], [2, 'quote-not-in-source'], [3, 'quote-not-in-source'], [4, 'quote-not-in-source'],
+  ]);
 });
 
 // Regressions from the independent review of 0.3.1 (shared/lazyel-0.3.1-gpt-review.md), each with

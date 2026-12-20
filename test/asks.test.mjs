@@ -123,8 +123,35 @@ test('Stop keeps a claim finding but not the file name or report text', async t 
   assert.match(hook('reports').reason, /private-review\.md/);
   const data = await asks();
   assert.equal(data.recent[0].guard, 'claimStop');
-  assert.match(data.recent[0].reason, /실행 주장/);
+  assert.deepEqual(data.recent[0].findings, [{ line: 1, rule: 'run-claim' }]);
   assert.doesNotMatch(readFileSync(join(dir, `${sessionDigest('reports')}.jsonl`), 'utf8'), /private|all tests pass/);
+});
+
+test('asks aggregates claim rule IDs across Stops without storing paths or quotation content', async t => {
+  const { box, hook, cli, asks, dir } = setup(t);
+  const AbsolutePath = join(box.workspace, 'D1.md');
+  const TargetFile = join(box.workspace, 'private-report.md');
+  writeFileSync(AbsolutePath, '담당자: 루모별\n정오에 운송 접수를 마감한다.');
+  const CodeContent = '\n'.repeat(25) + "[D1] '자정에 운송 접수를 마감한다.'라고 했다.\n[D1] 담당자: 모루달";
+  for (const id of ['one', 'two']) {
+    assert.equal(hook(id, { name: 'view_file', args: { AbsolutePath } }).decision, 'allow');
+    assert.equal(hook(id, { name: 'write_to_file', args: { TargetFile, CodeContent } }).decision, 'allow');
+    writeFileSync(TargetFile, CodeContent);
+    const stop = hook(id);
+    assert.match(stop.reason, /26행 원문에 없는 인용/);
+    assert.deepEqual(Object.keys(stop).sort(), ['decision', 'reason']);
+  }
+  const data = await asks('--limit', '1');
+  assert.deepEqual(data.rules, { 'quote-not-in-source': 2, 'name-not-in-source': 2 });
+  assert.deepEqual(data.recent[0].findings, [
+    { line: 26, rule: 'quote-not-in-source' }, { line: 27, rule: 'name-not-in-source' },
+  ]);
+  const { text } = await cli('asks');
+  assert.match(text, /규칙별: .*quote-not-in-source 2/);
+  assert.match(text, /26행 quote-not-in-source/);
+  const raw = readdirSync(dir).map(file => readFileSync(join(dir, file), 'utf8')).join('');
+  assert.match(raw, /quote-not-in-source/);
+  assert.doesNotMatch(raw + text + JSON.stringify(data), /private|D1\.md|자정|정오|운송|모루달|루모별/);
 });
 
 test('rotation keeps the newest event and does not follow a linked log', async t => {
