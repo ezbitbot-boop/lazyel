@@ -20,6 +20,8 @@ Stop이 조용해도(참고만 찾았거나 `claims.stop`이 `off`여도) 사람
 
 재생 도구는 같은 판정을 함수로 부른다: `import { claimLines } from 'lib/hooks.mjs'`, `claimLines(<Stop 입력>, <환경>)`은 보고서마다 `{ report, total, counts, lines: [{ line, verdict, rules }] }`를 돌려준다.
 
+Stop의 응답에는 막지 않으면서 사람에게만 보이는 칸이 없다(호스트의 Stop 출력은 `decision`과 `reason`뿐이고 `reason`은 `continue`일 때 모델에게 간다). 그래서 `/lz` 실행에서는 `lazyel finish`·`lazyel report`가 출력하는 영수증 끝에 `근거 확인` 절을 붙인다. 스킬이 영수증을 그대로 사람에게 전하게 하므로 이 절이 사람이 보는 자리다. 보고서 파일마다 막기·판정불가·참고·근거 미표시 줄 번호를 적고(종류마다 20개까지), 보고서를 고치라고 하지 않는다. `claims.stop`이 `off`면 붙이지 않는다. 저장된 영수증(`.lazyel/runs/<id>/report.md`)에는 넣지 않는다. `/lz` 밖 대화는 `lazyel evidence lines`로 보거나 `lazyel asks`의 `note`에서 줄 번호와 규칙 이름을 본다.
+
 ## 무엇을 보나
 
 | 검사 | 잡는 것 | 통과하는 것 |
