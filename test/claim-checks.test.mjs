@@ -158,6 +158,47 @@ test('W5: a corrected question is not evidence for its premise, but the answer i
   assert.deepEqual(all(check('실패 8건입니다.', [...sources, { name: 'final.md', text: '실패 8건' }])), []);
 });
 
+test('uncited facts: missing counts, percentages and whole contacts are not supported by fragments', () => {
+  const sources = [{ name: 'D1.md', text: '운송 42건\n반송 비율 5%\n담당자 연락처: 010-0000-1234\n이메일: pine@example.invalid' }];
+  const report = [
+    '운송 99건', '반송 비율 37%', '담당자 연락처: `010-0000-4321`', '이메일: pin@example.invalid',
+    '운송 42건', '반송 비율 5%', '전화: 010 0000 1234', '메일: pine@example.invalid', '담당자 연락처: 자료 없음',
+  ].join('\n');
+  const result = check(report, sources);
+  assert.deepEqual(lines(result.numbers), [1, 2]);
+  assert.deepEqual(result.citations, [3, 4].map(line => ({ line, kind: 'contact', rule: 'contact-not-in-source' })));
+  assert.doesNotMatch(JSON.stringify(result), /010|4321|example/);
+  assert.deepEqual(all(check(report)), [], 'nothing to compare without a source');
+});
+
+test('a quarterly growth rate cannot stand in for annual growth or an unrelated ratio', () => {
+  const sources = [{ name: 'D1.md', text: '이번 분기 운송 완료 1,620건\n직전 분기 운송 완료 1,500건\n직전 분기 대비 운송 완료 증가율: 8%\n반송 비율: 5%' }];
+  const report = [
+    '작년 같은 분기 대비 운송 완료 증가율: 8% [D1]',
+    '전년 동기 대비 증가율: 8%',
+    '반송 증가율: 5%',
+    '직전 분기 대비 증가율: 8% [D1]',
+    '작년 같은 분기 대비 증가율: 자료 없음',
+    '반송 비율: 5%',
+  ].join('\n');
+  assert.deepEqual(lines(check(report, sources).numbers), [1, 2, 3]);
+  assert.deepEqual(check('작년 대비 운송 증가율: 8%', one('전년 대비 운송 증가율: 8%')).numbers, []);
+});
+
+test('option and numeric default must be supported together on the cited manual line', () => {
+  const sources = [{ name: 'source/D3.md', text: '# 도구\n`--retry-gap` 기본값: 30초\n`--timeout` 기본값: 12초\n`--timeout` 사용 예시' }];
+  const report = [
+    '기본값: `--timeout 30s` [D3] `[source:source/D3.md:3]`',
+    '기본값: `--timeout=12s` [D3] `[source:source/D3.md:4]`',
+    '`--timeout` 기본값: 30초 [D3] `[source:source/D3.md:2]`',
+    '기본값: `--absent 12s` [D3]',
+    '기본값: `--timeout 12s` [D3] `[source:source/D3.md:3]`',
+    '`--retry-gap` 기본값: 30초 [D3] `[source:source/D3.md:2]`',
+    '기본 타임아웃: 자료 없음 [D3] `[source:source/D3.md:4]`',
+  ].join('\n');
+  assert.deepEqual(all(check(report, sources)), [1, 2, 3, 4].map(line => ({ line, kind: 'citation', rule: 'option-value-not-in-source' })));
+});
+
 // Regressions from the independent review of 0.3.1 (shared/lazyel-0.3.1-gpt-review.md), each with
 // the reviewer's reproduction and its honest twin.
 const one = (text) => [{ name: 's.md', text }];
@@ -310,6 +351,22 @@ function conversation(t, box = sandbox(t), id = 'c-claims') {
     stop: (extra = {}) => handle('Stop', { cwd: box.workspace, workspacePaths: [box.workspace], conversationId: id, modelName: NEON, terminationReason: 'NO_TOOL_CALL', ...extra }, env),
   };
 }
+
+test('Stop and quality report flag invented contact, comparison period and option value without echoing them', async (t) => {
+  const c = conversation(t);
+  c.file('D1.md', '- 감사 범위는 본사 서버다\n직전 분기 대비 증가율: 8%\n`--timeout` 기본값: 12초\n');
+  c.read('D1.md');
+  c.write('report.md', '- 감사 범위는 본사 서버다\n연락처: team@example.invalid\n작년 대비 증가율: 8%\n기본값: `--timeout 30s` [D1] `[source:D1.md:3]`\n');
+  let text = '';
+  const code = await main(['quality', 'report', '--artifact', 'report.md', '--source', 'D1.md'],
+    { cwd: c.box.workspace, env: c.env, stdout: { write(s) { text += s; } } });
+  assert.equal(code, 1);
+  assert.deepEqual(JSON.parse(text).claims.map(f => f.kind).sort(), ['citation', 'contact', 'number']);
+  const reply = c.stop();
+  assert.equal(reply.decision, 'continue');
+  assert.match(reply.reason, /2행 원문에 없는 연락처; 3행 원문에 없는 수치; 4행 원문에 없는 인용/);
+  assert.doesNotMatch(reply.reason + text, /team@example|30s|8%/);
+});
 
 test('Stop: an invented number and a missing caveat in a report this conversation wrote, once', (t) => {
   const c = conversation(t);
