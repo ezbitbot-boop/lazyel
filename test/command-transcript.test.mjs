@@ -1198,3 +1198,17 @@ test('run claims: a condition or an instruction claims no result, and an unnamed
   }
   expectRule(said('테스트로 검증했습니다.', curl), 1, 'run-not-observed');
 });
+
+test('GPT H3: the counts of one report line come from one summary of the run, not from two', t => {
+  const junit = 'Tests run: 8, Failures: 0, Errors: 0, Skipped: 0 - in ExampleTest\nResults:\nTests run: 13, Failures: 1, Errors: 0, Skipped: 0';
+  const report = text => {
+    const c = session(t, [planner(1, '', call('mvn test')), output(2, junit, 1), planner(3, '', write('report.md')), result(4, 'DONE', '')]);
+    c.report(text);
+    return c.stop();
+  };
+  expectRule(report('`mvn test`: 테스트 13, 실패 0'), 1, 'value');
+  expectRule(report('`mvn test`: 테스트 13\n실패 0'), 2, 'value');
+  for (const text of ['`mvn test`: 테스트 13, 실패 1', '`mvn test`: 테스트 8, 실패 0', '`mvn test`: 테스트 13\n실패 1']) {
+    assert.deepEqual(report(text), {}, text);
+  }
+});
