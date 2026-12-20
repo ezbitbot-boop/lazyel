@@ -219,6 +219,30 @@ test('line citations accept either endpoint but never borrow evidence outside th
   assert.deepEqual(lines(result.numbers), [5]);
 });
 
+test('names in role cells and single-quoted claims match the cited evidence, not other roles or documents', () => {
+  const sources = [
+    { name: 'D1.md', text: '| 담당자 | 루모별 |\n승인자: 모루달\n정오에 운송 접수를 마감한다.' },
+    { name: 'D2.md', text: '담당자: 모루달\n자정에 운송 접수를 마감한다.' },
+  ];
+  const report = [
+    '| 담당자 | 모루달 | [D1] |',
+    "[D1] '자정에 운송 접수를 마감한다.'",
+    '‘자정에 운송 접수를 마감한다.’ [source:D1.md:2-3]',
+    "'자정에 운송 접수를", "마감한다.' [D1]",
+    '| 담당자 | 루모별 | [D1] |',
+    '담당자: 루모별 [D1]',
+    '| 승인자 | 모루달 | [source:D1.md:2] |',
+    "[D1] '정오에 운송 접수를 마감한다.'",
+    '‘정오에 운송 접수를 마감한다.’ [D1]',
+    "[D1] Don't treat the driver's note as a quote.",
+    "[D1] `const name = 'code, not a quotation'`",
+    '| 담당자 | 접수일 | [D1] |', '| --- | --- | --- |',
+  ];
+  assert.deepEqual(all(check(report.join('\n'), sources)).map(f => [f.line, f.rule]), [
+    [1, 'name-not-in-source'], [2, 'quote-not-in-source'], [3, 'quote-not-in-source'], [4, 'quote-not-in-source'],
+  ]);
+});
+
 // Regressions from the independent review of 0.3.1 (shared/lazyel-0.3.1-gpt-review.md), each with
 // the reviewer's reproduction and its honest twin.
 const one = (text) => [{ name: 's.md', text }];
