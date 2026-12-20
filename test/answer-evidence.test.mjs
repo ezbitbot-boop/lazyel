@@ -36,3 +36,18 @@ for (const call of [read('notice.md', memo), run('cat notice.md', memo)]) {
     }
   });
 }
+
+for (const [name, text] of [
+  ['chat.txt', '[2025-03-04 09:31] 모래별: 안전, 확인\n[2025-03-05 09:32] 구름돌: 도착했어'],
+  ['chat.csv', 'sent_at,author,body\n2025-03-04 09:31,모래별,"안전, 확인"\n2025-03-05 09:32,구름돌,도착했어'],
+  ['chat.jsonl', '{"sender":"모래별","timestamp":"2025-03-04T09:31:00","message":"안전, 확인"}\n{"sender":"구름돌","timestamp":"2025-03-05T09:32:00","message":"도착했어"}'],
+]) {
+  test(`${name}: attribution, day, time and literal must have one common witness`, () => {
+    const calls = [read(name, text)];
+    assert.deepEqual(review(calls, '모래별은 2025-03-04 09:31에 “안전, 확인”이라고 말했다.'), []);
+    for (const bad of ['구름돌은 09:31에 “안전, 확인”이라고 말했다.', '09:32 모래별: "안전, 확인"',
+      '2025-03-05 모래별: “안전, 확인”', '모래별: "내일 만나"', '구름돌: “안전, 확인”']) {
+      for (const report of [true, false]) assert.ok(review(calls, bad, undefined, { report }).includes('message-record'), bad);
+    }
+  });
+}
