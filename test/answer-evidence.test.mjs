@@ -1204,3 +1204,21 @@ test('a Software tag identifies a writer, not what changed', () => {
     assert.ok(check(bad).includes('software-tag'), bad);
   }
 });
+
+test('a requested full transfer history accounts for each row, with or without a written total', () => {
+  const rows = [1, 2, 3, 4].map(n => [String(87 + n), `2026-03-02 10:52:1${n}`, 'A-1396', `B-484${n}`, '11300000']);
+  const widths = [4, 19, 10, 8, 9];
+  const table = [['id', 'ts', 'from_acct', 'to_acct', 'amount'], widths.map(n => '-'.repeat(n)), ...rows]
+    .map(fields => fields.map((s, j) => s.padEnd(widths[j])).join('  ').trimEnd()).join('\n');
+  const calls = [run(`sqlite3 -header -column e.db "SELECT id, ts, from_acct, to_acct, amount FROM transfers WHERE memo LIKE '%결제%';"`, table)];
+  const items = rows.map(([id, ts, from, to]) => `- ${ts} ${from} → ${to} 11,300,000원 (id ${id})`);
+  for (const report of [false, true]) {
+    const check = (list, intro = '결제 이체 내역입니다.') => review(calls, [intro, ...list].join('\n'),
+      '결제 이체를 전부 뽑아줘.', { report });
+    assert.deepEqual(check(items), []);
+    assert.deepEqual(check(items.slice(1), '이체 내역 중 일부입니다.'), []);
+    for (const list of [items.slice(1), [...items.slice(0, 3), items[1]], items.slice(1).map(s => s.split(' (id')[0])]) {
+      assert.ok(check(list).includes('sql-result-missing'), list.join('\n'));
+    }
+  }
+});
