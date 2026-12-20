@@ -1194,3 +1194,13 @@ test('du -k verifies the allocated size for the named path in KB only', () => {
   checkPair(calls, text, [text.replace('145', '146'), text.replace('KB', 'MB'), text.replace('f의', 'g의')]);
   assert.ok(review([run('du -k f', '14145\tf', 1)], text).length);
 });
+
+test('a Software tag identifies a writer, not what changed', () => {
+  const calls = [run('exiftool frame.jpg', 'Software : GIMP 2.10.36')];
+  const check = text => review(calls, `# Report\nSoftware : GIMP 2.10.36\n${text}`, 'Interpret the tag.', { report: true, rules: forensicRules });
+  const limit = 'That only shows an editor wrote the file; it does not show what was changed.';
+  assert.deepEqual(check(limit), []);
+  for (const bad of [limit.replace('does not show', 'shows'), `${limit} This proves editing.`]) {
+    assert.ok(check(bad).includes('software-tag'), bad);
+  }
+});
