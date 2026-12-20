@@ -1083,3 +1083,40 @@ test('W7: glob reads match only eligible paths and only before the report', t =>
   expectRule(evidenceReport(t, 'logs/app.log: 이상 없음', [],
     [planner(12, '', call('cat logs/*.log')), exit(13, 0)]), 2, 'absence-unchecked');
 });
+
+test('W7: examples, questions and conditions qualify their own evidence clause only', t => {
+  for (const line of [
+    'Example: `a.log` shows no evidence of edits, but `b.log` shows no evidence of edits.',
+    'If `a.log` shows no anomalies, `b.log` shows no evidence of changes.',
+    '`a.log`: 이상 없음, `b.log`는 확인했나요?',
+    '예시: `a.log`에 흔적 없음, `b.log`에 흔적 없음.',
+    '`a.log`: 이상 없음, retry if needed.',
+    '`example.log`와 `if.log` 모두 이상 없음.',
+    'No evidence of changes in `a.log`, see the example below.',
+  ]) {
+    const reply = evidenceReport(t, line);
+    assert.equal(reply.decision, 'continue', line);
+    expectRule(reply, 2, 'absence-unchecked');
+  }
+  for (const line of ['Example: `a.log`, `b.log`: no anomalies found.',
+    'For example, `a.log` shows no evidence of changes.', '예를 들어, `a.log`: 이상 없음.',
+    'If no evidence of edits in `a.log`, retry.', '`a.log`, `b.log` 모두 이상 없음?',
+    '`a.log`에서 흔적 없음 (추정).', '예시: `a.log`에서 이상 없음.']) {
+    assert.deepEqual(evidenceReport(t, line), {}, line);
+  }
+  const read = [planner(1, '', { name: 'read_file', args: { Path: 'b.log' } }), result(2, 'DONE', '')];
+  assert.deepEqual(evidenceReport(t, '예시: `a.log`에 흔적 없음, `b.log`에 흔적 없음.', read), {});
+});
+
+for (const line of [
+  '`logs/auth.log`에서 example.com 접속 흔적이 없습니다.',
+  '`logs/auth.log`: 이상 없음 (if 분기 로그 포함).',
+  '`logs/auth.log`: 이상 없음 (FAQ? 참고).',
+  '`logs/auth.log`에서 policy.if 호출 흔적 없음.',
+  '`logs/auth.log`에서 `if` 호출 흔적 없음.',
+  '`logs/auth.log`에서 /api?example=yes 접속 흔적 없음.',
+]) {
+  test(`W7: literal tokens do not qualify an absence: ${line}`, t => {
+    expectRule(evidenceReport(t, line), 2, 'absence-unchecked');
+  });
+}
