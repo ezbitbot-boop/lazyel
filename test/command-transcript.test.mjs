@@ -71,6 +71,14 @@ function expectRule(reply, line, rule) {
 
 const write = (Path, name = 'edit_file') => ({ name, args: { Path } });
 
+test('single-dash version and help queries cannot overwrite a build failure', t => {
+  for (const query of ['xcodebuild -version', 'xcodebuild -h']) {
+    const c = session(t, [planner(1, '', call('npm run build')), exit(2, 1),
+      planner(3, '', call(query)), exit(4, 0), planner(5, '빌드 성공했습니다.')]);
+    expectRule(c.stop(), 1, 'run-exit-nonzero');
+  }
+});
+
 test('Stop requires a successful write for a named edit claim, not a read, another path or a pending call', t => {
   const claim = '작업 결과\n`src/private.js`를 고쳤습니다.';
   expectRule(session(t, [planner(1, claim)]).stop(), 2, 'edit-not-observed');
