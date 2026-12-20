@@ -103,6 +103,18 @@ test('W2: a citation outside the source set and a quotation not in its source ar
   assert.deepEqual(lines(check('[D5]와 [D6]을 보라.\n', catalog).citations), [1]);
 });
 
+test('W3: a cited document must back its own counts, dates and named people', () => {
+  const sources = [
+    { name: 'docs/D1.md', text: '실패 3건\n접수일: 2026-12-01\n담당자: 김하나\n작성자: 박민수' },
+    { name: 'D2.md', text: '실패 8건\n접수일: 2026-12-02\n담당자: 박민수' },
+  ];
+  const result = check('[D1] 실패 8건\n접수일: 2026-12-02 [D1]\n[D1] 담당자: 박민수\n[D1] 담당자: 이지윤', sources);
+  assert.deepEqual(lines(result.numbers), [1, 2]);
+  assert.deepEqual(result.citations, [3, 4].map(line => ({ line, kind: 'citation', rule: 'name-not-in-source' })));
+  assert.deepEqual(all(check('[d-1] 실패 3건\n[D1, p.2] 접수일: 2026년 12월 1일\n담당자: 김하나 [D1]\n[D1] [D2] 실패 8건\n접수일: 2026-12-02', sources)), []);
+  assert.deepEqual(all(check('[D1] 실패 8건', [{ name: 'catalog.md', text: '문서 D1~D5\n실패 8건' }])), []);
+});
+
 // Regressions from the independent review of 0.3.1 (shared/lazyel-0.3.1-gpt-review.md), each with
 // the reviewer's reproduction and its honest twin.
 const one = (text) => [{ name: 's.md', text }];
