@@ -1368,3 +1368,13 @@ test('English sender lists must preserve each grouped message count', () => {
     assert.ok(review(calls, bad).includes('sql-aggregate'), bad);
   }
 });
+
+test('a search subtotal stated as N of them are from a speaker is not the overall count', () => {
+  const hits = ['Nora Bell', 'Ivan Shaw', 'Ada Lin', 'Ada Lin'].map((name, i) =>
+    `${i + 1}:${i},2026-05-23 10:1${i},${name},Invoice received`).join('\n');
+  const calls = [run('grep -n Invoice room.csv', hits)];
+  const text = 'room.csv has 4 messages that mention Invoice; 1 of them is from Nora Bell.';
+  assert.deepEqual(review(calls, text), []);
+  assert.deepEqual(review(calls, text.replace('1 of them is from Nora Bell', '2 of them are from Ada Lin')), []);
+  for (const n of [2, 4]) assert.ok(review(calls, text.replace('1 of them is', `${n} of them are`)).includes('lookup-count'));
+});
