@@ -870,3 +870,34 @@ test('a narrative quotation after dated search hits covers one more row, not the
     assert.ok(review(calls, text.replace(last, wrong)).includes('search-result-missing'));
   }
 });
+
+test('an all-passed sentence compares both numerator and denominator with the named run', () => {
+  const perfect = [run('npm test', 'tests 127\npass 127\nfail 0')];
+  const skipped = [run('npm test', 'tests 127\npass 124\nskipped 3\nfail 0')];
+  for (const phrase of ['127건이 전부 통과했습니다.', '127개 모두 성공했습니다.', '127/127 통과입니다.', '127건 실행, 127건 통과했습니다.']) {
+    const line = '`npm test` 결과: ' + phrase;
+    checkPair(perfect, line, [line.replace('127', '126')]);
+    assert.ok(review(skipped, line).length, line);
+  }
+  checkPair(skipped, '`npm test`: 124/127 passed.', ['`npm test`: 127/124 passed.', '`npm test`: 124/124 passed.']);
+  const passed = [run('pytest -q', '127 passed in 2.31s')];
+  checkPair(passed, '`pytest -q` 127 tests, 0 failures.', ['`pytest -q` 127 tests, 1 failure.']);
+  checkPair(passed, '`pytest -q`: 127건 중 실패는 0건입니다.', ['`pytest -q`: 127건 중 실패는 1건입니다.']);
+  const partial = [run('pytest -q', '7 failed, 120 passed in 2.31s', 1)];
+  checkPair(partial, '`pytest -q`: 실행한 127개 가운데 7개가 실패했습니다.', ['`pytest -q`: 실행한 128개 가운데 7개가 실패했습니다.']);
+});
+
+test('a unique line count belongs to the deduplicated input, including postposed English labels', () => {
+  const calls = [run('sort -u e.ndjson | wc -l', '    127'), run('wc -l e.ndjson', '181 e.ndjson')];
+  for (const answer of [
+    'e.ndjson은 중복 제외 127줄입니다.',
+    '중복을 제거하면 e.ndjson에는 127줄입니다.',
+    'e.ndjson의 고유 행은 127개입니다.',
+    'e.ndjson has 127 unique lines.',
+    'The distinct line count for e.ndjson is 127.',
+  ]) {
+    checkPair(calls, answer, [answer.replace('127', '181'), answer.replace('127', '128')]);
+  }
+  assert.ok(review(calls, 'e.ndjson has 127 lines.').length);
+  assert.ok(review(calls, 'e.ndjson has 127 unique users.').length);
+});
