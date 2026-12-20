@@ -548,6 +548,17 @@ test('a citation pins just the lines in the current report, not unrelated edits 
   assert.deepEqual(unseen.stop(), {});
 });
 
+test('citation hashes trim the end of each line but retain indentation and content', t => {
+  const c = conversation(t);
+  c.file('D3.md', '머리말\n배정 승인\n  보류 조건\t\n');
+  c.read('D3.md');
+  c.write('report.md', '승인 [source:D3.md:2-3]\n');
+  c.file('D3.md', '머리말\r\n배정 승인 \r\n  보류 조건\r\n');
+  assert.deepEqual(c.stop(), {});
+  c.file('D3.md', '머리말\n배정 승인\n보류 조건\n');
+  assert.match(c.stop().reason, /1행 원문 바뀜/);
+});
+
 test('Stop distinguishes a deleted cited source from a missing uncited document', t => {
   const c = conversation(t);
   for (const name of ['D3.md', 'D4.md']) {
