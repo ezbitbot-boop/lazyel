@@ -114,3 +114,28 @@ test('file subtotals and union keep duplicate line identities but not duplicate 
     assert.ok(review(calls, bad).includes('lookup-count'), bad);
   }
 });
+
+test('absence needs a complete, successful search of the stated scope', () => {
+  const req = '로그에서 “노을”과 “새벽”을 검색해 줘.';
+  const zero = run('rg 노을 day.log', '', 1);
+  const found = run('rg 새벽 day.log', '새벽 1차');
+  assert.deepEqual(review([zero, found], '노을은 없음. 새벽은 1건.', req), []);
+  assert.deepEqual(review([run('rg 새벽 day.log', 'invalid', 2)], '검색이 실패해 결과 미확인.', req), []);
+  for (const [calls, text] of [
+    [[zero, found], '새벽 관련 내용 없음.'], [[zero], '관련 기록은 전혀 없습니다.'],
+    [[run('rg 새벽 day.log', 'invalid', 2)], '새벽 0건'], [[run('rg 새벽 day.log', '', null)], '새벽 검색 결과 없음'],
+    [[run('rg 새벽 day.log | head -1', '새벽 1차')], '새벽은 전부 1건입니다.'],
+    [[run('sqlite3 a.db \"select body from logs limit 2;\"', 'a\nb')], '전체 조회 결과 관련 없음.'],
+    [[read('day.log', '노을\n새벽 1차')], '새벽 관련 없음.'], [[], '검색 결과 관련 기록 없음.'],
+  ]) assert.ok(review(calls, text, req).some(rule => rule.startsWith('search-')), text);
+});
+
+test('a correct scalar cannot excuse an omission, a different data source, or a clipped search', () => {
+  const seen = [run('grep -c sky sky.log', '4')];
+  const list = '필수 항목: sky.log, moon.log, star.log\n각 항목을 보고해.';
+  const short = 'sky.log 4건\nmoon.log 미확인';
+  assert.ok(review(seen, short, list).includes('required-item-missing'));
+  assert.deepEqual(review(seen, short + '\nstar.log 미확인', list), []);
+  assert.ok(review(seen, 'ledger 테이블 4건', '업무 DB ledger 테이블 행 수를 조회').includes('query-not-observed'));
+  assert.ok(review([run('rg sky sky.log', 'sky first\n… 생략')], '전체 결과는 1건').includes('search-incomplete'));
+});
