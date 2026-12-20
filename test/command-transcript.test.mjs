@@ -1095,3 +1095,17 @@ test('current claims: a tally, a date or progress beside a time word is not a we
     ['Node 22의 최신 패치 버전 알려줘', '현재 22.11.0입니다.'],
   ]) expectRule(answerTo(t, question, answer), 1, 'current-without-web');
 });
+
+test('links: a loopback address and a link that a command printed are not unopened sources', t => {
+  const ran = (command, row, answer) => session(t, [user(1, '진행해'), planner(2, '', call(command)), row, planner(4, answer)]).stop();
+  const pr = 'https://git.example.test/a/b/pull/12';
+  for (const [command, printed, answer] of [
+    ['npm start', 'listening', '서버를 띄웠습니다:\n- http://localhost:3000\n- http://127.0.0.1:3000/api/health'],
+    ['npm start', 'listening', '자세한 내용은 http://[::1]:8080/docs 에서 확인하세요.'],
+    ['gh pr create --fill', pr, `PR을 만들었습니다.\n- ${pr}`],
+    ['grep -rn https src/', `src/a.js:1: const u = "${pr}"`, `참고: 주소는 ${pr} 입니다.`],
+  ]) assert.deepEqual(ran(command, output(3, printed, 0), answer), {}, answer);
+  expectRule(ran('gh pr create --fill', output(3, pr, 0), `출처: ${pr}0`), 1, 'url-not-opened');
+  expectRule(ran('gh pr create --fill', result(3, 'ERROR', pr), `- ${pr}`), 1, 'url-not-opened');
+  expectRule(ran('npm start', output(3, 'listening', 0), '출처: https://localhost.example.test/a'), 1, 'url-not-opened');
+});
