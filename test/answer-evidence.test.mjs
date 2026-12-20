@@ -1222,3 +1222,20 @@ test('a requested full transfer history accounts for each row, with or without a
     }
   }
 });
+
+test('plain hash agreement compares the full pair without a printed digest', () => {
+  const digest = 'c'.repeat(64);
+  const calls = value => [run('shasum -a 256 draft.pdf copy.pdf', `${digest}  draft.pdf\n${value}  copy.pdf`)];
+  const equal = '두 파일은 해시가 일치하는 동일한 파일입니다.';
+  const different = '두 파일의 해시가 일치하지 않습니다.';
+  const other = `a${digest.slice(1)}`;
+  for (const report of [true, false]) {
+    const check = (value, text) => review(calls(value), text, '두 파일을 비교해줘.', { report, rules: forensicRules });
+    assert.deepEqual(check(digest, equal), []);
+    assert.deepEqual(check(other, different), []);
+    assert.ok(check(other, equal).includes('digest-comparison'));
+    assert.ok(check(digest, different).includes('digest-comparison'));
+    assert.ok(!check(other, '두 파일은 크기가 같습니다.').includes('digest-comparison'));
+    assert.ok(!check(other, '두 해시가 일치하는지는 확인하지 못했습니다.').includes('digest-comparison'));
+  }
+});
