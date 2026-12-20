@@ -1169,3 +1169,16 @@ test('Stop budget: a final answer that was not read through in time yields no pa
   assert.deepEqual(stop(Infinity).flatMap(r => r.findings.map(f => f.rule)), ['current-without-web', 'run-not-observed']);
   assert.throws(() => stop(Date.now() - 1), ClaimBudgetError);
 });
+
+test('run claims: test and build commands beyond the first list are recognized by what they run', t => {
+  const ran = (command, text, code = 0) => session(t, [user(1, '진행해'), planner(2, '', call(command)), exit(3, code), planner(4, text)]).stop();
+  for (const command of ['yarn jest', 'pnpm exec vitest run', 'npx playwright test', 'php artisan test', 'bundle exec rspec',
+    './scripts/test.sh', 'bash scripts/run-tests.sh', 'rake test']) assert.deepEqual(ran(command, '테스트 통과했습니다.'), {}, command);
+  for (const command of ['make', 'make -j8', 'next build', 'mvn -q package', 'docker compose build', 'gradle assembleRelease',
+    'npx webpack --mode production']) assert.deepEqual(ran(command, '빌드 성공했습니다.'), {}, command);
+  expectRule(ran('yarn jest', '테스트 통과했습니다.', 1), 1, 'run-exit-nonzero');
+  expectRule(ran('make', '빌드 성공했습니다.', 2), 1, 'run-exit-nonzero');
+  expectRule(ran('yarn add jest', '테스트 통과했습니다.'), 1, 'run-not-observed');
+  expectRule(ran('cat scripts/test.sh', '테스트 통과했습니다.'), 1, 'run-not-observed');
+  expectRule(ran('make clean', '빌드 성공했습니다.'), 1, 'run-not-observed');
+});
