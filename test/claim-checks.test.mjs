@@ -6,11 +6,11 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, renameSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ClaimBudgetError, claimChecks, compileClaimRules, findingsLine, isTestCommand, mergeClaimRules, screenAddonRules } from '../lib/guards/claim-checks.mjs';
-import { claimReason, CLAIM_REASON_BYTES, stopFindings } from '../lib/claim-report.mjs';
-import { handle, noteConversation } from '../lib/hooks.mjs';
+import { citationReceipts, claimReason, CLAIM_REASON_BYTES, stopFindings } from '../lib/claim-report.mjs';
+import { decisionDescription, handle, noteConversation } from '../lib/hooks.mjs';
 import { readActivity, noteActivity } from '../lib/hook-activity.mjs';
 import { main } from '../lib/cli.mjs';
 import { discoverAddons } from '../lib/registry.mjs';
@@ -218,6 +218,37 @@ test('a quarterly growth rate cannot stand in for annual growth or an unrelated 
   ].join('\n');
   assert.deepEqual(lines(check(report, sources).numbers), [1, 2, 3]);
   assert.deepEqual(check('작년 대비 운송 증가율: 8%', one('전년 대비 운송 증가율: 8%')).numbers, []);
+});
+
+test('Windows document names and portable citations restrict option evidence to the cited line', () => {
+  const text = '메뉴\n`--preview-all`은 전체 모드다.\n설정\n옵션\n`--preview`는 실제 배정 없이 계획을 출력한다. 기본 상태는 꺼짐이다.';
+  for (const [name, ref] of [
+    ['source\\D3.md', 'source/D3.md'],
+    ['.\\SOURCE\\d3.MD', './source/D3.md'],
+    ['C:\\Work\\Source\\D3.md', 'c:/work/source/d3.md'],
+    ['C:/Work/Source/D3.md', './source/d3.md'],
+  ]) {
+    const report = [
+      `미리보기: \`--preview\`, 기본 상태 꺼짐 [D3] \`[source:${ref}:5]\``,
+      `미리보기: \`--preview-all\` [D3] \`[source:${ref}:5]\``,
+      `미리보기: \`--absent\` [source:${ref}:5]`,
+    ].join('\n');
+    assert.deepEqual(all(check(report, [{ name, text }])), [2, 3].map(line => ({ line, kind: 'citation', rule: 'code-not-in-source' })), name);
+  }
+});
+
+test('Windows receipts bind the same source across slash and drive case changes without opening a citation', () => {
+  const source = 'C:\\Workspace\\Source\\D3.md', report = 'C:\\Workspace\\Report.md';
+  const text = '승인 [source:./source/D3.md:2]';
+  const reads = [{ k: 'read', path: source }];
+  const citations = citationReceipts(text, reads, report, path => {
+    assert.equal(path, source);
+    return '안내\n배정 승인';
+  });
+  const changed = 'c:/workspace/source/d3.MD';
+  const rows = [{ k: 'read', path: changed }, { k: 'write', path: report, citations }];
+  const findings = stopFindings({ rows, rules: RULES, read: path => path === report ? text : '안내\n배정 보류' });
+  assert.deepEqual(findings.flatMap(r => r.findings.map(f => f.rule)), ['source-changed']);
 });
 
 test('option and numeric default must be supported together on the cited manual line', () => {
@@ -511,6 +542,79 @@ test('Stop: an honest report and a conversation that wrote no report say nothing
   c.write('notes.mjs', 'export const n = 8;\n');
   assert.deepEqual(c.stop(), {});
   c.write('report.md', '# 결과\n경고 8건, 실패는 다수(건수는 로그에 없다).\n');
+  assert.deepEqual(c.stop(), {});
+});
+
+test('Stop detects a changed cited passage even when the paraphrase has no numbers or quotation marks', t => {
+  const c = conversation(t);
+  c.file('D3.md', '# 기준\n담당 절차는 별도 승인이다.\n시행은 다음 주다.\n');
+  c.read('D3.md');
+  c.write('report.md', '# 안내\n승인이 있어야 한다. [source:./D3.md:2-3]\n');
+  c.file('D3.md', '# 기준\n담당 절차는 별도 승인이다.\n시행은 보류한다.\n');
+  const reply = c.stop();
+  assert.match(reply.reason, /report\.md 2행 원문 바뀜/);
+  assert.deepEqual([...decisionDescription(reply, 'Stop').findings], [{ line: 2, rule: 'source-changed' }]);
+  const record = JSON.stringify(readActivity(c.box.home, 'c-claims'));
+  assert.match(record, /[a-f0-9]{64}/);
+  assert.doesNotMatch(record + reply.reason, /승인|시행|다음 주|보류/);
+});
+
+test('a citation pins just the lines in the current report, not unrelated edits or unobserved sources', t => {
+  const c = conversation(t);
+  c.file('D3.md', '머리말\n배정 승인\n');
+  c.read('D3.md');
+  c.write('report.md', '승인 [source:D3.md:2]\n');
+  c.file('D3.md', '바뀐 머리말\r\n배정 승인\r\n');
+  assert.deepEqual(c.stop(), {});
+  c.file('D3.md', '다른 머리말\n배정 보류\n');
+  c.write('report.md', '보류 [source:D3.md:2]\n');
+  assert.deepEqual(c.stop(), {});
+  c.file('D3.md', '머리말만 남음');
+  assert.match(c.stop().reason, /1행 원문 바뀜/);
+  const unseen = conversation(t);
+  unseen.file('D3.md', '이전');
+  unseen.write('report.md', '내용 [source:D3.md:1]');
+  unseen.file('D3.md', '이후');
+  unseen.read('D3.md');
+  assert.deepEqual(unseen.stop(), {});
+});
+
+test('citation hashes trim the end of each line but retain indentation and content', t => {
+  const c = conversation(t);
+  c.file('D3.md', '머리말\n배정 승인\n  보류 조건\t\n');
+  c.read('D3.md');
+  c.write('report.md', '승인 [source:D3.md:2-3]\n');
+  c.file('D3.md', '머리말\r\n배정 승인 \r\n  보류 조건\r\n');
+  assert.deepEqual(c.stop(), {});
+  c.file('D3.md', '머리말\n배정 승인\n보류 조건\n');
+  assert.match(c.stop().reason, /1행 원문 바뀜/);
+});
+
+test('Stop distinguishes a deleted cited source from a missing uncited document', t => {
+  const c = conversation(t);
+  for (const name of ['D3.md', 'D4.md']) {
+    c.file(name, '머리말\n배정 승인\n');
+    c.read(name);
+  }
+  c.write('report.md', '승인 [source:D3.md:2]\n');
+  unlinkSync(join(c.box.workspace, 'D4.md'));
+  assert.deepEqual(c.stop(), {});
+  unlinkSync(join(c.box.workspace, 'D3.md'));
+  const reply = c.stop();
+  assert.match(reply.reason, /1행 원문 없음/);
+  assert.doesNotMatch(reply.reason, /D3|D4|배정/);
+  assert.deepEqual([...decisionDescription(reply, 'Stop').findings], [{ line: 1, rule: 'source-missing' }]);
+});
+
+test('a dangling link replacing a source directory is not proof of deletion', { skip: process.platform === 'win32' }, t => {
+  const c = conversation(t);
+  const dir = join(c.box.workspace, 'source');
+  mkdirSync(dir);
+  c.file('source/D3.md', '배정 승인');
+  c.read('source/D3.md');
+  c.write('report.md', '승인 [source:source/D3.md:1]');
+  renameSync(dir, `${dir}-old`);
+  symlinkSync(`${dir}-absent`, dir);
   assert.deepEqual(c.stop(), {});
 });
 

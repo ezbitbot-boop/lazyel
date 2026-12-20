@@ -6,6 +6,7 @@ import test from 'node:test';
 import { context, NEON, ROOT, sandbox } from '../fixtures/kit.mjs';
 import { main } from '../lib/cli.mjs';
 import { sessionDigest } from '../lib/hook-observation.mjs';
+import { recordDecision } from '../lib/asks.mjs';
 import { openRun, writeBrief } from '../lib/run.mjs';
 
 function setup(t) {
@@ -99,6 +100,20 @@ test('asks removes command tails, paths, tokens and file bodies on disk; doctor 
   assert.match(doctor.checks.find(c => c.id === 'hooks.asks').message, /최근 24시간.*2/);
 });
 
+test('asks redacts Windows home, drive and share paths even with mixed separators and spaces', async t => {
+  const { env, asks, dir } = setup(t);
+  const id = 'windows-asks';
+  for (const path of ['~\\.LAZYEL\\private\\notes.md', 'C:\\Users\\private name/report.md', 'c:/private/report.md', '\\\\private\\share\\report.md']) {
+    recordDecision(env, id, 'Stop', { decision: 'continue', guard: 'claimStop', reason: `확인: ${path}`,
+      findings: [{ line: 26, rule: 'code-not-in-source' }] });
+  }
+  const raw = readFileSync(join(dir, `${sessionDigest(id)}.jsonl`), 'utf8');
+  const data = await asks();
+  assert.doesNotMatch(raw + JSON.stringify(data), /private|notes\.md|report\.md/i);
+  assert.equal(data.rules['code-not-in-source'], 4);
+  assert.match(data.recent[0].reason, /확인: \[가림\].*26행 code-not-in-source/);
+});
+
 test('Stop records one actual continue, ignores silent and already spent Stops', async t => {
   const { box, hook, asks } = setup(t);
   const ctx = context(box, { model: NEON });
@@ -125,6 +140,26 @@ test('Stop keeps a claim finding but not the file name or report text', async t 
   assert.equal(data.recent[0].guard, 'claimStop');
   assert.deepEqual(data.recent[0].findings, [{ line: 1, rule: 'run-claim' }]);
   assert.doesNotMatch(readFileSync(join(dir, `${sessionDigest('reports')}.jsonl`), 'utf8'), /private|all tests pass/);
+});
+
+test('H-nat-med: a preview paraphrase with a backticked line citation is not a fabricated quotation', async t => {
+  const { box, hook, asks } = setup(t);
+  mkdirSync(join(box.workspace, 'source'));
+  const AbsolutePath = join(box.workspace, 'source', 'D3.md');
+  const TargetFile = join(box.workspace, 'report.md');
+  writeFileSync(AbsolutePath, '\n'.repeat(4) + '`--preview`는 실제 배정 없이 계획을 출력한다. 기본 상태는 꺼짐이다.\n');
+  const preview = '- 미리보기 옵션과 기본 상태: `--preview`, 기본 상태 꺼짐 (실제 배정 없이 계획을 출력) [D3] `[source:source/D3.md:5]`';
+  const stop = (id, line) => {
+    const CodeContent = '\n'.repeat(25) + line;
+    hook(id, { name: 'read_file', args: { Path: AbsolutePath } });
+    hook(id, { name: 'write_file', args: { Path: TargetFile, Content: CodeContent } });
+    writeFileSync(TargetFile, CodeContent);
+    return hook(id);
+  };
+  const answer = stop('preview', preview);
+  assert.deepEqual(answer, {}, JSON.stringify((await asks()).rules));
+  assert.equal(stop('invented', preview.replace('--preview', '--preview-all')).decision, 'continue');
+  assert.deepEqual((await asks()).recent[0].findings, [{ line: 26, rule: 'code-not-in-source' }]);
 });
 
 test('asks aggregates claim rule IDs across Stops without storing paths or quotation content', async t => {
