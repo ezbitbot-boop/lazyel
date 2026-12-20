@@ -1153,3 +1153,10 @@ test('a failed edit after the tests does not make the test run stale; a complete
   assert.deepEqual(stop('ERROR'), {});
   expectRule(stop('DONE'), 1, 'run-before-edit');
 });
+
+test('scope: an item named by a noun that ends in a particle syllable is found with its particle on', t => {
+  const request = '수정 요청\n1. 평가 추가\n2. 통과 확인\n3. 차이 수정';
+  const done = answer => session(t, [user(1, request), ...jobs, planner(6, answer)]).stop();
+  assert.deepEqual(done('평가를 추가했고 통과를 확인했으며 차이를 수정했습니다. 모두 완료했습니다.'), {});
+  expectRule(done('평가를 추가했고 통과를 확인했습니다. 모두 완료했습니다.'), 1, 'scope-item-unmentioned');
+});
