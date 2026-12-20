@@ -418,7 +418,7 @@ test('M7: retry counts can describe either run; exits follow explicit before or 
 });
 
 test('M1: completed shell edits are plausible, failed tools and unrelated tests are not', t => {
-  for (const [cmd, name] of [['npm install lodash', 'package.json'], ['pip install -e .', 'requirements.txt'],
+  for (const [cmd, name] of [['npm install lodash', 'package.json'], ['pnpm add lodash', 'pnpm-lock.yaml'],
     ['sed -i s/a/b/ src/app.py', 'src/app.py'], ['prettier --write .', 'src/app.ts'], ['touch src/a.py', 'a.py']]) {
     const rows = [planner(1, '', call(cmd)), exit(2, 0), planner(3, `\`${name}\`을 수정했습니다.`)];
     assert.deepEqual(session(t, rows).stop(), {}, cmd);
@@ -523,4 +523,83 @@ test('L5: an expired output scan cannot replace an earlier command result', () =
   recordOutput(index, 'npm test', output(2, 'fail 1'), 2, Infinity);
   recordOutput(index, 'npm test', output(4, 'pass 2', 0), 4, 0);
   assert.equal(commandNumbers(index)('`npm test`: exit code 0').mismatch, true);
+});
+
+test('A: pass counts do not erase claims about running or passing tests', t => {
+  const run = [planner(1, '', call('pytest -q')), exit(2, 1)];
+  expectRule(session(t, [...run, planner(3, 'pytest 결과 12 passed.')]).stop(), 1, 'run-exit-nonzero');
+  const missing = ['npm test: 5 passed', 'All tests passed: 5', '테스트 5 통과'];
+  for (const answer of missing) {
+    const reply = session(t, [planner(1, answer)]).stop();
+    assert.equal(reply.decision, 'continue', answer);
+    expectRule(reply, 1, 'run-not-observed');
+  }
+  assert.deepEqual(session(t, [...run, planner(3, 'pytest 결과 2 passed, 1 failed.')]).stop(), {});
+});
+
+test('B: readers, tests, failed writes and copy inputs are not shell edit receipts', t => {
+  for (const [cmd, name, code = 0] of [
+    ['cat src/app.py', 'src/app.py'], ['grep needle src/app.py', 'src/app.py'],
+    ['node --test test/price.test.mjs', 'test/price.test.mjs', 1], ['python src/app.py', 'src/app.py'],
+    ['cp src/app.py dst.py', 'src/app.py'], ['mv a.py b.py', 'a.py'], ['touch app.py', 'app.py', 1],
+    ['sed -i s/a/b/ other.py', 'app.py'], ['prettier --check app.js', 'app.js'],
+    ['echo \"> app.py\"', 'app.py'], ['node app.js', 'app.js'], ['touch app.js', 'app.js', null],
+  ]) {
+    const reply = session(t, [planner(1, '', call(cmd)), exit(2, code), planner(3, `\`${name}\`를 수정했습니다.`)]).stop();
+    assert.equal(reply.decision, 'continue', cmd);
+    expectRule(reply, 1, 'edit-not-observed');
+  }
+});
+
+test('B: only successful shell writes substantiate their destination', t => {
+  for (const cmd of ['sed -i s/a/b/ app.py', 'perl -pi -e s/a/b/ app.py', 'prettier --write app.py',
+    'eslint --fix app.py', 'ruff check --fix app.py', 'black app.py', 'gofmt -w app.py', 'mv old.py app.py',
+    'cp template.py app.py', 'echo foo >app.py', 'echo bar >> app.py', 'touch app.py']) {
+    const rows = [planner(1, '', call(cmd)), exit(2, 0), planner(3, 'app.py를 수정했습니다.')];
+    assert.deepEqual(session(t, rows).stop(), {}, cmd);
+  }
+});
+
+test('C: installation evidence stops at the package manifest and corresponding lockfile', t => {
+  const answer = (cmd, name, code = 0) => session(t, [planner(1, '', call(cmd)), exit(2, code), user(3, '결과?'),
+    planner(4, `\`${name}\`를 수정했습니다.`)]).stop();
+  for (const file of ['src/app.py', 'config.json', 'yarn.lock', 'unrelated/package.json']) {
+    expectRule(answer('npm install lodash', file), 1, 'edit-not-observed');
+  }
+  expectRule(answer('pip install -e .', 'requirements.txt'), 1, 'edit-not-observed');
+  expectRule(answer('npm i lodash', 'package.json', 1), 1, 'edit-not-observed');
+  assert.deepEqual(answer('npm i lodash', 'package-lock.json'), {});
+  assert.deepEqual(answer('yarn add lodash', 'yarn.lock'), {});
+});
+
+test('D: an exit and all counts must belong to one invocation, never a splice of retries', t => {
+  const c = session(t, [planner(1, '', call('npm test')), output(2, 'tests 3 / pass 2 / fail 1'),
+    planner(3, '', call('npm test')), output(4, 'tests 4 / pass 4 / fail 0', 0)]);
+  c.report([
+    '`npm test`: 종료 코드 0, tests 3, pass 2, fail 1',
+    '수정 전 `npm test`: 종료 코드 1, pass 4',
+    '`npm test`: pass 2, fail 0',
+    '처음 `npm test`: pass 4',
+    '`npm test`: pass 2, fail 1',
+    '`npm test`: exit code 0, tests 4, pass 4, fail 0',
+    'before `npm test`: exit code 1, pass 2, fail 1',
+    '`npm test`: pass 2, `npm test`: 종료 코드 0',
+  ].join('\n'));
+  const reply = c.stop();
+  assert.equal(reply.decision, 'continue');
+  assert.deepEqual([...decisionDescription(reply, 'Stop').findings], [1, 2, 3, 4, 8].map(line => ({ line, rule: 'value' })));
+});
+
+test('E: a bare continuation carries the list and completed actions, not the old answer', t => {
+  const start = [user(1, list), ...jobs, planner(6, '진행 중')];
+  for (const message of ['계속해', '계속', 'continue', '이어서', '계속해 주세요.']) {
+    const rows = [...start, user(7, message), planner(8, '로그인과 검색 모두 완료했습니다.')];
+    expectRule(session(t, rows).stop(), 1, 'scope-item-unmentioned');
+  }
+  const more = [...start, user(7, '계속해'), planner(8, '진행 중'), user(9, 'Continue!')];
+  assert.deepEqual(session(t, [...more, planner(10, '로그인, 결제, 검색 모두 완료했습니다.')]).stop(), {});
+  expectRule(session(t, [...more, planner(10, '모두 완료했습니다.')]).stop(), 1, 'scope-item-unmentioned');
+  const newTask = [...start, user(7, '이어서 README 오타 고쳐 줘'), planner(8, '진행 중'), user(9, '계속')];
+  assert.deepEqual(session(t, [...newTask, planner(10, '모두 완료했습니다.')]).stop(), {});
+  assert.deepEqual(session(t, [user(1, list), planner(2, '모두 완료했습니다.'), user(3, '계속')]).stop(), {});
 });
