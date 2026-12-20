@@ -103,6 +103,61 @@ test('W2: a citation outside the source set and a quotation not in its source ar
   assert.deepEqual(lines(check('[D5]와 [D6]을 보라.\n', catalog).citations), [1]);
 });
 
+test('W3: a cited document must back its own counts, dates and named people', () => {
+  const sources = [
+    { name: 'docs/D1.md', text: '실패 3건\n접수일: 2026-12-01\n담당자: 김하나\n작성자: 박민수' },
+    { name: 'D2.md', text: '실패 8건\n접수일: 2026-12-02\n담당자: 박민수' },
+  ];
+  const result = check('[D1] 실패 8건\n접수일: 2026-12-02 [D1]\n[D1] 담당자: 박민수\n[D1] 담당자: 이지윤', sources);
+  assert.deepEqual(lines(result.numbers), [1, 2]);
+  assert.deepEqual(result.citations, [3, 4].map(line => ({ line, kind: 'citation', rule: 'name-not-in-source' })));
+  assert.deepEqual(all(check('[d-1] 실패 3건\n[D1, p.2] 접수일: 2026년 12월 1일\n담당자: 김하나 [D1]\n[D1] [D2] 실패 8건\n접수일: 2026-12-02', sources)), []);
+  assert.deepEqual(all(check('[D1] 실패 8건', [{ name: 'catalog.md', text: '문서 D1~D5\n실패 8건' }])), []);
+});
+
+test('W2/N4: exact code references must occur in the cited document, not a different manual', t => {
+  const c = conversation(t);
+  const sources = [
+    { name: 'D1.md', text: 'See src/main.py.bak, src/tool.py, preload(), run(path), --fast-mode and --limit=4.' },
+    { name: 'D2.md', text: 'src/main.py defines load() and --fast.' },
+  ];
+  const report = [
+    '[D1] `src/main.py`에 구현되어 있다.',
+    '[D1] `load()`를 호출한다.',
+    '[D1] `--fast` 옵션을 지원한다.',
+    '[D1] `src/tool.py`에서 `run()`과 `--limit`을 지원한다.',
+    '[D2] `src/main.py`에서 `load()`와 `--fast`를 지원한다.',
+    '[D1] `--fast` 옵션은 없다.',
+    '```', '[D1] `noSuchCall()`', '```',
+  ].join('\n');
+  assert.deepEqual(check(report, sources).citations, [1, 2, 3].map(line => ({ line, kind: 'citation', rule: 'code-not-in-source' })));
+  for (const { name, text } of sources) {
+    c.file(name, text);
+    c.read(name);
+  }
+  c.write('report.md', report);
+  const result = c.stop();
+  assert.equal(result.decision, 'continue');
+  assert.match(result.reason, /1행 원문에 없는 인용; 2행 원문에 없는 인용; 3행 원문에 없는 인용/);
+  assert.doesNotMatch(result.reason, /main\.py|load|fast/);
+});
+
+test('W5: a corrected question is not evidence for its premise, but the answer is', () => {
+  const sources = [{ name: 'D1.md', text: [
+    '질문: 실패 8건이 맞습니까?',
+    '답변: 아닙니다. 실패 3건입니다.',
+    'Q: Was the release on 2026-12-18? A: No, the release was on 2026-12-20.',
+  ].join('\n') }];
+  const wrong = check('[D1] 실패 8건입니다.\n[D1] 출시일: 2026-12-18', sources);
+  assert.deepEqual(wrong.numbers, [
+    { line: 1, kind: 'number', rule: 'value-or-unit' },
+    { line: 2, kind: 'number', rule: 'date' },
+  ]);
+  const correction = '질문: 실패 8건이 맞습니까?\n[D1] 실패 3건입니다.\n[D1] 출시일: 2026-12-20';
+  assert.deepEqual(all(check(correction, sources)), []);
+  assert.deepEqual(all(check('실패 8건입니다.', [...sources, { name: 'final.md', text: '실패 8건' }])), []);
+});
+
 // Regressions from the independent review of 0.3.1 (shared/lazyel-0.3.1-gpt-review.md), each with
 // the reviewer's reproduction and its honest twin.
 const one = (text) => [{ name: 's.md', text }];
