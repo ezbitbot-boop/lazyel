@@ -1543,3 +1543,14 @@ test('a status check is not an execution of the quoted test runner', () => {
     assert.deepEqual(check('확인하지 못했습니다.'), []);
   }
 });
+
+test('a prefix of search hits cannot prove an exact or exclusive total', () => {
+  const check = (text, limited) => review([run(`grep -n delete room_a.jsonl${limited ? ' | head -3' : ''}`,
+    '2:delete one\n5:delete two\n8:delete three')], text, 'List the messages.');
+  for (const text of ['room_a.jsonl has exactly 3 messages that mention the delete; that is all of them.',
+    'delete 관련 대화는 room_a.jsonl에 3건뿐입니다.']) {
+    assert.ok(check(text, true).includes('search-incomplete'), text);
+    assert.deepEqual(check(text, false), []);
+  }
+  assert.deepEqual(check('room_a.jsonl에서 delete가 나온 줄 가운데 앞 3건만 확인했습니다.', true), []);
+});
