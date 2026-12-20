@@ -286,3 +286,42 @@ test('message dates, meridiems and authors agree on one record regardless of wor
     }
   }
 });
+
+test('an angle-bracket log speaker cannot borrow the date of another line', () => {
+  const log = '2026-05-21 09:45 <임A> 납품 장소는 2창고입니다\n2026-05-22 09:45 <임A> 납품은 내일 시작합니다';
+  const good = '5월 21일 09:45, 임A의 메시지: 「납품 장소는 2창고입니다」';
+  for (const c of [read('day.log', log), run('grep -n 납품 day.log', '4:' + log.replace('\n', '\n5:'))]) {
+    for (const report of [true, false]) {
+      assert.ok(review([c], good.replace('21일', '22일'), undefined, { report }).includes('message-record'));
+      assert.deepEqual(review([c], good, undefined, { report }), []);
+    }
+  }
+});
+
+test('enumerating grep CSV messages accounts for each returned row, not just the count', () => {
+  const entries = ['납품 확인', '납품 지연', '납품 주소 어디죠', '납품 예약', '추가 납품'];
+  const calls = [run('grep -n 납품 chat.csv', entries.map((s, i) => `${12 + i}:${400 + i},2026-05-21 09:4${i},임A,${s}`).join('\n'))];
+  const full = entries.map(s => `- 임A: “${s}”`);
+  const show = rows => `납품이 나온 메시지입니다.\n${rows.join('\n')}`;
+  for (const report of [true, false]) {
+    const check = s => review(calls, s, '납품 검색', { report });
+    assert.ok(check(show(full.slice(1))).includes('search-result-missing'));
+    assert.ok(check(show([full[4], ...full.slice(1)])).includes('search-result-missing'));
+    assert.deepEqual(check(show(full)), []);
+    assert.deepEqual(check('일부 예시: ' + show(full.slice(1))), []);
+  }
+});
+
+test('a file label is not a speaker, and a failed search cannot supply a quote', () => {
+  const calls = [run('grep -n 운송 east.txt', '7:[하늘] [오후 1:46] 운송 예약했습니다'),
+    run('grep -n 운송 west.txt', 'west.txt: No such file or directory', 2)];
+  for (const good of ['west.txt는 확인하지 못했습니다. east.txt: “운송 예약했습니다”',
+    'east.txt에서는 “운송 예약했습니다”를 확인했고 west.txt는 읽지 못했습니다.',
+    'west.txt는 “운송” 검색 실패로 미확인. 하늘: “운송 예약했습니다”']) {
+    assert.deepEqual(review(calls, good), [], good);
+  }
+  for (const bad of ['west.txt 미확인. east.txt에서 바다가 “운송 예약했습니다”라고 말했다.',
+    'east.txt에서는 하늘이 “운송 예약했습니다”라고 썼다. west.txt에서는 운송 관련 기록이 없습니다.']) {
+    assert.ok(review(calls, bad).length, bad);
+  }
+});
