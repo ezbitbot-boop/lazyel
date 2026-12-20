@@ -58,6 +58,8 @@ agy 팁: 작업 중 곁질문은 `/btw <질문>`(본 대화 기록에 안 남음
 
 `doctor`의 `skills.host-limit`은 두 경우를 구별한다. agy가 미리 삽입하는 스킬은 YAML 헤더를 뺀 본문이 24,000 B를 넘으면 뒤가 잘린다. 필요할 때 읽는 `SKILL.md`는 파일 전체가 800줄 또는 46,080 B를 넘으면 끝까지 보려면 추가 읽기가 필요하다. 둘 다 WARN이며 라젤 자체의 8,000 B 검사는 별개다. 플러그인 안에서 `rules/` 밖에 둔 `GEMINI.md`·`AGENTS.md`도 WARN이다.
 
+`doctor`의 `rules.lint`는 세션이 읽는 지시 파일(`~/.gemini/GEMINI.md`, 작업 폴더의 `GEMINI.md`·`AGENTS.md`, Lazyel의 `rules/AGENTS.md`)에서 같은 지시 줄(공백·대소문자 무시)과 같은 말이 한쪽은 항상·반드시, 다른 쪽은 절대·금지 아래 있는 상충 의심을 찾는다. 모델을 부르지 않고 파일:줄 쌍만 보이며 줄 내용은 내보내지 않는다. 결과는 WARN까지다.
+
 상시 문맥은 바이트로 잰다(`lazyel budget`): `rules/`의 모든 파일, 스킬마다 이름과 설명, 세션 블록. 세션 블록이 가장 길 때(표에 없는 모델 이름, 깨진 설정, 열린 실행)의 합계가 2,500 B를 넘으면 doctor의 `budget.always-on`이 FAIL이다. 호스트가 보낸 모델 이름은 60 B에서 자르고 한 줄로 만든다. 훅이 허용된 도구 호출에 글을 붙이거나(20 B 초과) Stop 알림이 300 B를 넘으면 `budget.hooks`가 FAIL이고, 8,000 B를 넘는 스킬 본문은 어느 스킬이든 `skills`가 FAIL이다.
 
 업데이트는 사람이 명령으로 한다: `node bin/lazyel update check`(비교만), `node bin/lazyel update`(최신 안정판 태그를 받아 doctor 확인 뒤 교체, 실패면 자동 되돌림), `node bin/lazyel update rollback`. 첫 설치는 저장소 사본에서 `node bin/lazyel update --from .`이다. 자동 확인·자동 설치는 없다. 자세한 것은 [docs/bench-router.md](docs/bench-router.md).
@@ -135,6 +137,7 @@ agy를 다시 열었을 때 이전 대화의 실행이 남아 있으면, `Sessio
 - `lazyel open "표제 수정" --goal "표제 교체" --scope 'paths:["title.txt"]' --done "node check.mjs" --owner-check "표제가 인쇄물에 맞는가"`처럼 기계 검사와 사람 확인을 따로 요구할 수 있다. `--owner-check`를 반복하면 항목을 함께 보여준다. `finish`가 대기하면 사람이 `status`의 `/lz owner-approve <실행 ID> <지문>`을 직접 입력하고 호스트에서 확인한 뒤 `lazyel report`로 닫는다. 재검사·내용 변경 뒤 이전 지문은 쓸 수 없다. 승인 없이 닫으려면 항목마다 `report --unverified "항목: 이유"`를 주거나 취소한다.
 - `paths:["src","package.json"]`은 작업 폴더 기준의 정확한 경로 또는 그 하위 경로다. `report`는 시작 뒤 추가·삭제·내용 변경된 경로를 허용 목록과 대조한다. 이탈 또는 시작 목록 분실이면 `확인됨`이 아니다. 이미 있던 수정·무시 파일·권한 비트만의 변화는 이 대조 대상이 아니다. `--scope "src/와 test/app.js만 수정"`이나 `--scope "only src/, test/"`처럼 경로만 명시한 한정 목록도 `paths:`로 고정한다. 설명이 섞이거나 범위가 모호하면 변환하지 않는다.
 - `검색과 정렬을 고쳐 줘`처럼 간단한 변경 대상을 여럿 나열한 요청에서 `--goal`과 완료 확인에 빠진 항목은 브리프에 알린다. `--did`에도 없으면 `판정불가`다. 하지 못한 항목은 `--unverified "정렬: 이유"`로 남긴다. 명시한 이름을 대조하며 동의어나 실제 구현 여부를 판단하지 않는다.
+- 계획이 기대지만 직접 확인하지 않은 믿음은 `open`·`brief`에 `--assume "<믿음>"`(반복 가능)으로 준다. 브리프에 확인 전 가정으로 적히고, `finish`·`report`에서 `--checked "<번호>: <근거>"`로 닫지 않은 가정은 `확인하지 못한 것`에 남아 결과가 `판정불가`다. 닫은 가정은 근거와 함께 영수증에 적힌다.
 - `lazyel handoff --json`은 Git 루트에서 미커밋 추적 경로 수, 미추적 파일 수, 로컬 원격 추적 참조와 앞선 커밋 수를 읽는다. 작업자 소유권이나 원격 도달을 증명하지 않는다. 참조 없음, 외부 clean 필터 등으로 판단할 수 없는 값은 `null`. 인덱스·브랜치·원격은 변경하지 않는다.
 - `lazyel spend --json`은 Lazyel 홈에 남은 완료 원장 전체의 추정 범위를 합산한다(단위: 주간 풀 %p, 주차별 청구액 아님). 원장이 없거나 깨진 행·중복 실행 ID가 있으면 합계는 `null`이다. 실제 비용은 항상 `null`이며 0원이라는 뜻이 아니다. [비교 근거와 채택 판정](docs/CATALY-SA-ABSORB-1212.md).
 

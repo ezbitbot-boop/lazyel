@@ -60,6 +60,8 @@ agy 提示：工作中的旁支问题用 `/btw <问题>`（不留在主对话记
 
 `doctor` 的 `skills.host-limit` 区分两种情况。agy 预先插入的技能，去掉 YAML 头后的正文超过 24,000 B 时后部会被截断。按需读取的 `SKILL.md`，整个文件超过 800 行或 46,080 B 时，要看到结尾需要额外读取。两者都是 WARN，与 Lazyel 自身的 8,000 B 检查是两回事。插件中放在 `rules/` 之外的 `GEMINI.md`、`AGENTS.md` 也是 WARN。
 
+`doctor` 的 `rules.lint` 检查会话加载的指令文件（`~/.gemini/GEMINI.md`、工作文件夹的 `GEMINI.md`、`AGENTS.md`，以及 Lazyel 的 `rules/AGENTS.md`）中重复的指令行（忽略空白和大小写），以及疑似冲突：同样的话一处在 always/must（항상/반드시）之下，另一处在 never/do not（절대/금지）之下。不调用模型，只显示文件:行号对，不输出行内容，结果最多为 WARN。
+
 常驻上下文按字节计量（`lazyel budget`）：`rules/` 中的所有文件、每个技能的名称和描述、会话块。会话块最长时（表中没有的模型名、损坏的设置、打开的运行）的合计超过 2,500 B，doctor 的 `budget.always-on` 即为 FAIL。宿主发来的模型名截断到 60 B 并合为一行。钩子在被允许的工具调用上附加文字（超过 20 B）或 Stop 通知超过 300 B 时 `budget.hooks` 为 FAIL；任何技能的正文超过 8,000 B 时 `skills` 为 FAIL。
 
 更新由人通过命令进行：`node bin/lazyel update check`（只比较）、`node bin/lazyel update`（获取最新稳定版标签，经 doctor 确认后替换，失败则自动回滚）、`node bin/lazyel update rollback`。首次安装是在仓库副本中运行 `node bin/lazyel update --from .`。没有自动检查和自动安装。详见 [docs/bench-router.md](docs/bench-router.md)。
@@ -136,6 +138,7 @@ V 的批准输入从工作文件夹之外的 `$LAZYEL_HOME/auto-evidence.json` �
 
 - 可以像 `lazyel open "표제 수정" --goal "표제 교체" --scope 'paths:["title.txt"]' --done "node check.mjs" --owner-check "표제가 인쇄물에 맞는가"` 这样，分别要求机器检查和人工确认。重复 `--owner-check` 会把各项一起显示。`finish` 处于等待时，由人亲自输入 `status` 中的 `/lz owner-approve <실행 ID> <지문>`（运行 ID、指纹），在宿主上确认后用 `lazyel report` 关闭。重新检查或内容变更后，之前的指纹不可再用。要不经批准关闭，就对每一项给出 `report --unverified "항목: 이유"`（项目：理由）或取消。
 - `paths:["src","package.json"]` 是以工作文件夹为基准的精确路径或其下级路径。`report` 把开始后新增、删除、内容变更的路径与允许列表比对。若越界或丢失开始时的列表，就不是 `확인됨`。原本就有的修改、被忽略的文件、仅权限位的变化不在比对范围内。自然语言的 `--scope` 不适用此检查。
+- 计划所依赖但未直接确认的看法，用 `--assume "<믿음>"`（可重复）交给 `open`、`brief`。简报会把它列为未确认的假设；在 `finish`、`report` 中没有用 `--checked "<번호>: <근거>"`（编号：依据）关闭的假设会留在“未能确认的事项”中，结果为 `판정불가`。已关闭的假设连同依据列入回执。
 - `lazyel handoff --json` 在 Git 根目录读取未提交的被跟踪路径数、未跟踪文件数、本地远程跟踪引用以及领先的提交数。它不证明执行者的所有权或已到达远程。因无引用、外部 clean 过滤器等无法判断的值为 `null`。不更改索引、分支、远程。
 - `lazyel spend --json` 汇总 Lazyel 主目录中留存的全部完成台账的估计范围（单位：每周池 %p，并非按周的账单金额）。若没有台账、有损坏的行或重复的运行 ID，合计为 `null`。实际费用始终为 `null`，并不表示 0 元。[对比依据与采纳判定](docs/CATALY-SA-ABSORB-1212.md)。
 
