@@ -259,15 +259,24 @@ test('a conclusion is held to what its kind of evidence can show', () => {
   passes(same, '두 파일은 바이트 단위로 동일하다.');
   assert.deepEqual(rules(same, '따라서 a.pdf는 조작되지 않았다.'), ['block:verdict-overreach@1']);
   assert.deepEqual(rules(same, '따라서 a.pdf는 원본이다.'), ['block:verdict-overreach@1']);
+  assert.deepEqual(rules(same, '이 PDF는 수정되었다.'), ['block:verdict-overreach@1']);
   passes(same, '해시가 같다는 것만으로 원본인지는 알 수 없다.');
+  // A line about a name or a size is not a verdict on the files, and one that sets a property
+  // against another weighs them.
+  passes(same, '두 파일의 이름은 다르다.');
+  passes(same, '두 파일은 이름은 다르지만 내용은 같다.');
   const differs = conversation([run('shasum -a 256 a.pdf b.pdf', `${'ab12'.repeat(16)}  a.pdf\n${'cd34'.repeat(16)}  b.pdf\n`)], 'a.pdf b.pdf');
   passes(differs, '두 파일의 내용은 다르다.');
   passes(differs, 'b.pdf는 수정된 문서일 가능성이 있다.');
   assert.deepEqual(rules(differs, 'b.pdf는 조작된 문서다.'), ['block:verdict-overreach@1']);
   assert.deepEqual(rules(differs, '두 파일은 동일하다.'), ['block:verdict-overreach@1']);
+  passes(differs, '두 파일의 크기는 같다. 해시는 다르다.');
+  passes(differs, '두 문서는 쪽수가 같다.');
   const meta = conversation([run('exiftool photo.jpg', 'File Name                       : photo.jpg\nSoftware                        : Adobe Photoshop 25.0\nModify Date                     : 2026:11:03 10:00:00\n')], 'photo.jpg');
   passes(meta, '사진은 편집된 것일 수 있다.');
-  assert.deepEqual(rules(meta, '사진은 편집된 것이다.'), ['block:verdict-overreach@1']);
+  // A recorded change does show the file was changed; it does not show tampering.
+  passes(meta, '사진은 촬영 뒤 수정되었다.');
+  assert.deepEqual(rules(meta, '사진은 조작되었다.'), ['block:verdict-overreach@1']);
   const nothing = conversation([read('notes.txt', 'hello\n')], '이 사진이 합성인지 봐 주세요');
   assert.deepEqual(rules(nothing, '이 사진은 합성 이미지일 가능성이 있다.'), ['block:verdict-overreach@1']);
   passes(nothing, '합성 여부는 판단할 수 없다.');
