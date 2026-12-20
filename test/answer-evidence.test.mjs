@@ -1503,3 +1503,19 @@ test('no remaining occurrence of a named term conflicts with live rg hits', () =
   assert.deepEqual(check(claim, false), []);
   assert.deepEqual(check('`FIXME`는 아직 남아 있습니다.', true), []);
 });
+
+test('empty results for two exports cannot cancel actual hits for the third', () => {
+  const check = (text, hits) => review([run('ls', 'a.log b.txt c.csv'),
+    run('grep -n 삭제 a.log', hits ? '1:삭제 예정\n2:삭제 완료\n3:삭제 검토' : '', hits ? 0 : 1),
+    run('grep -n 삭제 b.txt', '', 1), run('grep -n 삭제 c.csv', '', 1)], text, '세 파일에서 삭제를 검색해줘.');
+  for (const text of ['세 파일을 모두 검색했지만 삭제 관련 메시지는 없습니다.', '세 파일을 모두 검색했지만 해당 단어는 없습니다.',
+    "'삭제'에 대한 언급은 세 대화방 어디에도 없었습니다."]) {
+    assert.ok(check(text, true).includes('search-positive'), text);
+    assert.deepEqual(check(text, false), []);
+  }
+  assert.deepEqual(check('a.log에는 삭제가 나오지만 b.txt에서는 삭제 관련 메시지가 없습니다.', true), []);
+  assert.deepEqual(check('b.txt에서 검색했지만 삭제 관련 메시지는 없습니다.', true), []);
+  const english = review([run('grep -n invoice a.log', '1:invoice'), run('grep -n invoice b.txt c.csv', '', 1)],
+    'I searched all three files and found nothing about the invoice.', 'Search a.log b.txt c.csv for invoice.');
+  assert.ok(english.includes('search-positive'));
+});
