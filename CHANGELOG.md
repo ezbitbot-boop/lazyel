@@ -33,6 +33,7 @@
 - Stop 알림의 끝 문장이 지적 종류를 따른다. 안 돌린 시험·안 연 링크처럼 대화 기록과 대조한 지적에는 `원문을 다시 읽고…` 대신 `대화 기록에 없다. 실제로 하거나 안 했다고 고쳐 적는다.`를 붙인다.
 - 대화의 한 번뿐인 Stop 알림이 나간 뒤에는 Stop마다 transcript와 보고서를 다시 읽지 않는다(명령 4,000건 대화에서 Stop당 CPU 약 0.3초 → 2 ms). 최종 답 대조가 시간 상한을 넘으면 읽은 데까지의 지적만 보내지 않고 그만둔다.
 - `yarn jest`·`npx playwright test`·`php artisan test`·`bundle exec rspec`·`rake test`·`scripts/test.sh`를 시험 명령으로, `make`·`next build`·`mvn package`·`docker compose build`·`gradle assemble`·`webpack`을 빌드 명령으로 인식한다. 실제로 돌리고 통과했는데 `실행 기록 없음`으로 표시되던 오탐을 고쳤다.
+- `테스트가 통과하면 머지하세요`·`If the tests pass, deploy`·`Run npm test to verify that the tests pass` 같은 조건·안내 문장을 실행 주장으로 보지 않는다. `헬스 체크로 검증했습니다`처럼 시험이라고 부르지 않은 확인은 실행한 명령이 있으면 그 결과와 대조한다.
 - AGY 백그라운드 작업의 종료 코드는 작업 ID가 맞는 호스트 메시지에서 `Command output:` 앞의 종료 줄만 읽는다. 뒤에 로그 경로가 붙어도 종료 코드를 놓치지 않는다.
 - Stop은 보고서를 작성 당시의 실행 결과로 대조한다. 새 사용자 입력이 오면 이전 답은 다시 검사하지 않는다. 이전 차례에 시험한 뒤 코드를 고치지 않았다면 그 결과를 최종 답의 근거로도 인정한다.
 - `테스트 실행 완료(2건 실패)`나 `일부만 성공`처럼 부분 실패를 알린 문장을 전체 성공 주장으로 보지 않는다.

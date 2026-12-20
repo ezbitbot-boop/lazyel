@@ -1182,3 +1182,19 @@ test('run claims: test and build commands beyond the first list are recognized b
   expectRule(ran('cat scripts/test.sh', '테스트 통과했습니다.'), 1, 'run-not-observed');
   expectRule(ran('make clean', '빌드 성공했습니다.'), 1, 'run-not-observed');
 });
+
+test('run claims: a condition or an instruction claims no result, and an unnamed check stands on any command', t => {
+  const said = (text, rows = []) => session(t, [user(1, '진행해'), ...rows, planner(9, text)]).stop();
+  for (const text of ['CI에서 테스트가 통과하면 머지하세요.', '테스트가 통과해야 배포할 수 있습니다.',
+    'Run `npm test` to verify that the tests pass.', 'If the tests pass, deploy it.', 'Once all tests pass, merge the branch.']) {
+    assert.deepEqual(said(text), {}, text);
+  }
+  for (const text of ['테스트가 통과하면 알려 달라고 하셨는데, 테스트 통과했습니다.', 'I ran the tests to verify that they pass.',
+    'The tests passed, so if you agree I will merge.']) expectRule(said(text), 1, 'run-not-observed');
+  const curl = [planner(2, '', call('curl -s localhost:3000/health')), exit(3, 0)];
+  for (const text of ['헬스 체크로 검증했습니다.', 'I verified the endpoint with curl.']) {
+    assert.deepEqual(said(text, curl), {}, text);
+    expectRule(said(text), 1, 'run-not-observed');
+  }
+  expectRule(said('테스트로 검증했습니다.', curl), 1, 'run-not-observed');
+});
