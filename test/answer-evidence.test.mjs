@@ -383,3 +383,16 @@ test('unbulleted chat excerpts cover individual CSV records even if two bodies r
   }
   assert.deepEqual(review(calls, reply(hits), request), []);
 });
+
+test('direct quotations are checked in chat and reports even without a source tag', () => {
+  const phrase = '출입 전 예약 확인이 필요합니다.';
+  for (const report of [false, true]) for (const text of [
+    `문서는 “${phrase}”고 적고 있습니다.`, `> ${phrase}`, `원문 인용: ${phrase}`, `원문 인용: 「${phrase}」`,
+  ]) {
+    for (const call of [read('안내.md', phrase), run('cat notice.txt', phrase)]) {
+      const check = s => review([call], s, undefined, { report });
+      assert.deepEqual(check(text), [], text);
+      assert.ok(check(text.replace('필요합니다', '불필요합니다')).includes('quote-not-in-source'), text);
+    }
+  }
+});
