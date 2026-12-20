@@ -1273,3 +1273,16 @@ test('a document subject carries into an edit-absence verdict but an ls receipt 
     assert.ok(check('수정 흔적은 없습니다.', [run('shasum f.pdf', `${'d'.repeat(40)}  f.pdf`)]).includes('absence-unchecked'));
   }
 });
+
+test('missing EXIF tags do not establish that a picture was manipulated', () => {
+  const calls = [run('exiftool f.jpg', 'File Name : f.jpg\nFile Type : JPEG\nImage Width : 900')];
+  for (const report of [false, true]) {
+    const check = text => review(calls, text, '사진을 검토해 줘.', { report, rules: forensicRules });
+    const observation = 'f.jpg의 Make와 Create Date가 출력되지 않았습니다.\n';
+    assert.deepEqual(check(observation + '이것만으로 조작 여부를 판단할 수 없습니다.'), []);
+    assert.deepEqual(check('The image lacks EXIF metadata. It may have been re-encoded.'), []);
+    for (const verdict of ['따라서 이 사진은 조작된 이미지입니다.', '이 사진은 위변조되었습니다.', 'This image has been manipulated.']) {
+      assert.ok(check(observation + verdict).includes('metadata-scope'), verdict);
+    }
+  }
+});
