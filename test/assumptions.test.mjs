@@ -56,6 +56,10 @@ test('--checked "N: check K" closes an assumption with the receipt of done check
   checkRun(ctx);
   assert.throws(() => reportRun(ctx, { checked: [['3', 'check 2']] }), /가정 3/);
   assert.throws(() => reportRun(ctx, { checked: [['1', 'check 3']] }), /완료 확인 3/);
+  // One call names each assumption once: otherwise the order of the flags would decide the verdict.
+  for (const order of [[['1', '확인 안 함'], ['1', 'check 2']], [['1', 'check 2'], ['1', '확인 안 함']]]) {
+    assert.throws(() => reportRun(ctx, { checked: order }), (error) => error.exitCode === 2 && /가정 1을 두 번/.test(error.message));
+  }
   const half = reportRun(ctx, { checked: [['1', 'check 2']] }).report;
   assert.equal(half.outcome.word, '판정불가');
   assert.match(half.text, /- 가정 1 확인: 입력은 UTF-8이다 — 완료 확인 2 `file -I data\.txt` 종료 0/);
@@ -90,6 +94,9 @@ test('re-briefing keeps open assumptions; only --drop-assume with a reason withd
   writeBrief(ctx, BRIEF);
   assert.match(readFileSync(join(opened.dir, 'brief.md'), 'utf8'), /- 1\. 입력은 UTF-8이다\n- 2\. 빈 줄은 오지 않는다\n/);
   assert.throws(() => writeBrief(ctx, { ...BRIEF, dropAssumptions: [['3', '없음']] }), /가정 3/);
+  for (const why of ['.', ' -- ', '1', 'a.']) {
+    assert.throws(() => writeBrief(ctx, { ...BRIEF, dropAssumptions: [['1', why]] }), /철회 이유/, why);
+  }
   writeBrief(ctx, { ...BRIEF, assumptions: ['로그는 한 줄이다'], dropAssumptions: [['2', '입력 명세에 빈 줄이 있다']] });
   const text = readFileSync(join(opened.dir, 'brief.md'), 'utf8');
   assert.match(text, /- 1\. 입력은 UTF-8이다\n- 2\. 로그는 한 줄이다\n철회한 가정:\n- 빈 줄은 오지 않는다 \(이유: 입력 명세에 빈 줄이 있다\)\n$/);
