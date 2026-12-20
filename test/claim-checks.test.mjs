@@ -665,6 +665,19 @@ test('Stop inside this conversation\'s /lz run: the run owns test claims; report
   assert.match(nudge, /^\/lz 실행 .*이 열려 있다/);
 });
 
+test('Stop wording: what the conversation did not do is to be done or disowned, not reread in a source', () => {
+  const run = { line: 3, kind: 'run-claim', rule: 'run-not-observed', note: '실행 기록 없음' };
+  const link = { line: 5, kind: 'link-claim', rule: 'url-not-opened' };
+  const number = { line: 1, kind: 'number', rule: 'value' };
+  const report = { path: '/ws/report.md', findings: [number] };
+  assert.equal(claimReason([{ findings: [run, link] }], '/ws'),
+    '라젤 주장 검사: 최종 답 3행 실행 주장(실행 기록 없음); 5행 안 연 링크. 대화 기록에 없다. 실제로 하거나 안 했다고 고쳐 적는다.');
+  assert.match(claimReason([report], '/ws'), /원문에 없는 수치\. 원문을 다시 읽고 고치거나 근거·단서를 적는다\.$/);
+  assert.match(claimReason([{ findings: [run] }, report], '/ws'), /원문에 없는 수치\. 원문·대화 기록에 맞게 고치거나 근거·단서를 적는다\.$/);
+  const many = Array.from({ length: 40 }, (_, i) => ({ ...run, line: i + 1 }));
+  assert.ok(bytes(claimReason([{ findings: many }], '/ws', { full: true })) <= CLAIM_REASON_BYTES);
+});
+
 // Regressions from the security review of 0.3.1 (shared/lazyel-0.3.1-sec-review.md).
 test('F1: the Stop check works under a wall-clock budget and parses sources once', () => {
   const rows = [];
