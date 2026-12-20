@@ -63,6 +63,20 @@ test('writing the same content six times is still a loop', () => {
   assert.match(got[5].reason, LOOP);
 });
 
+// Found by a TLA-ts model of this rule: rewriting the content a file already holds is not a change.
+test('rewriting the same content between test runs does not start the count again', () => {
+  const conv = 'c-same-rewrite';
+  assert.equal(write(conv, 'export const v = 1;\n').decision, 'allow');
+  const got = [];
+  for (let i = 0; i < 6; i += 1) {
+    if (i === 3) assert.equal(write(conv, 'export const v = 1;\n').decision, 'allow');
+    got.push(shell(conv, 'npm test'));
+  }
+  for (const g of got.slice(0, 5)) assert.equal(g.decision, 'allow', g.reason);
+  assert.equal(got[5].decision, 'ask');
+  assert.match(got[5].reason, LOOP);
+});
+
 test('a status line chained with another command is still counted', () => {
   const got = Array.from({ length: 6 }, () => shell('c-chain', 'git status && npm test'));
   assert.equal(got[5].decision, 'ask');
