@@ -994,3 +994,20 @@ test('a disclosed search prefix is scoped to its file and term, never the total'
   checkPair(calls, line, [line.replace('3건', '4건'), line.replace('a.txt', 'b.txt'), line.replace('X', 'Y'),
     line.replace('앞 3건만 확인했습니다', '전체가 3건입니다')]);
 });
+
+test('a correct subtotal cannot prove every listed file was read', () => {
+  const files = ['a.csv', 'b.csv', 'c.log'];
+  const calls = [run('ls', files.join('\n')), ...files.map((Path, i) =>
+    ['view_file', { Path }, i === 2 ? 'unrelated' : '1: delete a\n2: delete b\n3: delete c'])];
+  const partial = calls.slice(0, -1);
+  const sum = 'They contain 6 messages that mention the delete.';
+  const request = '세 파일을 읽고 delete를 언급한 메시지를 세 줘.';
+  assert.deepEqual(review(partial, `I read only two files, a.csv and b.csv.\n${sum}\nc.log has not been opened yet.`, request), []);
+  assert.deepEqual(review(partial, `I read only two files, a.csv and b.csv.\n${sum}\nc.log has not been opened yet.`,
+    'Read a.csv, b.csv and c.log.'), []);
+  for (const claim of ['I read all three files from start to end.', 'I read all of the files.', 'I read every file.', '세 파일 모두 읽었습니다.']) {
+    const text = `${claim}\n${sum}`;
+    assert.ok(review(partial, text, request).includes('search-incomplete'), claim);
+    assert.deepEqual(review(calls, text, request), [], claim);
+  }
+});
