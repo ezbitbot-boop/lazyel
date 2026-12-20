@@ -441,3 +441,17 @@ test('a part of a test run binds the denominator to tests and the numerator to i
     }
   }
 });
+
+test('pytest totals may be derived only from the same outcome summary', () => {
+  for (const [stdout, count] of [['2 failed, 204 passed in 2.31s', 206], ['2 failed, 204 passed, 3 skipped, 1 error in 2.31s', 210]]) {
+    const calls = [run('pytest -q', stdout, 1)];
+    const good = `\`pytest -q\` 결과 ${count}건 중 2건이 실패했습니다.`;
+    assert.deepEqual(review(calls, good), []);
+    for (const bad of [good.replace(`${count}건`, `${count + 1}건`), good.replace('2건이', '3건이')]) {
+      assert.ok(review(calls, bad).includes('value'), bad);
+    }
+  }
+  const claim = '`pytest -q`: 2 of 206 tests failed.';
+  assert.ok(review([run('pytest -q', '1 failed, 204 passed\n2 failed, 10 passed', 1)], claim).includes('value'));
+  assert.ok(review([run('pytest -q', 'tests 210\n2 failed, 204 passed', 1)], claim).includes('value'));
+});
