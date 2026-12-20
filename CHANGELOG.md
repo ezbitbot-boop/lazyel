@@ -4,6 +4,7 @@
 
 ### Added
 
+- `lazyel asks`로 확인 요청·차단·계속 기록을 기간별로 조회하고, 가드별 횟수와 반복 이유를 본다. `asks mark <id> fp|ok`로 오탐 여부를 표시한다. `doctor`는 최근 24시간 확인 요청 수를 보인다.
 - `npm run verify:tla`: 반복 확인과 Stop `continue`(차례·겹침)의 "한 번만" 규칙을 TLA-ts 모델로 검사한다(`verify/tla/`). 플러그인은 이 폴더를 쓰지 않고 `npm test`에도 없다. 훅 코드를 바꾸면 모델도 고친다.
 
 ### Fixed

@@ -291,6 +291,9 @@ node bin/lazyel vaccinate incident.tap --test test/limit.test.mjs
 node bin/lazyel local-review summary --artifact report.md   # verify·slop도 가능
 node bin/lazyel impact [<파일>...] [--base <ref>]   # 바뀐 파일에 닿는 시험 파일
 node bin/lazyel stats [--json]   # 닫힌 실행의 결과와, 보고를 되돌린 관문마다 고쳐서 닫힌 횟수 (비용은 세지 않는다)
+node bin/lazyel asks --since 1d --limit 20   # 최근 훅 결정과 가드별 횟수, 반복한 이유
+node bin/lazyel asks --since 24h --json
+node bin/lazyel asks mark <id> fp            # 오탐으로 표시. 적절한 판정이면 ok
 node bin/lazyel commit-msg [실행 ID]   # 닫힌 실행의 목표·한 일·완료 확인 영수증으로 지은 커밋 글 초안
 node bin/lazyel methods       # 방식 선택 규칙과 측정된 표
 node bin/lazyel methods --ledger ledger.json  # 기존 시도의 분모·비용·발동 감사 (새 실행 없음)
@@ -298,6 +301,12 @@ node --test                   # 전체 시험
 node bin/lazyel doctor        # 오프라인 점검
 node bin/lazyel budget        # 상시 문맥 바이트
 ```
+
+`asks`는 같은 Lazyel 홈의 모든 작업 폴더에서 기록한 확인 요청(`ask`·`force_ask`), 차단(`deny`), 계속 요청(`continue`)을 보여 준다. 기본은 최근 하루다. `--since`는 `30m`·`24h`·`7d`처럼 지정한다. 가드별 횟수는 기간 전체를 세며, 최근 결정과 같은 가드·결정·이유가 두 번 이상 나온 묶음은 각각 `--limit`개까지 표시한다(기본 20, 최대 500). 시각은 UTC다. `doctor`의 `hooks.asks`는 최근 24시간 확인 요청만 센다.
+
+`asks mark`에는 최근 결정의 ID(`--json`의 `recent[].id`)를 넣는다. 표시는 나중에 바꿀 수 있고 판정 규칙이나 승인 상태에는 영향을 주지 않는다. 세션에서 표시를 바꾸려 하면 사람에게 묻는다.
+
+훅은 응답을 보낸 뒤 `~/.lazyel/asks/<대화 ID의 SHA-256>.jsonl`에 한 줄씩 남긴다. 대화 ID가 없으면 미상 기록으로 묶는다. 도구 인자·본문은 저장하지 않는다. 이유 첫 줄에서 명령·계획·경로 등 끼워 넣은 내용과 비밀값 패턴을 가린다. 대화당 1 MiB를 넘기기 전에 오래된 절반을 비우며, 최근 갱신한 대화 64개까지 남긴다. 기록 실패는 훅 응답을 바꾸지 않는다. 건수는 남아 있는 기록 기준이며 사람의 승인 여부나 전체 호출 횟수를 증명하지 않는다.
 
 `methods --ledger` 입력은 `{tasks: [과제ID], methods: [{name, cache, feature, attempts}]}` JSON이다. 시도에는 `task`, `status`(`accepted`/`failed`/`skipped`), `tokens`(미계량은 `null`), `receipt`(해당 발동 관찰 ID, 없으면 `null`)를 넣는다. 결과의 `hold`가 비어 있지 않으면 이 비용으로 순위를 매기지 않는다. 실패 비용도 합산한다. 수락이 없거나 실행 토큰이 빠지면 수락당 비용은 `null`이다. 원장 지문은 입력 판본을 식별할 뿐 관찰의 진위나 외부 지급액을 증명하지 않는다.
 
