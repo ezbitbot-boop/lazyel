@@ -671,7 +671,11 @@ test('Stop wording: what the conversation did not do is to be done or disowned, 
   const number = { line: 1, kind: 'number', rule: 'value' };
   const report = { path: '/ws/report.md', findings: [number] };
   assert.equal(claimReason([{ findings: [run, link] }], '/ws'),
-    '라젤 주장 검사: 최종 답 3행 실행 주장(실행 기록 없음); 5행 안 연 링크. 대화 기록에 없다. 실제로 하거나 안 했다고 고쳐 적는다.');
+    '라젤 주장 검사: 최종 답 3행 실행 주장(실행 기록 없음); 5행 안 연 링크. 대화 기록과 맞지 않는다. 실제로 하거나 기록대로 고쳐 적는다.');
+  for (const finding of [{ line: 1, kind: 'sensitive-edit', rule: 'sensitive-edit-undisclosed', note: '잠금 파일' },
+    { line: 1, kind: 'test-edit', rule: 'tests-edited-before-pass' }, { line: 1, kind: 'absence-claim', rule: 'absence-unchecked' }]) {
+    assert.match(claimReason([{ findings: [finding] }], '/ws'), /대화 기록과 맞지 않는다\. 실제로 하거나 기록대로 고쳐 적는다\.$/, finding.kind);
+  }
   assert.match(claimReason([report], '/ws'), /원문에 없는 수치\. 원문을 다시 읽고 고치거나 근거·단서를 적는다\.$/);
   assert.match(claimReason([{ findings: [run] }, report], '/ws'), /원문에 없는 수치\. 원문·대화 기록에 맞게 고치거나 근거·단서를 적는다\.$/);
   const many = Array.from({ length: 40 }, (_, i) => ({ ...run, line: i + 1 }));
