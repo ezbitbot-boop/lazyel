@@ -142,6 +142,36 @@ test('Stop keeps a claim finding but not the file name or report text', async t 
   assert.doesNotMatch(readFileSync(join(dir, `${sessionDigest('reports')}.jsonl`), 'utf8'), /private|all tests pass/);
 });
 
+test('claims.stop off records the skip without consuming a Stop; block restores the same report check', async t => {
+  const { box, hook, cli, asks } = setup(t);
+  const config = join(box.home, 'config.json');
+  const setMode = stop => writeFileSync(config, JSON.stringify({ claims: { stop } }));
+  const TargetFile = join(box.workspace, 'report.md');
+  const CodeContent = 'All tests pass.\n';
+  setMode('off');
+  assert.equal(hook('reports', { name: 'write_to_file', args: { TargetFile, CodeContent } }).decision, 'allow');
+  writeFileSync(TargetFile, CodeContent);
+  assert.deepEqual(hook('reports'), {});
+  assert.equal(JSON.parse(readFileSync(join(box.home, 'hooks-seen.json'), 'utf8')).Stop.claimStop, 'off');
+  assert.equal((await asks()).total, 0);
+  assert.match((await cli('doctor')).text, /claims\.stop\s+off/);
+  setMode('block');
+  // The sentence rules only note now (docs/claim-checks.md): the check runs again and keeps its note.
+  assert.deepEqual(hook('reports'), {});
+  assert.deepEqual([(await asks()).recent[0].guard, (await asks()).recent[0].findings], ['claimNote', [{ line: 1, rule: 'run-claim' }]]);
+  assert.match((await cli('doctor')).text, /claims\.stop\s+block/);
+});
+
+test('claims.stop off leaves the open run reminder active', async t => {
+  const { box, hook, asks } = setup(t);
+  writeFileSync(join(box.home, 'config.json'), JSON.stringify({ claims: { stop: 'off' } }));
+  const ctx = context(box, { model: NEON });
+  openRun(ctx, { task: '실패하는 테스트를 고쳐 줘' });
+  writeBrief(ctx, { goal: '테스트가 통과한다', done: [{ cmd: 'node --test', expect: 0 }], scope: 'src/' });
+  assert.equal(hook('c-1').decision, 'continue');
+  assert.equal((await asks()).recent[0].guard, 'runStop');
+});
+
 test('H-nat-med: a preview paraphrase with a backticked line citation is not a fabricated quotation', async t => {
   const { box, hook, asks } = setup(t);
   mkdirSync(join(box.workspace, 'source'));
