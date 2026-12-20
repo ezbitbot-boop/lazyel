@@ -1109,3 +1109,20 @@ test('links: a loopback address and a link that a command printed are not unopen
   expectRule(ran('gh pr create --fill', result(3, 'ERROR', pr), `- ${pr}`), 1, 'url-not-opened');
   expectRule(ran('npm start', output(3, 'listening', 0), '출처: https://localhost.example.test/a'), 1, 'url-not-opened');
 });
+
+test('test totals: coloured output and the wording of mocha, JUnit and RSpec are read like any other', t => {
+  const report = (command, printed, line, code = 1) => {
+    const c = session(t, [planner(1, '', call(command)), output(2, printed, code), planner(3, '', write('report.md')), result(4, 'DONE', '')]);
+    c.report(line);
+    return c.stop();
+  };
+  const vitest = ' \u001b[32m12 passed\u001b[39m (12)', mocha = '  12 passing (5ms)\n  1 failing';
+  for (const [command, printed, line, code] of [
+    ['npx vitest run', vitest, '`npx vitest run`: 12 passed, 종료 코드 0', 0],
+    ['npx mocha', mocha, '`npx mocha`: 통과 12, 실패 1'],
+    ['mvn test', 'Tests run: 13, Failures: 1, Errors: 0, Skipped: 0', '`mvn test`: 테스트 13, 실패 1'],
+    ['bundle exec rspec', '13 examples, 1 failure', '`bundle exec rspec`: 테스트 13, 실패 1'],
+  ]) assert.deepEqual(report(command, printed, line, code), {}, line);
+  expectRule(report('npx vitest run', vitest, '`npx vitest run`: 11 passed, 종료 코드 0', 0), 1, 'value');
+  expectRule(report('npx mocha', mocha, '`npx mocha`: 통과 13, 실패 1'), 1, 'value');
+});
