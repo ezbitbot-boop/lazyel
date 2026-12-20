@@ -417,3 +417,20 @@ test('F5/F6: an artifact report is read only from where the host says the folder
   p.write('secrets/report.md', 'x');
   assert.deepEqual(readActivity(p.box.home, 'c-protected'), []);
 });
+
+// Recheck of 0.3.2 (shared/lazyel-0.3.2-gpt-recheck.md).
+test('N6: a Korean-form date with its year must match with its year', () => {
+  assert.deepEqual(lines(check('감사 2026년 12월 19일\n', one('감사 2024년 12월 19일\n')).numbers), [1]);
+  assert.deepEqual(lines(check('감사 2024년 12월 19일\n', one('감사 2024년 12월 19일\n')).numbers), []);
+  assert.deepEqual(lines(check('감사 2024년 12월 19일\n', one('감사 2024-12-19\n')).numbers), []);
+  assert.deepEqual(lines(check('감사 2024년 12월\n', one('감사 2024-12-19\n')).numbers), [], 'a month of a source date');
+  assert.deepEqual(lines(check('감사 2026년 12월\n', one('감사 2024-12-19\n')).numbers), [1]);
+  assert.deepEqual(lines(check('2025년 연혁을 정리했다.\n', one('감사 2024-12-19\n')).numbers), [], 'a year alone is still no figure');
+});
+
+test('N7: rounding is half away from zero, the same for negative values', () => {
+  assert.deepEqual(lines(check('기온 약 -1.3°C\n', one('기온 -1.25°C\n')).numbers), []);
+  assert.deepEqual(lines(check('기온 약 1.3°C\n', one('기온 1.25°C\n')).numbers), []);
+  assert.deepEqual(lines(check('기온 약 -1.2°C\n', one('기온 -1.25°C\n')).numbers), [1]);
+  assert.deepEqual(lines(check('기온 약 1.3°C\n', one('기온 -1.25°C\n')).numbers), [1], 'the sign still has to match');
+});

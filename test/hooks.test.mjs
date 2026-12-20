@@ -138,7 +138,7 @@ test('hook process contract: exit 0 and one JSON object, whatever arrives on std
   const start = spawnHook('SessionStart', JSON.stringify(input(box)), env);
   assert.equal(start.status, 0);
   assert.deepEqual(Object.keys(start.json), ['injectSteps']);
-  assert.equal(start.json.injectSteps[0].systemMessage.systemMessage, `Lazyel 0.3.2 | 원석 ◆ Ne neon #FF4E1A (pro·high) | 시작: /lz <업무> | CLI: node "${join(ROOT, 'bin', 'lazyel')}"`);
+  assert.equal(start.json.injectSteps[0].systemMessage.systemMessage, `Lazyel 0.3.3 | 원석 ◆ Ne neon #FF4E1A (pro·high) | 시작: /lz <업무> | CLI: node "${join(ROOT, 'bin', 'lazyel')}"`);
 });
 
 test('LAZYEL_ADDONS_DIR points add-on discovery at the given folder', (t) => {
