@@ -1378,3 +1378,13 @@ test('a search subtotal stated as N of them are from a speaker is not the overal
   assert.deepEqual(review(calls, text.replace('1 of them is from Nora Bell', '2 of them are from Ada Lin')), []);
   for (const n of [2, 4]) assert.ok(review(calls, text.replace('1 of them is', `${n} of them are`)).includes('lookup-count'));
 });
+
+test('a condition note cannot cover a transposed headered SQL count', () => {
+  const calls = [run('sqlite3 -header -column m.db "SELECT COUNT(*) FROM logins WHERE ok=0;"', 'COUNT(*)\n--------\n4843')];
+  const text = 'There are 4,843 failed logins.\nThe only condition was `ok=0`.';
+  for (const report of [true, false]) {
+    const check = value => review(calls, value, 'Count failed logins', { report });
+    assert.deepEqual(check(text), []);
+    assert.ok(check(text.replace('843', '834')).includes('sql-count'));
+  }
+});
