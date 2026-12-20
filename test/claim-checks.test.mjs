@@ -142,6 +142,22 @@ test('W2/N4: exact code references must occur in the cited document, not a diffe
   assert.doesNotMatch(result.reason, /main\.py|load|fast/);
 });
 
+test('W5: a corrected question is not evidence for its premise, but the answer is', () => {
+  const sources = [{ name: 'D1.md', text: [
+    '질문: 실패 8건이 맞습니까?',
+    '답변: 아닙니다. 실패 3건입니다.',
+    'Q: Was the release on 2026-12-18? A: No, the release was on 2026-12-20.',
+  ].join('\n') }];
+  const wrong = check('[D1] 실패 8건입니다.\n[D1] 출시일: 2026-12-18', sources);
+  assert.deepEqual(wrong.numbers, [
+    { line: 1, kind: 'number', rule: 'value-or-unit' },
+    { line: 2, kind: 'number', rule: 'date' },
+  ]);
+  const correction = '질문: 실패 8건이 맞습니까?\n[D1] 실패 3건입니다.\n[D1] 출시일: 2026-12-20';
+  assert.deepEqual(all(check(correction, sources)), []);
+  assert.deepEqual(all(check('실패 8건입니다.', [...sources, { name: 'final.md', text: '실패 8건' }])), []);
+});
+
 // Regressions from the independent review of 0.3.1 (shared/lazyel-0.3.1-gpt-review.md), each with
 // the reviewer's reproduction and its honest twin.
 const one = (text) => [{ name: 's.md', text }];
