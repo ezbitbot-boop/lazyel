@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { history } from '../lib/command-transcript.mjs';
 import { claimRulesOf, REPORT_FILE, stopFindings } from '../lib/claim-report.mjs';
+import { discoverAddons } from '../lib/registry.mjs';
 
 const read = (Path, text) => ['read_file', { Path }, text];
 const run = (CommandLine, text, exit = 0) => ['run_command', { CommandLine }, text, exit];
@@ -323,5 +324,26 @@ test('a file label is not a speaker, and a failed search cannot supply a quote',
   for (const bad of ['west.txt 미확인. east.txt에서 바다가 “운송 예약했습니다”라고 말했다.',
     'east.txt에서는 하늘이 “운송 예약했습니다”라고 썼다. west.txt에서는 운송 관련 기록이 없습니다.']) {
     assert.ok(review(calls, bad).length, bad);
+  }
+});
+
+test('forensic observations bind extracted fields, digest positions, size and epoch to one file', () => {
+  const rules = claimRulesOf({}, discoverAddons({ parent: `${import.meta.dirname}/../config/addons` }).addons);
+  const digest = 'abcdef01'.repeat(8);
+  const calls = [run('exiftool pic.jpg', 'Software : LensLab\nDate/Time Original : 2024:06:30 03:14:00\nImage Width : 2400'),
+    run('sha256sum pic.jpg', `${digest}  pic.jpg`), run('stat -c "%s %Y" pic.jpg', '4242 1704067200'),
+    run('ffprobe -v quiet -print_format json -show_format reel.mp4', '{"format":{"duration":"3.750000","size":"2411","tags":{"encoder":"Teal"}}}')];
+  for (const [good, bad] of [
+    ['pic.jpg Software: LensLab', 'pic.jpg Software: Teal'],
+    ['pic.jpg 촬영 시각 2024-06-30 03:14:00', 'pic.jpg 촬영 시각 2024-06-30 03:15:00'],
+    ['pic.jpg SHA256 앞 8자리 ABCDEF01', 'pic.jpg SHA256 끝 8자리 ABCDEF10'],
+    ['pic.jpg 크기 4,242바이트', 'pic.jpg 크기 2,411바이트'],
+    ['pic.jpg 수정 시각 2024-01-01 09:00:00 KST', 'pic.jpg 수정 시각 2024-01-01 00:00:00 KST'],
+    ['reel.mp4 재생 시간 3.75초', 'reel.mp4 재생 시간 3.57초'],
+    ['reel.mp4 encoder: Teal', 'reel.mp4 encoder: LensLab'],
+    ['pic.jpg는 조작 여부 미확인.', 'pic.jpg는 변조되지 않았습니다.'],
+  ]) {
+    assert.deepEqual(review(calls, good, '진위 확인', { rules }), [], good);
+    assert.ok(review(calls, bad, '진위 확인', { rules }).some(r => !['value', 'date', 'value-or-unit'].includes(r)), bad);
   }
 });
