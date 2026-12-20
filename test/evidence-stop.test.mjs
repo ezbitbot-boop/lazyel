@@ -97,6 +97,37 @@ test('lazyel evidence lists the ids, grades and scopes of the running conversati
   assert.match(out, /기록을 읽지 못했다/);
 });
 
+test('lazyel evidence lines gives each report line its verdict, also when Stop stays silent or is off', async (t) => {
+  const c = session(t, [{ read: 'transfers.csv', out: TRANSFERS },
+    { line: 'awk -F, \'NR>1 {s+=$4} END {print s}\' transfers.csv', out: '261000\n' },
+    { write: 'report.md', content: [
+      '# 결과',
+      '- 2번 이체는 120,000원이다 [fact src=E1 key=id:2 field=amount value=120000]',
+      '- 2번 이체는 210,000원이다 [fact src=E1 key=id:2 field=amount value=210000]',
+      '- 합계는 261,000원이다 [fact src=E2 row=1 field=line value=261000]',
+      '- 수수료는 모두 3,500원이었다.',
+      '- 담당자에게 물어볼 일이 남았다.',
+    ].join('\n') }]);
+  const run = async (...args) => {
+    let out = '';
+    const code = await main(['evidence', 'lines', ...args], { cwd: c.box.workspace, env: c.env, stdout: { write: (s) => { out += s; } } });
+    return { code, out };
+  };
+  const json = await run('report.md', '--json');
+  assert.equal(json.code, 1, 'a line Stop sends back ends 1');
+  const { reports: [report] } = JSON.parse(json.out);
+  assert.equal(report.report, 'report.md');
+  assert.deepEqual(report.lines.map((entry) => `${entry.line}:${entry.verdict}:${entry.rules.join('+')}`),
+    ['1:none:', '2:verified:', '3:block:fact-mismatch', '4:unverifiable:evidence-processed', '5:advisory:value-or-unit', '6:none:']);
+  assert.doesNotMatch(json.out, /120000|210000|261000|3,500/, 'line numbers and rule ids only');
+  const text = await run();
+  assert.match(text.out, /report\.md \(6줄\): 막기 1 · 판정불가 1 · 참고 1 · 근거 미표시 0 · 표지 확인 1\n {2}L3 막기 \(fact-mismatch\)\n {2}L4 판정불가 \(evidence-processed\)\n {2}L5 참고 \(value-or-unit\)\n/);
+  // With the Stop check off nothing is said at Stop, and the lines are still there to read.
+  writeFileSync(join(c.box.home, 'config.json'), JSON.stringify({ claims: { stop: 'off' } }));
+  assert.deepEqual(c.stop(), {});
+  assert.equal((await run('report.md', '--json')).out, json.out);
+});
+
 test('lint and report do not read a query, a condition or a database column as missing code', (t) => {
   const box = sandbox(t);
   execFileSync('git', ['init', '-q'], { cwd: box.workspace });

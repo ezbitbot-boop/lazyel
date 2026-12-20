@@ -10,6 +10,16 @@
 
 `lazyel doctor`의 `claims.stop`은 현재 설정이고 `hooks-seen.json`의 `Stop.claimStop`은 마지막 Stop 때의 설정이다. `off` 자체는 확인 요청이나 알림으로 세지 않는다. 값 계약, 열린 실행 알림, 도구 가드와 별도로 실행하는 보고서 검사는 그대로다.
 
+## 줄별 판정 보기: `lazyel evidence lines`
+
+Stop이 조용해도(참고만 찾았거나 `claims.stop`이 `off`여도) 사람이 한 줄씩 볼 수 있다. 작업 폴더에서 돌린다.
+
+    lazyel evidence lines [보고서] [--conversation <대화 ID>] [--json]
+
+이 대화가 파일 도구로 쓴 보고서와 최종 답을 Stop과 같은 입력으로 다시 검사하고 줄마다 판정 하나를 붙인다: `block`(막기, Stop이 돌려보내는 불일치), `unverifiable`(판정불가, 근거를 다시 계산하지 못한 표지·인용), `advisory`(참고, 문장 규칙의 지적), `unmarked`(근거 미표시, 표지 없는 값), `verified`(표지 확인), `none`. 한 줄에 여러 지적이 있으면 앞의 것이 판정이고 규칙 이름은 모두 싣는다. 대화 ID를 주지 않으면 이 폴더에서 돈 가장 최근 대화를 쓴다. 보고서를 주면 그 파일만 보인다. 출력은 줄 번호와 규칙 이름뿐이고 내용은 싣지 않는다. 막기 줄이 있으면 1로 끝난다. 아무것도 쓰지 않는다.
+
+재생 도구는 같은 판정을 함수로 부른다: `import { claimLines } from 'lib/hooks.mjs'`, `claimLines(<Stop 입력>, <환경>)`은 보고서마다 `{ report, total, counts, lines: [{ line, verdict, rules }] }`를 돌려준다.
+
 ## 무엇을 보나
 
 | 검사 | 잡는 것 | 통과하는 것 |
