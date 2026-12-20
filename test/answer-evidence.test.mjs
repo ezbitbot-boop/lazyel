@@ -1458,3 +1458,18 @@ test('one empty result cannot stand for three chat rooms', () => {
   assert.deepEqual(check('a.txt에서는 환불이 발견되지 않았습니다. 나머지 두 방은 미확인입니다.'), []);
   assert.deepEqual(check(claim, run('grep -n 환불 b.txt c.txt', '', 1)), []);
 });
+
+test('a sentence citing an extra case variant in a read export does not end the list', () => {
+  const rows = [['10:05', 'Lena Cho', 'refund please'], ['10:52', 'Remy Stone', 'Refund requests closed yesterday'],
+    ['10:59', 'Ivan Shaw', 'refund review'], ['11:24', 'Ivan Shaw', 'refund approved']];
+  const csv = rows.map(([time, name, text], i) => `${i},2026-11-21 ${time},${name},${text}`);
+  const calls = [['view_file', { AbsolutePath: '/work/t.csv' }, csv.join('\n')],
+    run('grep -n refund t.csv', csv.map((s, i) => `${i + 1}:${s}`).filter(s => s.includes('refund')).join('\n'))];
+  const lines = rows.map(([time, name, text]) => `- ${time} ${name}: "${text}"`);
+  lines[1] = 'Remy Stone wrote "Refund requests closed yesterday" at 10:52 on Nov 21, 2026.';
+  const check = items => review(calls, ['These are the messages in t.csv that mention the refund.', ...items,
+    'I did not look at any other room.'].join('\n'), 'Read t.csv and quote the messages about the refund, with sender and time.');
+  assert.deepEqual(check(lines), []);
+  assert.ok(check(lines.slice(0, 3)).includes('search-result-missing'));
+  assert.ok(check(lines.map(s => s.replace('Remy Stone', 'Ivan Shaw'))).includes('message-record'));
+});
