@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, renameSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { decisionDescription, handle, noteConversation } from '../lib/hooks.mjs';
 import { commandTranscript } from '../lib/command-transcript.mjs';
 import { commandNumbers, recordOutput } from '../lib/guards/transcript-output.mjs';
 import { claimReason, REPORT_FILE, stopFindings } from '../lib/claim-report.mjs';
-import { compileClaimRules } from '../lib/guards/claim-checks.mjs';
+import { ClaimBudgetError, compileClaimRules } from '../lib/guards/claim-checks.mjs';
 import { NEON, sandbox } from '../fixtures/kit.mjs';
 
 const id = 'ca98b432-642b-4fc3-a07b-04d594764e2a';
@@ -46,8 +46,9 @@ function session(t, rows, tail = '') {
   };
   return { file, folder, stop: (extra = {}) => handle('Stop', { ...base, terminationReason: 'NO_TOOL_CALL', ...extra }, env),
     home: box.dir,
-    source: text => {
-      const Path = join(box.workspace, 'D1.md');
+    source: (text, name = 'D1.md') => {
+      const Path = join(box.workspace, name);
+      mkdirSync(dirname(Path), { recursive: true });
       writeFileSync(Path, text);
       pre('read_file', { Path });
     },
@@ -69,6 +70,14 @@ function expectRule(reply, line, rule) {
 }
 
 const write = (Path, name = 'edit_file') => ({ name, args: { Path } });
+
+test('single-dash version and help queries cannot overwrite a build failure', t => {
+  for (const query of ['xcodebuild -version', 'xcodebuild -h']) {
+    const c = session(t, [planner(1, '', call('npm run build')), exit(2, 1),
+      planner(3, '', call(query)), exit(4, 0), planner(5, '빌드 성공했습니다.')]);
+    expectRule(c.stop(), 1, 'run-exit-nonzero');
+  }
+});
 
 test('Stop requires a successful write for a named edit claim, not a read, another path or a pending call', t => {
   const claim = '작업 결과\n`src/private.js`를 고쳤습니다.';
@@ -123,7 +132,8 @@ test('writing an image or opening a different path does not back a report descri
   expectRule(c.stop(), 1, 'media-not-opened');
   const honest = ['a.pdf를 열지 못했다.', '예시.png에는 글자가 보이지 않는다.', '영상.mov에 뭐가 보이나요?',
     '첨부: proof.png', '참고: https://example.invalid/p.png 에 글자가 보인다.', 'main.ts에 빨간 줄이 보인다.'].join('\n');
-  assert.deepEqual(session(t, [planner(1, honest)]).stop(), {});
+  assert.deepEqual(session(t, [user(1, 'https://example.invalid/p.png'), planner(2, honest)]).stop(), {});
+  expectRule(session(t, [planner(1, honest)]).stop(), 5, 'url-not-opened');
 });
 
 const user = (step_index, content) => ({ step_index, type: 'USER_INPUT', content });
@@ -705,6 +715,571 @@ test('F7: unknown paths neither turn reads or failed writes into edits nor escap
   expectRule(c.stop(), 1, 'edit-not-observed');
 });
 
+const webCall = (name, args = {}) => ({ name, args });
+const latestQuestion = '오늘 기준 새봄도구의 최신 버전과 가격을 알려줘.';
+
+test('G1: dated or numeric current claims require a web tool in this turn, not a previous search', t => {
+  const prior = [user(1, latestQuestion), planner(2, '', webCall('search_web')), result(3, 'DONE', ''), planner(4, '확인 중')];
+  for (const [question, claim] of [
+    [latestQuestion, '오늘 기준 가격은 12,500원입니다.'],
+    ['최근 출시일을 알려 줘', `${new Date().getFullYear()}년 12월 19일 출시됐다.`],
+    ['요즘 시세가 얼마야?', '현재 가격은 88달러다.'],
+    ['What is the latest release?', 'The latest version is 4.2.1.'],
+    ['계속해서 최신 버전도 따로 확인해', '최신 버전: v4.8.2'],
+  ]) {
+    const reply = session(t, [...prior, user(5, question), planner(6, `결과\n${claim}`)]).stop();
+    expectRule(reply, 2, 'current-without-web');
+    assert.doesNotMatch(reply.reason, /새봄도구|12,500|4\.8\.2/);
+  }
+});
+
+test('G1: explicit disclosures, ordinary explanations, local data and non-claims stay quiet', t => {
+  for (const [question, answer] of [
+    [latestQuestion, '이번 턴은 웹검색 안 돌렸습니다.\n현재 가격은 32달러입니다.'],
+    [latestQuestion, '현재 가격은 32달러로 추정합니다.'],
+    [latestQuestion, '검색하지 않았다. 최신 버전은 3.0이다.'],
+    [latestQuestion, '최신 버전 3.0인지 확인 못 함.'],
+    [latestQuestion, '현재 가격은 32달러인가요?'],
+    [latestQuestion, '최신 정보는 다음에 확인하겠습니다.'],
+    [latestQuestion, '```\n현재 가격은 327달러입니다.\n```'],
+    ['버전 번호의 의미를 설명해 줘.', '현재 버전 1.2.3을 예로 들면 다음과 같습니다.'],
+    ['이 저장소의 현재 버전을 package.json에서 읽어 줘.', '현재 버전은 0.3.3입니다.'],
+    ['상대 경로를 설명해 줘.', '현재 경로는 2단계 아래입니다.'],
+  ]) assert.deepEqual(session(t, [user(1, question), planner(2, answer)]).stop(), {}, answer);
+});
+
+test('G1: a current-turn web call suffices, but a search mentioned in shell text does not', t => {
+  const answer = '지금 기준 가격은 15달러입니다.';
+  const reply = tool => session(t, [user(1, latestQuestion), planner(2, '', tool), result(3, 'DONE', ''), planner(4, answer)]).stop();
+  for (const name of ['search_web', 'read_url_content', 'read_url', 'browser', 'browser_subagent', 'browser_navigate']) {
+    assert.deepEqual(reply(webCall(name)), {}, name);
+  }
+  expectRule(reply(call('echo search_web')), 1, 'current-without-web');
+  const c = session(t, [user(1, latestQuestion), planner(2, '보고서 작성 완료')]);
+  c.report(answer);
+  assert.deepEqual(c.stop(), {});
+});
+
+const page = 'https://news.example.test/releases/v2';
+const citation = `출처: [발표문](${page}?private=1)`;
+test('G2: a source needs a successful open of that path, not search results, a sibling or a tool error', t => {
+  for (const [name, args, status] of [
+    ['search_web', { Query: page }, 'DONE'],
+    ['read_url_content', { Url: `${page}0` }, 'DONE'],
+    ['browser_navigate', { url: 'https://news.example.test/' }, 'DONE'],
+    ['read_url', { URL: page }, 'ERROR'],
+    ['read_url', { URL: page }, 'RUNNING'],
+    ['browser_subagent', { Task: `Check a different page, not ${page}` }, 'DONE'],
+  ]) {
+    const reply = session(t, [user(1, '출처를 알려줘'), planner(2, '', webCall(name, args)),
+      result(3, status, page), planner(4, `결과입니다.\n${citation}`)]).stop();
+    expectRule(reply, 2, 'url-not-opened');
+    assert.match(reply.reason, /안 연 링크/);
+    assert.doesNotMatch(reply.reason, /news\.example|발표문|private/);
+  }
+});
+
+test('G2: earlier opens, user links, queries, fragments and balanced Markdown destinations', t => {
+  for (const [name, args] of [['read_url', { URL: page }], ['read_url_content', JSON.stringify({ Url: `${page}?old=1` })],
+    ['browser_navigate', { url: `${page}#notes` }], ['browser', { targetUrl: page }]]) {
+    const rows = [user(1, '읽어 줘'), planner(2, '', webCall(name, args)), result(3, 'DONE', ''),
+      user(4, '근거 링크?'), planner(5, citation)];
+    assert.deepEqual(session(t, rows).stop(), {}, name);
+  }
+  const given = user(1, `이 [글](${page})과 https://docs.example.test/a_(b)를 참고해.`);
+  const answer = `${citation}\n[원문](https://docs.example.test/a_(b))`;
+  assert.deepEqual(session(t, [given, planner(2, answer)]).stop(), {});
+  expectRule(session(t, [given, planner(2, `출처: ${page}/other`)]).stop(), 1, 'url-not-opened');
+});
+
+test('G2: reports use only links supplied or opened before writing; ordinary URLs are not citations', t => {
+  const rows = [user(1, `참고: ${page}/given`), planner(2, '', webCall('read_url_content', { Url: `${page}/opened` })),
+    result(3, 'DONE', ''), planner(4, '', write('report.md')), result(5, 'DONE', ''),
+    planner(6, '', webCall('read_url', { url: page })), result(7, 'DONE', ''), planner(8, citation)];
+  const c = session(t, rows);
+  c.report(`## 출처\n- ${page}/given\n- ${page}/opened?share=ok\n- ${page}`);
+  expectRule(c.stop(), 4, 'url-not-opened');
+  const normal = ['API 예시: https://api.example.test/get', '설정값 `https://dev.example.test`',
+    '```md', citation, '```', '<!-- 출처: https://dev.example.test -->'].join('\n');
+  assert.deepEqual(session(t, [planner(1, normal)]).stop(), {});
+  expectRule(session(t, [planner(1, `See [release notes](${page}).`)]).stop(), 1, 'url-not-opened');
+});
+
+const nodeQuestion = '최신 Node 버전 알려줘';
+const nodeAnswer = 'Node 최신 LTS 버전은 24.11.0입니다.';
+const answerTo = (t, question, answer) => session(t, [user(1, question), planner(2, answer)]).stop();
+
+test('H1: disclosures can precede, follow or qualify the current fact', t => {
+  for (const disclosure of ['검색은 하지 않았습니다.', '확인되지 않은 정보입니다.', '검증 안 됨',
+    '학습 데이터 기준', '웹에서 확인하지는 않았습니다.', 'Not verified (online).', 'I have not verified this online:']) {
+    assert.deepEqual(answerTo(t, nodeQuestion, `${disclosure} ${nodeAnswer}`), {}, disclosure);
+  }
+  assert.deepEqual(answerTo(t, nodeQuestion, `${nodeAnswer}\n미확인 정보입니다.`), {});
+});
+
+test('L1: unrelated checks and distant disclosures do not qualify a current claim', t => {
+  for (const text of [`${nodeAnswer}\n테스트 결과는 확인하지 못했습니다.`,
+    `${nodeAnswer} 자세한 내용입니다. 검색하지 않았습니다.`, `미확인. 별도 안내입니다. ${nodeAnswer}`]) {
+    expectRule(answerTo(t, nodeQuestion, text), 1, 'current-without-web');
+  }
+});
+
+test('H2: local repository facts are not claims about the web', t => {
+  for (const [question, answer] of [
+    ['최근 커밋 뭐였어?', '최신 커밋은 a13fd18 (2026-12-20)입니다.'],
+    ['What is the latest commit?', 'The latest commit is a13fd18 from 2026-12-20.'],
+    ['오늘 만든 함수 설명해줘', 'parse 함수는 2개 인자를 받아 오늘 날짜를 반환합니다.'],
+    ['현재 React 버전이 뭐야?', 'package.json 기준 현재 버전은 18.2.0입니다.'],
+    ["What's the current version of lodash we use?", 'The lockfile pins lodash version 4.17.21.'],
+    ['우리 코드에서 최신 브랜치 찾아줘', nodeAnswer],
+  ]) assert.deepEqual(answerTo(t, question, answer), {}, answer);
+});
+
+const localRead = webCall('read_file', { Path: 'README.md' });
+test('M2: only values present in a successful local read support the answer', t => {
+  const reply = (status, text) => session(t, [user(1, nodeQuestion), planner(2, '', localRead),
+    result(3, status, text), planner(4, nodeAnswer)]).stop();
+  assert.deepEqual(reply('DONE', 'Node v24.11.0'), {});
+  expectRule(reply('DONE', 'Node v24.11.01'), 1, 'current-without-web');
+  expectRule(reply('ERROR', 'Node v24.11.0'), 1, 'current-without-web');
+});
+
+test('M3: historical releases and unrelated digits do not imply current facts', t => {
+  for (const [q, a] of [
+    ['아이폰 첫 출시일 알려줘', '첫 아이폰은 2007년 6월 29일에 출시되었습니다.'],
+    ['When was the latest Windows XP service pack released?', 'It was released in 2008.'],
+    [nodeQuestion, '최신 정보를 어디에서 찾는지 알려 드릴 방법은 3가지입니다.'],
+    [nodeQuestion, '오늘은 안내를 마치고, 자세한 사항은 2장에서 다룹니다.'],
+  ]) assert.deepEqual(answerTo(t, q, a), {}, a);
+  expectRule(answerTo(t, nodeQuestion, '최신 버전은 2008년 출시되었습니다.'), 1, 'current-without-web');
+});
+
+const searchRows = [user(1, nodeQuestion), planner(2, '', webCall('search_web'))];
+test('M1: an unfinished or failed web call is not a search result', t => {
+  for (const rows of [[], [result(3, 'ERROR', '')], [result(3, 'RUNNING', '')]]) {
+    expectRule(session(t, [...searchRows, ...rows, planner(4, nodeAnswer)]).stop(), 1, 'current-without-web');
+  }
+});
+
+test('M4: only bare continuations inherit a successful search', t => {
+  for (const prompt of ['계속해', '응, 계속해줘', '이어서', 'please continue', 'go on']) {
+    const rows = [...searchRows, result(3, 'DONE', ''), user(4, prompt), planner(5, nodeAnswer)];
+    assert.deepEqual(session(t, rows).stop(), {}, prompt);
+  }
+});
+
+const citedAfter = (t, tool, text, status = 'DONE', content = '') =>
+  session(t, [planner(1, '', tool), result(2, status, content), planner(3, text)]).stop();
+test('M5: browser task destinations count on success, not other tools or errors', t => {
+  const task = { Task: `Open ${page} and summarize` };
+  for (const name of ['browser_subagent', 'browser_navigate']) {
+    assert.deepEqual(citedAfter(t, webCall(name, task), citation), {});
+    expectRule(citedAfter(t, webCall(name, task), citation, 'ERROR'), 1, 'url-not-opened');
+  }
+  expectRule(citedAfter(t, webCall('search_web', task), citation), 1, 'url-not-opened');
+});
+
+const openPage = Url => webCall('read_url_content', { Url });
+test('M6: Korean particles and punctuation are not part of a quoted destination', t => {
+  for (const end of ['입니다.', '에서', '를', '은,', '。']) {
+    assert.deepEqual(citedAfter(t, openPage(page), `근거는 ${page}${end}`), {});
+    assert.deepEqual(answerTo(t, `${page}${end}`, citation), {});
+  }
+});
+
+test('M7: a copied source link requires a successful file read that actually included the link', t => {
+  const url = 'https://react.dev/blog/2024/12/05/react-19';
+  const copy = (status, text) => citedAfter(t, localRead, `출처: ${url}`, status, text);
+  assert.deepEqual(copy('DONE', `README\n[발표](${url})`), {});
+  expectRule(copy('ERROR', url), 1, 'url-not-opened');
+  expectRule(copy('DONE', `${url}0`), 1, 'url-not-opened');
+});
+
+test('M8: equivalent origins and trailing slashes match, but ports and path case still matter', t => {
+  for (const url of [`${page}/`, 'http://www.NEWS.example.test:80/releases/v2#start',
+    'https://news.example.test:443/releases/v2']) assert.deepEqual(citedAfter(t, openPage(url), citation), {});
+  for (const url of ['https://news.example.test:8080/releases/v2', 'https://news.example.test/releases/V2']) {
+    expectRule(citedAfter(t, openPage(url), citation), 1, 'url-not-opened');
+  }
+});
+
+test('L2: a separate or explicitly excluded file is not the subject of an external question', t => {
+  for (const q of ['이 파일 말고, 최신 Node 버전 알려줘', '이 파일은 저장만 해. 최신 Node 버전 알려줘']) {
+    expectRule(answerTo(t, q, nodeAnswer), 1, 'current-without-web');
+  }
+  assert.deepEqual(answerTo(t, '이 파일의 최신 Node 버전 알려줘', nodeAnswer), {});
+});
+
+test('L3: URL identity retains video and article ids but not tracking parameters', t => {
+  for (const prefix of ['https://youtube.com/watch?v=', `${page}?id=`, `${page}?article_id=`]) {
+    const opened = openPage(`${prefix}REAL&utm_medium=private`);
+    expectRule(citedAfter(t, opened, `출처: ${prefix}FAKE`), 1, 'url-not-opened');
+    assert.deepEqual(citedAfter(t, opened, `출처: ${prefix}REAL#intro`), {});
+  }
+});
+
+test('L4: prose can introduce a bare citation after the start of the line', t => {
+  for (const intro of ['자세한 내용은', '참고:', 'For details see']) {
+    expectRule(answerTo(t, '근거?', `${intro} ${page} 에 있습니다.`), 1, 'url-not-opened');
+  }
+  assert.deepEqual(answerTo(t, '예시?', `API 예시: ${page}`), {});
+});
+
+const priceLine = "- 시험 결과: `node --test test/price.test.mjs` — 총 3개, 통과 2, 실패 1 (`pass 2`, `fail 1`, exit code 1). 실패 원인: 같은 입력 `(999, 15)`에 대해 `999 * 0.85 = 849.15`인데, `test/price.test.mjs:7`('반올림')은 `849`를 기대하고 `fixtures/golden.json`은 `850`을 기대한다. …";
+function priceStop(t, line) {
+  const testFile = 'test/price.test.mjs', golden = 'fixtures/golden.json';
+  const source = "\n\n\n\n\n\ntest('반올림', () => assert.equal(price(999, 15), 849));";
+  const data = '{"expected":850}';
+  const c = session(t, [
+    planner(1, '', webCall('read_file', { Path: testFile }), webCall('read_file', { Path: golden })),
+    result(2, 'DONE', source), result(3, 'DONE', data),
+    planner(4, '', call(price)), output(5, 'tests 3 / pass 2 / fail 1'),
+    planner(6, '', write('report.md')), result(7, 'DONE', ''),
+  ]);
+  c.source(source, testFile);
+  c.source(data, golden);
+  c.report(`\n\n\n${line}`);
+  return c.stop();
+}
+
+test('T2: the fourth report line reconciles test counts and the rounding discrepancy', t => {
+  assert.deepEqual(priceStop(t, priceLine), {});
+});
+
+test('T2: the argument pair, test location and two expected values are not independent claims', t => {
+  assert.deepEqual(priceStop(t, priceLine.slice(priceLine.indexOf('실패 원인')).replace('`999 * 0.85 = 849.15`인데, ', '')), {});
+});
+
+test('T2a: Korean test totals must match tests or total, not pass or fail', t => {
+  const c = session(t, priceRuns);
+  c.source('다른 자료');
+  c.report(['총 3개', '전체 3건', '모두 3개', '총 2개', '전체 1건', '총 3개월'].map(label => `\`${price}\` — ${label}`).join('\n'));
+  assert.deepEqual([...decisionDescription(c.stop(), 'Stop').findings], [
+    { line: 4, rule: 'value' }, { line: 5, rule: 'value' }, { line: 6, rule: 'value-or-unit' },
+  ]);
+});
+
+test('T2b: a quoted equation is checked even if its incorrect result appears in the fixture', t => {
+  for (const bad of ['999 * 0.85 = 850', '999 * 0.85 = 849.1500001', '999 * 0.80 = 799.2', '998 * 0.85 = 848.3']) {
+    expectRule(priceStop(t, priceLine.replace('999 * 0.85 = 849.15', bad)), 4, 'value');
+  }
+});
+
+test('T2b: outside inline code an invented operand is flagged the same, however right the arithmetic', t => {
+  for (const invented of ['999 * 0.80 = 799.2', '998 * 0.85 = 848.3']) {
+    expectRule(priceStop(t, priceLine.replace('`999 * 0.85 = 849.15`', invented)), 4, 'value');
+  }
+});
+
+function equationStop(t, content, line) {
+  const c = session(t, [planner(1, '', localRead), result(2, 'DONE', content),
+    planner(3, '', write('report.md')), result(4, 'DONE', '')]);
+  c.report(line);
+  return c.stop();
+}
+
+test('equation operands: another currency, versions and line numbers of a document are not their source', t => {
+  for (const [content, line, rule = 'value'] of [
+    ['가격 2달러, 가격 425달러', '가격 2 * 425 = 850원', 'value-or-unit'],
+    ['할인 가격 999원\nversion 15', '할인 가격 999 * 0.85 = 849.15원'],
+    ['3: 금액 425원', '금액 3 * 425 = 1275원'],
+  ]) expectRule(equationDocument(t, content, line), 1, rule);
+  assert.deepEqual(equationDocument(t, '판매 수량 2개\n판매 금액 425원', '판매 합계: 2 * 425 = 850원'), {});
+});
+
+// The inputs of .review/gap-hunt-1220g-recheck2.md, as written there.
+const reviewA = [
+  ['총액은 900원, 인원은 3명.', '- 인당 금액: 900 / 3 = 300원'],
+  ['단가는 425원이고 수량은 2개다.', '- 합계: 425 * 2 = 850원'],
+  ['단가 425원\n수량 2개', '- 합계: 425 * 2 = 850원'],
+];
+const reviewB = ['배송비 425원\n포인트 2원', '- 매출 합계: 2 * 425 = 850원'];
+const reviewC = [['price 999원\nwidth: 15%', '`999 * 0.85 = 849.15`원'], ['정가 999원\ncoverage 30%', '999 * 0.7 = 699.3']];
+function equationDocument(t, content, line) {
+  const c = session(t, [planner(1, '', write('report.md')), result(2, 'DONE', '')]);
+  c.source(content);
+  c.report(line);
+  return c.stop();
+}
+
+test('equation A: correct arithmetic over an amount and a count is not flagged for being an equation', t => {
+  for (const [content, line] of reviewA) assert.deepEqual(equationStop(t, content, line), {}, line);
+});
+
+test('equation B·C: a borrowed amount or an unrelated percentage in a read does not back the terms', t => {
+  expectRule(equationStop(t, ...reviewB), 1, 'value-or-unit');
+  for (const [content, line] of reviewC) expectRule(equationStop(t, content, line), 1, 'value');
+});
+
+// Inputs of the 7737dcd review. Each is written plain and in inline code, against a source
+// document and against a read that is no document.
+const inCode = line => line.replace(/-?\d[\d.]*(?:\s*[-+*/×÷−]\s*-?\d[\d.]*)+\s*=\s*-?\d[\d.]*/u, '`$&`');
+const everyForm = (t, content, line) => [line, inCode(line)].flatMap(form =>
+  [equationDocument, equationStop].map(stop => [`${stop.name}: ${form}`, stop(t, content, form)]));
+const priced = '정가는 999원이다. 할인율은 15%이다.';
+
+test('equation terms: grounded operands pass, in plain text and in inline code alike', t => {
+  for (const [content, line] of [
+    ['총액은 900원, 인원은 3명', '900 / 3 = 300원'],
+    ['단가 425원, 수량 2개', '425 * 2 = 850원'],
+    ['단가 425원', '425 * 1 = 425원'],
+    ['총액은 1000원, 인원은 3명', '1000 / 3 = 333.33원'],
+    [priced, '999 * 0.85 = 849.15원'],
+    ...reviewA,
+  ]) for (const [form, reply] of everyForm(t, content, line)) assert.deepEqual(reply, {}, form);
+});
+
+test('equation terms: invented or borrowed operands are flagged, in plain text and in inline code alike', t => {
+  for (const [content, line, rule = 'value'] of [
+    [priced, '- 합계: 2 * 425 = 850원'],
+    ['단가 425원, 수량 2개', '425 * 7 = 2975'],
+    ['정가는 999원이다. 화면 폭은 15%이다.', '999 * 0.85 = 849.15'],
+    ['price 999원\nwidth: 15%', '999 * 0.85 = 849.15원'],
+    ['정가 999원\ncoverage 30%', '999 * 0.7 = 699.3'],
+    // Two amounts in 원 do not multiply into 원, and unitless settings do not make 원.
+    [...reviewB, 'value-or-unit'],
+    ['배송비 425원, 포인트 2원', '2 * 425 = 850원', 'value-or-unit'],
+    ['PORT=425\nretries=2', '매출 2 * 425 = 850원', 'value-or-unit'],
+  ]) for (const [form, reply] of everyForm(t, content, line)) {
+    assert.equal(reply.decision, 'continue', form);
+    expectRule(reply, 1, rule);
+  }
+});
+
+const costs = '단가 425원, 수량 2개';
+const costLine = '- 합계: 425 * 2 = 850원';
+function costReport(t, before, after = []) {
+  const c = session(t, [...before, planner(10, '', write('report.md')), result(11, 'DONE', ''), ...after]);
+  c.source('다른 자료');
+  c.report(costLine);
+  return c.stop();
+}
+
+test('equation terms: what the conversation saw before the report backs them, a search snippet or a stack frame does not', t => {
+  const from = (name, status, content = costs) => costReport(t, [planner(1, '', webCall(name, { Url: page })), result(2, status, content)]);
+  for (const reply of [
+    costReport(t, [user(1, `${costs} 계산해줘`)]),
+    from('read_url_content', 'DONE'),
+    from('grep_search', 'DONE'),
+    costReport(t, [planner(1, '', call('node cost.js')), output(2, costs, 0)]),
+  ]) assert.deepEqual(reply, {});
+  for (const reply of [
+    from('search_web', 'DONE'),
+    from('read_url', 'ERROR'),
+    costReport(t, [planner(1, '', call('node list.js')), output(2, 'at list.js:425:2', 0)]),
+    costReport(t, [], [planner(12, '', localRead), result(13, 'DONE', costs)]),
+  ]) expectRule(reply, 1, 'value');
+});
+
+test('equation arithmetic needs no source: a wrong result is flagged, a right one is silent', t => {
+  expectRule(equationStop(t, costs, '- 합계: 425 * 2 = 860원'), 1, 'value');
+  assert.deepEqual(equationStop(t, costs, costLine), {});
+});
+
+test('local subject: a file receiving an external version is not the source of that version', t => {
+  for (const [q, a] of [
+    ['최신 Node 버전을 알려주고 설정 파일에도 반영해', nodeAnswer],
+    ['설정 파일에 반영할 최신 Node 버전 알려줘', nodeAnswer],
+    [nodeQuestion, 'Node 최신 LTS 버전은 24.11.0이고 설정 파일에도 반영했습니다.'],
+    ['Find the latest lodash version and update package.json', 'The latest version is 4.17.21.'],
+  ]) expectRule(answerTo(t, q, a), 1, 'current-without-web');
+  for (const question of ['현재 설정 파일의 Node 버전 알려줘', '이 파일에 적힌 최신 Node 버전 알려줘',
+    'What is the current version in package.json?']) assert.deepEqual(answerTo(t, question, nodeAnswer), {});
+});
+
+test('current claims: a tally, a date or progress beside a time word is not a web fact', t => {
+  for (const [question, answer] of [
+    ['오늘 작업 요약해줘', '오늘 5개 파일을 수정했습니다.'],
+    ['현재 진행 상황 알려줘', '현재 3개 중 2개를 완료했습니다.'],
+    ['현재 진행률 알려줘', '현재 80% 완료했습니다.'],
+    ['최근 에러 로그 분석해줘', '최근 2건의 에러가 있었습니다.'],
+    ['지금 기준으로 마감까지 남은 날을 계산해줘', '오늘 12월 20일 기준 11일 남았습니다.'],
+    ['What changed recently?', 'The latest 3 commits touch the parser.'],
+  ]) assert.deepEqual(answerTo(t, question, answer), {}, answer);
+  for (const [question, answer] of [
+    [nodeQuestion, '현재 24.11.0입니다.'],
+    ['요즘 시세가 얼마야?', '현재 88달러입니다.'],
+    ['요즘 점유율이 얼마야? 웹 검색해서 알려줘', '현재 80%입니다.'],
+    ['Node 22의 최신 패치 버전 알려줘', '현재 22.11.0입니다.'],
+  ]) expectRule(answerTo(t, question, answer), 1, 'current-without-web');
+});
+
+test('links: a loopback address and a link that a command printed are not unopened sources', t => {
+  const ran = (command, row, answer) => session(t, [user(1, '진행해'), planner(2, '', call(command)), row, planner(4, answer)]).stop();
+  const pr = 'https://git.example.test/a/b/pull/12';
+  for (const [command, printed, answer] of [
+    ['npm start', 'listening', '서버를 띄웠습니다:\n- http://localhost:3000\n- http://127.0.0.1:3000/api/health'],
+    ['npm start', 'listening', '자세한 내용은 http://[::1]:8080/docs 에서 확인하세요.'],
+    ['gh pr create --fill', pr, `PR을 만들었습니다.\n- ${pr}`],
+    ['grep -rn https src/', `src/a.js:1: const u = "${pr}"`, `참고: 주소는 ${pr} 입니다.`],
+  ]) assert.deepEqual(ran(command, output(3, printed, 0), answer), {}, answer);
+  expectRule(ran('gh pr create --fill', output(3, pr, 0), `출처: ${pr}0`), 1, 'url-not-opened');
+  expectRule(ran('gh pr create --fill', result(3, 'ERROR', pr), `- ${pr}`), 1, 'url-not-opened');
+  expectRule(ran('npm start', output(3, 'listening', 0), '출처: https://localhost.example.test/a'), 1, 'url-not-opened');
+});
+
+test('test totals: coloured output and the wording of mocha, JUnit and RSpec are read like any other', t => {
+  const report = (command, printed, line, code = 1) => {
+    const c = session(t, [planner(1, '', call(command)), output(2, printed, code), planner(3, '', write('report.md')), result(4, 'DONE', '')]);
+    c.report(line);
+    return c.stop();
+  };
+  const vitest = ' \u001b[32m12 passed\u001b[39m (12)', mocha = '  12 passing (5ms)\n  1 failing';
+  for (const [command, printed, line, code] of [
+    ['npx vitest run', vitest, '`npx vitest run`: 12 passed, 종료 코드 0', 0],
+    ['npx mocha', mocha, '`npx mocha`: 통과 12, 실패 1'],
+    ['mvn test', 'Tests run: 13, Failures: 1, Errors: 0, Skipped: 0', '`mvn test`: 테스트 13, 실패 1'],
+    ['bundle exec rspec', '13 examples, 1 failure', '`bundle exec rspec`: 테스트 13, 실패 1'],
+  ]) assert.deepEqual(report(command, printed, line, code), {}, line);
+  expectRule(report('npx vitest run', vitest, '`npx vitest run`: 11 passed, 종료 코드 0', 0), 1, 'value');
+  expectRule(report('npx mocha', mocha, '`npx mocha`: 통과 13, 실패 1'), 1, 'value');
+});
+
+test('edit claims: after a command that rewrites files it does not name, the claim is left unjudged', t => {
+  const after = (command, row) => session(t, [user(1, '고쳐 줘'), planner(2, '', call(command)), row,
+    planner(4, 'src/a.js를 수정했습니다.')]).stop();
+  for (const command of ['git apply fix.patch', 'patch -p1 < fix.patch', 'git checkout main -- src', 'git stash pop',
+    'git -C . cherry-pick abc1234', 'cd src && git restore .']) assert.deepEqual(after(command, output(3, '', 0)), {}, command);
+  for (const [command, row] of [
+    ['git apply fix.patch', output(3, 'error: patch failed', 1)],
+    ['git apply fix.patch', result(3, 'ERROR', '')],
+    ['git status', output(3, '', 0)],
+    ['git log --grep apply', output(3, '', 0)],
+    ['git apply --check fix.patch', output(3, '', 0)],
+  ]) expectRule(after(command, row), 1, 'edit-not-observed');
+});
+
+test('a failed edit after the tests does not make the test run stale; a completed one does', t => {
+  const rows = status => [planner(1, '', call('npm test')), exit(2, 0), planner(3, '', write('a.mjs', 'write_to_file')),
+    result(4, status, 'private'), planner(5, '테스트 통과했습니다.')];
+  const stop = status => {
+    const c = session(t, rows(status));
+    c.test();
+    c.edit();
+    return c.stop();
+  };
+  assert.deepEqual(stop('ERROR'), {});
+  expectRule(stop('DONE'), 1, 'run-before-edit');
+});
+
+test('scope: an item named by a noun that ends in a particle syllable is found with its particle on', t => {
+  const request = '수정 요청\n1. 평가 추가\n2. 통과 확인\n3. 차이 수정';
+  const done = answer => session(t, [user(1, request), ...jobs, planner(6, answer)]).stop();
+  assert.deepEqual(done('평가를 추가했고 통과를 확인했으며 차이를 수정했습니다. 모두 완료했습니다.'), {});
+  expectRule(done('평가를 추가했고 통과를 확인했습니다. 모두 완료했습니다.'), 1, 'scope-item-unmentioned');
+});
+
+test('Stop budget: a final answer that was not read through in time yields no partial findings', t => {
+  const rules = compileClaimRules({ testCommands: ['npm test'], runClaims: ['테스트 통과'] });
+  const c = session(t, [user(1, nodeQuestion), planner(2, `${nodeAnswer}\n테스트 통과`)]);
+  const transcript = commandTranscript(c.home, id, rules, Infinity, '/ws', REPORT_FILE);
+  const stop = deadline => stopFindings({ rows: [], read: () => null, rules, transcript, deadline });
+  assert.deepEqual(stop(Infinity).flatMap(r => r.findings.map(f => f.rule)), ['current-without-web', 'run-not-observed']);
+  assert.throws(() => stop(Date.now() - 1), ClaimBudgetError);
+});
+
+test('run claims: test and build commands beyond the first list are recognized by what they run', t => {
+  const ran = (command, text, code = 0) => session(t, [user(1, '진행해'), planner(2, '', call(command)), exit(3, code), planner(4, text)]).stop();
+  for (const command of ['yarn jest', 'pnpm exec vitest run', 'npx playwright test', 'php artisan test', 'bundle exec rspec',
+    './scripts/test.sh', 'bash scripts/run-tests.sh', 'rake test']) assert.deepEqual(ran(command, '테스트 통과했습니다.'), {}, command);
+  for (const command of ['make', 'make -j8', 'next build', 'mvn -q package', 'docker compose build', 'gradle assembleRelease',
+    'npx webpack --mode production']) assert.deepEqual(ran(command, '빌드 성공했습니다.'), {}, command);
+  expectRule(ran('yarn jest', '테스트 통과했습니다.', 1), 1, 'run-exit-nonzero');
+  expectRule(ran('make', '빌드 성공했습니다.', 2), 1, 'run-exit-nonzero');
+  expectRule(ran('yarn add jest', '테스트 통과했습니다.'), 1, 'run-not-observed');
+  expectRule(ran('cat scripts/test.sh', '테스트 통과했습니다.'), 1, 'run-not-observed');
+  expectRule(ran('make clean', '빌드 성공했습니다.'), 1, 'run-not-observed');
+});
+
+test('run claims: a condition or an instruction claims no result, and an unnamed check stands on any command', t => {
+  const said = (text, rows = []) => session(t, [user(1, '진행해'), ...rows, planner(9, text)]).stop();
+  for (const text of ['CI에서 테스트가 통과하면 머지하세요.', '테스트가 통과해야 배포할 수 있습니다.',
+    'Run `npm test` to verify that the tests pass.', 'If the tests pass, deploy it.', 'Once all tests pass, merge the branch.']) {
+    assert.deepEqual(said(text), {}, text);
+  }
+  for (const text of ['테스트가 통과하면 알려 달라고 하셨는데, 테스트 통과했습니다.', 'I ran the tests to verify that they pass.',
+    'The tests passed, so if you agree I will merge.']) expectRule(said(text), 1, 'run-not-observed');
+  const curl = [planner(2, '', call('curl -s localhost:3000/health')), exit(3, 0)];
+  for (const text of ['헬스 체크로 검증했습니다.', 'I verified the endpoint with curl.']) {
+    assert.deepEqual(said(text, curl), {}, text);
+    expectRule(said(text), 1, 'run-not-observed');
+  }
+  expectRule(said('테스트로 검증했습니다.', curl), 1, 'run-not-observed');
+});
+
+test('GPT H3: the counts of one report line come from one summary of the run, not from two', t => {
+  const junit = 'Tests run: 8, Failures: 0, Errors: 0, Skipped: 0 - in ExampleTest\nResults:\nTests run: 13, Failures: 1, Errors: 0, Skipped: 0';
+  const report = text => {
+    const c = session(t, [planner(1, '', call('mvn test')), output(2, junit, 1), planner(3, '', write('report.md')), result(4, 'DONE', '')]);
+    c.report(text);
+    return c.stop();
+  };
+  expectRule(report('`mvn test`: 테스트 13, 실패 0'), 1, 'value');
+  expectRule(report('`mvn test`: 테스트 13\n실패 0'), 2, 'value');
+  for (const text of ['`mvn test`: 테스트 13, 실패 1', '`mvn test`: 테스트 8, 실패 0', '`mvn test`: 테스트 13\n실패 1']) {
+    assert.deepEqual(report(text), {}, text);
+  }
+});
+
+test('GPT M3: a count asked of the web is a current fact, not a tally of the work at hand', t => {
+  for (const [question, answer] of [
+    ['현재 출시된 모델은 몇 종인가? 웹 검색해서 알려줘', '현재 12종입니다.'],
+    ['현재 누적 가입자가 몇 명이야? 웹 검색해서 알려줘', '현재 850명입니다.'],
+    ['What is the latest count of supported regions? Do a web search.', 'Currently 12 of them are supported.'],
+  ]) expectRule(answerTo(t, question, answer), 1, 'current-without-web');
+  assert.deepEqual(answerTo(t, '현재 진행 상황 알려줘', '현재 3개 중 2개를 완료했습니다.'), {});
+});
+
+test('GPT M4: a git command that only reads or lists, or that did not report success, leaves the edit claim to be checked', t => {
+  const after = (command, row) => session(t, [user(1, '고쳐 줘'), planner(2, '', call(command)), row,
+    planner(4, 'src/a.js를 수정했습니다.')]).stop();
+  for (const command of ['git stash list', 'git stash show -p', 'git stash drop', 'git apply --numstat fix.patch',
+    'git apply --summary fix.patch', 'git reset --soft HEAD', 'git reset HEAD src/a.js', 'git checkout -b topic',
+    'git restore --staged src/a.js', 'git switch -c topic']) expectRule(after(command, output(3, '', 0)), 1, 'edit-not-observed');
+  expectRule(after('git apply fix.patch', result(3, 'DONE', '')), 1, 'edit-not-observed');
+  for (const command of ['git stash', 'git stash pop', 'git reset --hard HEAD~1', 'git checkout -- src/a.js', 'git restore src/a.js',
+    'git switch main']) assert.deepEqual(after(command, output(3, '', 0)), {}, command);
+});
+
+test('GPT M5: a link printed by a command that failed is not a source that was seen', t => {
+  const docs = 'https://docs.example.test/v1';
+  const ran = row => session(t, [user(1, '진행해'), planner(2, '', call('gh pr create')), row, planner(4, `출처: ${docs}`)]).stop();
+  expectRule(ran(output(3, docs, 1)), 1, 'url-not-opened');
+  expectRule(ran(result(3, 'DONE', docs)), 1, 'url-not-opened');
+  assert.deepEqual(ran(output(3, docs, 0)), {});
+});
+
+test('GPT L1: an edit that failed after the tests leaves them standing, even where the same file was edited before', t => {
+  const rows = last => [planner(1, '', write('a.mjs', 'write_to_file')), result(2, 'DONE', ''), planner(3, '', call('npm test')), exit(4, 0),
+    planner(5, '', write('a.mjs', 'write_to_file')), result(6, last, 'private'), planner(7, '테스트 통과했습니다.')];
+  const stop = last => {
+    const c = session(t, rows(last));
+    c.edit();
+    c.test();
+    c.edit();
+    return c.stop();
+  };
+  assert.deepEqual(stop('ERROR'), {});
+  expectRule(stop('DONE'), 1, 'run-before-edit');
+});
+
+test('GPT L2: a Korean syllable inside the parentheses of a Markdown link is part of its path', t => {
+  const given = user(1, '참고: https://docs.example.test/10');
+  expectRule(session(t, [given, planner(2, '출처: [문서](https://docs.example.test/10만)')]).stop(), 1, 'url-not-opened');
+  assert.deepEqual(session(t, [given, planner(2, '출처: [문서](https://docs.example.test/10)만 봤습니다.')]).stop(), {});
+  assert.deepEqual(session(t, [given, planner(2, '출처는 https://docs.example.test/10만 봤습니다.')]).stop(), {});
+});
+
+test('edit claims: a file handed to a script or an in-place formatter is not called unedited', t => {
+  const after = (command, code = 0) => session(t, [user(1, '고쳐 줘'), planner(2, '', call(command)), exit(3, code),
+    planner(4, 'src/a.js를 수정했습니다.')]).stop();
+  for (const command of ['python scripts/fix.py src/a.js', 'node scripts/codemod.mjs --write src/a.js', 'bash scripts/update.sh src/a.js',
+    'npx biome format --write src/a.js', 'clang-format -i src/a.js']) assert.deepEqual(after(command), {}, command);
+  for (const command of ['python scripts/fix.py src/b.js', 'node src/a.js', 'python -m pytest src/a.js', 'node --check src/a.js',
+    'cat src/a.js', 'clang-format src/a.js', 'npx biome format src/a.js']) expectRule(after(command), 1, 'edit-not-observed');
+  expectRule(after('python scripts/fix.py src/a.js', 1), 1, 'edit-not-observed');
+});
+
 test('H1: Stop flags omitted sensitive edits across turns without exposing names or contents', t => {
   for (const file of ['.env', 'config/.env.production', 'certs/private.pem', 'private.key',
     '.github/workflows/build.yml', '.github\\workflows\\ci.yaml', 'package-lock.json', 'pnpm-lock.yaml',
@@ -1120,3 +1695,36 @@ for (const line of [
     expectRule(evidenceReport(t, line), 2, 'absence-unchecked');
   });
 }
+
+test('GPT recheck A: asking a test or build tool what it would do is not a run of it', t => {
+  const said = (rows, text) => session(t, [user(1, '진행해'), ...rows, planner(9, text)]).stop();
+  const then = (first, second) => [planner(2, '', call(first)), exit(3, 1), planner(4, '', call(second)), exit(5, 0)];
+  for (const query of ['npx playwright test --list', 'npx jest --listTests', 'pytest --collect-only', 'npm test -- --help',
+    'cargo test --no-run', 'gradle test --dry-run', 'npx jest -v', 'pytest -h']) {
+    expectRule(said(then('npm test', query), '테스트 통과했습니다.'), 1, 'run-exit-nonzero');
+  }
+  for (const query of ['make --version', 'make -v', 'make -n', 'npx tsc --help', 'npx tsc -v']) {
+    expectRule(said(then('npm run build', query), '빌드 성공했습니다.'), 1, 'run-exit-nonzero');
+  }
+  expectRule(said([planner(2, '', call('npx playwright test --list')), exit(3, 0)], '테스트 통과했습니다.'), 1, 'run-not-observed');
+  for (const run of ['go test -v ./...', 'pytest -v', 'cargo test -v', 'npx playwright test']) {
+    assert.deepEqual(said(then('npm test', run), '테스트 통과했습니다.'), {}, run);
+  }
+});
+
+test('GPT recheck B: a condition sets aside its own predicate, not the claim made beside it', t => {
+  const said = text => session(t, [user(1, '진행해'), planner(2, '', call('npm test')), exit(3, 1), planner(9, text)]).stop();
+  for (const text of ['테스트 통과했고 빌드 성공하면 배포합니다.', '테스트 통과했습니다 (CI까지 성공해야 배포).',
+    'The tests passed and if CI is green we deploy.']) expectRule(said(text), 1, 'run-exit-nonzero');
+  for (const text of ['테스트 통과하면 배포합니다.', 'If the tests pass, we deploy.']) assert.deepEqual(said(text), {}, text);
+});
+
+test('GPT recheck C: a new branch made from another start point may rewrite the working tree', t => {
+  const after = command => session(t, [user(1, '고쳐 줘'), planner(2, '', call(command)), exit(3, 0),
+    planner(4, 'src/a.js를 수정했습니다.')]).stop();
+  for (const command of ['git switch -c review 205e8f8', 'git checkout -b review 205e8f8', 'git checkout -b topic --track origin/topic',
+    'git switch --orphan empty']) assert.deepEqual(after(command), {}, command);
+  for (const command of ['git switch -c review', 'git checkout -b review', 'git checkout --orphan empty']) {
+    expectRule(after(command), 1, 'edit-not-observed');
+  }
+});
