@@ -603,3 +603,31 @@ test('E: a bare continuation carries the list and completed actions, not the old
   assert.deepEqual(session(t, [...newTask, planner(10, '모두 완료했습니다.')]).stop(), {});
   assert.deepEqual(session(t, [user(1, list), planner(2, '모두 완료했습니다.'), user(3, '계속')]).stop(), {});
 });
+
+test('F1: contiguous command results cannot splice a retry exit and earlier counts across lines', t => {
+  const rows = [planner(1, '', call('npm test')), output(2, 'pass 2 / fail 1'),
+    planner(3, '', call('npm test')), output(4, 'pass 3 / fail 0', 0)];
+  const report = text => {
+    const c = session(t, rows);
+    c.report(text);
+    return c.stop();
+  };
+  expectRule(report('`npm test`: 종료 코드 0\nfail 1'), 2, 'value');
+  expectRule(report('`npm test`: 종료 코드 0\n`npm test`: fail 1'), 2, 'value');
+  expectRule(report('`npm test`:\n- 종료 코드 0\n- `pass 3`\n- `fail 1`'), 4, 'value');
+  expectRule(report('`npm test`: fail 1\n종료 코드 0'), 2, 'value');
+  assert.deepEqual(report('수정 전 `npm test`: 종료 코드 1\nfail 1\n수정 후 `npm test`: 종료 코드 0\nfail 0'), {});
+  assert.deepEqual(report('`npm test`: 종료 코드 0\n\nfail 1'), {});
+  assert.deepEqual(report('`npm test`: 종료 코드 0\n사용자 메모\nfail 1'), {});
+});
+
+test('F2: short acknowledgements and go on extend scope, but not with a new request', t => {
+  const start = [user(1, list), ...jobs, planner(6, '진행 중')];
+  const reply = message => session(t, [...start, user(7, message), planner(8, '로그인과 검색 모두 완료했습니다.')]).stop();
+  for (const message of ['응, 계속해줘', 'go on', '네, 이어서 진행해 주세요.', 'OK, please go on!']) {
+    expectRule(reply(message), 1, 'scope-item-unmentioned');
+  }
+  for (const message of ['응, 계속해줘. 단 검색은 제외', 'go on to the next report', '네, 결제만 고쳐']) {
+    assert.deepEqual(reply(message), {}, message);
+  }
+});
