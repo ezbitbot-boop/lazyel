@@ -55,7 +55,7 @@ function frame(pair, text) {
     files.set(path, text);
     activity.push({ k: 'write', path });
   }
-  rows.push({ type: 'PLANNER_RESPONSE', content: pair.final ? text : '보고서를 작성했습니다.' });
+  rows.push({ type: 'PLANNER_RESPONSE', content: pair.final || pair.echoReport ? text : '보고서를 작성했습니다.' });
   rows.forEach((row, step) => { row.step_index = step; });
   return { workspace, rows, files, activity };
 }

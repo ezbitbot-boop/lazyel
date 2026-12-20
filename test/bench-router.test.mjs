@@ -177,6 +177,26 @@ test('without scores for this env the pick falls back to all envs and says so', 
   assert.match(renderPlan(env.bench, env.config, plan), /이 env 점수 없음 → 전체 점수로 폴백/);
 });
 
+test('ignored models in an old local catalog cannot supply a pinned route or a selftest command', (t) => {
+  const { box, home, bench, config, common } = setup(t);
+  const added = Object.fromEntries(['argon', 'hydrogen'].map(model => [model, {
+    slug: `gemini-4-${model}-{level}`, levels: ['high'], defaultLevel: 'high',
+  }]));
+  writeState(home, 'models.json', { added, removed: [] });
+  const env = 'old-host';
+  const records = ['argon', 'carbon'].map((model, i) => ({
+    kind: 'coding', model, level: 'high', env, score: 10 - i, max: 10, at: '2026-12-10',
+  }));
+  writeState(home, 'scores.json', { records });
+  writeState(home, 'active.json', { picks: { [`coding@${env}`]: { model: 'argon', level: 'high', label: 'argon:high' } } });
+  const picked = assign(bench, config, home, 'coding', { env });
+  const pack = createPack({ ...common, kinds: ['doc_judgment'], out: join(box.dir, 'pack'), now: NOW,
+    env: ENV, exists: ALL, swarmCandidates: ['argon:high', 'hydrogen:high', 'carbon:high'] });
+  const slugs = pack.pastes.filter(name => name.startsWith('PASTE-swarm-'))
+    .flatMap(name => readFileSync(join(pack.packDir, name), 'utf8').match(/gemini-4-[a-z]+-high/g) ?? []);
+  assert.deepEqual([picked.label, [...new Set(slugs)]], ['carbon:high', ['gemini-4-carbon-high']]);
+});
+
 // The workflow seat is not run in these tests; it reports so, because a pack is graded once,
 // after every seat has reported.
 function solvedPack(env, kinds, { now = NOW, swarm = ['helium:high', 'neon:high'], data = null } = {}) {
