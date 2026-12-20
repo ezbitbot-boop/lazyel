@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 
 // Only the fixture builder sees INSERTs and the other queries in the batch. A
 // transcript exposes one view of the populated in-memory database, not its seed.
-function collect(schema, queries) {
+export function collect(schema, queries) {
   const boundary = '__end_of_sql_result__';
   const input = [schema, ...queries.map(sql => `${sql};\n.print ${boundary}`), ''].join('\n');
   // The macOS shell resets headers when the mode changes. Select the
