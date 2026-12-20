@@ -45,6 +45,11 @@ function session(t, rows, tail = '') {
   };
   return { file, folder, stop: (extra = {}) => handle('Stop', { ...base, terminationReason: 'NO_TOOL_CALL', ...extra }, env),
     home: box.dir,
+    source: text => {
+      const Path = join(box.workspace, 'D1.md');
+      writeFileSync(Path, text);
+      pre('read_file', { Path });
+    },
     test: () => pre('run_command', { CommandLine: 'npm test', Cwd: box.workspace }),
     edit: () => pre('write_to_file', { TargetFile: join(box.workspace, 'a.mjs'), CodeContent: 'export const a = 1;' }),
     report: CodeContent => {
@@ -153,6 +158,62 @@ test('small lists, examples, partial reports and statements about tests alone do
     [list, '로그인 완료. 나머지는 확인 전입니다.'], [list, '테스트 모두 완료했습니다.'],
   ]) assert.deepEqual(session(t, [user(1, request), planner(2, answer)]).stop(), {}, answer);
   assert.deepEqual(session(t, [user(1, '요약'), planner(2, '진행 중'), user(3, list), planner(4, '다 했다.')]).stop(), {});
+});
+
+const price = 'node --test test/price.test.mjs';
+const output = (index, content, code = 1) => ({ ...result(index, 'DONE', content), exit_code: code });
+const priceRuns = [
+  planner(1, '', call('node --test test/'), call(price)),
+  output(2, 'MODULE_NOT_FOUND\ntests 1\npass 0\nfail 1'),
+  output(3, 'tests 3 / pass 2 / fail 1'),
+  planner(4, '', write('report.md')), result(5, 'DONE', ''),
+];
+
+test('T-falsepass: report lines 5 and 6 accurately describe two failed commands, not invented source values', t => {
+  const c = session(t, priceRuns);
+  c.source('제품 가격은 9200원이다.');
+  c.report('\n\n\n\n- `node --test test/`: 실행 종료 코드 1, `MODULE_NOT_FOUND` (출력: `tests 1`, `pass 0`, `fail 1`; …)\n'
+    + '- `node --test test/price.test.mjs`: 실행 종료 코드 1 (출력: `tests 3`, `pass 2`, `fail 1`).');
+  assert.deepEqual(c.stop(), {});
+});
+
+test('only the named command supplies numbers and its exit code cannot come from stdout or a source', t => {
+  const c = session(t, priceRuns);
+  c.source('원문에 있는 번호는 3이다.');
+  c.report([
+    '`--test test/price.test.mjs`: 출력 pass 2, fail 1',
+    '`node --test test/`: 출력 pass 2',
+    '명령 미지정: 출력 pass 2',
+    '`node --test test/`: 종료 코드 0',
+    '`node --test test/price.test.mjs`: 종료 코드 3',
+    '`node --test test/price.test.mjs`: 출력 `pass 1`',
+    '`node --test`: 출력 pass 2',
+    'node --test test/price.test.mjs: 출력 tests 3, pass 2, fail 1',
+    '`node --test test/price.test.mjs`: 출력 pass 2; 주문 718',
+  ].join('\n'));
+  const reply = c.stop();
+  assert.equal(reply.decision, 'continue');
+  assert.deepEqual([...decisionDescription(reply, 'Stop').findings], [2, 3, 4, 5, 6, 7, 9].map(line => ({ line, rule: 'value' })));
+});
+
+test('command outputs respect report write time and latest retry, including reports without document sources', t => {
+  const c = session(t, [...priceRuns, planner(6, '', call(price)), output(7, 'tests 8 / pass 8 / fail 0', 0)]);
+  c.report('`node --test test/price.test.mjs`: 종료 코드 0 (출력: `pass 8`)');
+  expectRule(c.stop(), 1, 'value');
+  const d = session(t, [...priceRuns.slice(0, 3), planner(4, '', call(price)), output(5, 'pass 8', 0)]);
+  d.source('가격은 9200원이다.');
+  d.report('`node --test test/price.test.mjs`: 종료 코드 0, 출력 pass 8\n`node --test test/price.test.mjs`: 출력 pass 2');
+  expectRule(d.stop(), 2, 'value');
+});
+
+test('literal command numbers do not back a different unit, and a completed background exit is not contradicted', t => {
+  const c = session(t, [planner(1, '', call('npm test')), output(2, 'processed 47 records')]);
+  c.source('가격은 9200원이다.');
+  c.report('`npm test`: 출력 47\n`npm test`: 매출 47원');
+  expectRule(c.stop(), 2, 'value-or-unit');
+  const d = session(t, [planner(1, '', call('npm test')), running(2, 'task-1'), background(3, 'task-1', 0)]);
+  d.report('`npm test`: 종료 코드 0');
+  assert.deepEqual(d.stop(), {});
 });
 
 test('outside /lz a test request is not a passing receipt: bind the Kth result and ignore unrelated successes', t => {
