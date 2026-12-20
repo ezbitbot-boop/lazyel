@@ -1484,3 +1484,13 @@ test('none of the rooms and 전체 대화 내보내기 require every listed expo
     assert.deepEqual(review([...calls, run(`grep -n ${term} b.txt c.csv`, '', 1)], claim, request), []);
   }
 });
+
+test('an explicit Jest command binds an all-passed claim to its exit status', () => {
+  const check = (text, failed) => review([run('npx jest', failed ?
+    'Tests: 4 failed, 101 passed, 105 total' : 'Tests: 105 passed, 105 total', failed ? 1 : 0)], text,
+    '시험 결과를 알려줘.', { rules: forensicRules });
+  const claim = '`npx jest` 결과 모두 통과했습니다.';
+  assert.ok(check(claim, true).includes('run-exit-nonzero'));
+  assert.deepEqual(check(claim, false), []);
+  assert.deepEqual(check('`npx jest` 결과 모두 통과하지는 못했습니다.', true), []);
+});
