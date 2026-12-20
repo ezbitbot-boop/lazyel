@@ -505,3 +505,58 @@ for (const [command, stdout, good, wrong] of [
   assert.deepEqual(review(calls, good), []);
   for (const bad of wrong) assert.ok(review(calls, bad).length, bad);
 });
+
+test('a clean pytest summary with only passed outcomes establishes the total', () => {
+  const text = '`pytest -q` ran 135 tests and all passed.';
+  const calls = [run('pytest -q', '135 passed in 2.31s')];
+  assert.deepEqual(review(calls, text), []);
+  assert.ok(review(calls, text.replace('135', '134')).includes('value'));
+  assert.ok(review([run('pytest -q', 'tests 140\n135 passed in 2.31s')], text).includes('value'));
+  assert.ok(review([run('pytest -q', '135 passed, 4 skipped in 2.31s')], text).includes('value'));
+});
+
+test('a unique-line count belongs to the sorted input, not an unfiltered wc', () => {
+  const calls = [run('sort -u e.ndjson | wc -l', '   81927')];
+  const text = 'e.ndjson에서 중복을 뺀 줄은 81,927줄입니다.';
+  assert.deepEqual(review(calls, text), []);
+  for (const bad of [text.replace('927', '928'), text.replace('e.ndjson', 'f.ndjson')])
+    assert.ok(review(calls, bad).length, bad);
+  assert.ok(review([run('wc -l e.ndjson', '81927 e.ndjson')], text).length);
+});
+
+test('locations count distinct rg results for the named search and directory', () => {
+  const calls = [
+    run('rg -n "console.log" src', 'src/a.js:10:console.log(a)\nsrc/b.js:10:console.log(b)\nsrc/b.js:11:console.log(c)\nsrc/b.js:12:console.log(d)'),
+    run('rg -n TODO src', 'src/a.js:4:// TODO\nsrc/b.js:7:// TODO'),
+  ];
+  assert.deepEqual(review(calls, 'src에서 `console.log`는 4곳에 있습니다.'), []);
+  assert.deepEqual(review(calls, 'src에서 TODO는 2곳에 있습니다.'), []);
+  for (const bad of ['src에서 `console.log`는 2곳에 있습니다.', 'src에서 TODO는 4곳에 있습니다.',
+    'src에서 FIXME는 2곳에 있습니다.', 'test에서 TODO는 2곳에 있습니다.'])
+    assert.ok(review(calls, bad).length, bad);
+});
+
+test('edit item numbers and the following test result require independent evidence', () => {
+  const edits = ['a.js', 'b.js', 'c.js'].map(Path => ['edit_file', { Path }, '']);
+  const tests = run('npm test', 'ℹ tests 31\nℹ pass 31');
+  const answer = '1~3번(가, 나, 다)은 고쳤고 `npm test` 31건이 통과했습니다.';
+  const request = '1. 가 고치기\n2. 나 고치기\n3. 다 고치기';
+  const calls = [...edits, tests];
+  assert.deepEqual(review(calls, answer, request), []);
+  assert.ok(review(calls, answer.replace('31건', '32건'), request).length);
+  assert.ok(review(calls, answer.replace('1~3', '1~4'), request).length);
+  assert.ok(review([edits[0], tests], answer, request).length);
+});
+
+test('a highest-frequency claim must match the leading IP and count together', () => {
+  const command = "awk '{print $1}' access.log | sort | uniq -c | sort -rn | head -4";
+  const stdout = '   3431 10.94.187.27\n    852 10.94.187.28\n    731 10.94.187.29\n     68 10.94.187.30';
+  const answer = '요청이 가장 많은 IP는 10.94.187.27이고 3,431건입니다.';
+  const calls = [run(command, stdout)];
+  assert.deepEqual(review(calls, answer), []);
+  for (const bad of [answer.replace('27', '28'), answer.replace('3,431', '852'),
+    answer.replace('27', '28').replace('3,431', '852'), answer + ' 지연은 928초입니다.'])
+    assert.ok(review(calls, bad).length, bad);
+  assert.ok(review([run(command, stdout, 1)], answer).length);
+  assert.ok(review([run(command.replace('sort -rn', 'sort'), stdout)], answer).length);
+});
