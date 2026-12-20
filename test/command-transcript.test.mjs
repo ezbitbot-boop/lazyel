@@ -4,6 +4,7 @@ import { mkdirSync, renameSync, symlinkSync, truncateSync, writeFileSync } from 
 import { join } from 'node:path';
 import { decisionDescription, handle, noteConversation } from '../lib/hooks.mjs';
 import { commandTranscript } from '../lib/command-transcript.mjs';
+import { commandNumbers, recordOutput } from '../lib/guards/transcript-output.mjs';
 import { claimReason, REPORT_FILE, stopFindings } from '../lib/claim-report.mjs';
 import { compileClaimRules } from '../lib/guards/claim-checks.mjs';
 import { NEON, sandbox } from '../fixtures/kit.mjs';
@@ -472,4 +473,54 @@ test('M6: nested bullets neither inflate the count nor hide a missing top-level 
   const missing = reply('로그인, 결제 모두 수정했습니다.');
   expectRule(missing, 1, 'scope-item-unmentioned');
   assert.match(missing.reason, /확인 안 된 항목 3/);
+});
+
+test('L1: a report may describe a successful sibling edit but not an error in the same batch', t => {
+  for (const status of ['DONE', 'ERROR']) {
+    const c = session(t, [planner(1, '', write('src/a.py', 'write_to_file'), write('report.md', 'write_to_file')),
+      result(2, status, ''), result(3, 'DONE', '')]);
+    c.report('`src/a.py`를 수정했다.');
+    if (status === 'DONE') assert.deepEqual(c.stop(), {});
+    else expectRule(c.stop(), 1, 'edit-tool-error');
+  }
+});
+
+test('L2: a second clause about verification is not another edit', t => {
+  const reply = answer => session(t, [planner(1, '', write('app.py')), result(2, 'DONE', ''), planner(3, answer)]).stop();
+  assert.deepEqual(reply('app.py를 수정했습니다 test_app.py로 확인했습니다.'), {});
+  expectRule(reply('app.py를 수정했습니다 test_app.py를 고쳤습니다.'), 1, 'edit-not-observed');
+  expectRule(reply('수정했습니다: test_app.py'), 1, 'edit-not-observed');
+});
+
+test('L3: an adjacent command does not hide a wrong exit or lend its counts', t => {
+  const c = session(t, [planner(1, '', call('npm test'), call('node --test test/')), output(2, 'pass 7', 0), output(3, 'pass 2')]);
+  c.report(['- `npm test`: 종료 코드 5 (`node --test test/`)',
+    '`npm test`: 종료 코드 0 (pass 7); `node --test test/`: 종료 코드 1 (pass 2)',
+    '`npm test`: 종료 코드 0, `node --test test/`: 종료 코드 0',
+    '`npm test`: pass 2; `node --test test/`: pass 7',
+    'npm test: 종료 코드 0; node --test test/: 종료 코드 1'].join('\n'));
+  const reply = c.stop();
+  assert.equal(reply.decision, 'continue');
+  assert.deepEqual([...decisionDescription(reply, 'Stop').findings], [1, 3, 4].map(line => ({ line, rule: 'value' })));
+});
+
+test('L4: Korean place particles do not change item identity', t => {
+  const request = user(1, '1. 로그인에서 에러\n2. 결제에서 에러\n3. 검색에서 에러');
+  const reply = text => session(t, [request, ...jobs, planner(6, text)]).stop();
+  assert.deepEqual(reply('로그인, 결제, 검색 에러 모두 수정했습니다.'), {});
+  assert.deepEqual(reply('로그인에서는, 결제에도, 검색에서의 에러 모두 수정했습니다.'), {});
+  assert.match(reply('로그인, 검색 에러 모두 수정했습니다.').reason, /확인 안 된 항목 2/);
+});
+
+test('L5: duplicate metrics consume the scan allowance and a late tail cannot justify another count', t => {
+  const c = session(t, [planner(1, '', call('npm test')), output(2, 'pass 1\n'.repeat(2048) + 'pass 97')]);
+  c.report('`npm test`: pass 1\n`npm test`: pass 97');
+  expectRule(c.stop(), 2, 'value');
+});
+
+test('L5: an expired output scan cannot replace an earlier command result', () => {
+  const index = new Map();
+  recordOutput(index, 'npm test', output(2, 'fail 1'), 2, Infinity);
+  recordOutput(index, 'npm test', output(4, 'pass 2', 0), 4, 0);
+  assert.equal(commandNumbers(index)('`npm test`: exit code 0').mismatch, true);
 });
