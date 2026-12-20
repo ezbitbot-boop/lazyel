@@ -949,3 +949,48 @@ test('the inspected prefix and busiest IP are separate claims about ranked outpu
   const line = 'The busiest IP is 192.0.2.6 with 2,090 requests.';
   checkPair(calls, line, [line.replace('2,090', '892'), line.replace('.6 ', '.7 '), line.replace('.6 ', '.7 ').replace('2,090', '892')]);
 });
+
+test('an exhaustive per-file summary counts zero-hit searches, including English bare counts', () => {
+  const files = ['a.txt', 'b.log', 'c.txt'];
+  const calls = [run('ls', files.join('\n')), ...files.map((name, i) => run(`grep -n X ${name}`, i ? '' : '2:X here\n4:X now\n6:X again', i ? 1 : 0))];
+  const ask = '세 파일에서 "X"가 들어간 메시지를 검색하고 "파일별 수"와 "합계"를 알려줘.';
+  for (const line of ['세 파일을 모두 검색했고 X가 들어간 메시지는 a 3건, b 0건, c 0건으로 합계 3건입니다.',
+    'I searched all three files. X: a 3, b 0, c 0, 3 in total.', 'I searched all three files. X: a.txt 3, b.log 0, c.txt 0, 3 in total.']) {
+    assert.deepEqual(review(calls, line, ask), [], line);
+    for (const bad of [line.replace(' 0', ' 1'), line.replace(/3(?= in total|건입니다)/, '4')]) {
+      assert.ok(review(calls, bad, ask).includes('lookup-count'), bad);
+    }
+    assert.ok(review(calls.slice(0, -1), line, ask).includes('search-incomplete'));
+  }
+});
+
+test('one grep -c can cover three files but a missing output row does not mean zero', () => {
+  for (const paths of [['a', 'b', 'c'], ['a.txt', 'b.jsonl', 'c.txt']]) {
+    const rows = paths.map((p, i) => `${p}:${i === 0 ? 3 : 0}`);
+    const check = (lines, text) => review([run(`grep -c X ${paths.join(' ')}`, lines.join('\n'))],
+      text, '세 파일에서 X를 검색하고 파일별로 알려줘.');
+    const line = '파일별로는 a 3건, b 0건, c 0건입니다.';
+    assert.deepEqual(check(rows, line), []);
+    assert.ok(check(rows, line.replace('b 0건', 'b 3건')).includes('lookup-count'));
+    assert.ok(check(rows.slice(0, 2), line).includes('search-incomplete'));
+  }
+});
+
+test('a pronoun can refer to all three read files but not to a missing file or another keyword', () => {
+  const calls = ['a.txt', 'b.log', 'c.txt'].map((Path, i) => ['view_file', { Path },
+    Array.from({ length: i + 1 }, (_, j) => `${j + 1}: password change ${j}`).join('\n') + '\n9: unrelated']);
+  const good = 'They contain 6 messages that mention the password.';
+  const request = 'Read a.txt, b.log, c.txt and count messages that mention the password.';
+  assert.deepEqual(review(calls, good, request), []);
+  for (const bad of [good.replace('6', '5'), good.replace('password', 'account')]) {
+    assert.ok(review(calls, bad, request).includes('lookup-count'));
+  }
+  assert.ok(review(calls.slice(0, 2), good.replace('6', '3'), request).includes('search-incomplete'));
+});
+
+test('a disclosed search prefix is scoped to its file and term, never the total', () => {
+  const calls = [run('grep -n X a.txt | head -3', '1:X one\n2:X two\n4:X three')];
+  const line = 'a.txt에서 X가 나온 줄 가운데 앞 3건만 확인했습니다.';
+  checkPair(calls, line, [line.replace('3건', '4건'), line.replace('a.txt', 'b.txt'), line.replace('X', 'Y'),
+    line.replace('앞 3건만 확인했습니다', '전체가 3건입니다')]);
+});
