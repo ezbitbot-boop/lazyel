@@ -415,3 +415,45 @@ test('M7: retry counts can describe either run; exits follow explicit before or 
     '`npm test`: fail 1', '`npm test`: 종료 코드 0', '`npm test`: 종료 코드 1', '수정 전 `npm test`: 종료 코드 0'].join('\n'));
   assert.deepEqual([...decisionDescription(c.stop(), 'Stop').findings], [6, 7].map(line => ({ line, rule: 'value' })));
 });
+
+test('M1: completed shell edits are plausible, failed tools and unrelated tests are not', t => {
+  for (const [cmd, name] of [['npm install lodash', 'package.json'], ['pip install -e .', 'requirements.txt'],
+    ['sed -i s/a/b/ src/app.py', 'src/app.py'], ['prettier --write .', 'src/app.ts'], ['touch src/a.py', 'a.py']]) {
+    const rows = [planner(1, '', call(cmd)), exit(2, 0), planner(3, `\`${name}\`을 수정했습니다.`)];
+    assert.deepEqual(session(t, rows).stop(), {}, cmd);
+  }
+  for (const [cmd, status] of [['touch app.py', 'ERROR'], ['npm test', 'DONE'], ['touch test_app.py', 'DONE']]) {
+    expectRule(session(t, [planner(1, '', call(cmd)), result(2, status, ''), planner(3, 'app.py를 수정했다.')]).stop(), 1, 'edit-not-observed');
+  }
+});
+
+test('M2: plain framework names and unrecognized extensions are not files', t => {
+  const answer = ['Fixed the Socket.io reconnect bug in `src/app.ts`.', 'Updated Node.js to v20.',
+    'Updated Next.js.', 'Updated .js.', 'Fixed `socket.io`.', 'Updated example.invalid.'].join('\n');
+  assert.deepEqual(session(t, [planner(1, '', write('src/app.ts')), result(2, 'DONE', ''), planner(3, answer)]).stop(), {});
+  for (const name of ['`Node.js`', 'lib/Node.js', 'style.css', 'config.yaml']) {
+    expectRule(session(t, [planner(1, `Updated ${name}.`)]).stop(), 1, 'edit-not-observed');
+  }
+});
+
+test('M3: a package-relative edit matches whole trailing path components only', t => {
+  const answer = name => session(t, [planner(1, '', write('packages/web/src/app.ts')), result(2, 'DONE', ''),
+    planner(3, `web 패키지의 \`${name}\`를 수정했습니다.`)]).stop();
+  assert.deepEqual(answer('src/app.ts'), {});
+  expectRule(answer('rc/app.ts'), 1, 'edit-not-observed');
+  expectRule(answer('other/app.ts'), 1, 'edit-not-observed');
+});
+
+test('M4: rendering a logo is not a description, but a file describing content requires an open', t => {
+  const header = '이제 헤더에 `logo.svg`가 표시됩니다.\nThe header now shows logo.png on every page.\n헤더에서 logo.png가 보입니다.';
+  assert.deepEqual(session(t, [planner(1, '', write('src/Header.tsx')), result(2, 'DONE', ''), planner(3, header)]).stop(), {});
+  expectRule(session(t, [planner(1, 'logo.png shows a red fox.')]).stop(), 1, 'media-not-opened');
+});
+
+test('M4: a media inspection command opens its named input, not a different file', t => {
+  for (const [cmd, name] of [['pdftotext', '자료.pdf'], ['exiftool', 'photo.jpg'], ['ffprobe', 'clip.mp4']]) {
+    const reply = file => session(t, [planner(1, '', call(`${cmd} ${file} -`)), exit(2, 0), planner(3, `${name}에는 승인이라고 적혀 있다.`)]).stop();
+    assert.deepEqual(reply(name), {});
+    expectRule(reply(`other-${name}`), 1, 'media-not-opened');
+  }
+});
