@@ -202,15 +202,15 @@ test('command outputs respect report write time and latest retry, including repo
   expectRule(c.stop(), 1, 'value');
   const d = session(t, [...priceRuns.slice(0, 3), planner(4, '', call(price)), output(5, 'pass 8', 0)]);
   d.source('가격은 9200원이다.');
-  d.report('`node --test test/price.test.mjs`: 종료 코드 0, 출력 pass 8\n`node --test test/price.test.mjs`: 출력 pass 2');
+  d.report('`node --test test/price.test.mjs`: 종료 코드 0, 출력 pass 8\n`node --test test/price.test.mjs`: 출력 pass 7');
   expectRule(d.stop(), 2, 'value');
 });
 
 test('literal command numbers do not back a different unit, and a completed background exit is not contradicted', t => {
   const c = session(t, [planner(1, '', call('npm test')), output(2, 'processed 47 records')]);
   c.source('가격은 9200원이다.');
-  c.report('`npm test`: 출력 47\n`npm test`: 매출 47원');
-  expectRule(c.stop(), 2, 'value-or-unit');
+  c.report('`npm test`: 매출 47원');
+  expectRule(c.stop(), 1, 'value-or-unit');
   const d = session(t, [planner(1, '', call('npm test')), running(2, 'task-1'), background(3, 'task-1', 0)]);
   d.report('`npm test`: 종료 코드 0');
   assert.deepEqual(d.stop(), {});
@@ -389,4 +389,29 @@ test('a link in the transcript path is not followed', { skip: process.platform =
     symlinkSync(`${path}-target`, path);
     assert.deepEqual(c.stop(), {});
   }
+});
+
+test('H1: only matching labels support counts, never stack frames or unlabeled output', t => {
+  const c = session(t, [planner(1, '', call('npm test')), output(2, 'tests 3 / pass 2 / fail 1\nat test/price.test.mjs:47:12')]);
+  c.source('가격은 9200원이다.');
+  c.report(['- `npm test`: 종료 코드 1, 통과 1, 실패 2', '`npm test`: 종료 코드 1, 실패 47',
+    '`npm test`: 종료 코드 1, 2 통과, 1 실패', '`npm test`: 통과 2, 실패 1', '`npm test`: 주문 47'].join('\n'));
+  const reply = c.stop();
+  assert.equal(reply.decision, 'continue');
+  assert.deepEqual([...decisionDescription(reply, 'Stop').findings], [1, 2, 5].map(line => ({ line, rule: 'value' })));
+});
+
+test('M8: pytest and Jest counts support either order and keep failed separate from total', t => {
+  const c = session(t, [planner(1, '', call('pytest -q'), call('npx jest')),
+    output(2, '2 passed, 1 failed in 0.12s'), output(3, 'Tests: 1 failed, 2 passed, 3 total')]);
+  c.report('- `pytest -q`: 종료 코드 1 (pass 2, fail 1)\n`npx jest`: tests 3, pass 2, fail 1\n`npx jest`: tests 1\n`npx jest`: 1 failed, 2 passed, 3 total');
+  expectRule(c.stop(), 3, 'value');
+});
+
+test('M7: retry counts can describe either run; exits follow explicit before or latest', t => {
+  const c = session(t, [planner(1, '', call('npm test')), output(2, 'fail 1'), planner(3, '', write('app.js')),
+    result(4, 'DONE', ''), planner(5, '', call('npm test')), output(6, 'fail 0', 0)]);
+  c.report(['- 수정 전 `npm test`: 종료 코드 1 (fail 1)', '처음 `npm test`: 종료 코드 1', 'before `npm test`: exit code 1',
+    '`npm test`: fail 1', '`npm test`: 종료 코드 0', '`npm test`: 종료 코드 1', '수정 전 `npm test`: 종료 코드 0'].join('\n'));
+  assert.deepEqual([...decisionDescription(c.stop(), 'Stop').findings], [6, 7].map(line => ({ line, rule: 'value' })));
 });
