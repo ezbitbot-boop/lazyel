@@ -123,14 +123,14 @@ test('lazyel evidence lines gives each report line its verdict, also when Stop s
   assert.deepEqual(report.lines.filter((entry) => entry.reason).map(({ line, excerpt, reason }) => `${line}:${excerpt}:${reason}`),
     ['3:2번 이체는 210,000원이다:원본과 다름(막음)', '4:합계는 261,000원이다:출처가 가공 출력', '5:수수료는 모두 3,500원이었다.:원문과 직접 대조 못 함']);
   const text = await run();
-  assert.match(text.out, /report\.md \(6줄\): 막기 1 · 판정불가 1 · 참고 1 · 근거 미표시 0 · 표지 확인 1\n {2}L3 2번 이체는 210,000원이다 — 원본과 다름\(막음\) · 출력에 없음: 210,000 \(fact-mismatch\)\n {2}L4 합계는 261,000원이다 — 출처가 가공 출력 \(evidence-processed\)\n {2}L5 수수료는 모두 3,500원이었다\. — 원문과 직접 대조 못 함 · 출력에 없음: 3,500 \(value-or-unit\)\n/);
+  assert.match(text.out, /report\.md \(6줄\): 막기 1 · 판정불가 1 · 참고 1 · 근거 미표시 0 · 표지 확인 1\n {2}L3 2번 이체는 210,000원이다 — 원본과 다름\(막음\) · 출력에 없음: 210,000 \(fact-mismatch\)\n {2}L4 합계는 261,000원이다 — 출처가 가공 출력 · 출력에 없음: 261,000 \(evidence-processed\)\n {2}L5 수수료는 모두 3,500원이었다\. — 원문과 직접 대조 못 함 · 출력에 없음: 3,500 \(value-or-unit\)\n/);
   // With the Stop check off nothing is said at Stop, and the lines are still there to read.
   writeFileSync(join(c.box.home, 'config.json'), JSON.stringify({ claims: { stop: 'off' } }));
   assert.deepEqual(c.stop(), {});
   assert.equal((await run('report.md', '--json')).out, json.out);
 });
 
-test('the /lz receipt ends with what a person has to judge: sent back first, then values no output shows', async (t) => {
+test('the /lz receipt lists what a person has to judge: sent back first, three lines a reason, machine-backed lines only counted', async (t) => {
   const closed = async (config) => {
     const box = sandbox(t);
     if (config) writeFileSync(join(box.home, 'config.json'), JSON.stringify(config));
@@ -138,6 +138,7 @@ test('the /lz receipt ends with what a person has to judge: sent back first, the
     openRun(ctx, { task: '이체 보고서를 써 줘' });
     writeBrief(ctx, { goal: '보고서', done: [{ cmd: 'node --test', expect: 0 }], scope: 'report.md' });
     const report = ['# 결과', '- 2번 이체는 120,000원이다 [fact src=E1 key=id:2 field=amount value=120000]', '- 3번 이체는 45,000원이다.',
+      '- 2번과 3번 이체를 더하면 165,000원이다 (120,000 + 45,000).',
       ...Array.from({ length: 14 }, (_, i) => `- **수수료 ${i + 1}**는 ${3501 + i}원이었다.`),
       '- 2번 이체는 210,000원이다 [fact src=E1 key=id:2 field=amount value=210000]', ''].join('\n');
     const c = session(t, [{ read: 'transfers.csv', out: TRANSFERS }, { write: 'report.md', content: report }], { box });
@@ -148,13 +149,33 @@ test('the /lz receipt ends with what a person has to judge: sent back first, the
   };
   const { out, report, box } = await closed();
   assert.match(out, /^결과: 판정불가$/m);
-  // Line 3's figure is in transfers.csv, so the fees no output shows come before it.
-  const fees = Array.from({ length: 14 }, (_, i) => `- L${i + 4} 수수료 ${i + 1}는 ${3501 + i}원이었다. — 원문과 직접 대조 못 함 · 출력에 없음: ${i >= 3 ? `${i + 1}, ` : ''}${3501 + i}\n`).join('');
-  assert.ok(out.endsWith(`\n\n근거 확인 — 기계 확인 1줄 · 판단 필요 15줄 · 막음 1줄\n- L18 2번 이체는 210,000원이다 — 원본과 다름(막음) · 출력에 없음: 210,000\n${fees}- …외 1줄\n(사람이 판단할 목록이다. 보고서는 고치지 않는다. 전체: lazyel evidence lines)\n`), out);
-  assert.doesNotMatch(out, /L2 /, 'a proven line is only counted');
+  // Line 3 stands in a row of transfers.csv and line 4 adds lines 2 and 3: a machine backs both.
+  const fees = [1, 2, 3].map((n) => `- L${n + 4} 수수료 ${n}는 ${3500 + n}원이었다. — 원문과 직접 대조 못 함 · 출력에 없음: ${3500 + n}\n`).join('');
+  assert.ok(out.endsWith(`\n\n근거 확인 — 기계 확인 3줄 · 판단 필요 14줄 · 막음 1줄\n- L19 2번 이체는 210,000원이다 — 원본과 다름(막음) · 출력에 없음: 210,000\n${fees}- 같은 이유 11줄 더: L8, L9, L10, L11, L12, L13, L14, L15 …\n(사람이 판단할 목록이다. 보고서는 고치지 않는다. 전체: lazyel evidence lines)\n`), out);
+  assert.doesNotMatch(out, /- L[234] /, 'machine-backed lines are only counted');
   assert.equal(readFileSync(join(box.workspace, 'report.md'), 'utf8'), report, 'the report itself is left alone');
   // With the Stop check off the receipt is as before.
   assert.doesNotMatch((await closed({ claims: { stop: 'off' } })).out, /근거 확인/);
+});
+
+test('the judge list takes off a line whose values stand in one output row, and keeps one that borrows from another row', async (t) => {
+  const chat = ['--------------- 2032년 10월 21일 목요일 ---------------',
+    '[유리솔] [오전 12:09] [LUM-Q7] 최종신고 LK-730 / 반환 신고액 3,275,000원.',
+    '[먹빛단추] [오후 3:47] [LUM-Q7] 최종신고 LK-773 / 반환 신고액 306만 원.', ''].join('\n');
+  const c = session(t, [{ read: 'Pier.txt', out: chat },
+    { line: 'rg -n "최종신고" Pier.txt', out: chat.split('\n').slice(1, 3).map((line, i) => `Pier.txt:${i + 2}:${line}`).join('\n') },
+    { write: 'report.md', content: [
+      '| 줄 | 시각 | 접수표 | 신고액 |', '|---|---|---|---|',
+      '| 2 | 2032-10-21 00:09 | LK-730 | 3,275,000 |',
+      '| 3 | 2032-10-21 15:47 | LK-773 | 3,275,000 |',
+      '- 두 건 합계: 6,335,000원 (3,275,000 + 3,060,000)', ''].join('\n') }], { ask: 'Pier.txt의 최종신고를 정리해 줘' });
+  let out = '';
+  await main(['evidence', 'lines', '--summary'], { cwd: c.box.workspace, env: c.env, stdout: { write: (s) => { out += s; } } });
+  // Line 3: the 24-hour time, the line number from `rg -n` and the amount stand in one row (오전
+  // 12:09). Line 5 is worked out from 3,275,000 and 306만. Line 4 took line 3's amount.
+  assert.equal(out, ['근거 확인 — 기계 확인 2줄 · 판단 필요 1줄 · 막음 0줄',
+    '- L4 3 · 2032-10-21 15:47 · LK-773 · 3,275,00… — 원문과 직접 대조 못 함',
+    '(사람이 판단할 목록이다. 보고서는 고치지 않는다. 전체: lazyel evidence lines)', ''].join('\n'));
 });
 
 test('lazyel evidence lines --summary, without --conversation, gives the conversation running it a list to paste', async (t) => {
