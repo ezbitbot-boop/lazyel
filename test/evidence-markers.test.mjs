@@ -232,7 +232,8 @@ test('a line without a marker is not blocked, even under the query it quotes', (
   // The statement is quoted inside its command, and only the first of the two is quoted.
   const quoted = ['```sql', 'sqlite3 -readonly -header -column source/case.db "', 'SELECT COUNT(*) AS total_rows, MAX(id) AS max_id FROM telemetry;', '"', '```'];
   const report = (lines) => ['## 자료', '', ...lines, '', ...quoted].join('\n');
-  passes(store, report(['- 총 행 수: **31,628행** (`id` 1 ~ 31,628)', '- 설비(`unit`) 수: 3종 (`기록Q`, `냉각F`, `등불U`)']));
+  // Its values stand in the results; nothing says which cell is meant, so the line is unmarked.
+  assert.deepEqual(rules(store, report(['- 총 행 수: **31,628행** (`id` 1 ~ 31,628)', '- 설비(`unit`) 수: 3종 (`기록Q`, `냉각F`, `등불U`)'])), ['note:unmarked-value@3', 'note:unmarked-value@4']);
   assert.deepEqual(rules(store, report(['- 총 행 수: **31,682행**'])), ['note:result-mismatch@3']);
 });
 
