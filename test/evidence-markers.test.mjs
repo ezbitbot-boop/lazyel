@@ -225,6 +225,26 @@ test('plain text a command printed is read a line a row, under the field `line`'
   blocks(store, '- 정의에 won 열은 없다 [fact op=absence src=E1 where="line~won"]', 'fact-mismatch');
 });
 
+test('a line without a marker is not blocked, even under the query it quotes', () => {
+  const out = ['total_rows  max_id', '----------  ------', '     31628   31628', 'unit   cnt ', '-----  ----', '기록Q  5350', '냉각F  5292', '등불U  5274'].join('\n');
+  const line = 'sqlite3 -readonly -header -column source/case.db "\nSELECT COUNT(*) AS total_rows, MAX(id) AS max_id FROM telemetry;\nSELECT unit, COUNT(*) AS cnt FROM telemetry GROUP BY unit ORDER BY cnt DESC;\n"';
+  const store = conversation([run(line, out)], 'source/case.db');
+  // The statement is quoted inside its command, and only the first of the two is quoted.
+  const quoted = ['```sql', 'sqlite3 -readonly -header -column source/case.db "', 'SELECT COUNT(*) AS total_rows, MAX(id) AS max_id FROM telemetry;', '"', '```'];
+  const report = (lines) => ['## 자료', '', ...lines, '', ...quoted].join('\n');
+  passes(store, report(['- 총 행 수: **31,628행** (`id` 1 ~ 31,628)', '- 설비(`unit`) 수: 3종 (`기록Q`, `냉각F`, `등불U`)']));
+  assert.deepEqual(rules(store, report(['- 총 행 수: **31,682행**'])), ['note:result-mismatch@3']);
+});
+
+test('where the host cut the middle of an output, the result that holds the cut is short', () => {
+  const out = ['The tool\'s output was truncated due to being too long. You can find the full output in a file.', '', 'Here is a preview with the middle of the output truncated:', 'Command exited with code 0.', '', 'Command output:',
+    'total_rows', '----------', '     31628', 'ts_tail  cnt', '-------  ---', ':00:00     9', ':00:01     9', ':00', '<truncated 70004 of 79892 bytes from the middle of the output>', ':58     8', ':59:59     8', 'unit   cnt ', '-----  ----', '기록Q  5350', '냉각F  5292'].join('\n');
+  const line = 'sqlite3 -readonly -header -column source/case.db "SELECT COUNT(*) AS total_rows FROM telemetry; SELECT SUBSTR(ts, -6) AS ts_tail, COUNT(*) AS cnt FROM telemetry GROUP BY ts_tail; SELECT unit, COUNT(*) AS cnt FROM telemetry GROUP BY unit;"';
+  const store = conversation([run(line, out)], 'source/case.db');
+  passes(store, ['- 총 행 수는 31,628행이다 [fact src=E1.1 row=1 field=total_rows value=31628]', '- 설비는 2종이다 [fact op=count src=E1.3 value=2]'].join('\n'));
+  blocks(store, '- 끝자리 조합은 5개다 [fact op=count src=E1.2 value=5]', 'fact-scope');
+});
+
 test('a column name or an identifier in backticks names a thing; it is not a value of the line', () => {
   const store = conversation([run('sqlite3 -header case.db "SELECT COUNT(*) AS null_operator FROM orders WHERE operator IS NULL"', 'null_operator\n0\n')], 'case.db');
   passes(store, '- `operator` 열 NULL 건수: 0건 [fact src=E1 row=1 field=null_operator value=0]');
