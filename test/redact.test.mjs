@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { handle } from '../lib/hooks.mjs';
 import { redactSecrets } from '../lib/guards/redact.mjs';
 import { checkRun, openRun, recordStep, reportRun, writeBrief } from '../lib/run.mjs';
 import { context, fakeExec, sandbox } from '../fixtures/kit.mjs';
@@ -34,4 +35,38 @@ test('check logs, step records and the report never hold the token, and the repo
   ].join('\n');
   for (const secret of [GH, 's3cr3tvalue', 'hunter22']) assert.equal(written.includes(secret), false, secret);
   assert.match(report.text, /\n비밀값 가림: 3개 \(확인 로그·실행 기록·보고\)\n확인하지 못한 것/);
+});
+
+// Made up at run time for the same reason as above.
+const VALUE = `Zx9${'kQ2mP7vR4tY8wB1n'}`;
+
+test('a secret is masked under a JSON key, a prefixed variable, a Korean key, a flag and in a URL', () => {
+  for (const line of [`{"password": "${VALUE}"}`, `{\\"api_key\\": \\"${VALUE}\\"}`, `OPENAI_API_KEY=${VALUE}`, `AWS_SECRET_ACCESS_KEY=${VALUE}/${VALUE}`, `"accessToken":"${VALUE}"`,
+    `비밀번호: ${VALUE}`, `mysql --password ${VALUE}`, `redis://:${VALUE}@host:6379`, `postgres://user:p@${VALUE}@host/db`, `https://${VALUE}@github.com/a/b`,
+    `authorization: bearer ${VALUE}`, `sk_${'live'}_${VALUE}`, `-----BEGIN RSA PRIVATE ${'KEY'}-----\n${VALUE}`]) {
+    const { text, count } = redactSecrets(line);
+    assert.equal(count, 1, line);
+    assert.equal(text.includes(VALUE), false, text);
+  }
+});
+
+test('a type, a call, a variable, a placeholder and an amount are not secrets', () => {
+  for (const line of ['password: string;', 'function f(token: string, secret: Buffer)', 'const token = getToken();', 'apiKey: process.env.API_KEY', 'password = os.environ["PW"]', "apiKey: 'PAYMENT_API_KEY'",
+    'password=$DB_PASSWORD', 'token: <token>', 'api_key: YOUR_API_KEY', 'token: null', 'max_token: 4096', 'token === expected', 'password: 필수 입력', '비밀번호: 8자 이상', 'cli --token TOKEN']) {
+    assert.deepEqual(redactSecrets(line), { text: line, count: 0 }, line);
+  }
+});
+
+test('writing a type named password asks nobody; writing a key into a source file does', (t) => {
+  const box = sandbox(t);
+  const write = (text) => handle('PreToolUse', { cwd: box.workspace, conversationId: 'c-1',
+    toolCall: { name: 'write_file', args: { TargetFile: join(box.workspace, 'src/login.ts'), CodeContent: text } } }, { LAZYEL_HOME: box.home }).decision;
+  assert.equal(write('export interface Login {\n  user: string;\n  password: string;\n}\n'), 'allow');
+  assert.equal(write(`export const settings = { "api_key": "${VALUE}" };\n`), 'ask');
+});
+
+test('masking a long line of separators ends in linear time', () => {
+  const started = Date.now();
+  for (const text of ['--a-'.repeat(50_000), 'aB3-_'.repeat(40_000)]) assert.equal(redactSecrets(text).count, 0);
+  assert.ok(Date.now() - started < 3000);
 });

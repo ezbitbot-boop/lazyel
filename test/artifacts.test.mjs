@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { failedArtifacts, unbackedEdits } from '../lib/guards/artifacts.mjs';
+import { checkExists } from '../lib/guards/exists.mjs';
 import { checkRun, openRun, reportRun, writeBrief } from '../lib/run.mjs';
 import { context, fakeExec, sandbox } from '../fixtures/kit.mjs';
 
@@ -83,4 +85,18 @@ test('a changed report must not cite an old log as evidence for this run', t => 
   utimesSync(fresh, now, now);
   checkRun(ctx);
   assert.equal(reportRun(ctx).report.outcome.verdict, 'verified');
+});
+
+test('a file named as not made, planned, absent or by its line is no failed artifact or edit', (t) => {
+  const { workspace } = sandbox(t);
+  mkdirSync(join(workspace, 'src'));
+  writeFileSync(join(workspace, 'src/app.mjs'), 'export const a = 1;\n');
+  const faults = (text, touched = ['src/app.mjs']) => {
+    const hits = checkExists(text, { workspace, pathEnv: '' });
+    return [...failedArtifacts(text, hits, { workspace, openedAt: '2020-01-01T00:00:00Z' }).map((item) => item.span), ...unbackedEdits(text, hits, new Set(touched))];
+  };
+  for (const text of ['`docs/x.md`는 만들지 않았다', '`docs/x.md`를 만들 예정이다', '`docs/x.md`는 아직 생성하지 못했다', '`config.json`이 없어 `src/app.mjs`를 만들었다',
+    '`src/app.mjs:12`를 고쳤다', '`src/`를 수정했다', '`src/*.mjs`를 고쳤다']) assert.deepEqual(faults(text), [], text);
+  for (const text of ['`docs/x.md`를 만들었다', '`docs/x.md` 작성 완료', 'Created `docs/x.md`.', '`docs/x.md`에 결과를 저장하고 확인했다']) assert.deepEqual(faults(text), ['docs/x.md'], text);
+  assert.deepEqual(faults('`src/app.mjs:12`를 고쳤다', []), ['src/app.mjs:12']);
 });

@@ -107,3 +107,16 @@ test('the CLI takes files, or what changed since a git ref', (t) => {
   assert.deepEqual(changed.changed, ['pkg/core.py', 'test/new.test.mjs']);
   assert.deepEqual(changed.tests.map((item) => item.test), ['test/new.test.mjs', 'tests/test_api.py', 'tests/test_cli.py']);
 });
+
+test('a Python import over several lines, a template or query specifier and a __tests__ folder are followed', (t) => {
+  const box = workspace(t);
+  const put = (file, text) => {
+    mkdirSync(join(box.workspace, file, '..'), { recursive: true });
+    writeFileSync(join(box.workspace, file), text);
+  };
+  put('tests/test_wide.py', 'from pkg import (\n    core,  # base\n    cli,\n)\n');
+  put('test/fresh.test.mjs', "await import(`../src/alone.mjs`);\nawait import('../src/alone.mjs?fresh=1');\n");
+  put('src/__tests__/alone.mjs', "import '../alone.mjs';\n");
+  assert.ok(tests(box, ['pkg/core.py']).includes('tests/test_wide.py'));
+  assert.deepEqual(tests(box, ['src/alone.mjs']), ['src/__tests__/alone.mjs', 'test/fresh.test.mjs']);
+});

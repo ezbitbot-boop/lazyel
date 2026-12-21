@@ -110,3 +110,9 @@ test('absence of a named field is contradicted by a non-empty observed EXIF valu
   assert.deepEqual(inspect([line], absent), []);
   assert.deepEqual(inspect(['Software 항목이 있는지 확인하지 못했습니다.'], observed), []);
 });
+
+test('a size in larger units is compared at the digits it is written with', () => {
+  const evidence = { commands: [cmd('stat -c %s a.bin', '1234567')] };
+  for (const size of ['1.2 MB', '1.18 MiB', '1,235 KB', '1,206 KB', '1,234,567바이트']) assert.deepEqual(inspect([`a.bin 크기는 ${size}`], evidence), [], size);
+  for (const size of ['1.3 MB', '12 MB', '1,234,568바이트']) assert.deepEqual(inspect([`a.bin 크기는 ${size}`], evidence), [finding(1, 'file-size')], size);
+});

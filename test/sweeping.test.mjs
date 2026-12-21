@@ -32,3 +32,7 @@ test('the report marks unbacked sweeping claims beside the other machine checks'
   const { report } = reportRun(ctx, { did: ['모든 호출부를 고쳤다', '남은 오류 없음'] });
   assert.match(report.text, /기계 확인: 존재 0개 중 0개 없음, 슬롭 0건, 근거 없는 범위·부재 주장 2건\n- 근거 없는 범위 주장: 모든 호출부를 고쳤다\n- 근거 없는 부재 주장: 남은 오류 없음\n/);
 });
+
+test('전부터, 전체적인 and a condition claim neither scope nor absence', () => {
+  assert.deepEqual(sweepingClaims('전부터 있던 버그를 고쳤다\n전체적인 구조를 적었다\n오류가 없다면 저장한다'), []);
+});

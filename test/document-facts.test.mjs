@@ -80,3 +80,10 @@ test('disagreement and an exhausted shared deadline provide no evidence either w
   const opts = { lines: ['단가: 40원', '단가: 50원'], sources: [{ name: 'a', text: '단가 40원' }], deadline: 0 };
   assert.deepEqual(documentFindings(opts), { findings: [], supported: new Set() });
 });
+
+test('a recommendation is no claim of the present state, and a difference is not the value of a cell', () => {
+  check('감사 로그는 비활성화 상태다.', ['감사 로그를 활성화하도록 권고한다.', '감사 로그는 활성화 상태다.'], [2], []);
+  check(`| 지점 | 접수 |
+| --- | --- |
+| 서울 | 30건 |`, ['서울 접수는 지난달보다 5건 늘었다.', '서울 접수는 31건으로 늘었다.'], [2], []);
+});
