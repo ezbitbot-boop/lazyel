@@ -71,3 +71,9 @@ test('a byte order mark at the head of a CSV is not part of its first column', (
     assert.deepEqual(verdicts(read('/case/m.csv'), `Showing lines 1-2 of 2\n${bom}"id","amount"\r\n1,33\r\n`, [marker]), ['verified']);
   }
 });
+
+test('a key that fits several rows is that value where all of them hold it, undecided where some do', () => {
+  const amount = (id, value) => `- 금액 ${value}원 [fact src=E1 key=id:${id} field=amount value=${value}]`;
+  assert.deepEqual(verdicts(read('/case/m.csv'), 'id,amount\n3,300\n3,300\n4,400\n4,500\n', [amount(3, 300), amount(4, 400), amount(4, 500), amount(4, 600), amount(3, 301)]),
+    ['verified', 'note:fact-ambiguous-row', 'note:fact-ambiguous-row', 'block:fact-mismatch', 'block:fact-mismatch']);
+});
