@@ -67,7 +67,7 @@ test('suggested prompts all start with /lz', () => {
 
 test('explicit research and legacy entry points reuse /lz and remain user-invoked', () => {
   const skills = readSkills(ROOT);
-  assert.deepEqual(skills.map((skill) => skill.dir).sort(), ['lz', 'lz-bench', 'lz-research', 'ulw']);
+  assert.deepEqual(skills.map((skill) => skill.dir).sort(), ['lz', 'lz-bench', 'lz-evidence', 'lz-research', 'ulw']);
   for (const skill of skills) {
     assert.equal(skill.fields.name, skill.dir);
     assert.equal(skill.fields['disable-model-invocation'], 'true');

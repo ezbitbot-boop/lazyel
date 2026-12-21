@@ -135,9 +135,9 @@ test('Stop keeps a claim finding but not the file name or report text', async t 
   const CodeContent = 'private content: all tests pass.\n';
   assert.equal(hook('reports', { name: 'write_to_file', args: { TargetFile, CodeContent } }).decision, 'allow');
   writeFileSync(TargetFile, CodeContent);
-  assert.match(hook('reports').reason, /private-review\.md/);
+  assert.deepEqual(hook('reports'), {});
   const data = await asks();
-  assert.equal(data.recent[0].guard, 'claimStop');
+  assert.deepEqual([data.recent[0].decision, data.recent[0].guard], ['note', 'claimNote']);
   assert.deepEqual(data.recent[0].findings, [{ line: 1, rule: 'run-claim' }]);
   assert.doesNotMatch(readFileSync(join(dir, `${sessionDigest('reports')}.jsonl`), 'utf8'), /private|all tests pass/);
 });
@@ -156,8 +156,9 @@ test('claims.stop off records the skip without consuming a Stop; block restores 
   assert.equal((await asks()).total, 0);
   assert.match((await cli('doctor')).text, /claims\.stop\s+off/);
   setMode('block');
-  assert.equal(hook('reports').decision, 'continue');
-  assert.equal((await asks()).recent[0].guard, 'claimStop');
+  // The sentence rules only note now (docs/claim-checks.md): the check runs again and keeps its note.
+  assert.deepEqual(hook('reports'), {});
+  assert.deepEqual([(await asks()).recent[0].guard, (await asks()).recent[0].findings], ['claimNote', [{ line: 1, rule: 'run-claim' }]]);
   assert.match((await cli('doctor')).text, /claims\.stop\s+block/);
 });
 
@@ -187,8 +188,10 @@ test('H-nat-med: a preview paraphrase with a backticked line citation is not a f
   };
   const answer = stop('preview', preview);
   assert.deepEqual(answer, {}, JSON.stringify((await asks()).rules));
-  assert.equal(stop('invented', preview.replace('--preview', '--preview-all')).decision, 'continue');
-  assert.deepEqual((await asks()).recent[0].findings, [{ line: 26, rule: 'code-not-in-source' }]);
+  // An option the source does not have is noted for the human; the Stop itself asks for nothing.
+  assert.deepEqual(stop('invented', preview.replace('--preview', '--preview-all')), {});
+  const [noted] = (await asks()).recent;
+  assert.deepEqual([noted.decision, noted.guard, noted.findings], ['note', 'claimNote', [{ line: 26, rule: 'code-not-in-source' }]]);
 });
 
 test('asks aggregates claim rule IDs across Stops without storing paths or quotation content', async t => {
@@ -201,9 +204,7 @@ test('asks aggregates claim rule IDs across Stops without storing paths or quota
     assert.equal(hook(id, { name: 'view_file', args: { AbsolutePath } }).decision, 'allow');
     assert.equal(hook(id, { name: 'write_to_file', args: { TargetFile, CodeContent } }).decision, 'allow');
     writeFileSync(TargetFile, CodeContent);
-    const stop = hook(id);
-    assert.match(stop.reason, /26행 원문에 없는 인용/);
-    assert.deepEqual(Object.keys(stop).sort(), ['decision', 'reason']);
+    assert.deepEqual(hook(id), {});
   }
   const data = await asks('--limit', '1');
   assert.deepEqual(data.rules, { 'quote-not-in-source': 2, 'name-not-in-source': 2 });
