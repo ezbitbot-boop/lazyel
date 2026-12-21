@@ -25,3 +25,5 @@ Rules that matter:
 - What you could not check: write `확인하지 못했다`. Speak Korean.
 
 Other operations (`sum`, `min`, `max`, `first`, `rank`, `group`, `join`, `ratio`, `diff`, tables): `docs/evidence-markers.md`.
+
+Last step, after the report file is written: run `lazyel evidence lines --summary` from the workspace root and paste its output unchanged as the last lines of your final answer. It is the list a person checks by hand (`근거 확인 — …`); do not rewrite the report because of it.
