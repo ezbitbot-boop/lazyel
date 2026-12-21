@@ -16,11 +16,12 @@ const ID = 'ca98b432-642b-4fc3-a07b-04d594764e2a';
 const TRANSFERS = 'id,from_acct,to_acct,amount\n1,A-2210,B-7001,96000\n2,A-2210,B-7002,120000\n3,C-3300,B-7001,45000\n';
 
 // A conversation as the host records it: the request, each call and its result, the answer.
-function session(t, steps, { ask = 'transfers.csv를 조사해 보고서를 써 줘', box = sandbox(t) } = {}) {
+// `app`: the host's app data folder (Antigravity CLI by default, `antigravity` for the App).
+function session(t, steps, { ask = 'transfers.csv를 조사해 보고서를 써 줘', box = sandbox(t), id = ID, app = 'antigravity-cli' } = {}) {
   const env = { HOME: box.dir, USERPROFILE: box.dir, LAZYEL_HOME: box.home };
   const rows = [{ step_index: 1, type: 'USER_INPUT', content: ask }];
   let step = 2;
-  const input = (extra) => ({ cwd: box.workspace, workspacePaths: [box.workspace], conversationId: ID, modelName: NEON, ...extra });
+  const input = (extra) => ({ cwd: box.workspace, workspacePaths: [box.workspace], conversationId: id, modelName: NEON, ...extra });
   for (const s of steps) {
     const toolCall = s.line !== undefined ? { name: 'run_command', args: { CommandLine: s.line, Cwd: box.workspace } }
       : s.write !== undefined ? { name: 'write_to_file', args: { TargetFile: join(box.workspace, s.write), CodeContent: s.content } }
@@ -34,10 +35,10 @@ function session(t, steps, { ask = 'transfers.csv를 조사해 보고서를 써 
     step += 2;
   }
   rows.push({ step_index: step, type: 'PLANNER_RESPONSE', content: '보고서를 report.md에 썼습니다.' });
-  const dir = join(box.dir, '.gemini', 'antigravity-cli', 'brain', ID, '.system_generated', 'logs');
+  const dir = join(box.dir, '.gemini', app, 'brain', id, '.system_generated', 'logs');
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, 'transcript.jsonl'), `${rows.map((row) => JSON.stringify(row)).join('\n')}\n`);
-  return { box, env, stop: () => handle('Stop', input({ terminationReason: 'NO_TOOL_CALL' }), env) };
+  return { box, env, input, stop: () => handle('Stop', input({ terminationReason: 'NO_TOOL_CALL' }), env) };
 }
 const rulesOf = (reply) => [...decisionDescription(reply, 'Stop').findings].map((f) => `${f.line}:${f.rule}`);
 
@@ -154,6 +155,28 @@ test('the /lz receipt ends with what a person has to judge: sent back first, the
   assert.equal(readFileSync(join(box.workspace, 'report.md'), 'utf8'), report, 'the report itself is left alone');
   // With the Stop check off the receipt is as before.
   assert.doesNotMatch((await closed({ claims: { stop: 'off' } })).out, /근거 확인/);
+});
+
+test('lazyel evidence lines --summary, without --conversation, gives the conversation running it a list to paste', async (t) => {
+  const box = sandbox(t);
+  // The Antigravity App keeps its transcripts in ~/.gemini/antigravity; another conversation in the
+  // same folder wrote its transcript later.
+  const mine = session(t, [{ read: 'transfers.csv', out: TRANSFERS }, { write: 'a-report.md', content: [
+    '# 결과', '- 2번 이체는 120,000원이다 [fact src=E1 key=id:2 field=amount value=120000]', '- 3번 이체는 54,000원이다.', ''].join('\n') }], { box, app: 'antigravity' });
+  const OTHER = '0b6e2f43-5c1d-4e8a-9f70-3a2b1c4d5e6f';
+  session(t, [{ read: 'transfers.csv', out: TRANSFERS }, { write: 'b-report.md', content: '- 1번 이체는 96,000원이다.\n' }], { box, id: OTHER });
+  // The hook sees the call that runs the command.
+  handle('PreToolUse', mine.input({ toolCall: { name: 'run_command', args: { CommandLine: 'lazyel evidence lines --summary', Cwd: box.workspace } } }), mine.env);
+  const run = async (...args) => {
+    let out = '';
+    const code = await main(['evidence', 'lines', ...args], { cwd: box.workspace, env: mine.env, stdout: { write: (s) => { out += s; } } });
+    return { code, out };
+  };
+  assert.equal(JSON.parse((await run('--json')).out).conversation, ID);
+  assert.deepEqual(await run('--summary'), { code: 0, out: [
+    '근거 확인 — 기계 확인 1줄 · 판단 필요 1줄 · 막음 0줄',
+    '- L3 3번 이체는 54,000원이다. — 원문과 직접 대조 못 함 · 출력에 없음: 54,000',
+    '(사람이 판단할 목록이다. 보고서는 고치지 않는다. 전체: lazyel evidence lines)', ''].join('\n') });
 });
 
 test('lint and report do not read a query, a condition or a database column as missing code', (t) => {
