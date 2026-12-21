@@ -282,6 +282,27 @@ test('beside how many values a column takes, the line may write those values and
   blocks(store, '- `evidence/sheet-O18.pdf`와 `evidence/sheet-01B.pdf`의 크기는 같다 [fact op=distinct src=E1 field=size value=1]', 'fact-text-differs');
 });
 
+test('what a line writes beside its verified values blocks only where it takes their place', () => {
+  const ls = ['total 176', '-rw-------@ 1 u  staff  24609 Dec 17  2029 paper.jpg', '-rw-------@ 1 u  staff  24612 Dec 17  2029 press.jpg', '-rw-------@ 1 u  staff    321 Dec 21 06:58 register.txt'].join('\n');
+  const store = conversation([run('ls -l evidence', ls)], 'evidence/');
+  const paper = '[fact src=E1 key=name:paper.jpg field=size value=24609 unit=bytes]';
+  // Another row's name and figure, written beside this row's own.
+  passes(store, `- \`evidence/paper.jpg\`는 24609 바이트로 \`evidence/register.txt\` 기재값과 일치한다 ${paper}`);
+  passes(store, `- paper.jpg는 24609 바이트, press.jpg는 24612 바이트다 ${paper}`);
+  // A figure that is nowhere in that evidence is for a person to judge.
+  assert.deepEqual(rules(store, `- paper.jpg는 24609 바이트이고 너비는 1200이다 ${paper}`), ['note:fact-text-unverified@1']);
+  // In place of the row's own name or figure, it is another value for the fact.
+  blocks(store, `- \`press.jpg\`는 24609 바이트다 ${paper}`, 'fact-text-differs');
+  blocks(store, `- paper.jpg는 24612 바이트다 ${paper}`, 'fact-text-differs');
+});
+
+test('the same marker written again under its id is the same fact; another marker under it is an error', () => {
+  const store = conversation([read('transfers.csv', TRANSFERS)]);
+  const two = '[fact src=E1 key=id:2 field=amount value=120000 id=F1]';
+  passes(store, [`- 2번 이체는 120,000원 ${two}`, `- 요약: 2번 이체 금액은 120,000원이다 ${two}`].join('\n'));
+  assert.deepEqual(rules(store, [`- 2번 이체는 120,000원 ${two}`, '- 3번 이체는 45,000원 [fact src=E1 key=id:3 field=amount value=45000 id=F1]'].join('\n')), ['block:marker-id@2']);
+});
+
 test('a column name or an identifier in backticks names a thing; it is not a value of the line', () => {
   const store = conversation([run('sqlite3 -header case.db "SELECT COUNT(*) AS null_operator FROM orders WHERE operator IS NULL"', 'null_operator\n0\n')], 'case.db');
   passes(store, '- `operator` 열 NULL 건수: 0건 [fact src=E1 row=1 field=null_operator value=0]');
