@@ -156,6 +156,22 @@ test('scope is a block only where the command certainly narrowed; where it is op
   assert.deepEqual(rules(nested, '- 이체는 2건 [fact op=count src=E1 value=2]'), ['note:fact-scope-unclear@1']);
 });
 
+test('a joined CSV result with a quoted, bracketed column name is recomputed, not set aside', () => {
+  const store = conversation([run(
+    'sqlite3 -readonly -csv -header case.db \'SELECT t1.id, owner, "amount(KRW)" FROM t1 JOIN t2 ON t1.acct=t2.acct ORDER BY t1.id;\'',
+    'id,owner,amount(KRW)\r\n1,kim,96000\r\n2,kim,120000\r\n3,lee,45000\r\n',
+  )], 'case.db');
+  const tail = store.items[0].hash;
+  passes(store, [
+    `- 최소 금액은 45,000 [fact src=E1-${tail} op=min field=amount(KRW) value=45000]`,
+    `- 결과는 3건 [fact op=count src=E1-${tail} value=3]`,
+    '- 합계는 261,000원 [fact op=sum src=E1 field="amount(KRW)" value=261000]',
+  ].join('\n'));
+  blocks(store, `- 최소 금액은 54,000 [fact src=E1-${tail} op=min field=amount(KRW) value=54000]`, 'fact-mismatch');
+  blocks(store, `- 결과는 4건 [fact op=count src=E1-${tail} value=4]`, 'fact-mismatch');
+  blocks(store, '- 합계는 216,000원 [fact op=sum src=E1 field="amount(KRW)" value=216000]', 'fact-mismatch');
+});
+
 test('a unit on the line is the marker\'s and the evidence\'s', () => {
   const priced = conversation([read('prices.csv', 'id,금액(천원),size\n1,96000,12 kB\n2,5000,3 MB\n'), run('ls -l a.pdf', '-rw-r--r--  1 u  staff  2048 Nov  3 10:00 a.pdf\n')], 'prices.csv a.pdf');
   passes(priced, '- 1번 금액은 96,000천원 [fact src=E1 key=id:1 field=금액(천원) value=96000 unit=천원]');
