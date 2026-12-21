@@ -212,6 +212,19 @@ test('a result printed without its header takes its column names from the statem
   assert.deepEqual(store.tablesOf(store.items[2]), []);
 });
 
+test('plain text a command printed is read a line a row, under the field `line`', () => {
+  const schema = 'CREATE TABLE movements(id INTEGER PRIMARY KEY,warehouse TEXT,won INTEGER);\r\nCREATE TABLE closing(warehouse TEXT PRIMARY KEY,rows_claimed INTEGER,won_claimed INTEGER);\r\n';
+  const store = conversation([run('sqlite3 -readonly source/case.db ".schema"', `Command exited with code 0.\n\nCommand output:\n${schema}`)], 'source/case.db');
+  passes(store, [
+    '- `movements`는 `id`, `warehouse`, `won` 열이다 [fact src=E1 row=1 field=line has="CREATE TABLE movements(id INTEGER PRIMARY KEY,warehouse TEXT,won INTEGER);"]',
+    '- `closing`의 기본 키는 warehouse다 [fact src=E1 row=2 field=line has="warehouse TEXT PRIMARY KEY"]',
+    '- 정의에 phone 열은 없다 [fact op=absence src=E1 where="line~phone"]',
+    '- 정의는 2줄이다 [fact op=count src=E1 value=2]',
+  ].join('\n'));
+  blocks(store, '- `movements`에는 phone 열이 있다 [fact src=E1 row=1 field=line has="phone TEXT"]', 'fact-mismatch');
+  blocks(store, '- 정의에 won 열은 없다 [fact op=absence src=E1 where="line~won"]', 'fact-mismatch');
+});
+
 test('a column name or an identifier in backticks names a thing; it is not a value of the line', () => {
   const store = conversation([run('sqlite3 -header case.db "SELECT COUNT(*) AS null_operator FROM orders WHERE operator IS NULL"', 'null_operator\n0\n')], 'case.db');
   passes(store, '- `operator` 열 NULL 건수: 0건 [fact src=E1 row=1 field=null_operator value=0]');
