@@ -132,6 +132,30 @@ test('a count from one room does not speak for all the rooms', () => {
   passes(asked, `a.txt 방 전체에서 선급금 포함 발화는 4건입니다. ${only}`);
 });
 
+test('scope is a block only where the command certainly narrowed; where it is open it is a note', () => {
+  const joined = conversation([
+    run('sqlite3 -header case.db "SELECT t.id, t.amount, a.owner FROM transfers t JOIN accounts a ON a.acct = t.from_acct"', 'id|amount|owner\n1|96000|kim\n2|120000|kim\n3|45000|lee\n'),
+    run('sqlite3 -header case.db "SELECT id, amount FROM transfers WHERE id IN (SELECT id FROM flagged)"', 'id|amount\n2|120000\n'),
+  ], 'case.db');
+  // A join with no filter leaves nothing out.
+  passes(joined, [
+    '- 가장 큰 금액은 120,000 [fact op=max src=E1 field=amount value=120000]',
+    '- 가장 작은 금액은 45,000 [fact op=min src=E1 field=amount value=45000]',
+    '- 금액 합계는 261,000 [fact op=sum src=E1 field=amount value=261000]',
+    '- 결과는 전체 3건 [fact op=count src=E1 value=3]',
+  ].join('\n'));
+  // A filter is a filter: the condition here cannot be restated, so the count is not of the whole.
+  blocks(joined, '- 이체는 1건 [fact op=count src=E2 value=1]', 'fact-scope');
+  const digests = conversation([run('shasum -a 256 a.pdf b.pdf', `${'ab12'.repeat(16)}  a.pdf\n${'ab12'.repeat(16)}  b.pdf\n`)], 'a.pdf, b.pdf, c.pdf를 비교해 주세요');
+  // The marker stands on both files the command digested: that is the scope it speaks for.
+  passes(digests, '- 두 파일 모두 SHA-256이 한 가지다 [fact op=distinct src=E1 field=digest value=1]');
+  passes(digests, '- Both files share one digest [fact op=distinct src=E1 field=digest value=1]');
+  // Whether "all the files" means these two or the three the user named is for a person.
+  assert.deepEqual(rules(digests, '- 모든 파일의 SHA-256이 한 가지다 [fact op=distinct src=E1 field=digest value=1]'), ['note:fact-scope-unclear@1']);
+  const nested = conversation([run('sqlite3 -header case.db "SELECT id FROM (SELECT id FROM transfers ORDER BY id)"', 'id\n1\n2\n')], 'case.db');
+  assert.deepEqual(rules(nested, '- 이체는 2건 [fact op=count src=E1 value=2]'), ['note:fact-scope-unclear@1']);
+});
+
 test('a unit on the line is the marker\'s and the evidence\'s', () => {
   const priced = conversation([read('prices.csv', 'id,금액(천원),size\n1,96000,12 kB\n2,5000,3 MB\n'), run('ls -l a.pdf', '-rw-r--r--  1 u  staff  2048 Nov  3 10:00 a.pdf\n')], 'prices.csv a.pdf');
   passes(priced, '- 1번 금액은 96,000천원 [fact src=E1 key=id:1 field=금액(천원) value=96000 unit=천원]');
