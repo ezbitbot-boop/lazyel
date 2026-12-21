@@ -172,6 +172,31 @@ test('a joined CSV result with a quoted, bracketed column name is recomputed, no
   blocks(store, '- 합계는 216,000원 [fact op=sum src=E1 field="amount(KRW)" value=216000]', 'fact-mismatch');
 });
 
+test('a fixed-width result is cut by screen columns: Korean cells take two each', () => {
+  // As sqlite3 -header -column prints it: a two-letter Korean memo fills the four-wide column.
+  const out = ['state  memo  cnt ', '-----  ----  ----', 'held   교환   412', 'held   포장  1627', 'done   운송    88', 'done   box     12'].join('\n');
+  const store = conversation([run('sqlite3 -readonly -header -column case.db "SELECT state, memo, COUNT(*) AS cnt FROM orders GROUP BY state, memo"', out)], 'case.db');
+  passes(store, [
+    '- held 상태의 포장 건은 1,627건 [fact src=E1 key=memo:포장 key=state:held field=cnt value=1627]',
+    '- done 상태의 운송 건은 88건 [fact src=E1 key=memo:운송 key=state:done field=cnt value=88]',
+    '- done 상태의 box 건은 12건 [fact src=E1 key=memo:box key=state:done field=cnt value=12]',
+  ].join('\n'));
+  blocks(store, '- held 상태의 포장 건은 1,672건 [fact src=E1 key=memo:포장 key=state:held field=cnt value=1672]', 'fact-mismatch');
+  // An older sqlite3 pads by letters: the same table, cut the other way.
+  const older = conversation([run('sqlite3 -header -column case.db "SELECT state, memo, COUNT(*) AS cnt FROM orders GROUP BY state, memo"', 'state  memo  cnt \n-----  ----  ----\nheld   포장    1627\ndone   box   12  \n')], 'case.db');
+  passes(older, '- held 상태의 포장 건은 1,627건 [fact src=E1 key=memo:포장 key=state:held field=cnt value=1627]');
+});
+
+test('a column name or an identifier in backticks names a thing; it is not a value of the line', () => {
+  const store = conversation([run('sqlite3 -header case.db "SELECT COUNT(*) AS null_operator FROM orders WHERE operator IS NULL"', 'null_operator\n0\n')], 'case.db');
+  passes(store, '- `operator` 열 NULL 건수: 0건 [fact src=E1 row=1 field=null_operator value=0]');
+  passes(store, '- `null_operator`(`sqlite3 -header case.db`로 조회)는 0 [fact src=E1 row=1 field=null_operator value=0]');
+  blocks(store, '- `operator` 열 NULL 건수: 3건 [fact src=E1 row=1 field=null_operator value=0]', 'fact-text-differs');
+  // Words someone wrote, put in backticks, are still held to the row.
+  const chat = conversation([read('room.txt', CHAT)]);
+  blocks(chat, '- 오태민: `선급금 500만 원은 금요일에 보내겠습니다` [fact src=E1 row=2 field=sender value=오태민]', 'fact-text-differs');
+});
+
 test('a unit on the line is the marker\'s and the evidence\'s', () => {
   const priced = conversation([read('prices.csv', 'id,금액(천원),size\n1,96000,12 kB\n2,5000,3 MB\n'), run('ls -l a.pdf', '-rw-r--r--  1 u  staff  2048 Nov  3 10:00 a.pdf\n')], 'prices.csv a.pdf');
   passes(priced, '- 1번 금액은 96,000천원 [fact src=E1 key=id:1 field=금액(천원) value=96000 unit=천원]');
