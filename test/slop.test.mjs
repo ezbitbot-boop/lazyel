@@ -94,3 +94,13 @@ test('a line is reported once per rule, at its own line number', () => {
   const hits = lintSlop('`a.mjs`를 2줄 고쳤다.\n압도적이고 놀라운 결과다.\n\n좋은 질문입니다!');
   assert.deepEqual(hits.filter((hit) => WORD_RULES.includes(hit.rule)).map((hit) => [hit.line, hit.rule]), [[2, 'hype'], [4, 'empty-praise']]);
 });
+
+test('~~~ and longer fences are skipped too; a source marker, a call and "Overall latency" are no slop', () => {
+  assert.deepEqual(rulesOf('~~~\n결론적으로 여정이다\n~~~'), []);
+  assert.deepEqual(rulesOf('````md\n```\n결론적으로 여정\n```\n결론적으로 여정\n````'), []);
+  assert.deepEqual(rulesOf('```npm test``` 뒤의 글\n결론적으로 여정이 3번 끝났다.').includes('grand-metaphor'), true);
+  assert.deepEqual(rulesOf('매출은 1200만 원이다. [source:s.md:1]'), []);
+  assert.deepEqual(rulesOf('잠금을 푸는 unlock() 함수를 2곳에서 고쳤다.'), []);
+  assert.deepEqual(rulesOf('Overall latency fell from 12ms to 8ms.'), []);
+  assert.deepEqual(rulesOf('Overall, `lib/cli.mjs` handles 3 cases.'), ['summary-only']);
+});

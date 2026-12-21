@@ -37,3 +37,14 @@ test('only a matching fence of sufficient length ends a code example', () => {
   const counts = researchCitations('출처 3개, 호스트 3곳', report);
   assert.deepEqual([counts.urls, counts.hosts], [2, 2]);
 });
+
+test('one page under several spellings is one source, and the machine itself is none', () => {
+  const same = 'https://www.a.test/x https://a.test/x/ http://a.test/x https://a.test/x?utm_source=b https://a.test/x를 보라';
+  assert.deepEqual([researchCitations('', same).urls, researchCitations('', same).hosts], [1, 1]);
+  assert.equal(researchCitations('', 'https://a.test/wiki/서울 https://a.test/wiki/부산 https://a.test/x?id=1 https://a.test/x?id=2').urls, 4);
+  assert.equal(researchCitations('', 'http://localhost:3000/a http://127.0.0.1/').urls, 0);
+});
+
+test('a floor written in words is a floor', () => {
+  for (const [task, floor] of [['출처를 세 개 이상 인용', 3], ['출처 10여 개', 10], ['Cite at least three sources.', 3], ['URL 두 개 이하', null]]) assert.equal(researchCitations(task, '').minUrls, floor, task);
+});

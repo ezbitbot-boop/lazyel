@@ -58,3 +58,23 @@ test('later endpoint paragraphs retain their own method and route, never a sibli
   const outside = doc.replace('Success: 201.', '') + '\n\n## Appendix\n\nSuccess: 201.';
   assert.deepEqual(missingDocRequirements(req, outside), [req[0]]);
 });
+
+test('how a document is to be written is not a topic it has to name', () => {
+  assert.deepEqual(topics('쉽게 설명해 주세요.'), []);
+  assert.deepEqual(topics('한 문단으로 작성해 주세요.'), []);
+  assert.deepEqual(topics('설치 방법을 쉽게 설명해 주세요.'), ['설치 방법']);
+  assert.deepEqual(topics('경로를 설명하세요.'), ['경로']);
+});
+
+test('digit grouping, a section number, letter case, spacing and a singular do not hide a documented item', () => {
+  const missing = (terms, text, kind) => missingDocRequirements([{ label: 'x', terms, ...(kind && { kind }) }], text).length;
+  assert.equal(missing(['--max', '1000'], '`--max`의 기본값은 1,000이다.'), 0);
+  assert.equal(missing(['--max', '1000'], '`--max`의 기본값은 10,000이다.'), 1);
+  assert.equal(missing(['--max', '100'], '`--max`의 기본값은 1,100이다.'), 1);
+  assert.equal(missing(['1000', 'hour'], '시간당 1,000회', 'rate'), 0);
+  assert.equal(missing(['1000', 'hour'], '시간당 11,000회', 'rate'), 1);
+  assert.equal(missing(['Setup'], '## 1. setup\n\nRun `init`.', 'heading'), 0);
+  assert.equal(missing(['데드레터'], '데드 레터는 따로 둔다.'), 0);
+  assert.equal(missing(['dead letters'], 'A dead letter is kept.'), 0);
+  assert.equal(missing(['--jobs'], '`--job`'), 1);
+});

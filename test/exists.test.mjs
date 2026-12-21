@@ -265,3 +265,33 @@ test('hard docs require the option with its dashes, not prose or a longer option
   assert.deepEqual(check(false), [true, true, true, false]);
   assert.deepEqual(check(true), [false, true, true, true]);
 });
+
+test('a position, an anchor or an encoded name still names its file, and a missing one is still missing', (t) => {
+  const workspace = makeWorkspace(t);
+  mkdirSync(join(workspace, 'docs'));
+  writeFileSync(join(workspace, 'docs', '가이드.md'), '# 안내\n');
+  const check = (span) => checkExists(`\`${span}\``, { workspace, pathEnv: '' }).map((r) => [r.type, r.found, r.where])[0];
+  for (const span of ['src/app.mjs:12', 'src/app.mjs:1-3', 'src/app.mjs#L3']) assert.deepEqual(check(span), ['path', true, 'src/app.mjs'], span);
+  assert.deepEqual(check(`docs/${encodeURIComponent('가이드')}.md#설치`), ['path', true, 'docs/가이드.md']);
+  for (const span of ['src/none.mjs:12', 'docs/none.md#a', `docs/${encodeURIComponent('없음')}.md`]) assert.deepEqual(check(span), ['path', false, null], span);
+});
+
+test('URLs, placeholders, patterns and words with a slash are not missing files', (t) => {
+  const workspace = makeWorkspace(t);
+  execFileSync('git', ['init', '-q'], { cwd: workspace });
+  const found = (span) => checkExists(`\`${span}\``, { workspace, pathEnv: '' })[0].found;
+  for (const span of ['https://example.com/a.md', 'git@example.com:a/b.git', '<path>/a.md', 'out/{id}.csv', '$HOME/a.json', 'application/json', 'origin/main', 'N/A', '/api/users/:id', 'GET /api/users', '*.test.js', 'npm run <name>', 'null', 'console.log']) {
+    assert.equal(found(span), null, span);
+  }
+  assert.equal(found('src/*.mjs'), true);
+  writeFileSync(join(workspace, '.gitignore'), 'out/\n');
+  assert.equal(found('out/*.md'), null);
+  for (const span of ['src/*.py', 'lib/missing/', 'src/missing', 'npm run deploy', 'missingHelper()']) assert.equal(found(span), false, span);
+});
+
+test('a fence closes with a mark as long as its own, and backticks closed on one line open none', (t) => {
+  const workspace = makeWorkspace(t);
+  const lines = (text) => checkExists(text, { workspace, pathEnv: '' }).filter((r) => r.found === false).map((r) => r.line);
+  assert.deepEqual(lines('````md\n```js\n`src/a.mjs`\n```\n````\n`src/b.mjs`'), [6]);
+  assert.deepEqual(lines('```npm test``` 뒤\n`src/b.mjs`'), [2]);
+});

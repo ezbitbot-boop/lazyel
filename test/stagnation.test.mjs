@@ -39,3 +39,10 @@ test('two failures leave one discriminating-check hint on the closing receipt',t
   checkRun(ctx);checkRun(ctx);
   assert.equal((reportRun(ctx).report.text.match(/같은 실패가 2번째.*판별 검사/g)??[]).length,1);
 });
+
+test('colour codes and random temporary folders do not make the same failure a new one', () => {
+  const print = (text) => failPrint(text).print;
+  assert.equal(print('\x1b[31mfail 1\x1b[0m'), print('fail 1'));
+  assert.equal(print('at /tmp/app-abCdEf/x.js:3'), print('at /tmp/app-ZyXwVu/x.js:3'));
+  assert.notEqual(print('at /srv/one/x.js'), print('at /srv/two/x.js'));
+});
