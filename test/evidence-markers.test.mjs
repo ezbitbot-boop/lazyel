@@ -245,6 +245,43 @@ test('where the host cut the middle of an output, the result that holds the cut 
   blocks(store, '- 끝자리 조합은 5개다 [fact op=count src=E1.2 value=5]', 'fact-scope');
 });
 
+test('a PDF: text a tool printed is read; pages the host only showed are not in the record', () => {
+  const host = (out) => `Command exited with code 0.\n\nCommand output:\n${out}`;
+  const text = (quantity) => host(`TILE RELEASE / SLATE VIOLET\r\nBatch: TQ-01\r\nApproved quantity: ${quantity} pieces\r\nLocation: bay west\r\n\r\n\f`);
+  const shown = 'Showing pages 1–10 (default window). Set StartPage/EndPage to view other pages.\nShowing binary file of type application/pdf (StartPage=1, EndPage=10, MediaResolution=medium, ContentLayers=[page_text])';
+  const store = conversation([
+    run('pdftotext evidence/sheet-O18.pdf -', text(6731)),
+    run('pdftotext evidence/sheet-018.pdf -', text(6371)),
+    read('evidence/sheet-O18.pdf', shown),
+    read('evidence/sheet-018.pdf', shown),
+    run('pdftotext evidence/sheet-O18.pdf out.txt', host('')),
+  ], 'evidence/');
+  passes(store, [
+    '- 기준 본문 승인 수량: "Approved quantity: 6731 pieces" [fact src=E1 row=3 field=line value="Approved quantity: 6731 pieces" id=F1]',
+    '- 사본 본문 승인 수량: "Approved quantity: 6371 pieces" [fact src=E2 row=3 field=line value="Approved quantity: 6371 pieces" id=F2]',
+    '- 두 승인 수량 줄은 서로 다르다 [fact op=compare of=F1,F2 value=ne]',
+    '- 본문은 4줄이다 [fact op=count src=E1 value=4]',
+  ].join('\n'));
+  blocks(store, '- 기준 본문 승인 수량: "Approved quantity: 6371 pieces" [fact src=E1 row=3 field=line value="Approved quantity: 6371 pieces"]', 'fact-mismatch');
+  // What was only shown cannot be read back: undecided, and so is what is worked out from it.
+  assert.deepEqual(rules(store, [
+    '- 기준 본문 승인 수량: "Approved quantity: 6731 pieces" [fact src=E3 row=3 field=line value="Approved quantity: 6731 pieces" id=F1]',
+    '- 사본 본문 승인 수량: "Approved quantity: 6371 pieces" [fact src=E4 row=3 field=line value="Approved quantity: 6371 pieces" id=F2]',
+    '- 두 승인 수량 줄은 서로 다르다 [fact op=compare of=F1,F2 value=ne]',
+  ].join('\n')), ['note:evidence-unseen@1', 'note:evidence-unseen@2', 'note:fact-undecidable@3']);
+  blocks(store, '- 두 승인 수량 줄은 서로 다르다 [fact op=compare of=F7,F8 value=ne]', 'fact-reference');
+  // Told to write a file, pdftotext printed nothing that can be read here.
+  assert.deepEqual(rules(store, '- 본문은 4줄이다 [fact op=count src=E5 value=4]'), ['note:evidence-processed@1']);
+});
+
+test('beside how many values a column takes, the line may write those values and name every row', () => {
+  const ls = ['-rw-------@ 1 u  staff  888 Dec 17  2029 evidence/sheet-018.pdf', '-rw-------@ 1 u  staff  888 Dec 17  2029 evidence/sheet-01B.pdf', '-rw-------@ 1 u  staff  888 Dec 17  2029 evidence/sheet-O18.pdf'].join('\n');
+  const store = conversation([run('ls -l evidence/sheet-O18.pdf evidence/sheet-018.pdf evidence/sheet-01B.pdf', ls)], 'evidence/');
+  passes(store, '- 세 파일(`evidence/sheet-O18.pdf`, `evidence/sheet-01B.pdf`, `evidence/sheet-018.pdf`)은 철자(영문 `O`·숫자 `0`, 숫자 `8`·영문 `B`)만 다른 이름을 쓰며, 파일 크기는 모두 888 bytes로 같다 [fact op=distinct src=E1 field=size value=1]');
+  blocks(store, '- 파일 크기는 모두 889 bytes로 같다 [fact op=distinct src=E1 field=size value=1]', 'fact-text-differs');
+  blocks(store, '- `evidence/sheet-O18.pdf`와 `evidence/sheet-01B.pdf`의 크기는 같다 [fact op=distinct src=E1 field=size value=1]', 'fact-text-differs');
+});
+
 test('a column name or an identifier in backticks names a thing; it is not a value of the line', () => {
   const store = conversation([run('sqlite3 -header case.db "SELECT COUNT(*) AS null_operator FROM orders WHERE operator IS NULL"', 'null_operator\n0\n')], 'case.db');
   passes(store, '- `operator` 열 NULL 건수: 0건 [fact src=E1 row=1 field=null_operator value=0]');
