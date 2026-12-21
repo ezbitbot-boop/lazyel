@@ -16,11 +16,11 @@ Stop이 조용해도(참고만 찾았거나 `claims.stop`이 `off`여도) 사람
 
     lazyel evidence lines [보고서] [--conversation <대화 ID>] [--json]
 
-이 대화가 파일 도구로 쓴 보고서와 최종 답을 Stop과 같은 입력으로 다시 검사하고 줄마다 판정 하나를 붙인다: `block`(막기, Stop이 돌려보내는 불일치), `unverifiable`(판정불가, 근거를 다시 계산하지 못한 표지·인용), `advisory`(참고, 문장 규칙의 지적), `unmarked`(근거 미표시, 표지 없는 값), `verified`(표지 확인), `none`. 한 줄에 여러 지적이 있으면 앞의 것이 판정이고 규칙 이름은 모두 싣는다. 대화 ID를 주지 않으면 이 폴더에서 돈 가장 최근 대화를 쓴다. 보고서를 주면 그 파일만 보인다. 출력은 줄 번호와 규칙 이름뿐이고 내용은 싣지 않는다. 막기 줄이 있으면 1로 끝난다. 아무것도 쓰지 않는다.
+이 대화가 파일 도구로 쓴 보고서와 최종 답을 Stop과 같은 입력으로 다시 검사하고 줄마다 판정 하나를 붙인다: `block`(막기, Stop이 돌려보내는 불일치), `unverifiable`(판정불가, 근거를 다시 계산하지 못한 표지·인용), `advisory`(참고, 문장 규칙의 지적), `unmarked`(근거 미표시, 표지 없는 값), `verified`(표지 확인), `none`. 한 줄에 여러 지적이 있으면 앞의 것이 판정이고 규칙 이름은 모두 싣는다. 판단이 필요한 줄(앞의 네 가지)에는 표지·마크다운을 뺀 첫 40자(`excerpt`)와 이유(`reason`)를 붙인다: 원본과 다름(막음), 결론이 근거보다 셈(`verdict-overreach`), 출처가 가공 출력(`evidence-processed`), 근거로 다시 계산 못 함(그 밖의 판정불가), 근거 표지 없음, 원문과 직접 대조 못 함(그 밖의 참고). 대화 ID를 주지 않으면 이 폴더에서 돈 가장 최근 대화를 쓴다. 보고서를 주면 그 파일만 보인다. 막기 줄이 있으면 1로 끝난다. 아무것도 쓰지 않는다.
 
-재생 도구는 같은 판정을 함수로 부른다: `import { claimLines } from 'lib/hooks.mjs'`, `claimLines(<Stop 입력>, <환경>)`은 보고서마다 `{ report, total, counts, lines: [{ line, verdict, rules }] }`를 돌려준다.
+재생 도구는 같은 판정을 함수로 부른다: `import { claimLines } from 'lib/hooks.mjs'`, `claimLines(<Stop 입력>, <환경>)`은 보고서마다 `{ report, total, counts, lines: [{ line, verdict, rules, excerpt?, reason? }] }`를 돌려준다.
 
-Stop의 응답에는 막지 않으면서 사람에게만 보이는 칸이 없다(호스트의 Stop 출력은 `decision`과 `reason`뿐이고 `reason`은 `continue`일 때 모델에게 간다). 그래서 `/lz` 실행에서는 `lazyel finish`·`lazyel report`가 출력하는 영수증 끝에 `근거 확인` 절을 붙인다. 스킬이 영수증을 그대로 사람에게 전하게 하므로 이 절이 사람이 보는 자리다. 보고서 파일마다 막기·판정불가·참고·근거 미표시 줄 번호를 적고(종류마다 20개까지), 보고서를 고치라고 하지 않는다. `claims.stop`이 `off`면 붙이지 않는다. 저장된 영수증(`.lazyel/runs/<id>/report.md`)에는 넣지 않는다. `/lz` 밖 대화는 `lazyel evidence lines`로 보거나 `lazyel asks`의 `note`에서 줄 번호와 규칙 이름을 본다.
+Stop의 응답에는 막지 않으면서 사람에게만 보이는 칸이 없다(호스트의 Stop 출력은 `decision`과 `reason`뿐이고 `reason`은 `continue`일 때 모델에게 간다). 그래서 `/lz` 실행에서는 `lazyel finish`·`lazyel report`가 출력하는 영수증 끝에 판단 필요 목록을 붙인다. 스킬이 영수증을 그대로 사람에게 전하게 하므로 이 절이 사람이 보는 자리다. 보고서 파일마다 `근거 확인 — 기계 확인 N줄 · 판단 필요 M줄 · 막음 K줄` 한 줄, 이어서 판단할 줄을 15개까지 `- L<번호> <첫 40자> — <이유>`로 적는다. 막은 줄이 먼저, 그다음 수·날짜·이름·결론 낱말이 있는 줄, 나머지 순이고 넘치면 `…외 N줄`이다. 표지로 확인된 줄은 세기만 한다. 보고서를 고치라고 하지 않는다. `claims.stop`이 `off`면 붙이지 않는다. 보고서 파일과 저장된 영수증(`.lazyel/runs/<id>/report.md`)에는 넣지 않는다. `/lz` 밖 대화는 `lazyel evidence lines`로 보거나 `lazyel asks`의 `note`에서 줄 번호와 규칙 이름을 본다.
 
 ## 무엇을 보나
 
