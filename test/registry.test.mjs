@@ -108,3 +108,15 @@ test('an unreadable manifest does not quote its content in the warning', () => {
   const problem = addonRegistry().problems.find((p) => p.addon === 'broken-json');
   assert.equal(problem.message, '건너뜀: 올바른 JSON이 아니다');
 });
+
+test('a manifest saved with a byte-order mark still brings its protected signals', (t) => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'lazyel-registry-')));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  mkdirSync(join(dir, 'pack'));
+  const text = JSON.stringify({ contract: 1, id: 'pack', version: '1.0.0', protected: { signals: ['증거'] } });
+  for (const bytes of [Buffer.from(`\uFEFF${text}`), Buffer.from(`\uFEFF${text}`, 'utf16le')]) {
+    writeFileSync(join(dir, 'pack', 'lazyel.addon.json'), bytes);
+    const registry = discoverAddons({ coreRoot: ROOT, parent: dir });
+    assert.deepEqual([registry.problems, registry.addons[0]?.protected.signals], [[], ['증거']]);
+  }
+});

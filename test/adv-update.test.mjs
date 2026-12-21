@@ -265,3 +265,25 @@ test('A14: the rollback hint after an install is `lazyel update rollback --expec
   const text = lines({ status: 'installed', pluginDir: '/p/lazyel', previous: '0.2.0', version: '0.3.0', kept: '/h/versions/0.2.0' });
   assert.match(text, /되돌리기: lazyel update rollback --expect v0\.2\.0\)/);
 });
+
+test('a tag whose copy calls itself another version is refused, so an update cannot turn into a downgrade', (t) => {
+  const w = world(t);
+  update({ ...w.o, tag: 'v0.3.0' });
+  const work = join(w.box.dir, 'r.git.work');
+  copy(work, '0.1.0');
+  git(work, 'commit', '--quiet', '-am', 'mislabelled');
+  git(work, 'tag', 'v0.4.0');
+  git(work, 'push', '--quiet', '--tags', join(w.box.dir, 'r.git'));
+  const result = update(w.o);
+  assert.equal(result.status, 'refused');
+  assert.match(lines(result), /태그 v0\.4\.0의 plugin\.json 버전이 0\.1\.0이다/);
+  assert.equal(installedVersion(w.pluginDir), '0.3.0');
+});
+
+test('a broken update-check.json does not stop a finished update from applying the pending bundle', (t) => {
+  const w = world(t);
+  update({ ...w.o, tag: 'v0.2.0' });
+  writeFileSync(join(w.home, 'update-check.json'), '{broken');
+  const result = update({ ...w.o, applyPending: () => '적용함' });
+  assert.deepEqual([result.status, result.version, result.applied], ['installed', '0.3.0', '적용함']);
+});

@@ -102,6 +102,8 @@ const breakages = {
     return text.replace('|define_subagent|manage_subagents', '');
   })],
   'a matcher that no longer hands shell commands to the guard': ['hooks.routes', (root) => edit(root, 'hooks.json', (text) => text.replace('"run_command|', '"'))],
+  'a hook group turned off': ['hooks.routes', (root) => editJson(root, 'hooks.json', (h) => ({ 'lazyel-core': { ...h['lazyel-core'], enabled: false } }))],
+  'a Stop event that never reaches the Stop check': ['hooks.routes', (root) => edit(root, 'hooks.json', (text) => text.replace('hook.mjs Stop', 'hook.mjs SessionStart'))],
 };
 
 for (const [name, [id, mutate]] of Object.entries(breakages)) {
