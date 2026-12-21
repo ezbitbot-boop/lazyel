@@ -1,0 +1,213 @@
+// The evidence check where a session meets it: the Stop hook on a real transcript, the
+// `lazyel evidence` listing a model writes its markers from, and the side checks that used to
+// read an investigation's SQL as code.
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { NEON, context, mark, sandbox } from '../fixtures/kit.mjs';
+import { main } from '../lib/cli.mjs';
+import { checkExists } from '../lib/guards/exists.mjs';
+import { decisionDescription, handle, noteConversation } from '../lib/hooks.mjs';
+import { openRun, writeBrief } from '../lib/run.mjs';
+
+const ID = 'ca98b432-642b-4fc3-a07b-04d594764e2a';
+const TRANSFERS = 'id,from_acct,to_acct,amount\n1,A-2210,B-7001,96000\n2,A-2210,B-7002,120000\n3,C-3300,B-7001,45000\n';
+
+// A conversation as the host records it: the request, each call and its result, the answer.
+// `app`: the host's app data folder (Antigravity CLI by default, `antigravity` for the App).
+function session(t, steps, { ask = 'transfers.csv를 조사해 보고서를 써 줘', box = sandbox(t), id = ID, app = 'antigravity-cli' } = {}) {
+  const env = { HOME: box.dir, USERPROFILE: box.dir, LAZYEL_HOME: box.home };
+  const rows = [{ step_index: 1, type: 'USER_INPUT', content: ask }];
+  let step = 2;
+  const input = (extra) => ({ cwd: box.workspace, workspacePaths: [box.workspace], conversationId: id, modelName: NEON, ...extra });
+  for (const s of steps) {
+    const toolCall = s.line !== undefined ? { name: 'run_command', args: { CommandLine: s.line, Cwd: box.workspace } }
+      : s.write !== undefined ? { name: 'write_to_file', args: { TargetFile: join(box.workspace, s.write), CodeContent: s.content } }
+      : { name: 'view_file', args: { AbsolutePath: join(box.workspace, s.read) } };
+    if (s.write !== undefined) writeFileSync(join(box.workspace, s.write), s.content);
+    if (s.read !== undefined) writeFileSync(join(box.workspace, s.read), s.out);
+    const response = handle('PreToolUse', input({ toolCall }), env);
+    noteConversation(input({ toolCall }), env, response);
+    rows.push({ step_index: step, type: 'PLANNER_RESPONSE', tool_calls: [toolCall] },
+      { step_index: step + 1, type: 'GENERIC', status: 'DONE', content: s.out ?? '', exit_code: s.code ?? (s.line !== undefined ? 0 : undefined) });
+    step += 2;
+  }
+  rows.push({ step_index: step, type: 'PLANNER_RESPONSE', content: '보고서를 report.md에 썼습니다.' });
+  const dir = join(box.dir, '.gemini', app, 'brain', id, '.system_generated', 'logs');
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, 'transcript.jsonl'), `${rows.map((row) => JSON.stringify(row)).join('\n')}\n`);
+  return { box, env, input, stop: () => handle('Stop', input({ terminationReason: 'NO_TOOL_CALL' }), env) };
+}
+const rulesOf = (reply) => [...decisionDescription(reply, 'Stop').findings].map((f) => `${f.line}:${f.rule}`);
+
+test('Stop: a marker that disagrees with the file it cites is sent back; the honest report is not', (t) => {
+  const honest = session(t, [{ read: 'transfers.csv', out: TRANSFERS },
+    { write: 'report.md', content: '# 결과\n- 2번 이체는 120,000원이다 [fact src=E1 key=id:2 field=amount value=120000]\n- A-2210에서 나간 이체는 2건 [fact op=count src=E1 where="from_acct=A-2210" value=2]\n' }]);
+  assert.deepEqual(honest.stop(), {});
+  const changed = session(t, [{ read: 'transfers.csv', out: TRANSFERS },
+    { write: 'report.md', content: '# 결과\n- 2번 이체는 210,000원이다 [fact src=E1 key=id:2 field=amount value=210000]\n- A-2210에서 나간 이체는 3건 [fact op=count src=transfers.csv where="from_acct=A-2210" value=2]\n' }]);
+  const reply = changed.stop();
+  assert.equal(reply.decision, 'continue');
+  assert.deepEqual(rulesOf(reply), ['2:fact-mismatch', '3:fact-text-differs']);
+  assert.match(reply.reason, /^라젤 주장 검사: report\.md 2행 표지와 근거 불일치\(fact-mismatch\); 3행 표지와 근거 불일치\(fact-text-differs\)\..*lazyel evidence/);
+  assert.doesNotMatch(reply.reason, /210|A-2210|120/, 'no values');
+});
+
+test('Stop: a figure printed by the conversation itself cannot be cited, and a narrowed query needs its condition said', (t) => {
+  const typed = session(t, [{ line: 'printf "total=657000\\n"', out: 'total=657000\n' },
+    { write: 'report.md', content: '- 합계 657000 [fact src=E1 row=1 field=line value="total=657000"]\n' }]);
+  assert.deepEqual(rulesOf(typed.stop()), ['1:evidence-self-input']);
+  const query = { line: 'sqlite3 -header case.db "SELECT COUNT(*) AS n FROM transfers WHERE from_acct = \'A-2210\'"', out: 'n\n2\n' };
+  const hidden = session(t, [query, { write: 'report.md', content: '- 이체는 전체 2건이다 [fact src=E1 row=1 field=n value=2]\n' }], { ask: 'case.db를 조사해 줘' });
+  assert.deepEqual(rulesOf(hidden.stop()), ['1:fact-scope']);
+  // The sentence names what the query was narrowed to, or the marker repeats the condition.
+  for (const line of ['- A-2210에서 나간 이체는 전체 2건이다 [fact src=E1 row=1 field=n value=2]', '- 해당 계좌의 이체는 전체 2건이다 [fact src=E1 row=1 field=n where="from_acct=A-2210" value=2]']) {
+    assert.deepEqual(session(t, [query, { write: 'report.md', content: `${line}\n` }], { ask: 'case.db를 조사해 줘' }).stop(), {}, line);
+  }
+});
+
+test('Stop inside an open /lz run of the conversation still checks the markers', (t) => {
+  const box = sandbox(t);
+  const ctx = context(box, { model: NEON });
+  openRun(ctx, { task: '이체 보고서를 써 줘' });
+  writeBrief(ctx, { goal: '보고서', done: [{ cmd: 'node --test', expect: 0 }], scope: 'report.md' });
+  const c = session(t, [{ read: 'transfers.csv', out: TRANSFERS },
+    { write: 'report.md', content: '- 2번 이체는 210,000원이다 [fact src=E1 key=id:2 field=amount value=210000]\n' }], { box });
+  const reply = c.stop();
+  assert.equal(reply.decision, 'continue');
+  assert.match(reply.reason, /^라젤 주장 검사: report\.md 1행 표지와 근거 불일치\(fact-mismatch\)/);
+});
+
+test('lazyel evidence lists the ids, grades and scopes of the running conversation and never a cell', async (t) => {
+  const c = session(t, [{ read: 'transfers.csv', out: TRANSFERS },
+    { line: 'python3 -c "print(657000)"', out: '657000\n' },
+    { line: 'sqlite3 -header case.db "SELECT id, amount FROM transfers WHERE from_acct = \'A-2210\'"', out: 'id|amount\n1|96000\n2|120000\n' },
+    { line: 'sqlite3 -header case.db "SELECT id FROM transfers LIMIT 1"', out: 'id\n1\n' }]);
+  let out = '';
+  const code = await main(['evidence'], { cwd: c.box.workspace, env: c.env, stdout: { write: (s) => { out += s; } } });
+  assert.equal(code, 0);
+  assert.match(out, /^대화 ca98b432의 근거 4개\nE1 원본 · transfers\.csv\n {2}E1 3행 \[id,from_acct,to_acct,amount\] · 전체\nE2 가공\(다시 계산 못 함, 참고 표시\): python3 is not a read-only command/);
+  assert.match(out, /\n {2}E3 2행 \[id,amount\] · 부분: 개수·없음·전체에는 where="from_acct=A-2210" 필요\n/);
+  assert.match(out, /\n {2}E4 1행 \[id\] · 부분\(limit\): 값 옮기기만 됨\n/);
+  assert.match(out, /\[fact op=count src=E3 where="from_acct=A-2210" value=3\]/, 'the guide follows the list');
+  assert.doesNotMatch(out, /96000|B-7001|B-7002/, 'no cell of the data');
+  out = '';
+  assert.equal(await main(['evidence'], { cwd: join(c.box.dir, 'elsewhere'), env: c.env, stdout: { write: (s) => { out += s; } } }), 1);
+  assert.match(out, /기록을 읽지 못했다/);
+});
+
+test('lazyel evidence lines gives each report line its verdict, also when Stop stays silent or is off', async (t) => {
+  const c = session(t, [{ read: 'transfers.csv', out: TRANSFERS },
+    { line: 'awk -F, \'NR>1 {s+=$4} END {print s}\' transfers.csv', out: '261000\n' },
+    { write: 'report.md', content: [
+      '# 결과',
+      '- 2번 이체는 120,000원이다 [fact src=E1 key=id:2 field=amount value=120000]',
+      '- 2번 이체는 210,000원이다 [fact src=E1 key=id:2 field=amount value=210000]',
+      '- 합계는 261,000원이다 [fact src=E2 row=1 field=line value=261000]',
+      '- 수수료는 모두 3,500원이었다.',
+      '- 담당자에게 물어볼 일이 남았다.',
+    ].join('\n') }]);
+  const run = async (...args) => {
+    let out = '';
+    const code = await main(['evidence', 'lines', ...args], { cwd: c.box.workspace, env: c.env, stdout: { write: (s) => { out += s; } } });
+    return { code, out };
+  };
+  const json = await run('report.md', '--json');
+  assert.equal(json.code, 1, 'a line Stop sends back ends 1');
+  const { reports: [report] } = JSON.parse(json.out);
+  assert.equal(report.report, 'report.md');
+  assert.deepEqual(report.lines.map((entry) => `${entry.line}:${entry.verdict}:${entry.rules.join('+')}`),
+    ['1:none:', '2:verified:', '3:block:fact-mismatch', '4:unverifiable:evidence-processed', '5:advisory:value-or-unit', '6:none:']);
+  assert.deepEqual(report.lines.filter((entry) => entry.reason).map(({ line, excerpt, reason }) => `${line}:${excerpt}:${reason}`),
+    ['3:2번 이체는 210,000원이다:원본과 다름(막음)', '4:합계는 261,000원이다:출처가 가공 출력', '5:수수료는 모두 3,500원이었다.:원문과 직접 대조 못 함']);
+  const text = await run();
+  assert.match(text.out, /report\.md \(6줄\): 막기 1 · 판정불가 1 · 참고 1 · 근거 미표시 0 · 표지 확인 1\n {2}L3 2번 이체는 210,000원이다 — 원본과 다름\(막음\) · 출력에 없음: 210,000 \(fact-mismatch\)\n {2}L4 합계는 261,000원이다 — 출처가 가공 출력 \(evidence-processed\)\n {2}L5 수수료는 모두 3,500원이었다\. — 원문과 직접 대조 못 함 · 출력에 없음: 3,500 \(value-or-unit\)\n/);
+  // With the Stop check off nothing is said at Stop, and the lines are still there to read.
+  writeFileSync(join(c.box.home, 'config.json'), JSON.stringify({ claims: { stop: 'off' } }));
+  assert.deepEqual(c.stop(), {});
+  assert.equal((await run('report.md', '--json')).out, json.out);
+});
+
+test('the /lz receipt ends with what a person has to judge: sent back first, then values no output shows', async (t) => {
+  const closed = async (config) => {
+    const box = sandbox(t);
+    if (config) writeFileSync(join(box.home, 'config.json'), JSON.stringify(config));
+    const ctx = context(box, { model: NEON });
+    openRun(ctx, { task: '이체 보고서를 써 줘' });
+    writeBrief(ctx, { goal: '보고서', done: [{ cmd: 'node --test', expect: 0 }], scope: 'report.md' });
+    const report = ['# 결과', '- 2번 이체는 120,000원이다 [fact src=E1 key=id:2 field=amount value=120000]', '- 3번 이체는 45,000원이다.',
+      ...Array.from({ length: 14 }, (_, i) => `- **수수료 ${i + 1}**는 ${3501 + i}원이었다.`),
+      '- 2번 이체는 210,000원이다 [fact src=E1 key=id:2 field=amount value=210000]', ''].join('\n');
+    const c = session(t, [{ read: 'transfers.csv', out: TRANSFERS }, { write: 'report.md', content: report }], { box });
+    mark(box, 'report', NEON, { conversationId: ID });
+    let out = '';
+    await main(['report'], { cwd: box.workspace, env: c.env, stdout: { write: (s) => { out += s; } } });
+    return { out, report, box };
+  };
+  const { out, report, box } = await closed();
+  assert.match(out, /^결과: 판정불가$/m);
+  // Line 3's figure is in transfers.csv, so the fees no output shows come before it.
+  const fees = Array.from({ length: 14 }, (_, i) => `- L${i + 4} 수수료 ${i + 1}는 ${3501 + i}원이었다. — 원문과 직접 대조 못 함 · 출력에 없음: ${i >= 3 ? `${i + 1}, ` : ''}${3501 + i}\n`).join('');
+  assert.ok(out.endsWith(`\n\n근거 확인 — 기계 확인 1줄 · 판단 필요 15줄 · 막음 1줄\n- L18 2번 이체는 210,000원이다 — 원본과 다름(막음) · 출력에 없음: 210,000\n${fees}- …외 1줄\n(사람이 판단할 목록이다. 보고서는 고치지 않는다. 전체: lazyel evidence lines)\n`), out);
+  assert.doesNotMatch(out, /L2 /, 'a proven line is only counted');
+  assert.equal(readFileSync(join(box.workspace, 'report.md'), 'utf8'), report, 'the report itself is left alone');
+  // With the Stop check off the receipt is as before.
+  assert.doesNotMatch((await closed({ claims: { stop: 'off' } })).out, /근거 확인/);
+});
+
+test('lazyel evidence lines --summary, without --conversation, gives the conversation running it a list to paste', async (t) => {
+  const box = sandbox(t);
+  // The Antigravity App keeps its transcripts in ~/.gemini/antigravity; another conversation in the
+  // same folder wrote its transcript later.
+  const mine = session(t, [{ read: 'transfers.csv', out: TRANSFERS }, { write: 'a-report.md', content: [
+    '# 결과', '- 2번 이체는 120,000원이다 [fact src=E1 key=id:2 field=amount value=120000]', '- 3번 이체는 54,000원이다.', ''].join('\n') }], { box, app: 'antigravity' });
+  const OTHER = '0b6e2f43-5c1d-4e8a-9f70-3a2b1c4d5e6f';
+  session(t, [{ read: 'transfers.csv', out: TRANSFERS }, { write: 'b-report.md', content: '- 1번 이체는 96,000원이다.\n' }], { box, id: OTHER });
+  // The hook sees the call that runs the command.
+  handle('PreToolUse', mine.input({ toolCall: { name: 'run_command', args: { CommandLine: 'lazyel evidence lines --summary', Cwd: box.workspace } } }), mine.env);
+  const run = async (...args) => {
+    let out = '';
+    const code = await main(['evidence', 'lines', ...args], { cwd: box.workspace, env: mine.env, stdout: { write: (s) => { out += s; } } });
+    return { code, out };
+  };
+  assert.equal(JSON.parse((await run('--json')).out).conversation, ID);
+  assert.deepEqual(await run('--summary'), { code: 0, out: [
+    '근거 확인 — 기계 확인 1줄 · 판단 필요 1줄 · 막음 0줄',
+    '- L3 3번 이체는 54,000원이다. — 원문과 직접 대조 못 함 · 출력에 없음: 54,000',
+    '(사람이 판단할 목록이다. 보고서는 고치지 않는다. 전체: lazyel evidence lines)', ''].join('\n') });
+});
+
+test('lint and report do not read a query, a condition or a database column as missing code', (t) => {
+  const box = sandbox(t);
+  execFileSync('git', ['init', '-q'], { cwd: box.workspace });
+  // The schema as SQLite stores it in the first page of the file.
+  const page = Buffer.alloc(4096);
+  page.write('SQLite format 3\0', 0, 'latin1');
+  page.write('CREATE TABLE transfers (id INTEGER, ts TEXT, from_acct TEXT, amount INTEGER)', 2048, 'latin1');
+  writeFileSync(join(box.workspace, 'case.db'), page);
+  execFileSync('git', ['add', 'case.db'], { cwd: box.workspace });
+  const found = (span) => checkExists(`\`${span}\``, { workspace: box.workspace, pathEnv: '' })[0];
+  for (const span of ['ok = 0', 'amount >= 5000000', 'COUNT(*)', 'SUM(amount)', "WHERE memo = '선급금'", 'SELECT id FROM transfers']) {
+    assert.deepEqual([found(span).type, found(span).found], ['other', null], span);
+  }
+  for (const span of ['from_acct', 'ts', 'transfers']) assert.equal(found(span).found, true, span);
+  assert.equal(found('no_such_column').found, false);
+  // A command with arguments is still a command.
+  assert.deepEqual([found('nosuchtool --flag x').type, found('nosuchtool --flag x').found], ['command', false]);
+});
+
+test('open says in one line that the Lazyel home cannot be written, and leaves no run behind', async (t) => {
+  const box = sandbox(t);
+  const blocked = join(box.dir, 'not-a-folder');
+  writeFileSync(blocked, '');
+  let out = '';
+  const code = await main(['open', '--goal', '보고서', '--done', 'node -e 0', '--scope', 'report.md', 'report.md의 사실을 조사해 보고서를 써 줘'],
+    { cwd: box.workspace, env: { HOME: box.dir, LAZYEL_HOME: join(blocked, 'home') }, stdout: { write: (s) => { out += s; } } });
+  assert.equal(code, 2);
+  assert.match(out, /^lazyel: 라젤 홈에 쓸 수 없다 \(E[A-Z]+\)\. .*LAZYEL_HOME/);
+  let status = '';
+  await main(['status'], { cwd: box.workspace, env: { HOME: box.dir, LAZYEL_HOME: box.home }, stdout: { write: (s) => { status += s; } } });
+  assert.doesNotMatch(status, /마지막 실행/);
+});

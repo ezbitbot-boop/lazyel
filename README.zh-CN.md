@@ -325,6 +325,8 @@ node bin/lazyel budget        # 상시 문맥 바이트
 
 报告还会附带主张检查（[docs/claim-checks.md](docs/claim-checks.md)）。按行号报告：在原文中带相同标签的行或表格行里找不到的数字（包括单位调换）、不在原文集合中的引用 ID 和原文中没有的引文，以及出现“创建时间晚于修改时间”“没有 EXIF”等触发条件时缺少的限定语句和仅凭该触发条件作出的断定。`--source` 可以给多次（第一个原文是清单原本）。在打开的 `/lz` 运行之外，“测试通过”之类的运行主张为无法判定（退出码 4）。同样的检查也在 Stop 钩子中运行：把本次对话用文件工具写的报告与本次对话读过的原文对照，每次对话只返回一次行号和问题名称。报告中的算式会重新计算，其各项要在原文和本次对话此前看到的文字中找到。在 `/lz` 之外，即使没有报告，也会把最终回答与宿主为本次对话保存的 transcript 对照：没有运行、运行失败或只在最后一次修改之前运行过的测试和构建，没有成功写入记录的文件编辑，对未打开的图片或 PDF 内容的描述，未打开的来源链接，本轮未经网页查询就断言的最新信息，以及对列表式请求声称“全部完成”。规则是 `config/claim-rules.json` 中的数据，插件可以通过 `claimRules` 追加。
 
+在 Stop 中这些指摘不再要求重写，只留在记录里（`lazyel asks` 的 `note`）。Stop 只对证据标记（[docs/evidence-markers.md](docs/evidence-markers.md)）的确定不一致要求修改：事实行末尾写成 `[fact src=E3 key=id:2 field=amount value=120000]` 的值，会从本次对话看到的原始资料重新计算并比对。证据 ID 和写法由 `lazyel evidence` 给出。
+
 `vaccinate` 不执行日志中的指令。把单一的 Node TAP 错误（值不一致、预期的拒绝未出现）重现为真实的回归测试，并把 `node --test --test-reporter=tap test/limit.test.mjs` 放入简报。顺序为 `check` 失败 → 用 `vaccinate` 记录失败 → 修复实现 → 同一测试 `check` 通过 → `vaccinate`。削弱测试或让其他测试通过都不会生成草稿。`.lazyel/rules/v-<id>.md` 只是指引。只有在人审查后，才在 Lazyel 主目录的 `vaccine-approvals.json` 中以 `{"approvals":[<출력된 approval 객체>]}`（输出的 approval 对象）固定。在同一工作文件夹中再次确认同一测试与失败时，已批准的规则给出 `recurrence`（退出码 1）。未知的日志不予提升。
 
 `mutate` 查看测试是否能捕获真实缺陷。用法如 `node bin/lazyel mutate --file src/add.mjs --find "a+b" --replace "a-b" --check keep="node --test test/add.test.mjs" --check new="node --test test/new.test.mjs" --expect-fail "strictly equal" --require keep`。把工作文件夹复制为一次性副本（不含 `.git`、`.lazyel`），先确认变更前所有检查都通过，只修改唯一的一处，然后对每项检查区分为 `caught`（非 0 退出 + 期望的失败文字）、`missed`、`other-failure`。语法损坏的变异和一开始就是红色的副本为无法判定（退出码 4）。把恢复后的哈希与原件比对后删除副本。`--require` 全部为 `caught` 时退出码 0；没有 `--require` 时只要有一项 `caught` 即为 0。这是对单个变异的检出能力，而不是对整个测试充分性的证明。

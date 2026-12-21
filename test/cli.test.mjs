@@ -258,6 +258,20 @@ test('a whole /lz run through the CLI, with real commands and exit codes', (t) =
   assert.match(cli(box, ['status']).out, new RegExp(`^열린 실행 없음\\. 마지막 실행: ${id} \\(verified\\)`));
 });
 
+test('/lz on a case prints the evidence marker rules at open and a reminder at brief; code work does not', (t) => {
+  const box = sandbox(t);
+  const opened = open(box, '사건 폴더의 카톡 대화 내보내기와 case.db를 조사해서 report.md에 보고서를 작성해 줘');
+  assert.match(opened.out, /\n근거 모드: 파일·명령·질의 출력이 근거인 조사다\. .*보고서를 쓰기 전에 lazyel evidence로 근거 ID\(E1, E2 …\)와 쓸 수 있는지 확인하고\(짐작하지 않는다\), 사실 줄마다 끝에 표지 하나를 단다\. Stop이 원본에서 다시 계산해 다르면 돌려보낸다\n쓰는 법: 사실 줄 끝에 표지를 단다/);
+  for (const example of ['[fact src=E3 key=id:2 field=amount value=120000]', '[fact op=count src=E3 where="from_acct=A-2210" value=3]', '[fact op=absence src=E5 where="line~선급금"]']) assert.ok(opened.out.includes(example), example);
+  const briefed = cli(box, ['brief', '--goal', '보고서', '--done', 'test -s report.md', '--scope', 'report.md']);
+  assert.match(briefed.out, /\n근거 모드: 보고서를 쓰기 전에 lazyel evidence, 사실 줄마다 표지 하나 \(쓰는 법: lazyel evidence guide\)\n다음: /);
+  cli(box, ['cancel']);
+  for (const task of ['실패하는 테스트를 고쳐 줘', '로그인 버그를 고치고 결과 보고서를 작성해 줘']) {
+    assert.doesNotMatch(open(box, task).out, /근거 모드/, task);
+    cli(box, ['cancel']);
+  }
+});
+
 test('check exit codes: 1 for 실패, 4 for 판정불가', (t) => {
   const box = sandbox(t);
   open(box, '오래 걸리는 확인을 돌려 줘');

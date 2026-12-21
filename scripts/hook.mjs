@@ -71,11 +71,13 @@ try {
 process.stdout.write(`${JSON.stringify(output)}\n`, async error => {
   if (error) return;
   if (hooks && event === 'PreToolUse') hooks.noteConversation(input ?? {}, process.env, output);
-  if (!output.decision || output.decision === 'allow') return;
+  // A Stop that stayed silent may still have notes for the journal.
+  const note = hooks && event === 'Stop' && !output.decision ? hooks.noteDescription(output) : null;
+  if (!note && (!output.decision || output.decision === 'allow')) return;
   try {
     const { recordDecision } = await import('../lib/asks.mjs');
     const name = event === 'Stop' ? 'Stop' : input?.toolCall?.name;
-    const detail = hooks ? hooks.decisionDescription(output, name) : { ...output, guard: 'hookInput' };
+    const detail = note ?? (hooks ? hooks.decisionDescription(output, name) : { ...output, guard: 'hookInput' });
     recordDecision(process.env, input?.conversationId, name, detail);
   } catch {
     // Missing or read-only journal: the host already has the decision.
