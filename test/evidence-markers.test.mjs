@@ -187,6 +187,31 @@ test('a fixed-width result is cut by screen columns: Korean cells take two each'
   passes(older, '- held 상태의 포장 건은 1,627건 [fact src=E1 key=memo:포장 key=state:held field=cnt value=1627]');
 });
 
+test('a result printed without its header takes its column names from the statement', () => {
+  // As a terminal hands it over: `-header -csv` in that order prints no header, lines end `\r\r\n`,
+  // and a command that printed nothing is reported in the host's words.
+  const host = (out) => `Command exited with code 0.\n\nCommand output:\n${out}`;
+  const store = conversation([
+    run('sqlite3 -readonly -header -csv source/case.db "SELECT handle, department FROM members ORDER BY handle;"', host('"도자기C","서가"\r\r\n"라벨D","안내"\r\r\n"안개Z","보관실"\r\r\n')),
+    run('sqlite3 -readonly -csv -header source/case.db "SELECT m.handle, m.department, SUM(CASE WHEN v.ok = 0 THEN 1 ELSE 0 END) AS fail_count FROM members m LEFT JOIN visits v ON v.handle = m.handle GROUP BY m.handle ORDER BY fail_count DESC;"',
+      host('handle,department,fail_count\r\r\n"라벨D","안내",45\r\r\n"도자기C","서가",36\r\r\n"안개Z","보관실",0\r\r\n')),
+    run('sqlite3 -readonly -csv -header source/case.db "SELECT DISTINCT v.handle FROM visits v LEFT JOIN members m ON v.handle = m.handle WHERE m.handle IS NULL;"', 'Command exited with code 0.\n\nNo output from the command.'),
+    run('sqlite3 source/case.db "SELECT COUNT(*) AS cnt, MIN(ts) AS first_ts FROM visits"', '896|2031-07-30 09:13:23\n'),
+  ], 'source/case.db');
+  passes(store, [
+    '- 라벨D의 부서는 안내다 [fact src=E1 key=handle:라벨D field=department value=안내]',
+    '- 명부는 3명이다 [fact op=count src=E1 value=3]',
+    '- 실패가 가장 많은 계정은 라벨D다 [fact op=first src=E2 by=fail_count order=desc field=handle value=라벨D]',
+    '- 안개Z의 실패는 0건이다 [fact src=E2 key=handle:안개Z field=fail_count value=0]',
+    '- 접속 기록은 896건이다 [fact src=E4 row=1 field=cnt value=896]',
+    '- 첫 기록은 2031-07-30 09:13:23이다 [fact src=E4 row=1 field=c2 value="2031-07-30 09:13:23"]',
+  ].join('\n'));
+  blocks(store, '- 명부는 2명이다 [fact op=count src=E1 value=2]', 'fact-mismatch');
+  blocks(store, '- 라벨D의 부서는 서가다 [fact src=E1 key=handle:라벨D field=department value=서가]', 'fact-mismatch');
+  // The statement that printed nothing ran, and found nothing.
+  assert.deepEqual(store.tablesOf(store.items[2]), []);
+});
+
 test('a column name or an identifier in backticks names a thing; it is not a value of the line', () => {
   const store = conversation([run('sqlite3 -header case.db "SELECT COUNT(*) AS null_operator FROM orders WHERE operator IS NULL"', 'null_operator\n0\n')], 'case.db');
   passes(store, '- `operator` 열 NULL 건수: 0건 [fact src=E1 row=1 field=null_operator value=0]');
