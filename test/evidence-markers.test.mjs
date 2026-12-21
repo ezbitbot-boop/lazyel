@@ -282,15 +282,20 @@ test('beside how many values a column takes, the line may write those values and
   blocks(store, '- `evidence/sheet-O18.pdf`와 `evidence/sheet-01B.pdf`의 크기는 같다 [fact op=distinct src=E1 field=size value=1]', 'fact-text-differs');
 });
 
-test('what a line writes beside its verified values blocks only where it takes their place', () => {
+test('what a line writes beside its verified values: fine where the conversation was shown it, a block where it was not or where it takes their place', () => {
   const ls = ['total 176', '-rw-------@ 1 u  staff  24609 Dec 17  2029 paper.jpg', '-rw-------@ 1 u  staff  24612 Dec 17  2029 press.jpg', '-rw-------@ 1 u  staff    321 Dec 21 06:58 register.txt'].join('\n');
-  const store = conversation([run('ls -l evidence', ls)], 'evidence/');
+  const store = conversation([run('ls -l evidence', ls), run('exiftool -ImageWidth evidence/paper.jpg', 'Image Width                     : 1200\n'), run('echo 4096', '4096\n')], 'evidence/ 가운데 800 바이트를 넘는 것');
   const paper = '[fact src=E1 key=name:paper.jpg field=size value=24609 unit=bytes]';
   // Another row's name and figure, written beside this row's own.
   passes(store, `- \`evidence/paper.jpg\`는 24609 바이트로 \`evidence/register.txt\` 기재값과 일치한다 ${paper}`);
   passes(store, `- paper.jpg는 24609 바이트, press.jpg는 24612 바이트다 ${paper}`);
-  // A figure that is nowhere in that evidence is for a person to judge.
-  assert.deepEqual(rules(store, `- paper.jpg는 24609 바이트이고 너비는 1200이다 ${paper}`), ['note:fact-text-unverified@1']);
+  // A figure another command of the conversation printed, or the user gave.
+  passes(store, `- paper.jpg는 24609 바이트이고 너비는 1200이다 ${paper}`);
+  passes(store, `- paper.jpg는 24609 바이트로 기준 800을 넘는다 ${paper}`);
+  // A figure nothing showed, or only the conversation's own typing did, was made up.
+  blocks(store, `- paper.jpg는 24609 바이트이고 합산 결과는 2785835다 ${paper}`, 'fact-text-differs');
+  blocks(store, `- paper.jpg는 24609 바이트이고 너비는 4096이다 ${paper}`, 'fact-text-differs');
+  blocks(store, `- paper.jpg는 24609 바이트이고 너비는 120이다 ${paper}`, 'fact-text-differs');
   // In place of the row's own name or figure, it is another value for the fact.
   blocks(store, `- \`press.jpg\`는 24609 바이트다 ${paper}`, 'fact-text-differs');
   blocks(store, `- paper.jpg는 24612 바이트다 ${paper}`, 'fact-text-differs');
@@ -418,6 +423,18 @@ test('a narrowed query supports a whole only when the marker repeats the conditi
   blocks(store, '- 이체는 2건 [fact op=count src=E2 value=2]', 'fact-scope');
   blocks(store, '- 이체는 2건 [fact op=count src=E3 value=2]', 'fact-scope');
   blocks(store, '- 해당 이체는 2건 [fact op=count src=E4 where="amount>100000" value=2]', 'fact-scope');
+});
+
+test('a condition is the same condition however its column is written', () => {
+  const store = conversation([
+    run('sqlite3 -header -csv case.db "SELECT id, \\"recorded(L)\\" FROM tank WHERE \\"recorded(L)\\" >= 142326 ORDER BY id"', 'id,recorded(L)\n3,142326\n7,150000\n9,188210\n'),
+    run('sqlite3 -header -csv case.db "SELECT t.id, t.amount FROM transfers t WHERE t.from_acct = \'A-2210\' AND [amount] > 90000"', 'id,amount\n1,96000\n2,120000\n4,96000\n'),
+  ], 'case.db');
+  passes(store, '- 관측치 142326 이상인 행: 3 [fact src=E1 op=count where="recorded(L)>=142326" value=3]');
+  passes(store, '- 관측치 142326 이상인 행: 3 [fact src=E1 op=count where="\\"recorded(L)\\" >= 142326" value=3]');
+  passes(store, '- A-2210에서 나간 90,000원 초과 이체는 3건 [fact op=count src=E2 where="from_acct=A-2210" where="amount>90000" value=3]');
+  blocks(store, '- 관측치 150000 이상인 행: 3 [fact src=E1 op=count where="recorded(L)>=150000" value=3]', 'fact-scope');
+  blocks(store, '- 행은 3개다 [fact src=E1 op=count value=3]', 'fact-scope');
 });
 
 test('real command shapes: several queries, labels, aligned columns, frames, CRLF', () => {
