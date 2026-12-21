@@ -1371,3 +1371,45 @@ test('session-only delegation and file write limits apply to alternate host tool
   assert.equal(change({ TargetFile: join(box.workspace, '.lazyel/open.json') }), 'deny');
   assert.equal(change({ TargetFile: join(box.workspace, 'src/a'), ReplacementChunks: [{ ReplacementContent: 'x'.repeat(25000) }] }), 'deny');
 });
+
+test('a shell line is judged in the folder its `Cwd` names, not in the workspace', (t) => {
+  const box = sandbox(t);
+  const at = (CommandLine, Cwd) => pre(box, 'run_command', { CommandLine, Cwd });
+  mkdirSync(join(box.home, 'bench/selftest/x'), { recursive: true });
+  mkdirSync(join(box.workspace, 'sub'));
+  for (const line of ['echo {} > config.json', 'rm session.json', 'touch open-run.json']) assert.equal(at(line, box.home).decision, 'deny', line);
+  assert.equal(at('cat answers.json', join(box.home, 'bench/selftest/x')).decision, 'deny');
+  assert.equal(at('cat config.json', box.home).decision, 'allow');
+  assert.equal(at('mkdir agents && echo x > agents/a.md', join(box.workspace, '.agents')).decision, 'ask');
+  assert.equal(at('rm -rf *', join(box.workspace, 'sub')).decision, 'allow');
+  assert.equal(at('rm -rf *', box.workspace).decision, 'ask');
+});
+
+test('a message names no file, a search pattern opens none, and `find` reaches only what it walks', (t) => {
+  const { box } = withRun(t);
+  const decide = (CommandLine) => pre(box, 'run_command', { CommandLine }).decision;
+  for (const line of [
+    'git commit -m "fix: .env 읽기"', 'git commit -m "docs: ~/.lazyel/config.json 설명"', "git commit -m \"$(cat <<'EOF'\nfix: ~/.lazyel 과 .lazyel/runs\nEOF\n)\"",
+    'grep -rn "\\.env" src', 'git grep -n .env', 'echo .env >> .gitignore', 'npm test # .env (문서)',
+    'find dist -name "*.json" -delete', 'find . -name "*.json" -exec grep -l x {} +',
+  ]) assert.equal(decide(line), 'allow', line);
+  for (const line of ['cat .env', 'grep x .env', 'grep -e x .env', 'grep -f .env src', 'cat < .env', 'find . -name "*.json" -delete']) assert.equal(decide(line), 'deny', line);
+  // With no record in the workspace a sweeping `find` has nothing to lose.
+  assert.equal(pre(sandbox(t), 'run_command', { CommandLine: 'find . -type d -empty -delete' }).decision, 'allow');
+});
+
+test('the run record is found under a pattern, a name the line fills, and other letter case', (t) => {
+  const { box } = withRun(t);
+  for (const CommandLine of ['rm -rf .l*', 'D=.lazyel; rm -rf "$D"', 'rm -rf .LAZYEL']) assert.equal(pre(box, 'run_command', { CommandLine }).decision, 'deny', CommandLine);
+  assert.equal(pre(box, 'write_file', { Path: '.LAZYEL/open.json', Content: '{}' }).decision, 'deny');
+  assert.equal(pre(box, 'run_command', { CommandLine: 'rm -rf .cache*' }).decision, 'allow');
+});
+
+test('an empty file and source with a line that says `user` are ordinary writes; the host tags still ask', (t) => {
+  const box = sandbox(t);
+  const write = (TargetFile, CodeContent, extra = {}) => pre(box, 'write_to_file', { TargetFile, CodeContent, ...extra }).decision;
+  assert.equal(write('src/empty.js', '', { EmptyFile: true }), 'allow');
+  assert.equal(write('q.sql', 'select *\nfrom\n  user\nwhere id = 1\n'), 'allow');
+  assert.equal(write('q.sql', '-- <USER_REQUEST>\n'), 'ask');
+  assert.equal(write('report.md', 'a\nuser\nb\n'), 'ask');
+});
