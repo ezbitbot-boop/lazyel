@@ -21,6 +21,7 @@ for (const [name, result, expect, platform, verdict, reason] of [
   ['cmd not found', { exit: 9009 }, 0, 'win32', 'inconclusive', '확인 명령을 실행하지 못했다 (종료 9009)'],
   ['POSIX signal status', { exit: 143 }, 0, 'linux', 'inconclusive', '신호로 끝난 것으로 보인다 (종료 143)'],
   ['non-POSIX status', { exit: 143 }, 0, 'win32', 'failed', null],
+  ['a program that fails with 255 was not killed', { exit: 255 }, 0, 'linux', 'failed', null],
   ['expected status 127 takes precedence', { exit: 127 }, 127, 'linux', 'verified', null],
 ]) test(`frozen exit contract: ${name}`, () => {
   assert.deepEqual(judgeExit(result, expect, 12, platform), [verdict, reason]);

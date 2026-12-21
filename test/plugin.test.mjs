@@ -122,7 +122,8 @@ test('no core, hook or CLI file starts a run on its own or reaches the network',
   assert.deepEqual(named('lib/exec-check.mjs'), ['taskkill']);
   assert.deepEqual(named('lib/handoff.mjs'), ['git']);
   assert.match(read('lib/handoff.mjs'), /'-c','protocol\.allow=never'/);
-  assert.match(read('lib/run.mjs'), /spawnSync\(GIT, \['-c', 'core\.fsmonitor=false', 'ls-files'/);
+  assert.match(read('lib/run.mjs'), /^const LOOK = \['-c', 'core\.fsmonitor=false'/m);
+  assert.match(read('lib/run.mjs'), /spawnSync\(GIT, \[\.\.\.LOOK, 'ls-files'/);
 });
 
 test('hooks.json registers three events through one script', () => {

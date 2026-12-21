@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import {
-  answerRun, cancelRun, checkRun, escalate, findOpen, independentCheck, judgeExit, listRuns, openRun, readMarker, readReport,
+  answerRun, cancelRun, checkRun, escalate, findOpen, independentCheck, judgeExit, listRuns, noTestRan, openRun, readMarker, readReport,
   recordStage, recordStep, reportRun, resolveStep, screenDoneCommand, status, takeSession, writeBrief, writeMarker,
 } from '../lib/run.mjs';
 import { parseDecision, stageProgress } from '../lib/report.mjs';
@@ -620,6 +620,7 @@ test('a done check that passes by construction is refused', (t) => {
   const always = [
     'true', 'echo done', 'exit 0', ': && echo ok', 'printf ok', 'ls', 'ls -la', 'test 1 = 1', '[ a = a ]',
     'node -e 0', 'python3 -c pass', 'node -e "process.exit(0)"', 'sh -c ' + shellArg('exit 0'), 'bash -c "true && echo ok"', '! false',
+    'node -e "console.log(1)"', 'python3 -c "print(1)"', 'ruby -e "puts 1"',
   ];
   for (const cmd of always) {
     assert.throws(() => writeBrief(ctx, { ...BRIEF, done: [{ cmd, expect: 0 }] }), /늘 통과하는 명령/, cmd);
@@ -652,6 +653,10 @@ test('a done check cannot be turned upside down or wrapped so that failing passe
   }
   assert.throws(() => screenDoneCommand('npm exec -c ' + shellArg('node t.js || true'), ctx), /\|\| 는 앞 명령의 실패를 통과로 바꾼다/);
   assert.throws(() => screenDoneCommand('xargs true', ctx), /늘 통과하는 명령/);
+  // A handler with a status of its own replaces that of the command that failed; a clean-up does not.
+  assert.throws(() => screenDoneCommand('trap "exit 0" EXIT && node t.js', ctx), /trap에 정해진 종료 코드/);
+  assert.doesNotThrow(() => screenDoneCommand('trap "rm -f out.tmp" EXIT && node t.js', ctx));
+  assert.doesNotThrow(() => screenDoneCommand('node -e "console.log(require(1))"', ctx));
 });
 
 test('a done check cannot be shaped so that a failing command ends as exit 0', (t) => {
@@ -921,6 +926,157 @@ test('no folder is left out of the tree by its name: build, dist and target coun
   assert.equal(reportRun(inRepo).report.outcome.word, '확인됨');
 });
 
+test('a folder an outer repository ignores, and one git takes on trust, are read for changes', (t) => {
+  const checked = (box, workspace) => {
+    const ctx = context({ ...box, workspace }, { model: NEON, realTree: true });
+    openRun(ctx, { task: LIGHT });
+    writeBrief(ctx, BRIEF);
+    assert.equal(checkRun(ctx).run.state, 'verified');
+    return ctx;
+  };
+  // The outer repository lists nothing of the workspace, so it cannot say that nothing changed.
+  const outer = sandbox(t);
+  git(outer.dir, 'init', '-q');
+  writeFileSync(join(outer.dir, '.gitignore'), '*\n');
+  writeFileSync(join(outer.workspace, 'v.txt'), 'ok\n');
+  const ignored = checked(outer, outer.workspace);
+  writeFileSync(join(outer.workspace, 'v.txt'), 'bad\n');
+  assert.deepEqual(reportRun(ignored).changed, ['v.txt']);
+
+  // The repository's config lets git skip a same-size edit whose time was put back.
+  const lax = sandbox(t);
+  git(lax.workspace, 'init', '-q');
+  git(lax.workspace, 'config', 'core.trustctime', 'false');
+  const file = join(lax.workspace, 'v.txt'), old = new Date('2020-01-01T00:00:00Z');
+  writeFileSync(file, 'ok1\n');
+  utimesSync(file, old, old);
+  git(lax.workspace, 'add', '-A');
+  git(lax.workspace, 'commit', '-qm', 'start');
+  // Some builds of git keep whole seconds of the change time.
+  spawnSync(process.execPath, ['-e', 'setTimeout(() => {}, 1100)']);
+  const trusting = checked(lax, lax.workspace);
+  writeFileSync(file, 'bad\n');
+  utimesSync(file, old, old);
+  assert.deepEqual(reportRun(trusting).changed, ['v.txt']);
+});
+
+test('a repository inside a plain folder is listed by git, and a submodule without one is read', (t) => {
+  const box = sandbox(t);
+  const app = join(box.workspace, 'app');
+  mkdirSync(app);
+  git(app, 'init', '-q');
+  writeFileSync(join(app, 'a.txt'), '1\n');
+  git(app, 'add', '-A');
+  git(app, 'commit', '-qm', 'start');
+  const ctx = context(box, { model: NEON, realTree: true });
+  openRun(ctx, { task: LIGHT });
+  writeBrief(ctx, BRIEF);
+  writeFileSync(join(app, 'a.txt'), '2\n');
+  assert.equal(checkRun(ctx).run.state, 'verified');
+  writeFileSync(join(app, 'a.txt'), '33\n');
+  assert.deepEqual(reportRun(ctx).changed, ['app/a.txt']);
+  assert.equal(checkRun(ctx).run.state, 'verified');
+  // Committing the checked work changes only the repository's own files.
+  git(app, 'commit', '-qam', 'work');
+  assert.equal(reportRun(ctx).report.outcome.word, '확인됨');
+
+  // A recorded submodule whose own repository is gone.
+  const outer = sandbox(t);
+  const sub = join(outer.workspace, 'sub');
+  mkdirSync(sub);
+  git(outer.workspace, 'init', '-q');
+  git(sub, 'init', '-q');
+  writeFileSync(join(sub, 'in.txt'), '1\n');
+  git(sub, 'add', '-A');
+  git(sub, 'commit', '-qm', 'start');
+  git(outer.workspace, 'add', 'sub');
+  git(outer.workspace, 'commit', '-qm', 'start');
+  rmSync(join(sub, '.git'), { recursive: true, force: true });
+  const bare = context(outer, { model: NEON, realTree: true });
+  openRun(bare, { task: LIGHT });
+  writeBrief(bare, BRIEF);
+  assert.equal(checkRun(bare).run.state, 'verified');
+  writeFileSync(join(sub, 'in.txt'), '2\n');
+  assert.deepEqual(reportRun(bare).changed, ['sub/in.txt']);
+});
+
+test('what another call records while the checks run is not overwritten by their result', (t) => {
+  // The first command stands in for the minutes in which the session makes another `lazyel` call.
+  const during = (act) => {
+    let ctx;
+    let calls = 0;
+    const exec = () => {
+      if (calls++ === 0) act(ctx);
+      return { exit: 0, signal: null, timedOut: false, error: null, output: '', ms: 1 };
+    };
+    const run = started(t, { exec, fingerprints: ['same'] });
+    ctx = run.ctx;
+    return run;
+  };
+  const held = during((ctx) => recordStep(ctx, { name: 'push', uncertain: true }));
+  assert.throws(() => checkRun(held.ctx), /완료 확인을 기록하지 않았다.*held/);
+  assert.equal(findOpen(held.ctx).run.state, 'held');
+
+  const cancelled = during((ctx) => cancelRun(ctx));
+  assert.throws(() => checkRun(cancelled.ctx), /완료 확인을 기록하지 않았다.*closed/);
+  assert.equal(readReport(cancelled.box.workspace, cancelled.opened.run.id).report.json.outcome, 'cancelled');
+
+  // A second check, or a recorded step, only adds to the record; each check keeps its own log.
+  const twice = during((ctx) => { recordStep(ctx, { name: 'commit', receipt: 'abc1234' }); checkRun(ctx); });
+  assert.equal(checkRun(twice.ctx).run.state, 'verified');
+  assert.deepEqual(steps(twice.opened).filter((step) => step.type === 'check').map((step) => step.log), ['logs/check-1.log', 'logs/check-2.log']);
+  assert.equal(status(twice.ctx).open.chainOk, true);
+});
+
+test('a closed run is read back with the outcome of the chained record, and an open one is not a report', (t) => {
+  const { ctx, box, opened } = started(t, { exec: fakeExec([{ exit: 1 }]) });
+  assert.throws(() => readReport(box.workspace, opened.run.id), /아직 닫히지 않은 실행이다/);
+  checkRun(ctx);
+  const { report } = reportRun(ctx);
+  assert.equal(readReport(box.workspace, opened.run.id).text, report.text);
+
+  const file = join(opened.dir, 'run.json');
+  writeFileSync(file, readFileSync(file, 'utf8').replace('"outcome": "failed"', '"outcome": "verified"'));
+  writeFileSync(join(opened.dir, 'report.md'), report.text.replace('결과: 실패', '결과: 확인됨'));
+  const edited = readReport(box.workspace, opened.run.id);
+  assert.deepEqual([edited.report.json.outcome, edited.report.json.word], ['failed', '실패']);
+  assert.match(edited.text, /^주의: 저장된 보고가 실행 원장과 맞지 않는다 \(run\.json의 결과.*report\.md가 닫은 뒤에 바뀌었다\)\. 원장의 결과: 실패\n/);
+});
+
+test('a test command in which no test passed is 판정불가 although it exits 0', (t) => {
+  const nothing = [
+    ['node --test', '\u2139 tests 1\n\u2139 pass 0\n\u2139 fail 0\n\u2139 skipped 1\n'],
+    ['go test -run Nope ./...', '?   \tx/a\t[no test files]\nok  \tx/b\t0.3s [no tests to run]\n'],
+    ['cargo test nope', 'running 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 5 filtered out\n'],
+    ['npx vitest run', '\x1b[2m      Tests \x1b[22m \x1b[33m3 skipped\x1b[39m\x1b[90m (3)\x1b[39m\n'],
+    ['pytest', '===== 3 skipped, 1 warning in 0.02s =====\n'],
+    ['python3 -m unittest', 's\nRan 2 tests in 0.000s\n\nOK (skipped=2)\n'],
+    ['swift test', 'Executed 3 tests, with 3 tests skipped and 0 failures (0 unexpected) in 0.1 seconds\n'],
+    ['dotnet test --filter X', 'No test matches the given testcase filter `X` in a.dll\n'],
+    ['./gradlew test', '> Task :test NO-SOURCE\n\nBUILD SUCCESSFUL in 1s\n'],
+  ];
+  for (const [command, output] of nothing) assert.equal(noTestRan(command, output), true, command);
+  const something = [
+    ['node --test', '\u2139 tests 2\n\u2139 pass 1\n\u2139 fail 0\n\u2139 skipped 1\n'],
+    ['go test ./...', '?   \tx/a\t[no test files]\nok  \tx/b\t(cached)\n'],
+    ['cargo test', 'test result: ok. 5 passed; 0 failed\n   Doc-tests x\nrunning 0 tests\ntest result: ok. 0 passed; 0 failed\n'],
+    ['npx vitest run', '      Tests  3 passed | 1 skipped (4)\n'],
+    ['python3 -m unittest', 'Ran 3 tests in 0.000s\n\nOK (skipped=1)\n'],
+    ['swift test', 'Executed 0 tests, with 0 failures (0 unexpected) in 0.0 seconds\nTest run with 5 tests passed after 0.1 seconds.\n'],
+    ['node test.js', 'ok\n'],
+    // The other command of the line was a real check, and a build is not a test run.
+    ['tsc --noEmit && npx vitest run --passWithNoTests', 'No test files found, exiting with code 0\n'],
+    ['npm run build', '> Task :test NO-SOURCE\n'],
+  ];
+  for (const [command, output] of something) assert.equal(noTestRan(command, output), false, command);
+
+  const { ctx } = started(t, { exec: fakeExec([{ exit: 0, output: nothing[0][1] }, { exit: 0, output: something[0][1] }]) });
+  const [first] = checkRun(ctx).results;
+  assert.deepEqual([first.verdict, first.exit], ['inconclusive', 0]);
+  assert.match(first.reason, /통과한 시험이 하나도 없다/);
+  assert.equal(checkRun(ctx).results[0].verdict, 'verified');
+});
+
 test('a check that outstays its time is stopped together with what it started', async (t) => {
   const box = sandbox(t);
   const late = "setTimeout(() => require('node:fs').writeFileSync('orphan.txt', 'alive'), 450)";
@@ -1106,6 +1262,23 @@ test('a workspace with nothing to read gets empty sections marked for a person, 
   const found = detect(box.workspace);
   assert.deepEqual(found.inspect, ['python3 -m pytest']);
   assert.deepEqual(found.operate, ['demo --help']);
+});
+
+test('verify-skill reads a package.json with a byte-order mark, survives an odd one, and does not take setup.cfg for pytest', async (t) => {
+  const { detect } = await import('../lib/verify-skill.mjs');
+  const inspect = (files) => {
+    const box = sandbox(t);
+    for (const [file, text] of Object.entries(files)) {
+      mkdirSync(join(box.workspace, file, '..'), { recursive: true });
+      writeFileSync(join(box.workspace, file), text);
+    }
+    return detect(box.workspace).inspect;
+  };
+  assert.deepEqual(inspect({ 'package.json': '\uFEFF{"scripts":{"test":"node --test"}}' }), ['npm test']);
+  assert.deepEqual(inspect({ 'package.json': 'null' }), []);
+  assert.deepEqual(inspect({ 'setup.cfg': '[metadata]\nname = a\n' }), []);
+  assert.deepEqual(inspect({ 'setup.cfg': '[tool:pytest]\naddopts = -q\n' }), ['python3 -m pytest']);
+  assert.deepEqual(inspect({ 'test/unit/a.test.js': '' }), ['node --test']);
 });
 
 test('openRun stores method, recordStage records valid parts, rejects unknown parts and held runs, and report summarizes stages', (t) => {

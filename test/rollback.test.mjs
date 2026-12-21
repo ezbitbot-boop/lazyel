@@ -117,3 +117,15 @@ test('hard checks preserve the passing tracked state, not a failed or arbitrary 
   rollbackRun(c,f.run.id,{to:green,yes:true});assert.equal(readFileSync(join(cwd,'value'),'utf8'),'green');
   assert.match(rollbackRun(c,f.run.id,{undo:true}),/value/);
 });
+
+test('a file whose stored name is decomposed can be backed up and restored',t=>{
+  const box=sandbox(t),cwd=box.workspace,file=join(cwd,'문서.txt'.normalize('NFD'));
+  const git=(...a)=>execFileSync('git',['-c','user.name=Fixture','-c','user.email=test@example.org',...a],{cwd,encoding:'utf8'});
+  git('init','-q');writeFileSync(file,'before');git('add','-A');git('commit','-qm','base');
+  const c=context(box,{model:NEON,realTree:true}),{run}=openRun(c,{task:'edit file'});
+  writeFileSync(file,'after');
+  rollbackRun(c,run.id,{});
+  c.session.rollbackApproval={workspace:c.workspace,command:`rollback ${run.id} --yes`};
+  rollbackRun(c,run.id,{yes:true});
+  assert.equal(readFileSync(file,'utf8'),'before');
+});
