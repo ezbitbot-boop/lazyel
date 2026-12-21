@@ -1,7 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { main } from '../lib/cli.mjs';
+import { commitDraft } from '../lib/commit-msg.mjs';
 import { gateStats, statsLines } from '../lib/stats.mjs';
-import { cancelRun, checkRun, openRun, reportRun, writeBrief } from '../lib/run.mjs';
+import { cancelRun, checkRun, closedOutcome, listRuns, openRun, reportRun, writeBrief } from '../lib/run.mjs';
 import { context, fakeExec, sandbox } from '../fixtures/kit.mjs';
 
 const BRIEF = { goal: '테스트가 통과한다', done: [{ cmd: 'node --test', expect: 0 }], scope: 'src/' };
@@ -58,6 +62,22 @@ test('a flaky verdict and a same-tree rerun are counted; an open run is not', (t
   const stats = gateStats(box.workspace);
   assert.equal(stats.closed, 1);
   assert.equal(stats.checks.flaky, 1);
+});
+
+test('stats, status and the commit draft take the outcome from the chained record, not from run.json', async (t) => {
+  const box = sandbox(t);
+  oneRun(box, [FAIL], [['원인을 찾지 못했다']]);
+  const [{ dir, run }] = listRuns(box.workspace);
+  writeFileSync(join(dir, 'run.json'), readFileSync(join(dir, 'run.json'), 'utf8').replace('"outcome": "failed"', '"outcome": "verified"'));
+  assert.equal(listRuns(box.workspace)[0].run.outcome, 'verified');
+  assert.deepEqual(gateStats(box.workspace).outcomes, { failed: 1 });
+  assert.match(commitDraft(box.workspace, run.id), /^\[실패\] /);
+  let out = '';
+  await main(['status'], { cwd: box.workspace, env: { LAZYEL_HOME: box.home, LAZYEL_ADDONS_DIR: box.dir }, stdout: { write: (text) => { out += text; } } });
+  assert.match(out, new RegExp(`마지막 실행: ${run.id} \\(failed\\)`));
+  // A record from before the closing step has only run.json to go by.
+  assert.equal(closedOutcome({ outcome: 'verified' }, [{ type: 'open' }, { type: 'check' }]), 'verified');
+  assert.equal(closedOutcome({ outcome: 'blocked' }, [{ type: 'open' }]), 'blocked');
 });
 
 test('a workspace with no runs has nothing to count', (t) => {

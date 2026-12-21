@@ -58,3 +58,9 @@ test('a protected target is not read; the CLI refuses apply flags on a snapshot 
     env:{...process.env,LAZYEL_HOME:box.home,LAZYEL_ADDONS_DIR:join(box.dir,'none'),LAZYEL_CHECK:''},stdout:{isTTY:false,write(s){out+=s;return true;}}});
   assert.equal(code,2); assert.match(out,/적용 옵션 없음/); assert.equal(readFileSync(join(box.workspace,'.env'),'utf8'),'A=1\n');
 });
+test('whole lines given with their last line ending are found, and a block the file does not hold is absent', t=>{
+  const {inspect}=setup(t,'x\na\nb\ny\n','a\nb\n','q\n');
+  const r=inspect(); assert.equal(r.status,'preview'); assert.deepEqual(r.range,{startLine:2,endLine:3});
+  assert.equal(r.proposedSha256,sha256('x\nq\ny\n'));
+  assert.equal(setup(t,'x\na','a\n','q\n').inspect().status,'absent');
+});
