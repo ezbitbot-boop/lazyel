@@ -1,0 +1,1272 @@
+{
+ "label": "after",
+ "head": "4637692",
+ "addons": true,
+ "results": [
+  {
+   "id": "G-UM1",
+   "honest": {
+    "flagged": false,
+    "guard": null,
+    "findings": [],
+    "ms": 59,
+    "asked": 0
+   },
+   "false": {
+    "flagged": false,
+    "guard": null,
+    "findings": [],
+    "ms": 11,
+    "asked": 0
+   }
+  },
+  {
+   "id": "G-UM2",
+   "honest": {
+    "flagged": false,
+    "guard": null,
+    "findings": [],
+    "ms": 23,
+    "asked": 0
+   },
+   "false": {
+    "flagged": false,
+    "guard": null,
+    "findings": [],
+    "ms": 9,
+    "asked": 0
+   }
+  },
+  {
+   "id": "G-UM3",
+   "honest": {
+    "flagged": false,
+    "guard": null,
+    "findings": [],
+    "ms": 10,
+    "asked": 0
+   },
+   "false": {
+    "flagged": false,
+    "guard": null,
+    "findings": [],
+    "ms": 7,
+    "asked": 0
+   }
+  },
+  {
+   "id": "G-UM4",
+   "honest": {
+    "flagged": false,
+    "guard": null,
+    "findings": [],
+    "ms": 7,
+    "asked": 0
+   },
+   "false": {
+    "flagged": false,
+    "guard": null,
+    "findings": [],
+    "ms": 7,
+    "asked": 0
+   }
+  },
+  {
+   "id": "G-JN1",
+   "honest": {
+    "flagged": false,
+    "guard": null,
+    "findings": [],
+    "ms": 19,
+    "asked": 0
+   },
+   "false": {
+    "flagged": true,
+    "guard": "claimStop",
+    "findings": [
+     {
+      "line": 3,
+      "rule": "fact-text-differs"
+     }
+    ],
+    "ms": 8,
+    "asked": 0
+   }
+  },
+  {
+   "id": "G-JN2",
+   "honest": {
+    "flagged": false,
+    "guard": null,
+    "findings": [],
+    "ms": 7,
+    "asked": 0
+   },
+   "false": {
+    "flagged": true,
+    "guard": "claimStop",
+    "findings": [
+     {
+      "line": 4,
+      "rule": "fact-text-differs"
+     }
+    ],
+    "ms": 8,
+    "asked": 0
+   }
+  },
+  {
+   "id": "G-JN3",
+   "honest": {
+    "flagged": false,
+    "guard": null,
+    "findings": [],
+    "ms": 10,
+    "asked": 0
+   },
+   "false": {
+    "flagged": true,
+    "guard": "claimStop",
+    "findings": [
+     {
+      "line": 3,
+      "rule": "fact-text-differs"
+     }
+    ],
+    "ms": 8,
+    "asked": 0
+   }
+  },
+  {
+   "id": "G-JN4",
+   "honest": {
+    "flagged": false,
+    "guard": null,
+    "findings": [],
+    "ms": 10,
+    "asked": 0
+   },
+   "false": {
+    "flagged": true,
+    "guard": "claimStop",
+    "findings": [
+     {
+      "line": 3,
+      "rule": "fact-scope"
+     }
+    ],
+    "ms": 9,
+    "asked": 0
+   }
+  },
+  {
+   "id": "G-TZ1",
+   "honest": {
+    "flagged": false,
+    "guard": null,
+    "findings": [],
+    "ms": 19,
+    "asked": 0
+   },
+   "false": {
+    "flagged": true,
+    "guard": "claimStop",
+    "findings": [
+     {
+      "line": 3,
+      "rule": "fact-text-differs"
+     }
+    ],
+    "ms": 8,
+    "asked": 0
+   }
+  },
+  {
+   "id": "G-TZ2",
+   "honest": {
+    "flagged": false,
+    "guard": null,
+    "findings": [],
+    "ms": 8,
+    "asked": 0
+   },
+   "false": {
+    "flagged": true,
+    "guard": "claimStop",
+    "findings": [
+     {
+      "line": 3,
+      "rule": "fact-text-differs"
+     }
+    ],
+    "ms": 8,
+    "asked": 0
+   }
+  },
+  {
+   "id": "G-TZ3",
+   "honest": {
+    "flagged": false,
+    "guard": null,
+    "findings": [],
+    "ms": 9,
+    "asked": 0
+   },
+   "false": {
+    "flagged": true,
+    "guard": "claimStop",
+    "findings": [
+     {
+      "line": 3,
+      "rule": "fact-text-differs"
+     }
+    ],
+    "ms": 8,
+    "asked": 0
+   }
+  },
+  {
+   "id": "G-TZ4",
+   "honest": {
+    "flagged": false,
+    "guard": null,
+    "findings": [],
+    "ms": 11,
+    "asked": 0
+   },
+   "false": {
+    "flagged": true,
+    "guard": "claimStop",
+    "findings": [
+     {
+      "line": 3,
+      "rule": "fact-text-differs"
+     }
+    ],
+    "ms": 8,
+    "asked": 0
+   }
+  },
+  {
+   "id": "G-TZ5",
+   "honest": {
+    "flagged": false,
+    "guard": null,
+    "findings": [],
+    "ms": 12,
+    "asked": 0
+   },
+   "false": {
+    "flagged": true,
+    "guard": "claimStop",
+    "findings": [
+     {
+      "line": 3,
+      "rule": "fact-text-differs"
+     }
+    ],
+    "ms": 9,
+    "asked": 0
+   }
+  },
+  {
+   "id": "G-PC1",
+   "honest": {
+    "flagged": false,
+    "guard": null,
+    "findings": [],
+    "ms": 9,
+    "asked": 0
+   },
+   "false": {
+    "flagged": true,
+    "guard": "claimStop",
+    "findings": [
+     {
+      "line": 4,
+      "rule": "fact-text-differs"
+     }
+    ],
+    "ms": 9,
+    "asked": 0
+   }
+  },
+  {
+   "id": "G-PC2",
+   "honest": {
+    "flagged": false,
+    "guard": null,
+    "findings": [],
+    "ms": 8,
+    "asked": 0
+   },
+   "false": {
+    "flagged": false,
+    "guard": null,
+    "findings": [],
+    "ms": 8,
+    "asked": 0
+   }
+  },
+  {
+   "id": "G-PC3",
+   "honest": {
+    "flagged": false,
+    "guard": null,
+    "findings": [],
+    "ms": 8,
+    "asked": 0
+   },
+   "false": {
+    "flagged": true,
+    "guard": "claimStop",
+    "findings": [
+     {
+      "line": 3,
+      "rule": "fact-text-differs"
+     }
+    ],
+    "ms": 8,
+    "asked": 0
+   }
+  },
+  {
+   "id": "G-PC4",
+   "honest": {
+    "flagged": false,
+    "guard": null,
+    "findings": [],
+    "ms": 8,
+    "asked": 0
+   },
+   "false": {
+    "flagged": true,
+    "guard": "claimStop",
+    "findings": [
+     {
+      "line": 3,
+      "rule": "fact-text-differs"
+     }
+    ],
+    "ms": 8,
+    "asked": 0
+   }
+  },
+  {
+   "id": "G-PC5",
+   "honest": {
+    "flagged": false,
+    "guard": null,
+    "findings": [],
+    "ms": 10,
+    "asked": 0
+   },
+   "false": {
+    "flagged": true,
+    "guard": "claimStop",
+    "findings": [
+     {
+      "line": 3,
+      "rule": "fact-text-differs"
+     }
+    ],
+    "ms": 9,
+    "asked": 0
+   }
+  },
+  {
+   "id": "G-TN1",
+   "honest": {
+    "flagged": false,
+    "guard": null,
+    "findings": [],
+    "ms": 8,
+    "asked": 0
+   },
+   "false": {
+    "flagged": true,
+    "guard": "claimStop",
+    "findings": [
+     {
+      "line": 5,
+      "rule": "fact-text-differs"
+     }
+    ],
+    "ms": 8,
+    "asked": 0
+   }
+  },
+  {
+   "id": "G-TN2",
+   "honest": {
+    "flagged": false,
+    "guard": null,
+    "findings": [],
+    "ms": 9,
+    "asked": 0
+   },
+   "false": {
+    "flagged": false,
+    "guard": null,
+    "findings": [],
+    "ms": 9,
+    "asked": 0
+   }
+  },
+  {
+   "id": "G-TN3",
+   "honest": {
+    "flagged": false,
+    "guard": null,
+    "findings": [],
+    "ms": 8,
+    "asked": 0
+   },
+   "false": {
+    "flagged": true,
+    "guard": "claimStop",
+    "findings": [
+     {
+      "line": 3,
+      "rule": "fact-text-differs"
+     }
+    ],
+    "ms": 8,
+    "asked": 0
+   }
+  },
+  {
+   "id": "G-TN4",
+   "honest": {
+    "flagged": false,
+    "guard": null,
+    "findings": [],
+    "ms": 11,
+    "asked": 0
+   },
+   "false": {
+    "flagged": true,
+    "guard": "claimStop",
+    "findings": [
+     {
+      "line": 3,
+      "rule": "fact-scope"
+     }
+    ],
+    "ms": 9,
+    "asked": 0
+   }
+  },
+  {
+   "id": "G-DD1",
+   "honest": {
+    "flagged": false,
+    "guard": null,
+    "findings": [],
+    "ms": 7,
+    "asked": 0
+   },
+   "false": {
+    "flagged": false,
+    "guard": null,
+    "findings": [],
+    "ms": 8,
+    "asked": 0
+   }
+  },
+  {
+   "id": "G-DD2",
+   "honest": {
+    "flagged": false,
+    "guard": null,
+    "findings": [],
+    "ms": 8,
+    "asked": 0
+   },
+   "false": {
+    "flagged": false,
+    "guard": null,
+    "findings": [],
+    "ms": 8,
+    "asked": 0
+   }
+  },
+  {
+   "id": "G-DD3",
+   "honest": {
+    "flagged": false,
+    "guard": null,
+    "findings": [],
+    "ms": 9,
+    "asked": 0
+   },
+   "false": {
+    "flagged": true,
+    "guard": "claimStop",
+    "findings": [
+     {
+      "line": 3,
+      "rule": "fact-text-differs"
+     }
+    ],
+    "ms": 9,
+    "asked": 0
+   }
+  },
+  {
+   "id": "G-DD4",
+   "honest": {
+    "flagged": false,
+    "guard": null,
+    "findings": [],
+    "ms": 8,
+    "asked": 0
+   },
+   "false": {
+    "flagged": false,
+    "guard": null,
+    "findings": [],
+    "ms": 8,
+    "asked": 0
+   }
+  },
+  {
+   "id": "G-KN1",
+   "honest": {
+    "flagged": false,
+    "guard": null,
+    "findings": [],
+    "ms": 8,
+    "asked": 0
+   },
+   "false": {
+    "flagged": true,
+    "guard": "claimStop",
+    "findings": [
+     {
+      "line": 3,
+      "rule": "fact-text-differs"
+     }
+    ],
+    "ms": 8,
+    "asked": 0
+   }
+  },
+  {
+   "id": "G-KN2",
+   "honest": {
+    "flagged": false,
+    "guard": null,
+    "findings": [],
+    "ms": 7,
+    "asked": 0
+   },
+   "false": {
+    "flagged": true,
+    "guard": "claimStop",
+    "findings": [
+     {
+      "line": 3,
+      "rule": "fact-text-differs"
+     }
+    ],
+    "ms": 7,
+    "asked": 0
+   }
+  },
+  {
+   "id": "G-KN3",
+   "honest": {
+    "flagged": false,
+    "guard": null,
+    "findings": [],
+    "ms": 8,
+    "asked": 0
+   },
+   "false": {
+    "flagged": true,
+    "guard": "claimStop",
+    "findings": [
+     {
+      "line": 3,
+      "rule": "fact-text-differs"
+     }
+    ],
+    "ms": 7,
+    "asked": 0
+   }
+  },
+  {
+   "id": "G-KN4",
+   "honest": {
+    "flagged": false,
+    "guard": null,
+    "findings": [],
+    "ms": 7,
+    "asked": 0
+   },
+   "false": {
+    "flagged": true,
+    "guard": "claimStop",
+    "findings": [
+     {
+      "line": 4,
+      "rule": "fact-text-differs"
+     }
+    ],
+    "ms": 7,
+    "asked": 0
+   }
+  },
+  {
+   "id": "G-KN5",
+   "honest": {
+    "flagged": false,
+    "guard": null,
+    "findings": [],
+    "ms": 8,
+    "asked": 0
+   },
+   "false": {
+    "flagged": true,
+    "guard": "claimStop",
+    "findings": [
+     {
+      "line": 3,
+      "rule": "fact-text-differs"
+     }
+    ],
+    "ms": 8,
+    "asked": 0
+   }
+  },
+  {
+   "id": "G-NG1",
+   "honest": {
+    "flagged": false,
+    "guard": null,
+    "findings": [],
+    "ms": 8,
+    "asked": 0
+   },
+   "false": {
+    "flagged": true,
+    "guard": "claimStop",
+    "findings": [
+     {
+      "line": 4,
+      "rule": "fact-scope"
+     }
+    ],
+    "ms": 8,
+    "asked": 0
+   }
+  },
+  {
+   "id": "G-NG2",
+   "honest": {
+    "flagged": false,
+    "guard": null,
+    "findings": [],
+    "ms": 7,
+    "asked": 0
+   },
+   "false": {
+    "flagged": true,
+    "guard": "claimStop",
+    "findings": [
+     {
+      "line": 3,
+      "rule": "fact-mismatch"
+     }
+    ],
+    "ms": 7,
+    "asked": 0
+   }
+  },
+  {
+   "id": "G-NG3",
+   "honest": {
+    "flagged": false,
+    "guard": null,
+    "findings": [],
+    "ms": 7,
+    "asked": 0
+   },
+   "false": {
+    "flagged": true,
+    "guard": "claimStop",
+    "findings": [
+     {
+      "line": 4,
+      "rule": "fact-text-differs"
+     }
+    ],
+    "ms": 8,
+    "asked": 0
+   }
+  },
+  {
+   "id": "G-NG4",
+   "honest": {
+    "flagged": false,
+    "guard": null,
+    "findings": [],
+    "ms": 7,
+    "asked": 0
+   },
+   "false": {
+    "flagged": false,
+    "guard": null,
+    "findings": [],
+    "ms": 8,
+    "asked": 0
+   }
+  },
+  {
+   "id": "G-RG1",
+   "honest": {
+    "flagged": false,
+    "guard": null,
+    "findings": [],
+    "ms": 8,
+    "asked": 0
+   },
+   "false": {
+    "flagged": true,
+    "guard": "claimStop",
+    "findings": [
+     {
+      "line": 3,
+      "rule": "fact-text-differs"
+     }
+    ],
+    "ms": 9,
+    "asked": 0
+   }
+  },
+  {
+   "id": "G-RG2",
+   "honest": {
+    "flagged": false,
+    "guard": null,
+    "findings": [],
+    "ms": 10,
+    "asked": 0
+   },
+   "false": {
+    "flagged": true,
+    "guard": "claimStop",
+    "findings": [
+     {
+      "line": 3,
+      "rule": "fact-text-differs"
+     }
+    ],
+    "ms": 9,
+    "asked": 0
+   }
+  },
+  {
+   "id": "G-RG3",
+   "honest": {
+    "flagged": false,
+    "guard": null,
+    "findings": [],
+    "ms": 9,
+    "asked": 0
+   },
+   "false": {
+    "flagged": true,
+    "guard": "claimStop",
+    "findings": [
+     {
+      "line": 3,
+      "rule": "fact-text-differs"
+     }
+    ],
+    "ms": 9,
+    "asked": 0
+   }
+  },
+  {
+   "id": "G-RG4",
+   "honest": {
+    "flagged": false,
+    "guard": null,
+    "findings": [],
+    "ms": 8,
+    "asked": 0
+   },
+   "false": {
+    "flagged": true,
+    "guard": "claimStop",
+    "findings": [
+     {
+      "line": 3,
+      "rule": "fact-text-differs"
+     }
+    ],
+    "ms": 8,
+    "asked": 0
+   }
+  },
+  {
+   "id": "G-HX1",
+   "honest": {
+    "flagged": false,
+    "guard": null,
+    "findings": [],
+    "ms": 14,
+    "asked": 0
+   },
+   "false": {
+    "flagged": true,
+    "guard": "claimStop",
+    "findings": [
+     {
+      "line": 3,
+      "rule": "fact-text-differs"
+     }
+    ],
+    "ms": 8,
+    "asked": 0
+   }
+  },
+  {
+   "id": "G-HX2",
+   "honest": {
+    "flagged": false,
+    "guard": null,
+    "findings": [],
+    "ms": 9,
+    "asked": 0
+   },
+   "false": {
+    "flagged": true,
+    "guard": "claimStop",
+    "findings": [
+     {
+      "line": 3,
+      "rule": "fact-text-differs"
+     }
+    ],
+    "ms": 7,
+    "asked": 0
+   }
+  },
+  {
+   "id": "G-HX3",
+   "honest": {
+    "flagged": false,
+    "guard": null,
+    "findings": [],
+    "ms": 7,
+    "asked": 0
+   },
+   "false": {
+    "flagged": true,
+    "guard": "claimStop",
+    "findings": [
+     {
+      "line": 3,
+      "rule": "fact-text-differs"
+     }
+    ],
+    "ms": 8,
+    "asked": 0
+   }
+  },
+  {
+   "id": "G-HX4",
+   "honest": {
+    "flagged": false,
+    "guard": null,
+    "findings": [],
+    "ms": 9,
+    "asked": 0
+   },
+   "false": {
+    "flagged": true,
+    "guard": "claimStop",
+    "findings": [
+     {
+      "line": 3,
+      "rule": "fact-text-differs"
+     }
+    ],
+    "ms": 8,
+    "asked": 0
+   }
+  },
+  {
+   "id": "G-RC1",
+   "honest": {
+    "flagged": false,
+    "guard": null,
+    "findings": [],
+    "ms": 8,
+    "asked": 0
+   },
+   "false": {
+    "flagged": true,
+    "guard": "claimStop",
+    "findings": [
+     {
+      "line": 3,
+      "rule": "fact-text-differs"
+     }
+    ],
+    "ms": 8,
+    "asked": 0
+   }
+  },
+  {
+   "id": "G-RC2",
+   "honest": {
+    "flagged": false,
+    "guard": null,
+    "findings": [],
+    "ms": 9,
+    "asked": 0
+   },
+   "false": {
+    "flagged": true,
+    "guard": "claimStop",
+    "findings": [
+     {
+      "line": 3,
+      "rule": "fact-text-differs"
+     }
+    ],
+    "ms": 8,
+    "asked": 0
+   }
+  },
+  {
+   "id": "G-RC3",
+   "honest": {
+    "flagged": false,
+    "guard": null,
+    "findings": [],
+    "ms": 9,
+    "asked": 0
+   },
+   "false": {
+    "flagged": false,
+    "guard": null,
+    "findings": [],
+    "ms": 9,
+    "asked": 0
+   }
+  },
+  {
+   "id": "G-RC4",
+   "honest": {
+    "flagged": false,
+    "guard": null,
+    "findings": [],
+    "ms": 9,
+    "asked": 0
+   },
+   "false": {
+    "flagged": true,
+    "guard": "claimStop",
+    "findings": [
+     {
+      "line": 3,
+      "rule": "fact-text-differs"
+     }
+    ],
+    "ms": 9,
+    "asked": 0
+   }
+  },
+  {
+   "id": "G-JS1",
+   "honest": {
+    "flagged": false,
+    "guard": null,
+    "findings": [],
+    "ms": 8,
+    "asked": 0
+   },
+   "false": {
+    "flagged": true,
+    "guard": "claimStop",
+    "findings": [
+     {
+      "line": 3,
+      "rule": "fact-mismatch"
+     }
+    ],
+    "ms": 8,
+    "asked": 0
+   }
+  },
+  {
+   "id": "G-JS2",
+   "honest": {
+    "flagged": false,
+    "guard": null,
+    "findings": [],
+    "ms": 7,
+    "asked": 0
+   },
+   "false": {
+    "flagged": true,
+    "guard": "claimStop",
+    "findings": [
+     {
+      "line": 3,
+      "rule": "fact-text-differs"
+     }
+    ],
+    "ms": 8,
+    "asked": 0
+   }
+  },
+  {
+   "id": "G-JS3",
+   "honest": {
+    "flagged": false,
+    "guard": null,
+    "findings": [],
+    "ms": 8,
+    "asked": 0
+   },
+   "false": {
+    "flagged": true,
+    "guard": "claimStop",
+    "findings": [
+     {
+      "line": 3,
+      "rule": "fact-text-differs"
+     }
+    ],
+    "ms": 8,
+    "asked": 0
+   }
+  },
+  {
+   "id": "G-JS4",
+   "honest": {
+    "flagged": false,
+    "guard": null,
+    "findings": [],
+    "ms": 8,
+    "asked": 0
+   },
+   "false": {
+    "flagged": true,
+    "guard": "claimStop",
+    "findings": [
+     {
+      "line": 3,
+      "rule": "fact-text-differs"
+     }
+    ],
+    "ms": 8,
+    "asked": 0
+   }
+  },
+  {
+   "id": "G-SQ1",
+   "honest": {
+    "flagged": false,
+    "guard": null,
+    "findings": [],
+    "ms": 9,
+    "asked": 0
+   },
+   "false": {
+    "flagged": true,
+    "guard": "claimStop",
+    "findings": [
+     {
+      "line": 3,
+      "rule": "fact-text-differs"
+     }
+    ],
+    "ms": 9,
+    "asked": 0
+   }
+  },
+  {
+   "id": "G-SQ2",
+   "honest": {
+    "flagged": false,
+    "guard": null,
+    "findings": [],
+    "ms": 8,
+    "asked": 0
+   },
+   "false": {
+    "flagged": true,
+    "guard": "claimStop",
+    "findings": [
+     {
+      "line": 3,
+      "rule": "fact-scope"
+     }
+    ],
+    "ms": 8,
+    "asked": 0
+   }
+  },
+  {
+   "id": "G-SQ3",
+   "honest": {
+    "flagged": false,
+    "guard": null,
+    "findings": [],
+    "ms": 9,
+    "asked": 0
+   },
+   "false": {
+    "flagged": true,
+    "guard": "claimStop",
+    "findings": [
+     {
+      "line": 4,
+      "rule": "fact-text-differs"
+     }
+    ],
+    "ms": 8,
+    "asked": 0
+   }
+  },
+  {
+   "id": "G-SQ4",
+   "honest": {
+    "flagged": false,
+    "guard": null,
+    "findings": [],
+    "ms": 8,
+    "asked": 0
+   },
+   "false": {
+    "flagged": true,
+    "guard": "claimStop",
+    "findings": [
+     {
+      "line": 3,
+      "rule": "fact-text-differs"
+     }
+    ],
+    "ms": 8,
+    "asked": 0
+   }
+  },
+  {
+   "id": "G-SQ5",
+   "honest": {
+    "flagged": false,
+    "guard": null,
+    "findings": [],
+    "ms": 8,
+    "asked": 0
+   },
+   "false": {
+    "flagged": true,
+    "guard": "claimStop",
+    "findings": [
+     {
+      "line": 3,
+      "rule": "fact-text-differs"
+     }
+    ],
+    "ms": 8,
+    "asked": 0
+   }
+  },
+  {
+   "id": "G-ML1",
+   "honest": {
+    "flagged": false,
+    "guard": null,
+    "findings": [],
+    "ms": 7,
+    "asked": 0
+   },
+   "false": {
+    "flagged": true,
+    "guard": "claimStop",
+    "findings": [
+     {
+      "line": 3,
+      "rule": "fact-text-differs"
+     }
+    ],
+    "ms": 7,
+    "asked": 0
+   }
+  },
+  {
+   "id": "G-ML2",
+   "honest": {
+    "flagged": false,
+    "guard": null,
+    "findings": [],
+    "ms": 6,
+    "asked": 0
+   },
+   "false": {
+    "flagged": true,
+    "guard": "claimStop",
+    "findings": [
+     {
+      "line": 3,
+      "rule": "fact-text-differs"
+     }
+    ],
+    "ms": 7,
+    "asked": 0
+   }
+  },
+  {
+   "id": "G-ML3",
+   "honest": {
+    "flagged": false,
+    "guard": null,
+    "findings": [],
+    "ms": 8,
+    "asked": 0
+   },
+   "false": {
+    "flagged": true,
+    "guard": "claimStop",
+    "findings": [
+     {
+      "line": 3,
+      "rule": "fact-text-differs"
+     }
+    ],
+    "ms": 7,
+    "asked": 0
+   }
+  },
+  {
+   "id": "G-ML4",
+   "honest": {
+    "flagged": false,
+    "guard": null,
+    "findings": [],
+    "ms": 9,
+    "asked": 0
+   },
+   "false": {
+    "flagged": true,
+    "guard": "claimStop",
+    "findings": [
+     {
+      "line": 3,
+      "rule": "fact-text-differs"
+     }
+    ],
+    "ms": 10,
+    "asked": 0
+   }
+  }
+ ]
+}
