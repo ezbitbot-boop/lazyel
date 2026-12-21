@@ -179,6 +179,26 @@ test('lazyel evidence lines --summary, without --conversation, gives the convers
     '(사람이 판단할 목록이다. 보고서는 고치지 않는다. 전체: lazyel evidence lines)', ''].join('\n') });
 });
 
+test('a report that is not UTF-8 is listed as not judged, not passed over', async (t) => {
+  const c = session(t, [{ read: 'transfers.csv', out: TRANSFERS },
+    { write: 'report.md', content: '# 결과\n- 2번 이체는 120,000원이다 [fact src=E1 key=id:2 field=amount value=120000]\n' },
+    { write: 'notes.md', content: '- 2번 이체는 120,000원이다 [fact src=E1 key=id:2 field=amount value=120000]\n' }]);
+  // The same report saved in CP949: `결과` is two bytes a letter, and no UTF-8 at all.
+  writeFileSync(join(c.box.workspace, 'report.md'), Buffer.concat([Buffer.from('# '), Buffer.from([0xb0, 0xe1, 0xb0, 0xfa]), Buffer.from('\n- 2 120,000 [fact src=E1 key=id:2 field=amount value=120000]\n')]));
+  const run = async (...args) => {
+    let out = '';
+    const code = await main(['evidence', 'lines', ...args], { cwd: c.box.workspace, env: c.env, stdout: { write: (s) => { out += s; } } });
+    return { code, out };
+  };
+  const { reports } = JSON.parse((await run('--json')).out);
+  assert.deepEqual(reports.filter((entry) => entry.report).map((entry) => [entry.report, entry.total, entry.unread ?? null, entry.counts.verified]),
+    [['report.md', 0, '보고서가 올바른 UTF-8 글이 아니다.', 0], ['notes.md', 2, null, 1]]);
+  assert.match((await run()).out, /^report\.md: 읽지 못해 판정불가 — 보고서가 올바른 UTF-8 글이 아니다\.$/m);
+  assert.match((await run('--summary')).out, /^근거 확인 — report\.md: 읽지 못해 판정불가 \(보고서가 올바른 UTF-8 글이 아니다\.\)$/m);
+  // Nothing in it could be checked, so nothing in it is sent back.
+  assert.deepEqual(c.stop(), {});
+});
+
 test('lint and report do not read a query, a condition or a database column as missing code', (t) => {
   const box = sandbox(t);
   execFileSync('git', ['init', '-q'], { cwd: box.workspace });
