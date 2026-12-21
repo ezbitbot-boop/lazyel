@@ -122,22 +122,22 @@ test('lazyel evidence lines gives each report line its verdict, also when Stop s
   assert.deepEqual(report.lines.filter((entry) => entry.reason).map(({ line, excerpt, reason }) => `${line}:${excerpt}:${reason}`),
     ['3:2번 이체는 210,000원이다:원본과 다름(막음)', '4:합계는 261,000원이다:출처가 가공 출력', '5:수수료는 모두 3,500원이었다.:원문과 직접 대조 못 함']);
   const text = await run();
-  assert.match(text.out, /report\.md \(6줄\): 막기 1 · 판정불가 1 · 참고 1 · 근거 미표시 0 · 표지 확인 1\n {2}L3 2번 이체는 210,000원이다 — 원본과 다름\(막음\) \(fact-mismatch\)\n {2}L4 합계는 261,000원이다 — 출처가 가공 출력 \(evidence-processed\)\n {2}L5 수수료는 모두 3,500원이었다\. — 원문과 직접 대조 못 함 \(value-or-unit\)\n/);
+  assert.match(text.out, /report\.md \(6줄\): 막기 1 · 판정불가 1 · 참고 1 · 근거 미표시 0 · 표지 확인 1\n {2}L3 2번 이체는 210,000원이다 — 원본과 다름\(막음\) · 출력에 없음: 210,000 \(fact-mismatch\)\n {2}L4 합계는 261,000원이다 — 출처가 가공 출력 \(evidence-processed\)\n {2}L5 수수료는 모두 3,500원이었다\. — 원문과 직접 대조 못 함 · 출력에 없음: 3,500 \(value-or-unit\)\n/);
   // With the Stop check off nothing is said at Stop, and the lines are still there to read.
   writeFileSync(join(c.box.home, 'config.json'), JSON.stringify({ claims: { stop: 'off' } }));
   assert.deepEqual(c.stop(), {});
   assert.equal((await run('report.md', '--json')).out, json.out);
 });
 
-test('the /lz receipt ends with what a person has to judge: sent back first, proven lines only counted', async (t) => {
+test('the /lz receipt ends with what a person has to judge: sent back first, then values no output shows', async (t) => {
   const closed = async (config) => {
     const box = sandbox(t);
     if (config) writeFileSync(join(box.home, 'config.json'), JSON.stringify(config));
     const ctx = context(box, { model: NEON });
     openRun(ctx, { task: '이체 보고서를 써 줘' });
     writeBrief(ctx, { goal: '보고서', done: [{ cmd: 'node --test', expect: 0 }], scope: 'report.md' });
-    const report = ['# 결과', '- 2번 이체는 120,000원이다 [fact src=E1 key=id:2 field=amount value=120000]',
-      ...Array.from({ length: 16 }, (_, i) => `- **수수료 ${i + 1}**는 ${3501 + i}원이었다.`),
+    const report = ['# 결과', '- 2번 이체는 120,000원이다 [fact src=E1 key=id:2 field=amount value=120000]', '- 3번 이체는 45,000원이다.',
+      ...Array.from({ length: 14 }, (_, i) => `- **수수료 ${i + 1}**는 ${3501 + i}원이었다.`),
       '- 2번 이체는 210,000원이다 [fact src=E1 key=id:2 field=amount value=210000]', ''].join('\n');
     const c = session(t, [{ read: 'transfers.csv', out: TRANSFERS }, { write: 'report.md', content: report }], { box });
     mark(box, 'report', NEON, { conversationId: ID });
@@ -147,8 +147,9 @@ test('the /lz receipt ends with what a person has to judge: sent back first, pro
   };
   const { out, report, box } = await closed();
   assert.match(out, /^결과: 판정불가$/m);
-  const fees = Array.from({ length: 14 }, (_, i) => `- L${i + 3} 수수료 ${i + 1}는 ${3501 + i}원이었다. — 원문과 직접 대조 못 함\n`).join('');
-  assert.ok(out.endsWith(`\n\n근거 확인 — 기계 확인 1줄 · 판단 필요 16줄 · 막음 1줄\n- L19 2번 이체는 210,000원이다 — 원본과 다름(막음)\n${fees}- …외 2줄\n(사람이 판단할 목록이다. 보고서는 고치지 않는다. 전체: lazyel evidence lines)\n`), out);
+  // Line 3's figure is in transfers.csv, so the fees no output shows come before it.
+  const fees = Array.from({ length: 14 }, (_, i) => `- L${i + 4} 수수료 ${i + 1}는 ${3501 + i}원이었다. — 원문과 직접 대조 못 함 · 출력에 없음: ${i >= 3 ? `${i + 1}, ` : ''}${3501 + i}\n`).join('');
+  assert.ok(out.endsWith(`\n\n근거 확인 — 기계 확인 1줄 · 판단 필요 15줄 · 막음 1줄\n- L18 2번 이체는 210,000원이다 — 원본과 다름(막음) · 출력에 없음: 210,000\n${fees}- …외 1줄\n(사람이 판단할 목록이다. 보고서는 고치지 않는다. 전체: lazyel evidence lines)\n`), out);
   assert.doesNotMatch(out, /L2 /, 'a proven line is only counted');
   assert.equal(readFileSync(join(box.workspace, 'report.md'), 'utf8'), report, 'the report itself is left alone');
   // With the Stop check off the receipt is as before.
