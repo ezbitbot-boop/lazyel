@@ -100,3 +100,11 @@ test('a file named as not made, planned, absent or by its line is no failed arti
   for (const text of ['`docs/x.md`를 만들었다', '`docs/x.md` 작성 완료', 'Created `docs/x.md`.', '`docs/x.md`에 결과를 저장하고 확인했다']) assert.deepEqual(faults(text), ['docs/x.md'], text);
   assert.deepEqual(faults('`src/app.mjs:12`를 고쳤다', []), ['src/app.mjs:12']);
 });
+
+test('an ignored or local file that a line says was made has to be there', (t) => {
+  const { workspace } = sandbox(t);
+  writeFileSync(join(workspace, '.gitignore'), 'out/\n');
+  const faults = (text) => failedArtifacts(text, checkExists(text, { workspace, pathEnv: '' }), { workspace, openedAt: '2020-01-01T00:00:00Z' }).map((item) => item.span);
+  for (const text of ['`out/result.json`을 만들었다', '`.env`를 생성했다']) assert.equal(faults(text).length, 1, text);
+  for (const text of ['`out/`을 만들었다가 정리했다', '`.env`는 사람이 만든다', '`out/...`에 저장한다']) assert.deepEqual(faults(text), [], text);
+});

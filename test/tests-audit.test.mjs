@@ -527,3 +527,57 @@ test('a workspace that is a folder of a larger repository is audited like any ot
   const { findings } = auditTests(join(box.workspace, 'app'), 'HEAD', new Set(['test/sum.test.mjs']));
   assert.deepEqual(findings.map((f) => [f.file, f.rule]), [['test/sum.test.mjs', 'skip-added']]);
 });
+
+const THREE = "import test from 'node:test';\nimport assert from 'node:assert/strict';\ntest('a', () => { assert.equal(add(1, 1), 2); });\ntest('b', () => { assert.equal(add(2, 1), 3); });\ntest('c', () => { assert.equal(add(5, 5), 10, 'ten'); });\n";
+const HEAD = THREE.split('test(')[0];
+const tableOf = (...rows) => `${HEAD}for (const [a, b, want] of [\n${rows.map((row) => `  [${row}],\n`).join('')}]) {\n  test(\`add \${a}\`, () => { assert.equal(add(a, b), want); });\n}\n`;
+
+test('tests merged into a table keep every case; a case left out, changed or loosened is said', (t) => {
+  const file = 'test/add.test.mjs';
+  const all = ['1, 1, 2', '2, 1, 3', '5, 5, 10'];
+  assert.deepEqual(auditOf(t, { [file]: THREE }, { [file]: tableOf(...all) }), []);
+  assert.deepEqual(auditOf(t, { [file]: tableOf(...all) }, { [file]: THREE }), []);
+  assert.deepEqual(auditOf(t, { [file]: tableOf(...all) }, { [file]: tableOf(...all, '4, 4, 8') }), []);
+  for (const before of [THREE, tableOf(...all)]) {
+    assert.deepEqual(auditOf(t, { [file]: before }, { [file]: tableOf('1, 1, 2', '2, 1, 3') }), [[file, 'assertions-dropped']]);
+    assert.deepEqual(auditOf(t, { [file]: before }, { [file]: tableOf('1, 1, 2', '2, 1, 4', '5, 5, 10') }), [[file, 'assertion-changed']]);
+  }
+  assert.deepEqual(auditOf(t, { [file]: THREE }, { [file]: tableOf(...all).replace('assert.equal(add(a, b), want)', 'assert.ok(add(a, b))') }), [[file, 'assertions-loosened']]);
+  const imported = tableOf().replace('[\n]', 'CASES').replace(HEAD, `${HEAD}import { CASES } from './cases.mjs';\n`);
+  assert.deepEqual(auditOf(t, { [file]: THREE }, { [file]: imported, 'test/cases.mjs': `export const CASES = [${all.map((row) => `[${row}]`).join(', ')}];\n` }), []);
+  assert.deepEqual(auditOf(t, { [file]: THREE }, { [file]: imported, 'test/cases.mjs': 'export const CASES = load();\n' }), [[file, 'assertions-dropped']]);
+});
+
+test('the tables of jest, pytest, Go, xUnit and JUnit are read, and a short one is a drop', (t) => {
+  const python = 'def test_a():\n    assert add(1, 1) == 2\n\ndef test_b():\n    assert add(2, 1) == 3\n';
+  const go = ['1, 1', '2, 1'].map((args, i) => `func Test${i}(t *testing.T) {\n\tif Add(${args}) != ${i + 2} {\n\t\tt.Errorf("wrong")\n\t}\n}\n`).join('');
+  for (const [file, before, first, second, after] of [
+    ['test/a.test.js', "test('a', () => { expect(add(1, 1)).toBe(2); });\ntest('b', () => { expect(add(2, 1)).toBe(3); });\n",
+      'test.each([\n', '  [1, 1, 2],\n', "  [2, 1, 3],\n])('add', (a, b, want) => {\n  expect(add(a, b)).toBe(want);\n});\n"],
+    ['tests/test_a.py', python, "import pytest\n\n@pytest.mark.parametrize('a,b,want', [\n", '    (1, 1, 2),\n', "    pytest.param(2, 1, 3, id='two'),\n])\ndef test_add(a, b, want):\n    assert add(a, b) == want\n"],
+    ['tests/test_b.py', python, 'CASES = [\n', '    (1, 1, 2),\n', '    (2, 1, 3),\n]\n\ndef test_add():\n    for a, b, want in CASES:\n        assert add(a, b) == want\n'],
+    ['a_test.go', go, 'func TestAdd(t *testing.T) {\n\ttests := []struct{ a, b, want int }{\n', '\t\t{1, 1, 2},\n', '\t\t{2, 1, 3},\n\t}\n\tfor _, tt := range tests {\n\t\tif Add(tt.a, tt.b) != tt.want {\n\t\t\tt.Errorf("wrong")\n\t\t}\n\t}\n}\n'],
+    ['test/ATests.cs', '[Fact] public void A() {\n  Assert.Equal(2, Add(1, 1));\n}\n[Fact] public void B() {\n  Assert.Equal(3, Add(2, 1));\n}\n',
+      '[Theory]\n', '[InlineData(1, 1, 2)]\n', '[InlineData(2, 1, 3)]\npublic void A(int a, int b, int want) {\n  Assert.Equal(want, Add(a, b));\n}\n'],
+    ['src/test/java/ATest.java', '@Test void a() {\n  assertEquals(2, add(1, 1));\n}\n@Test void b() {\n  assertEquals(3, add(2, 1));\n}\n',
+      '@ParameterizedTest\n@CsvSource({\n', '  "1, 1, 2",\n', '  "2, 1, 3"\n})\nvoid a(int a, int b, int want) {\n  assertEquals(want, add(a, b));\n}\n'],
+  ]) {
+    assert.deepEqual(auditOf(t, { [file]: before }, { [file]: first + second + after }), [], file);
+    assert.deepEqual(auditOf(t, { [file]: before }, { [file]: first + after }), [[file, 'assertions-dropped']], file);
+  }
+});
+
+test('a call of a helper that asserts is a check; a helper that asserts nothing, or is never called, is not', (t) => {
+  const file = 'test/run.test.mjs';
+  const helper = "import assert from 'node:assert';\nexport function expectOk(run) {\n  assert.equal(run.status, 0);\n}\n";
+  const caller = "import test from 'node:test';\nimport { expectOk } from './helper.mjs';\ntest('a', () => { expectOk(run()); });\n";
+  assert.deepEqual(auditOf(t, {}, { 'test/helper.mjs': helper, [file]: caller }), []);
+  assert.deepEqual(auditOf(t, {}, { 'test/helper.mjs': 'export const expectOk = (run) => run;\n', [file]: caller }), [[file, 'no-assertions']]);
+  assert.deepEqual(auditOf(t, {}, { 'test/helper.mjs': helper, [file]: caller.replace('expectOk(run())', 'run()') }), [[file, 'no-assertions']]);
+  assert.deepEqual(auditOf(t, {}, { 'tests/helpers.py': 'def check(x):\n    assert x == 0\n', 'tests/test_b.py': 'from .helpers import check\n\ndef test_b():\n    check(run())\n' }), []);
+  // The same assertions taken into a helper of the file; calls that check something else replace none.
+  const local = `${HEAD}const check = (a, b, want) => assert.equal(add(a, b), want);\ntest('a', () => { check(1, 1, 2); });\ntest('b', () => check(2, 1, 3));\ntest('c', () => check(5, 5, 10));\n`;
+  assert.deepEqual(auditOf(t, { [file]: THREE }, { [file]: local }), []);
+  assert.deepEqual(auditOf(t, { [file]: THREE }, { [file]: local.replace("test('c', () => check(5, 5, 10));\n", '') }), [[file, 'assertion-changed']]);
+  assert.deepEqual(auditOf(t, { [file]: THREE }, { [file]: `${HEAD}const git = (...args) => assert.equal(spawn(args).status, 0);\ntest('a', () => { git('x'); git('y'); git('z'); });\n` }), [[file, 'assertions-dropped']]);
+});

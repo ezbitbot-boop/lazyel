@@ -185,3 +185,17 @@ test('a stub added to a file with a Korean name or a space in its name is found'
     assert.deepEqual(criticalIn(t, { [name]: 'export const a = 1;\n' }, { [name]: "export const a = 1;\nexport function f() { throw new Error('not implemented'); }\n" }), [[name, 'stub']]);
   }
 });
+
+test('a promise or an exception swallowed whole is listed, not critical; one that is handled or narrow is not listed', (t) => {
+  const { workspace } = repo(t);
+  const hits = (name, text) => {
+    writeFileSync(join(workspace, name), text);
+    const found = auditStubs(workspace, 'HEAD').map((hit) => [hit.kind, hit.severity]);
+    rmSync(join(workspace, name));
+    return found;
+  };
+  for (const text of ['save().catch(() => {});\n', 'save().catch((error) => { });\n', 'save().catch(function () {});\n']) assert.deepEqual(hits('src/a.js', text), [['suppress', 'warn']], text);
+  for (const text of ['try:\n    run()\nexcept:\n    pass\n', 'try:\n    run()\nexcept Exception as error:\n    pass\n']) assert.deepEqual(hits('src/a.py', text), [['suppress', 'warn']], text);
+  assert.deepEqual(hits('src/a.js', 'save().catch((error) => log(error));\nsave().catch(() => { /* gone already */ });\n'), []);
+  assert.deepEqual(hits('src/a.py', 'try:\n    run()\nexcept KeyError:\n    pass\nexcept Exception:\n    log()\n'), []);
+});

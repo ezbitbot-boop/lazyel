@@ -295,3 +295,15 @@ test('a fence closes with a mark as long as its own, and backticks closed on one
   assert.deepEqual(lines('````md\n```js\n`src/a.mjs`\n```\n````\n`src/b.mjs`'), [6]);
   assert.deepEqual(lines('```npm test``` 뒤\n`src/b.mjs`'), [2]);
 });
+
+test('an encoding, a hash, a runtime member, a hook, a local file and a known tool are outside the workspace', (t) => {
+  const workspace = makeWorkspace(t);
+  const found = (span) => checkExists(`\`${span}\``, { workspace, pathEnv: '' })[0].found;
+  for (const span of ['UTF-8', 'euc-kr', 'SHA-256', 'ISO-8601', 'useState', 'readFileSync', 'fs.readFile', 'JSON.stringify', 'Map.size', 'document.querySelector', 'os.path.join', '.env', '.env.local', 'example.com', 'yarn', 'yarn build', 'docker compose up']) {
+    assert.equal(found(span), null, span);
+  }
+  for (const span of ['UTF-9', 'useGhost', 'JSON.parsify', 'fs.readFileNow', 'parseThing', 'missingcmd --flag']) assert.equal(found(span), false, span);
+  // A name the workspace does have is found there, whatever else it means.
+  writeFileSync(join(workspace, 'src', 'own.mjs'), 'export const make = 1, useState = 2;\n');
+  for (const span of ['make', 'useState']) assert.equal(found(span), true, span);
+});

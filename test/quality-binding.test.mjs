@@ -29,3 +29,12 @@ test('a report is compared by what its lines state, not by emphasis, padding, a 
   assert.equal(run('| 항목 | 값 |\n| --- | --- |\n| 신청 | 30건 |\n','| 항목  | 값   |\n|:------|-----:|\n| 신청  | 30건 |\n'),0);
   for(const wrong of [facts.replace('30건','31건'),`${facts}\n취소는 ７건이다.\n`]) assert.equal(run(facts,wrong),1,wrong);
 });
+
+test('a figure is the same with or without digit grouping and closing zeros',t=>{
+  const b=sandbox(t),file=(k,v)=>writeFileSync(join(b.workspace,k),v);
+  const facts='- 방문은 1200건이다.\n- 응답은 2.5초다.\n';file('source.md',facts);
+  const run=text=>{file('report.md',`${facts}\n${text}\n`);return spawnSync(process.execPath,[join(ROOT,'bin/lazyel'),'quality','report','--artifact','report.md','--source','source.md'],{cwd:b.workspace,env:{...process.env,LAZYEL_HOME:b.home},encoding:'utf8'}).status;};
+  assert.equal(run('방문은 1,200건이다.'),0);
+  assert.equal(run('응답은 2.50초다.'),0);
+  assert.equal(run('방문은 1,300건이다.'),1);
+});

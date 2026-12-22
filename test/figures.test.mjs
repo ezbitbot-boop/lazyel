@@ -95,3 +95,11 @@ test('top receipt card counts worktree changes since opening rather than the las
   assert.match(report.text.split('\n')[0],/^◆ neon \| 확인됨 ✓ \| .*변경 2파일 · 확인 1회/);
   if (report.summary) assert.equal(report.summary.split('\n')[0],report.text.split('\n')[0]);
 });
+
+test('a month, a quarter or an ordinal is no figure, and a date, a clock or a TAP number backs none', () => {
+  assert.deepEqual(extractFigures('5개월 동안 3분기 실적을 2번째로 4회차에 봤다. 10분의 1이다'), []);
+  assert.deepEqual(extractFigures('5개를 3번, 10분 동안 2회의 시도로').map((f) => f.text), ['5개', '3번', '10분', '2회']);
+  const backed = (number, logs) => figureInLogs({ number }, logs);
+  for (const [number, logs] of [['12', '2026-12-10 ok'], ['30', '12:30:01 done'], ['3', 'ok 3 - name\n# pass 9'], ['32', '\x1b[32mok\x1b[0m'], ['505', 'v505']]) assert.equal(backed(number, logs), false, logs);
+  for (const [number, logs] of [['2.50', 'took 2.5 s'], ['2.5', 'took 2.50 s'], ['3', '3.0s'], ['505', '\x1b[32m505\x1b[0m pass'], ['9', '1..9\nok 1 - a'], ['505', 'tests:505']]) assert.equal(backed(number, logs), true, logs);
+});

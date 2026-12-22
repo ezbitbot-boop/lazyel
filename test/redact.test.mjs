@@ -70,3 +70,16 @@ test('masking a long line of separators ends in linear time', () => {
   for (const text of ['--a-'.repeat(50_000), 'aB3-_'.repeat(40_000)]) assert.equal(redactSecrets(text).count, 0);
   assert.ok(Date.now() - started < 3000);
 });
+
+test('a passphrase of several words and a URL password with a slash are masked; a message and a word are not', () => {
+  for (const [line, secret] of [['passphrase: "correct horse battery staple"', 'battery'], ['{"password": "correct horse battery staple"}', 'battery'], [`password="ab\\"${VALUE}"`, VALUE],
+    [`mysql://root:a/${VALUE}@db.internal:3306/x`, VALUE], [`DB_PASSWORD=abcd&${VALUE}`, VALUE]]) {
+    const { text, count } = redactSecrets(line);
+    assert.equal(count, 1, line);
+    assert.equal(text.includes(secret), false, text);
+  }
+  for (const line of ['password: "Enter your password"', 'password: "must not be empty"', "token: 'Invalid token'", 'next token: identifier', 'token: end-of-file', 'http://localhost:3000/@scope/pkg', 'https://example.com:8080/a@b.com']) {
+    assert.deepEqual(redactSecrets(line), { text: line, count: 0 }, line);
+  }
+  assert.equal(redactSecrets('https://a.test/?token=abcdefgh1&user=kim').text, 'https://a.test/?token=[가림]&user=kim');
+});
