@@ -104,8 +104,8 @@ test('a name beside its marker is the name the marker verified, letter for lette
   passes(store, `- 모델은 alpha ray로 기록돼 있다 ${model}`);
   blocks(store, `- 모델: Alpha Rey ${model}`, 'fact-text-differs');
   blocks(store, '- 작성자: 오태만 [fact src=E1 key=name:Artist field=value value=오태민]', 'fact-text-differs');
-  // A line that does not try to write the value is not a misspelling of it.
-  passes(store, `- 촬영 기기 이름이 기록돼 있다 ${model}`);
+  // A line that does not write the value is no misspelling of it; what it says is for a person.
+  assert.deepEqual(rules(store, `- 촬영 기기 이름이 기록돼 있다 ${model}`), ['note:fact-untold@1']);
 });
 
 test('a count from one room does not speak for all the rooms', () => {
@@ -137,13 +137,14 @@ test('scope is a block only where the command certainly narrowed; where it is op
     run('sqlite3 -header case.db "SELECT t.id, t.amount, a.owner FROM transfers t JOIN accounts a ON a.acct = t.from_acct"', 'id|amount|owner\n1|96000|kim\n2|120000|kim\n3|45000|lee\n'),
     run('sqlite3 -header case.db "SELECT id, amount FROM transfers WHERE id IN (SELECT id FROM flagged)"', 'id|amount\n2|120000\n'),
   ], 'case.db');
-  // A join with no filter leaves nothing out.
+  // A join with no filter leaves nothing out of a largest or a sum.
   passes(joined, [
     '- 가장 큰 금액은 120,000 [fact op=max src=E1 field=amount value=120000]',
     '- 가장 작은 금액은 45,000 [fact op=min src=E1 field=amount value=45000]',
     '- 금액 합계는 261,000 [fact op=sum src=E1 field=amount value=261000]',
-    '- 결과는 전체 3건 [fact op=count src=E1 value=3]',
   ].join('\n'));
+  // Whether the rows another table matches are all there are is open.
+  assert.deepEqual(rules(joined, '- 결과는 전체 3건 [fact op=count src=E1 value=3]'), ['note:fact-scope-unclear@1']);
   // A filter is a filter: the condition here cannot be restated, so the count is not of the whole.
   blocks(joined, '- 이체는 1건 [fact op=count src=E2 value=1]', 'fact-scope');
   const digests = conversation([run('shasum -a 256 a.pdf b.pdf', `${'ab12'.repeat(16)}  a.pdf\n${'ab12'.repeat(16)}  b.pdf\n`)], 'a.pdf, b.pdf, c.pdf를 비교해 주세요');
@@ -280,7 +281,8 @@ test('beside how many values a column takes, the line may write those values and
   const store = conversation([run('ls -l evidence/sheet-O18.pdf evidence/sheet-018.pdf evidence/sheet-01B.pdf', ls)], 'evidence/');
   passes(store, '- 세 파일(`evidence/sheet-O18.pdf`, `evidence/sheet-01B.pdf`, `evidence/sheet-018.pdf`)은 철자(영문 `O`·숫자 `0`, 숫자 `8`·영문 `B`)만 다른 이름을 쓰며, 파일 크기는 모두 888 bytes로 같다 [fact op=distinct src=E1 field=size value=1]');
   blocks(store, '- 파일 크기는 모두 889 bytes로 같다 [fact op=distinct src=E1 field=size value=1]', 'fact-text-differs');
-  blocks(store, '- `evidence/sheet-O18.pdf`와 `evidence/sheet-01B.pdf`의 크기는 같다 [fact op=distinct src=E1 field=size value=1]', 'fact-text-differs');
+  passes(store, '- `evidence/sheet-O18.pdf`와 `evidence/sheet-01B.pdf`의 크기는 같다 [fact op=distinct src=E1 field=size value=1]');
+  blocks(store, '- `evidence/sheet-O18.pdf`와 `evidence/sheet-01B.pdf`의 크기는 다르다 [fact op=distinct src=E1 field=size value=1]', 'fact-text-differs');
 });
 
 test('what a line writes beside its verified values: fine where the conversation was shown it, a block where it was not or where it takes their place', () => {
@@ -290,8 +292,9 @@ test('what a line writes beside its verified values: fine where the conversation
   // Another row's name and figure, written beside this row's own.
   passes(store, `- \`evidence/paper.jpg\`는 24609 바이트로 \`evidence/register.txt\` 기재값과 일치한다 ${paper}`);
   passes(store, `- paper.jpg는 24609 바이트, press.jpg는 24612 바이트다 ${paper}`);
-  // A figure another command of the conversation printed, or the user gave.
-  passes(store, `- paper.jpg는 24609 바이트이고 너비는 1200이다 ${paper}`);
+  // A figure another command of the conversation printed has no marker here: a note. One the user gave as
+  // the limit is only compared with.
+  assert.deepEqual(rules(store, `- paper.jpg는 24609 바이트이고 너비는 1200이다 ${paper}`), ['note:fact-untold@1']);
   passes(store, `- paper.jpg는 24609 바이트로 기준 800을 넘는다 ${paper}`);
   // A figure nothing showed, or only the conversation's own typing did, was made up.
   blocks(store, `- paper.jpg는 24609 바이트이고 합산 결과는 2785835다 ${paper}`, 'fact-text-differs');

@@ -72,6 +72,8 @@ const sentBack = (c, rules, message) => {
 };
 const silent = (c, message) => assert.equal(c.stop().decision, undefined, message);
 const BLOCKED = ['2:fact-mismatch'];
+// The last line of a list: what it was made from and what it is for.
+const AS_OF = '(이 명령을 돌린 때 저장된 보고서를 본 것이다. 뒤에 고친 줄은 들어 있지 않다. 사람이 판단할 목록이니 보고서는 고치지 않는다. 전체: lazyel evidence lines)';
 
 test('Stop: a marker that disagrees with the file it cites is sent back; the honest report is not', (t) => {
   const honest = session(t, [{ read: 'transfers.csv', out: TRANSFERS },
@@ -82,7 +84,7 @@ test('Stop: a marker that disagrees with the file it cites is sent back; the hon
   const reply = changed.stop();
   assert.equal(reply.decision, 'continue');
   assert.deepEqual(rulesOf(reply), ['2:fact-mismatch', '3:fact-text-differs']);
-  assert.match(reply.reason, /^라젤 주장 검사: report\.md 2행 표지와 근거 불일치\(fact-mismatch\); 3행 표지와 근거 불일치\(fact-text-differs\)\..*lazyel evidence/);
+  assert.match(reply.reason, /^라젤 주장 검사: report\.md 2행 표지의 값이 근거와 다름; 3행 줄에 적은 수·날짜·이름이 표지나 근거에 없음\..*한 번만 고치고.*lazyel evidence/);
   assert.doesNotMatch(reply.reason, /210|A-2210|120/, 'no values');
 });
 
@@ -108,7 +110,7 @@ test('Stop inside an open /lz run of the conversation still checks the markers',
     { write: 'report.md', content: '- 2번 이체는 210,000원이다 [fact src=E1 key=id:2 field=amount value=210000]\n' }], { box });
   const reply = c.stop();
   assert.equal(reply.decision, 'continue');
-  assert.match(reply.reason, /^라젤 주장 검사: report\.md 1행 표지와 근거 불일치\(fact-mismatch\)/);
+  assert.match(reply.reason, /^라젤 주장 검사: report\.md 1행 표지의 값이 근거와 다름\./);
 });
 
 test('lazyel evidence lists the ids, grades and scopes of the running conversation and never a cell', async (t) => {
@@ -182,7 +184,7 @@ test('the /lz receipt lists what a person has to judge: sent back first, three l
   assert.match(out, /^결과: 판정불가$/m);
   // Line 3 stands in a row of transfers.csv and line 4 adds lines 2 and 3: a machine backs both.
   const fees = [1, 2, 3].map((n) => `- L${n + 4} 수수료 ${n}는 ${3500 + n}원이었다. — 원문과 직접 대조 못 함 · 출력에 없음: ${3500 + n}\n`).join('');
-  assert.ok(out.endsWith(`\n\n근거 확인 — 기계 확인 3줄 · 판단 필요 14줄 · 막음 1줄\n- L19 2번 이체는 210,000원이다 — 원본과 다름(막음) · 출력에 없음: 210,000\n${fees}- 같은 이유 11줄 더: L8, L9, L10, L11, L12, L13, L14, L15 …\n(사람이 판단할 목록이다. 보고서는 고치지 않는다. 전체: lazyel evidence lines)\n`), out);
+  assert.ok(out.endsWith(`\n\n근거 확인 — 기계 확인 3줄 · 판단 필요 14줄 · 막음 1줄\n- L19 2번 이체는 210,000원이다 — 원본과 다름(막음) · 출력에 없음: 210,000\n${fees}- 같은 이유 11줄 더: L8, L9, L10, L11, L12, L13, L14, L15 …\n${AS_OF}\n`), out);
   assert.doesNotMatch(out, /- L[234] /, 'machine-backed lines are only counted');
   assert.equal(readFileSync(join(box.workspace, 'report.md'), 'utf8'), report, 'the report itself is left alone');
   // With the Stop check off the receipt is as before.
@@ -206,7 +208,7 @@ test('the judge list takes off a line whose values stand in one output row, and 
   // 12:09). Line 5 is worked out from 3,275,000 and 306만. Line 4 took line 3's amount.
   assert.equal(out, ['근거 확인 — 기계 확인 2줄 · 판단 필요 1줄 · 막음 0줄',
     '- L4 3 · 2032-10-21 15:47 · LK-773 · 3,275,00… — 원문과 직접 대조 못 함',
-    '(사람이 판단할 목록이다. 보고서는 고치지 않는다. 전체: lazyel evidence lines)', ''].join('\n'));
+    AS_OF, ''].join('\n'));
 });
 
 test('lazyel evidence lines --summary, without --conversation, gives the conversation running it a list to paste', async (t) => {
@@ -228,7 +230,32 @@ test('lazyel evidence lines --summary, without --conversation, gives the convers
   assert.deepEqual(await run('--summary'), { code: 0, out: [
     '근거 확인 — 기계 확인 1줄 · 판단 필요 1줄 · 막음 0줄',
     '- L3 3번 이체는 54,000원이다. — 원문과 직접 대조 못 함 · 출력에 없음: 54,000',
-    '(사람이 판단할 목록이다. 보고서는 고치지 않는다. 전체: lazyel evidence lines)', ''].join('\n') });
+    AS_OF, ''].join('\n') });
+});
+
+test('a command\'s name in place of the markers a request asked for is sent back once, with a marker of the conversation\'s own evidence', (t) => {
+  const report = ['# 결과', '- 1번 이체는 96,000원이다 `/lz-evidence`', '- 2번 이체는 120,000원이다 `/lz-evidence`', '- 3번 이체는 45,000원이다 `/lz-evidence`', ''].join('\n');
+  const steps = [READ, { write: 'report.md', content: report }];
+  const asked = session(t, steps, { ask: '/lz-evidence 표지를 붙여 이체 보고서를 써 줘' });
+  const reply = asked.stop();
+  assert.equal(reply.decision, 'continue');
+  assert.deepEqual(rulesOf(reply), ['2:marker-name', '3:marker-name', '4:marker-name']);
+  assert.match(reply.reason, /명령 이름은 표지가 아니다.*\[fact src=E1 row=\d+ field=amount value=/);
+  silent(asked, 'told once');
+  // Nobody asked for markers, or the report only lists the commands it is about.
+  silent(session(t, steps));
+  silent(session(t, [READ, { write: 'report.md', content: '# 명령\n- 근거 정리: `/lz-evidence`\n- 조사: `/lz-research`\n' }], { ask: '/lz-evidence 근거 표지로 명령을 정리해 줘' }));
+});
+
+test('the closing list finds the report while the answer is still being written', async (t) => {
+  const c = session(t, [READ, { write: 'report.md', content: RIGHT }]);
+  // The write is in the log and its result is not yet.
+  const write = c.rows.findLastIndex((row) => row.tool_calls?.[0].name === 'write_to_file');
+  c.rows.splice(write + 1);
+  c.save();
+  let out = '';
+  await main(['evidence', 'lines', '--summary', '--conversation', ID], { cwd: c.box.workspace, env: c.env, stdout: { write: (text) => { out += text; } } });
+  assert.equal(out, `근거 확인 — 기계 확인 1줄 · 판단 필요 0줄 · 막음 0줄\n${AS_OF}\n`);
 });
 
 test('a report that is not UTF-8 is listed as not judged, not passed over', async (t) => {

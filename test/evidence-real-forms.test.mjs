@@ -45,7 +45,7 @@ test('a message found by grep stands under the day of the separator above it', (
 
 test('a UTC time is told on the clock of the zone the line names, near the time or not', () => {
   passes(chat,
-    '- 가장 늦은 발화(KST): `Post.jsonl` 112행 `2034-02-21 00:06:00` (다온) [fact src=E1 row=112 field=sent value="2034-02-20T15:06:00Z"]',
+    '- 발화(KST): `Post.jsonl` 112행 `2034-02-21 00:06:00` (다온) [fact src=E1 row=112 field=sent value="2034-02-20T15:06:00Z"]',
     '- `Post.jsonl` `2034-02-21 00:06:00` KST(`2034-02-20T15:06:00Z`) 다온 [fact src=E1 row=112 field=sent value="2034-02-20T15:06:00Z"]');
   blocks(chat, '- 가장 늦은 발화(KST): `Post.jsonl` 112행 `2034-02-21 01:06:00` (다온) [fact src=E1 row=112 field=sent value="2034-02-20T15:06:00Z"]');
 });
