@@ -188,3 +188,21 @@ test('protected material is recognised however it is spaced, composed or written
 test('an outward action joined to more work, or written with a particle, is as risky as one on its own', () => {
   for (const task of ['운영에 배포하고 알려 줘', '블로그에 게시하고 링크를 줘', '거래처에 메일을 보내 줘', 'git push --force 해 줘']) assert.equal(run(task).risk, 'high', task);
 });
+
+test('naming a button, a note or a build is ordinary work; pressing, posting or shipping it is not', () => {
+  for (const task of ['입력값이 지워지는 버그를 고쳐 줘', '캐시를 지워도 예전 화면이 나오는 버그를 고쳐 줘', '폼 제출 버튼 글자를 고쳐 줘',
+    '제출 버튼을 눌러도 반응이 없는 버그를 고쳐 줘', '폼 제출이 안 되는 버그를 고쳐 줘', '메일 발송 기능을 추가해 줘', 'release notes 오타를 고쳐 줘',
+    '프로덕션 빌드 경고를 고쳐 줘', 'Fix the production build warning', 'Please be patient and fix the parser', 'Fix the submit button color',
+    'When users click the submit button nothing happens, fix it', 'Fix email validation', '운영에 배포된 버전 번호 표시를 고쳐 줘',
+    // Words that only appear where two others meet: 새로+고침, 회원+인증, 상세+금액, 지급+여부, 요청+구문, 시안+색.
+    '새로고침 버그를 고쳐 줘', '회원인증 문구를 고쳐 줘', '상세금액 표시를 고쳐 줘', '지급여부 칸을 추가해 줘', '요청구문 파서를 고쳐 줘', '버튼을 시안색으로 고쳐 줘']) {
+    const got = run(task);
+    assert.deepEqual([got.role, got.risk, got.shape, got.protected.is], ['implement', 'low', 'small', false], task);
+  }
+  for (const task of ['폼을 제출해 줘', '폼 제출 부탁해', '제출 버튼을 눌러 줘', '제출 버튼이 보이면 클릭해 줘', '제출 페이지에 파일을 추가해 줘', '법원에 제출될 보고서를 고쳐 줘',
+    'release를 배포해 줘', 'release notes를 GitHub에 올려 줘', 'Post the release notes to Slack', '운영에 배포', '프로덕션 빌드를 서버에 올려 줘',
+    'Upload the production build to S3', 'Click the submit button', 'Remove deleted rows from the table', '캐시를 지워도 돼', '30일 지난 로그가 지워지게 고쳐 줘']) {
+    assert.equal(run(task).risk, 'high', task);
+  }
+  for (const task of ['Summarize patient records', 'These may be patient records, sort them']) assert.equal(run(task).protected.is, true, task);
+});

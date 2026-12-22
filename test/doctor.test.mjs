@@ -114,6 +114,25 @@ for (const [name, [id, mutate]] of Object.entries(breakages)) {
   });
 }
 
+test('a check that cannot finish is a finding, and the other checks still run', (t) => {
+  const box = sandbox(t);
+  mkdirSync(join(box.workspace, '.agents'));
+  writeFileSync(join(box.workspace, '.agents/agents'), 'not a folder\n');
+  mkdirSync(join(box.home, 'open-run.json'));
+  const result = runDoctor({ home: box.home, workspace: box.workspace });
+  assert.equal(levelOf(result, 'agents.workspace'), 'WARN');
+  assert.match(result.checks.find((check) => check.id === 'run.open').message, /검사를 마치지 못했다/);
+  assert.equal(result.ok, false);
+
+  const copy = brokenCopy(t, (root) => {
+    rmSync(join(root, 'plugin.json'));
+    rmSync(join(root, 'docs'), { recursive: true });
+    writeFileSync(join(root, 'docs'), '');
+  });
+  for (const id of ['plugin.schema', 'docs.links']) assert.equal(levelOf(copy, id), 'FAIL', id);
+  assert.equal(levelOf(copy, 'safety.static'), 'PASS');
+});
+
 // The byte audit of the hooks measures the copy's own code, so it is run as that copy's CLI.
 test('doctor catches: a hook that adds text to every allowed tool call', (t) => {
   const { dir, root } = copyOf(t, (at) => edit(at, 'lib/hooks.mjs', (text) => {
