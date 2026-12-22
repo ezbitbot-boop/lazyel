@@ -138,7 +138,7 @@ test('hook process contract: exit 0 and one JSON object, whatever arrives on std
   const start = spawnHook('SessionStart', JSON.stringify(input(box)), env);
   assert.equal(start.status, 0);
   assert.deepEqual(Object.keys(start.json), ['injectSteps']);
-  assert.equal(start.json.injectSteps[0].systemMessage.systemMessage, `Lazyel 0.3.3 | 원석 ◆ Ne neon #FF4E1A (pro·high) | 시작: /lz <업무> | CLI: node "${join(ROOT, 'bin', 'lazyel')}"`);
+  assert.equal(start.json.injectSteps[0].systemMessage.systemMessage, `Lazyel 0.3.3 | 원석 ◆ Ne neon #FF4E1A (pro·high) | 시작: /lz <업무> | 표지 [fact …]: lazyel evidence guide | CLI: node "${join(ROOT, 'bin', 'lazyel')}"`);
 });
 
 test('LAZYEL_ADDONS_DIR points add-on discovery at the given folder', (t) => {
@@ -1412,4 +1412,38 @@ test('an empty file and source with a line that says `user` are ordinary writes;
   assert.equal(write('q.sql', 'select *\nfrom\n  user\nwhere id = 1\n'), 'allow');
   assert.equal(write('q.sql', '-- <USER_REQUEST>\n'), 'ask');
   assert.equal(write('report.md', 'a\nuser\nb\n'), 'ask');
+});
+
+test('an original already in a protected folder and the files of ~/.ssh are shown before any tool writes them', (t) => {
+  const box = sandbox(t);
+  mkdirSync(join(box.workspace, 'secrets'));
+  writeFileSync(join(box.workspace, 'secrets/a.csv'), 'a,b\n');
+  const shell = (CommandLine) => pre(box, 'run_command', { CommandLine }).decision;
+  const write = (TargetFile) => pre(box, 'write_to_file', { TargetFile, CodeContent: 'c,d\n' }).decision;
+  for (const line of ['echo x > secrets/a.csv', 'cp x secrets/a.csv', 'echo k >> ~/.ssh/authorized_keys']) assert.equal(shell(line), 'ask', line);
+  for (const line of ['echo x > secrets/new.csv', 'cp secrets/a.csv out.csv']) assert.equal(shell(line), 'allow', line);
+  assert.equal(write('secrets/a.csv'), 'ask');
+  assert.equal(write(join(homedir(), '.ssh', 'authorized_keys')), 'ask');
+  assert.equal(pre(box, 'edit_file', { Path: 'secrets/a.csv', Target: 'a', Replacement: 'z' }).decision, 'ask');
+  assert.equal(write('secrets/new.csv'), 'allow');
+});
+
+test('a file:// URL is decoded before it is judged, a plain path is not', (t) => {
+  const box = sandbox(t);
+  const url = (path) => `file://${path.split('/').map(encodeURIComponent).join('/')}`;
+  mkdirSync(join(box.workspace, 'secrets'));
+  writeFileSync(join(box.workspace, 'secrets/원본 표.csv'), 'a\n');
+  const write = (TargetFile) => pre(box, 'write_to_file', { TargetFile, CodeContent: 'x\n' }).decision;
+  assert.equal(write(url(join(box.workspace, 'secrets/원본 표.csv'))), 'ask');
+  assert.equal(write(`file://${box.home}/%63onfig.json`), 'deny');
+  assert.equal(write(url(join(box.workspace, '한글 폴더/a b.md'))), 'allow');
+  assert.equal(write(join(box.workspace, '%63onfig.json')), 'allow');
+  assert.equal(write(`file://${box.workspace}/50%.md`), 'allow');
+});
+
+test('a scratch folder and a container path do not point at a guarded place', (t) => {
+  const box = sandbox(t);
+  const decide = (CommandLine, Cwd = box.workspace) => pre(box, 'run_command', { CommandLine, Cwd }).decision;
+  for (const line of ['T=$(mktemp -d); trap \'rm -rf "$T"\' EXIT; echo a > "$T/a"', 'ROOT=$(pwd); cd src && npm test > "$ROOT/out.txt"', 'docker exec web ls /']) assert.equal(decide(line), 'allow', line);
+  for (const line of ['echo x > "$(pwd)/config.json"', 'D=$(pwd); cd /tmp; echo x > $D/config.json']) assert.notEqual(decide(line, box.home), 'allow', line);
 });
