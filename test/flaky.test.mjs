@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { flipped } from '../lib/guards/flaky.mjs';
 import { checkRun, openRun, writeBrief } from '../lib/run.mjs';
 import { context, sandbox } from '../fixtures/kit.mjs';
 
@@ -68,4 +69,13 @@ test('a check that passed and now fails on the same tree stays failed and is nam
   assert.equal(exec.script.length, 2, 'a failure is not rerun into a pass');
   assert.equal(second.results[0].verdict, 'failed');
   assert.match(second.warnings.join('\n'), /완료 확인 1: 같은 작업 폴더에서 앞서 통과한 확인이 실패했다/);
+});
+
+test('an edit taken back, or the done list in another order, does not hide that the same tree answered both ways', () => {
+  const step = (index, fingerprint, verdict) => ({ index, cmd: 'node --test', fingerprint, verdict });
+  assert.equal(flipped([step(0, 'A', 'failed'), step(0, 'B', 'failed')], 0, 'node --test', 'A', 'verified'), true);
+  assert.equal(flipped([step(0, 'A', 'failed')], 1, 'node --test', 'A', 'verified'), true);
+  assert.equal(flipped([step(0, 'A', 'failed'), step(0, 'A', 'verified')], 0, 'node --test', 'A', 'verified'), false);
+  assert.equal(flipped([step(0, 'A', 'failed')], 0, 'node --test', 'B', 'verified'), false);
+  assert.equal(flipped([step(0, 'A', 'failed')], 0, 'node --test other', 'A', 'verified'), false);
 });

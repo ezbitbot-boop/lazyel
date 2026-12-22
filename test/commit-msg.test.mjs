@@ -47,3 +47,13 @@ test('there is no draft for an open run or for a workspace with no closed run', 
   writeBrief(ctx, BRIEF);
   assert.throws(() => commitDraft(box.workspace, run.id), /아직 열려 있다/);
 });
+
+test('a check that was to end in another exit code says which one was expected', (t) => {
+  const box = sandbox(t);
+  const ctx = context(box, { exec: fakeExec([{ exit: 1 }]) });
+  openRun(ctx, { task: '반올림 버그를 고쳐 줘' });
+  writeBrief(ctx, { ...BRIEF, done: [{ cmd: 'node bad.mjs', expect: 1 }] });
+  checkRun(ctx);
+  while (reportRun(ctx).status !== 'reported');
+  assert.match(commitDraft(box.workspace), /확인: `node bad\.mjs` 종료 1 \(기대 1, 확인됨\)/);
+});
