@@ -51,3 +51,12 @@ test('a refusal halts at once; without a control the second repeat asks for the 
   assert.deepEqual([twice.boundary,twice.repeats,twice.decision],['unknown',2,'discriminate']);
   assert.equal(triage(t,{'nf.log':'sh: vitest: not found\n'},[{id:'r1',premise,exit:127,log:'logs/nf.log'}]).decision,'fix-runner');
 });
+
+test('a product failure that mentions a refusal is the product when the control run passed', t=>{
+  const files={'a.log':'FAIL guest page: expected 200, got 403 Forbidden\n','ok.log':'ok 1\n','no.log':'HTTP 403\n'};
+  const one=control=>triage(t,files,[{id:'r1',premise,exit:1,log:'logs/a.log',...(control?{control}:{})}]);
+  const passed=one({exit:0,log:'logs/ok.log'});
+  assert.deepEqual([passed.boundary,passed.decision],['product','repair']);
+  // No control, a control that failed as well, or one that was refused itself: still a refusal.
+  for (const control of [null,{exit:1,log:'logs/ok.log'},{exit:0,log:'logs/no.log'}]) assert.equal(one(control).decision,'halt');
+});

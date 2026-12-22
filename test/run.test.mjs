@@ -2,14 +2,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import {
-  answerRun, cancelRun, checkRun, escalate, findOpen, independentCheck, judgeExit, listRuns, noTestRan, openRun, readMarker, readReport,
+  answerRun, cancelRun, checkRun, escalate, findOpen, independentCheck, judgeExit, listRuns, openRun, readMarker, readReport,
   recordStage, recordStep, reportRun, resolveStep, screenDoneCommand, status, takeSession, writeBrief, writeMarker,
 } from '../lib/run.mjs';
+import { nothingRan, swallowedFailure } from '../lib/guards/check-output.mjs';
 import { parseDecision, stageProgress } from '../lib/report.mjs';
 import { writePool } from '../lib/pool.mjs';
-import { sha256 } from '../lib/util.mjs';
+import { blobIs, sha256 } from '../lib/util.mjs';
 import { HYDROGEN, NEON, context, fakeExec, sandbox, sessionOf } from '../fixtures/kit.mjs';
 
 const LIGHT = '실패하는 테스트를 고쳐 줘';
@@ -998,6 +1000,49 @@ test('a repository inside a plain folder is listed by git, and a submodule witho
   assert.equal(checkRun(bare).run.state, 'verified');
   writeFileSync(join(sub, 'in.txt'), '2\n');
   assert.deepEqual(reportRun(bare).changed, ['sub/in.txt']);
+  // An empty `.git` folder there is no repository either.
+  mkdirSync(join(sub, '.git'));
+  assert.equal(checkRun(bare).run.state, 'verified');
+  writeFileSync(join(sub, 'in.txt'), '3\n');
+  assert.deepEqual(reportRun(bare).changed, ['sub/in.txt']);
+});
+
+test('committing a file with CRLF line ends keeps its receipt where git stores LF; an edit still voids it', (t) => {
+  const box = sandbox(t);
+  const put = (name, text) => writeFileSync(join(box.workspace, name), text);
+  const commit = () => { git(box.workspace, 'add', '-A'); git(box.workspace, 'commit', '-qm', 'work'); };
+  git(box.workspace, 'init', '-q');
+  git(box.workspace, 'config', 'core.autocrlf', 'false');
+  put('old.txt', 'a\r\n');
+  commit();
+  // Stored with CRLF before the rule: git leaves this one alone.
+  put('.gitattributes', '* text=auto\n');
+  put('v.txt', 'a\r\n');
+  commit();
+  const ctx = context(box, { model: NEON, realTree: true });
+  openRun(ctx, { task: LIGHT });
+  writeBrief(ctx, BRIEF);
+  put('old.txt', 'a\r\nb\r\n');
+  put('v.txt', 'a\r\nb\r\n');
+  put('새 파일.txt', 'n\r\n');
+  assert.equal(checkRun(ctx).run.state, 'verified');
+  put('v.txt', 'a\r\nc\r\n');
+  commit();
+  assert.deepEqual(reportRun(ctx).changed, ['v.txt']);
+  put('v.txt', 'a\r\nd\r\n');
+  put('old.txt', 'a\r\nd\r\n');
+  assert.equal(checkRun(ctx).run.state, 'verified');
+  commit();
+  assert.equal(reportRun(ctx).report.outcome.word, '확인됨');
+});
+
+test('a listed id names a file by its bytes or by its LF form, nothing else', () => {
+  const id = (text) => createHash('sha1').update(`blob ${Buffer.byteLength(text)}\0${text}`).digest('hex');
+  const raw = Buffer.from('가\r\nb\r\n');
+  assert.equal(blobIs(id('가\r\nb\r\n'), raw), true);
+  assert.equal(blobIs(id('가\nb\n'), raw), true);
+  assert.equal(blobIs(id('가\nc\n'), raw), false);
+  assert.equal(blobIs(id('가\r\nb\r\n'), Buffer.from('가\nb\n')), false);
 });
 
 test('what another call records while the checks run is not overwritten by their result', (t) => {
@@ -1055,7 +1100,9 @@ test('a test command in which no test passed is 판정불가 although it exits 0
     ['dotnet test --filter X', 'No test matches the given testcase filter `X` in a.dll\n'],
     ['./gradlew test', '> Task :test NO-SOURCE\n\nBUILD SUCCESSFUL in 1s\n'],
   ];
-  for (const [command, output] of nothing) assert.equal(noTestRan(command, output), true, command);
+  // One package or project without tests beside one that has them, whatever stands before its lines.
+  nothing.push(['dotnet test --filter X', '필터와 일치하는 테스트가 없습니다.\n'], ['mvn test', '[INFO] No tests to run.\n']);
+  for (const [command, output] of nothing) assert.notEqual(nothingRan(command, output), null, command);
   const something = [
     ['node --test', '\u2139 tests 2\n\u2139 pass 1\n\u2139 fail 0\n\u2139 skipped 1\n'],
     ['go test ./...', '?   \tx/a\t[no test files]\nok  \tx/b\t(cached)\n'],
@@ -1067,14 +1114,71 @@ test('a test command in which no test passed is 판정불가 although it exits 0
     // The other command of the line was a real check, and a build is not a test run.
     ['tsc --noEmit && npx vitest run --passWithNoTests', 'No test files found, exiting with code 0\n'],
     ['npm run build', '> Task :test NO-SOURCE\n'],
+    ['pnpm -r test', 'packages/a test: No tests found, exiting with code 0\npackages/b test: \u2139 pass 5\n'],
+    ['go test -json ./...', '{"Action":"output","Output":"?   \\tx/a\\t[no test files]\\n"}\n{"Action":"pass","Package":"x/b","Test":"TestB"}\n'],
+    ['dotnet test', '통과!   - 실패:     0, 통과:     5, 건너뜀:     0\nNo test is available in b.dll\n'],
+    ['mvn test', '[INFO] No tests to run.\n[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0\n'],
+    ['cargo test', '     Running unittests src/lib.rs\ntest result: ok. 0 passed; 0 failed\n     Running tests/ui.rs\nall fine\n'],
+    ['grep "No tests found" test/out.log', 'No tests found\n'],
   ];
-  for (const [command, output] of something) assert.equal(noTestRan(command, output), false, command);
+  for (const [command, output] of something) assert.equal(nothingRan(command, output), null, command);
 
   const { ctx } = started(t, { exec: fakeExec([{ exit: 0, output: nothing[0][1] }, { exit: 0, output: something[0][1] }]) });
   const [first] = checkRun(ctx).results;
   assert.deepEqual([first.verdict, first.exit], ['inconclusive', 0]);
   assert.match(first.reason, /통과한 시험이 하나도 없다/);
   assert.equal(checkRun(ctx).results[0].verdict, 'verified');
+});
+
+test('node --test on a file with no test, or a name that matches none, is not a passed test', (t) => {
+  const { workspace } = sandbox(t);
+  mkdirSync(join(workspace, 'test'));
+  const put = (name, text) => writeFileSync(join(workspace, name), text);
+  put('test/empty.test.mjs', '// nothing yet\n');
+  put('test/one.test.mjs', "import test from 'node:test';\ntest('b', () => {});\n");
+  put('test/script.test.mjs', "import assert from 'node:assert';\nassert.ok(1);\n");
+  put('package.json', JSON.stringify({ scripts: { empty: 'cd test && node --test empty.test.mjs' } }));
+  const spec = (...names) => `\n${names.map((name) => `\u2714 ${name} (1.5ms)\n`).join('')}\u2139 tests ${names.length}\n\u2139 pass ${names.length}\n`;
+  const why = (command, output) => nothingRan(command, output, workspace);
+  assert.match(why('node --test test/empty.test.mjs', spec('test/empty.test.mjs')), /통과한 시험이 하나도 없다/);
+  assert.match(why('npm run empty', spec('empty.test.mjs')), /통과한 시험이 하나도 없다/);
+  assert.match(why('node --test --test-name-pattern=zzz test/one.test.mjs', spec('test/one.test.mjs')), /통과한 시험이 하나도 없다/);
+  assert.match(why('node --test --test-name-pattern=zzz test/one.test.mjs', '# Subtest: test/one.test.mjs\nok 1 - test/one.test.mjs\n# pass 1\n'), /통과한 시험이 하나도 없다/);
+  // A plain script that asserts, a real test, a real test named after another file.
+  assert.equal(why('node --test test/script.test.mjs', spec('test/script.test.mjs')), null);
+  assert.equal(why('node --test test/one.test.mjs', spec('b')), null);
+  assert.equal(why('node --test test/lint.test.mjs', spec('test/one.test.mjs')), null);
+  assert.equal(why('node --test test/empty.test.mjs test/one.test.mjs', spec('test/empty.test.mjs', 'b')), null);
+  assert.equal(why('node --test', spec('test/one.test.mjs')), null);
+});
+
+test('a receipt says that the script behind the check drops a failure, and does not refuse it', (t) => {
+  const { box, ctx } = started(t, { brief: { ...BRIEF, done: [{ cmd: 'npm test', expect: 0 }] } });
+  const script = (body) => writeFileSync(join(box.workspace, 'package.json'), JSON.stringify({ scripts: { test: body, unit: 'node t.js || :' } }));
+  const drops = (body, command = 'npm test') => {
+    script(body);
+    return swallowedFailure(command, box.workspace)?.command ?? null;
+  };
+  for (const [body, command] of [['node t.js || true', 'node t.js'], ['node t.js; exit 0', 'node t.js'], ['jest | tee out.log', 'jest'], ['npm run unit', 'node t.js'], ['a.sh && jest || exit 0', 'a.sh']]) {
+    assert.equal(drops(body), command, body);
+  }
+  for (const body of ['node t.js', 'node t.js && echo ok', 'rm -rf out || true; node t.js', 'node t.js || (echo failed && exit 1)', 'jest; code=$?; rm x; exit $code', 'set -o pipefail; jest | tee out.log', 'node server.js & jest']) {
+    assert.equal(drops(body), null, body);
+  }
+  script('node t.js');
+  assert.match(nothingRan('npm run absent --if-present', '', box.workspace), /아무것도 돌지 않았다/);
+  assert.equal(nothingRan('npm run absent --if-present -w app', '', box.workspace), null);
+  writeFileSync(join(box.workspace, 'Makefile'), 'check:\n\t@node t.js\ntest: check\n\t-node t.js\nclean:\n\t-rm -rf out\n');
+  assert.deepEqual(['make test', 'make check', 'make clean'].map((cmd) => swallowedFailure(cmd, box.workspace)?.command ?? null), ['node t.js', null, null]);
+
+  script('node t.js || true');
+  const checked = checkRun(ctx);
+  assert.equal(checked.results[0].verdict, 'verified');
+  assert.ok(checked.warnings.some((line) => /package\.json test.*종료 0/.test(line)));
+  const { report } = reportRun(ctx);
+  assert.equal(report.outcome.word, '확인됨');
+  assert.match(report.text, /- 주의: package\.json test의 스크립트는 `node t\.js`가 실패해도 종료 0으로 끝날 수 있다/);
+  assert.equal(report.summary, null);
 });
 
 test('a check that outstays its time is stopped together with what it started', async (t) => {
