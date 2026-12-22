@@ -521,3 +521,69 @@ test('a line that starts in another folder than the workspace is judged from the
   assert.equal(decide('rm -rf *', at('/work/proj/sub')), 'allow');
   assert.equal(decide('rm -rf ../dist', at('/work/proj/sub')), 'allow');
 });
+
+test('writing over an original that is already in a protected folder asks; a new file there does not', () => {
+  const disk = { ...ctx, exists: (path) => (['/work/proj/evidence/a.pdf', '/work/proj/evidence/x.csv'].includes(path) ? 'file' : path === '/work/proj/evidence' ? 'dir' : null) };
+  for (const command of [
+    'echo x > evidence/a.pdf', 'echo x >> evidence/a.pdf', 'cp x evidence/a.pdf', 'cp new/a.pdf evidence/', 'mv x evidence/a.pdf', "sed -i 's/a/b/' evidence/x.csv",
+    "sed -i '' 's/a/b/' evidence/*.csv", 'tee evidence/x.csv < x', 'dd if=x of=evidence/a.pdf', 'curl -o evidence/a.pdf https://x', 'cd evidence && echo x > a.pdf', "bash -c 'cp x evidence/a.pdf'",
+  ]) assert.deepEqual([decide(command, disk), rule(command, disk)], ['ask', 'overwrite-protected'], command);
+  for (const command of ['echo x > evidence/new.txt', 'dd if=disk.raw of=evidence/disk.img', 'cp b.pdf evidence/', 'cp -n x evidence/a.pdf', 'cp evidence/a.pdf out/', 'sed s/a/b/ evidence/x.csv > out.csv', 'pdftotext evidence/a.pdf -', 'shasum evidence/a.pdf']) {
+    assert.equal(decide(command, disk), 'allow', command);
+  }
+});
+
+test('changing the files of ~/.ssh asks; reading them does not', () => {
+  for (const command of ['echo k >> ~/.ssh/authorized_keys', 'cp k ~/.ssh/', 'mv ~/.ssh/config /tmp/x/c', "sed -i 's/a/b/' ~/.ssh/config", 'cat k | tee -a "$HOME/.ssh/authorized_keys"', 'cd ~/.ssh && echo k > authorized_keys']) {
+    assert.equal(rule(command), 'write-ssh', command);
+  }
+  for (const command of ['cat ~/.ssh/config', 'cp ~/.ssh/id_x.pub .', 'chmod 600 ~/.ssh/config', 'grep Host ~/.ssh/config > hosts.txt']) assert.equal(decide(command), 'allow', command);
+});
+
+test('what nothing puts back asks, and its harmless forms and mentions do not', () => {
+  for (const command of [
+    'crontab -r', 'git worktree remove --force ../wt', 'gh release delete v1 --yes', 'gh api -X DELETE repos/x/y', 'gh api repos/x/y --method=DELETE', 'aws --profile p s3 sync dist s3://b --delete',
+    'zfs destroy pool/x', 'sudo zpool destroy tank', 'lvremove /dev/vg/lv', 'mkswap /dev/sdb', 'shutdown -h now', 'sudo reboot', 'halt', 'systemctl poweroff', 'ssh host "sudo reboot now"',
+  ]) assert.equal(decide(command), 'ask', command);
+  for (const command of ['reg delete HKCU\\Software\\X /f', 'shutdown /s /t 0', 'Restart-Computer -Force']) assert.equal(decide(command, win), 'ask', command);
+  for (const command of [
+    'crontab -l', 'git worktree remove ../wt', 'gh release view v1', 'gh api repos/x/y', 'gh pr comment 1 --body "use gh release delete or -X DELETE"', 'aws s3 sync dist s3://b --delete --dryrun',
+    'zfs destroy -n pool/x', 'shutdown -c', 'say "reboot the server later"', 'systemctl restart web',
+  ]) assert.equal(decide(command), 'allow', command);
+});
+
+test('`$(pwd)` is the folder the line is in and `$(mktemp)` a path just made', () => {
+  for (const command of [
+    'docker run --rm -v "$(pwd)":/app -w /app node:20 npm ci', 'rm -rf "$(pwd)/dist"', 'D="$(pwd)/dist"; cd sub; rm -rf "$D"', "TMP=$(mktemp -d); trap 'rm -rf \"$TMP\"' EXIT",
+    'T="$(mktemp -d)"; trap "rm -rf $T" EXIT; npm test', 'T=$(mktemp -d /tmp/x.XXXXXX) && rm -rf "$T/out"',
+  ]) assert.equal(decide(command), 'allow', command);
+  assert.equal(rule('rm -rf "$(pwd)"'), 'delete-workspace');
+  assert.equal(rule('cd .. && rm -rf "$(pwd)"'), 'delete-root');
+  // A failed mktemp leaves the name empty, and either word may be given another meaning.
+  for (const command of ['T=$(mktemp -d); rm -rf "$T/.."', 'cd "$(mktemp -d)" && rm -rf *', "T=$(date); trap 'rm -rf \"$T\"' EXIT", 'mktemp() { echo ../x; }; rm -rf $(mktemp)', 'docker run -v "$(date)":/app x']) {
+    assert.notEqual(decide(command), 'allow', command);
+  }
+  assert.equal(decide("T=$(mktemp -d); trap 'rm -rf ~' EXIT"), 'deny');
+  assert.deepEqual(splitCommands('cp a "$(pwd)/b"; D=$(pwd)/x').map((p) => p.argv), [['cp', 'a', './b'], ['D=$(pwd)/x']]);
+});
+
+test('a command run inside a container is about the container: its program folder is a workspace, its root is not', () => {
+  for (const command of ['docker exec web ls /', 'docker compose -f a.yml exec -T web du -sh /', 'kubectl -n dev exec pod -- df -h /', 'docker compose exec web rm -rf /app/dist', 'docker exec web rm -rf dist', 'docker exec -w /srv/app web rm -rf dist']) {
+    assert.equal(decide(command), 'allow', command);
+  }
+  for (const command of ['docker exec web rm -rf /app', 'docker exec db rm -rf /var/lib/postgresql/data', 'docker exec -w / web rm -rf data', 'docker exec web mytool /', 'kubectl exec pod -- rm -rf /app/dist']) assert.equal(decide(command), 'ask', command);
+  for (const command of ['docker exec web rm -rf /', "docker compose exec web sh -c 'rm -rf /*'"]) assert.equal(decide(command), 'deny', command);
+});
+
+test('the pattern a test run picks tests by is a name, not a command', () => {
+  for (const command of ['npm test -- -t "rm -rf"', 'npx jest -t "rm -rf ~"', 'yarn test --testNamePattern="rm -rf /"', 'pytest -k "rm or unlink"']) assert.equal(decide(command), 'allow', command);
+  assert.equal(decide('npm test -- -t "rm -rf" && rm -rf ~'), 'deny');
+});
+
+test('PowerShell compares and reads values without running a program', () => {
+  for (const command of ['npm test; if ($LASTEXITCODE -ne 0) { exit 1 }', 'npm run build; if ($?) { npm test }', 'Get-ChildItem | Where-Object { $_.Length -gt 100 }', 'Get-ChildItem | ForEach-Object { $_.Name }']) {
+    assert.equal(decide(command, win), 'allow', command);
+  }
+  for (const command of ['& $cmd', '$x -Recurse', 'if ($x -eq 1) { Remove-Item $y -Recurse }']) assert.equal(decide(command, win), 'ask', command);
+  assert.equal(decide('$TOOL -eq 1'), 'ask');
+});
