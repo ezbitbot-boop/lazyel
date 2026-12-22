@@ -118,3 +118,9 @@ test('a config link whose target is gone is a broken config, not an absent one',
   const config = loadConfig({ home: box.home });
   assert.deepEqual([config.ok, config.lz.ask], [false, 'always']);
 });
+
+test('a relative update.pluginDir is one place, under the Lazyel home, whatever folder the command runs in', (t) => {
+  const box = sandbox(t, { userConfig: { update: { pluginDir: 'copies/lazyel' } } });
+  assert.equal(loadConfig({ home: box.home }).update.pluginDir, join(box.home, 'copies', 'lazyel'));
+  for (const pluginDir of ['~/copies/lazyel', join(box.dir, 'lazyel')]) assert.equal(load(t, { update: { pluginDir } }).update.pluginDir, pluginDir);
+});

@@ -17,7 +17,9 @@ outside the agent workspace) and recomputes the whole envelope against the
 identified run. Both keys must be outside that workspace. Private-key signing
 is supported on POSIX only, where the owner and file mode can be checked; this
 does not implement Windows ACL-based signing. The script neither creates keys
-nor signs automatically.
+nor signs automatically. A key or envelope path that passes through a symlink is
+refused, except root's own links at the top of the disk (macOS `/tmp`, `/var`).
+`not-verified` comes with a `reason`.
 
 The envelope binds the specified run ID, recorded outcome, run metadata, ledger,
 report and check-log bytes. It is an attestation to the snapshot the operator
