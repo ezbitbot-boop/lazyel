@@ -2,7 +2,7 @@ import '../fixtures/isolated-git.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
-import {existsSync, readFileSync, unlinkSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {sandbox, ROOT, NEON, mark} from '../fixtures/kit.mjs';
 import {main} from '../lib/cli.mjs';
@@ -128,4 +128,29 @@ test('a file whose stored name is decomposed can be backed up and restored',t=>{
   c.session.rollbackApproval={workspace:c.workspace,command:`rollback ${run.id} --yes`};
   rollbackRun(c,run.id,{yes:true});
   assert.equal(readFileSync(file,'utf8'),'before');
+});
+
+for (const [name, tracked] of [['tracked', true], ['untracked', false]]) test(`a file that became a folder of ${name} files is put back, or the refusal says what is in the way`, t=>{
+  const box=sandbox(t),cwd=box.workspace,put=(file,text)=>writeFileSync(join(cwd,file),text);
+  const git=(...a)=>execFileSync('git',['-c','user.name=Fixture','-c','user.email=test@example.org',...a],{cwd,encoding:'utf8'});
+  git('init','-q');put('item','before');put('z','before');git('add','-A');git('commit','-qm','base');
+  const c=context(box,{model:NEON,realTree:true}),{run}=openRun(c,{task:'edit file'});
+  unlinkSync(join(cwd,'item'));mkdirSync(join(cwd,'item'));put('item/part','after');put('z','after');
+  if(tracked) git('add','item');
+  const apply=undo=>{
+    const preview=rollbackRun(c,run.id,{undo});
+    c.session.rollbackApproval={workspace:c.workspace,command:`rollback ${run.id}${undo?' --undo':''} --yes`};
+    return [preview,()=>rollbackRun(c,run.id,{undo,yes:true})];
+  };
+  const [preview,go]=apply(false);
+  if(!tracked) {
+    assert.match(preview,/"item" 자리에 Git이 추적하지 않는.*git add로 추적에/);
+    assert.throws(go,/"item" 자리에 Git이 추적하지 않는/);
+    assert.equal(readFileSync(join(cwd,'item/part'),'utf8'),'after');
+    return;
+  }
+  go();
+  assert.deepEqual([readFileSync(join(cwd,'item'),'utf8'),readFileSync(join(cwd,'z'),'utf8')],['before','before']);
+  apply(true)[1]();
+  assert.deepEqual([readFileSync(join(cwd,'item/part'),'utf8'),readFileSync(join(cwd,'z'),'utf8')],['after','after']);
 });
