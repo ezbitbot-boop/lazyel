@@ -3,14 +3,19 @@
 // read an investigation's SQL as code.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { chmodSync, linkSync, mkdirSync, readFileSync, readdirSync, truncateSync, writeFileSync } from 'node:fs';
+import fs, { chmodSync, linkSync, mkdirSync, readFileSync, readdirSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { NEON, ROOT, context, mark, sandbox } from '../fixtures/kit.mjs';
 import { main } from '../lib/cli.mjs';
 import { checkExists } from '../lib/guards/exists.mjs';
 import { decisionDescription, handle, noteConversation, noteDescription } from '../lib/hooks.mjs';
+import { REPORT_FILE, stopFindings } from '../lib/claim-report.mjs';
+import { commandTranscript } from '../lib/command-transcript.mjs';
+import { ClaimBudgetError, compileClaimRules } from '../lib/guards/claim-checks.mjs';
 import { evidenceCommand } from '../lib/evidence/list.mjs';
+import { readActivity } from '../lib/hook-activity.mjs';
 import { openRun, writeBrief } from '../lib/run.mjs';
 
 const ID = 'ca98b432-642b-4fc3-a07b-04d594764e2a';
@@ -18,7 +23,8 @@ const TRANSFERS = 'id,from_acct,to_acct,amount\n1,A-2210,B-7001,96000\n2,A-2210,
 
 // A conversation as the host records it: the request, each call and its result, the answer.
 // `app`: the host's app data folder (Antigravity CLI by default, `antigravity` for the App).
-function session(t, steps, { ask = 'transfers.csv를 조사해 보고서를 써 줘', box = sandbox(t), id = ID, app = 'antigravity-cli', full = false, pending = false } = {}) {
+function session(t, steps, { ask = 'transfers.csv를 조사해 보고서를 써 줘', box = sandbox(t), id = ID, app = 'antigravity-cli', full = false, pending = false,
+  answer = '보고서를 report.md에 썼습니다.' } = {}) {
   const env = { HOME: box.dir, USERPROFILE: box.dir, LAZYEL_HOME: box.home };
   const rows = [{ step_index: 1, type: 'USER_INPUT', content: ask }];
   let step = 2;
@@ -40,7 +46,7 @@ function session(t, steps, { ask = 'transfers.csv를 조사해 보고서를 써 
   }
   rows.push({ step_index: step, type: 'PLANNER_RESPONSE', ...(pending
     ? { tool_calls: [{ name: 'run_command', args: { CommandLine: 'lazyel evidence lines --summary', Cwd: box.workspace } }] }
-    : { content: '보고서를 report.md에 썼습니다.' }) });
+    : { content: answer }) });
   const dir = join(box.dir, '.gemini', app, 'brain', id, '.system_generated', 'logs');
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, full ? 'transcript_full.jsonl' : 'transcript.jsonl'), `${rows.map((row) => JSON.stringify(row)).join('\n')}\n`);
@@ -113,6 +119,54 @@ test('live lines exclude failed, partial, unsafe and oversized reports but retai
   const { reports } = JSON.parse(result.out);
   assert.deepEqual(reports.map(entry => entry.report), ['kept.md']);
   assert.equal(reports[0].lines[0].reason, '/lz-evidence는 근거 표지가 아님(막음)');
+});
+
+test('live summary reads the edited report when hook activity is inaccessible, without opening other paths', async (t) => {
+  const box = sandbox(t);
+  const report = join(box.workspace, 'report.md'), outside = join(box.dir, 'outside.md');
+  const protectedPath = join(box.workspace, 'passwords.md'), failed = join(box.workspace, 'failed.md'), linked = join(box.workspace, 'linked.md');
+  const body = (n) => `2번 이체는 ${n}원 [fact src=E1 key=id:2 field=amount value=${n}]\n`;
+  const edit = (Path, status) => ({ call: { name: 'edit_file', args: { Path, OldString: '120000', NewString: '120001' } }, status });
+  const c = session(t, [{ read: 'transfers.csv', out: TRANSFERS }, { write: 'report.md', content: body(120000) },
+    edit(report), edit(outside), edit(protectedPath), edit(linked), edit(failed, 'ERROR')], { box, pending: true });
+  for (const path of [outside, protectedPath, failed]) writeFileSync(path, body(120001));
+  if (process.platform === 'win32') linkSync(outside, linked); else symlinkSync(outside, linked);
+  assert.ok(readActivity(box.home, ID).length);
+  let restore;
+  if (process.platform !== 'win32' && process.getuid?.() !== 0) {
+    chmodSync(box.home, 0o000);
+    restore = () => chmodSync(box.home, 0o700);
+  } else {
+    const read = fs.readFileSync;
+    const mock = t.mock.method(fs, 'readFileSync', (path, ...args) => {
+      if (typeof path === 'string' && path.startsWith(join(box.home, 'hook-activity'))) throw Object.assign(new Error('denied'), { code: 'EACCES' });
+      return read(path, ...args);
+    });
+    syncBuiltinESMExports();
+    restore = () => { mock.mock.restore(); syncBuiltinESMExports(); };
+  }
+  try {
+    assert.deepEqual(readActivity(box.home, ID), []);
+    writeFileSync(report, `# 부분 수정\n${body(120000)}`);
+    const summary = await lines(c, '--summary', '--conversation', ID);
+    assert.equal(summary.code, 0);
+    assert.match(summary.out, /기계 확인 1줄 · 판단 필요 0줄 · 막음 0줄/u);
+    assert.doesNotMatch(summary.out, /outside\.md|passwords\.md|failed\.md/u);
+    writeFileSync(report, `# 부분 수정\n${body(120001)}`);
+    const result = await lines(c, report, '--json', '--conversation', ID);
+    assert.equal(result.code, 1);
+    assert.deepEqual(JSON.parse(result.out).reports[0].lines.map((l) => l.verdict), ['none', 'block', 'none']);
+    const all = JSON.parse((await lines(c, '--json', '--conversation', ID)).out).reports;
+    const link = all.find((r) => r.report === 'linked.md');
+    assert.ok(link?.unread && link.lines.length === 0);
+    assert.deepEqual(c.stop(), {}, 'a transcript-only disk read cannot authorize Stop');
+  } finally { restore(); }
+});
+
+test('a live summary with no report states that nothing was verified', async (t) => {
+  const c = session(t, [], { pending: true });
+  const summary = await lines(c, '--summary', '--conversation', ID);
+  assert.deepEqual(summary, { code: 0, out: '근거 확인 — 검사한 보고서 파일이 없어 확인 안 됨\n' });
 });
 
 test('the evidence command gets at most one Stop retry for no markers and a receipt says it is unverified', async (t) => {
@@ -377,6 +431,76 @@ test('fallback discovery does not use an expired digest or substitute a differen
   writeFileSync(seenPath, JSON.stringify(seen));
   // Once the observation expires only the unambiguous workspace record can be found.
   assert.equal(JSON.parse((await lines(a, '--json')).out).conversation, b.input().conversationId);
+});
+
+test('all markers are checked before sentence notes; a late advisory pass cannot drop a block', (t) => {
+  const src = 'transfers.csv', good = 'first.md', bad = 'second.md';
+  const text = (value) => `${value}원 [fact src=E1 key=id:2 field=amount value=${value}]`;
+  const c = session(t, [{ read: src, out: TRANSFERS }, { write: good, content: text(120000) }, { write: bad, content: text(120001) }],
+    { answer: text(120002) });
+  const file = (name) => join(c.box.workspace, name);
+  const rules = compileClaimRules({});
+  const transcript = commandTranscript(c.box.dir, ID, rules, Infinity, c.box.workspace, REPORT_FILE);
+  const rows = [{ k: 'read', path: file(src) }, ...[good, bad].map(name => ({ k: 'write', path: file(name) }))];
+  const source = TRANSFERS + Array.from({ length: 250 }, (_, i) => `${i + 4},C-3300,B-7001,${i + 50000}`).join('\n');
+  const deadline = 1200;
+  let clock = 0;
+  t.mock.method(Date, 'now', () => clock);
+  const reads = [], seen = [];
+  let timedOut = false;
+  const check = (expireAt) => stopFindings({ rows, transcript, deadline, workspace: c.box.workspace, rules,
+    seen: ({ path, verified }) => seen.push([path, [...verified]]),
+    read(path) {
+      reads.push(path);
+      if (path === file(expireAt)) clock = deadline + 1;
+      return path === file(src) ? source : readFileSync(path, 'utf8');
+    },
+    onAdvisoryTimeout: () => { timedOut = true; },
+  });
+  const findings = check(src);
+  assert.deepEqual(reads, [file(good), file(bad), file(src)]);
+  assert.deepEqual(seen, [[null, []], [file(good), [1]], [file(bad), []]]);
+  assert.equal(timedOut, true);
+  assert.deepEqual(findings.map(({ path, findings }) => [path, ...findings.map(f => [f.line, f.rule, f.advisory])]),
+    [[undefined, [1, 'fact-mismatch', undefined]], [file(bad), [1, 'fact-mismatch', undefined]]]);
+  clock = 0;
+  timedOut = false;
+  seen.length = 0;
+  assert.throws(() => check(bad), ClaimBudgetError);
+  assert.equal(timedOut, false);
+  assert.deepEqual(seen, [], 'not even a completed earlier marker is reported as checked');
+});
+
+test('Stop still sends a blocking marker result when reading advisory sources uses up the deadline', (t) => {
+  const src = 'transfers.csv';
+  const make = (value) => session(t, [{ read: src, out: TRANSFERS },
+    { write: 'report.md', content: `${value}원 [fact src=E1 key=id:2 field=amount value=${value}]` }]);
+  const good = make(120000), bad = make(120001);
+  const open = fs.openSync;
+  const start = Date.now();
+  let clock = start;
+  const paths = new Set([good, bad].map(c => join(c.box.workspace, src)));
+  t.mock.method(Date, 'now', () => clock);
+  const mock = t.mock.method(fs, 'openSync', (path, ...args) => {
+    if (paths.has(path)) clock = start + 2000;
+    return open(path, ...args);
+  });
+  syncBuiltinESMExports();
+  try {
+    const silent = good.stop();
+    assert.deepEqual(silent, {});
+    assert.equal(noteDescription(silent)?.guard, 'claimAdvisoryTimeout');
+    clock = start;
+    const retry = bad.stop();
+    assert.equal(retry.decision, 'continue');
+    assert.deepEqual(rulesOf(retry), ['1:fact-mismatch']);
+    assert.doesNotMatch(retry.reason, /시간 초과/u);
+    assert.match(decisionDescription(retry, 'Stop').reason, /참고용 문장 검사 시간 초과/u);
+    assert.deepEqual(bad.stop(), {});
+  } finally {
+    mock.mock.restore();
+    syncBuiltinESMExports();
+  }
 });
 
 test('a claim timeout is noted without consuming the correction or saying that the evidence passed', (t) => {
