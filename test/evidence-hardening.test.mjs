@@ -578,4 +578,12 @@ test('gap-1222 general rules G1-G4: distinct wording, enumerated count, hidden a
   const g4 = conversation([read('pay.csv', 'method,n,total\ntransfer,4,551000\ncard,6,343500\n')]);
   blocks(g4, '- 카드 결제는 6건, 합계 551,000원이다 [fact src=E1 key=method:card field=n value=6] [fact src=E1 key=method:transfer field=total value=551000]', 'fact-text-differs');
   passes(g4, '- 카드 결제는 6건, 합계 343,500원이다 [fact src=E1 key=method:card field=n value=6] [fact src=E1 key=method:card field=total value=343500]');
+
+  // G1 allows GROUP BY output, and all-digit SHA-256 prefixes (e.g. 33654990…) pass when exact and block when swapped.
+  const gb = conversation([run('sqlite3 -readonly -header -csv t.db "SELECT city, COUNT(*) AS n FROM users GROUP BY city;"', 'city,n\n서울,5\n부산,3\n', 0)]);
+  passes(gb, '- 서로 다른 도시는 2개다 [fact op=count src=E1 value=2]');
+  const h = '3365499023769e9feecd5c94967547800d55fa7e8b6bbe3ad1836aad5e1ae11d';
+  const hs = conversation([run('shasum -a 256 a.txt', `${h}  a.txt\n`, 0)]);
+  passes(hs, `- a.txt 해시는 33654990…이다 [fact src=E1 key=file:a.txt field=digest value=${h}]`);
+  blocks(hs, `- a.txt 해시는 33654909…이다 [fact src=E1 key=file:a.txt field=digest value=${h}]`, 'fact-text-differs');
 });
