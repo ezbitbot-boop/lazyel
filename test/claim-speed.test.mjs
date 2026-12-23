@@ -15,7 +15,7 @@ const MB = 1 << 20;
 
 test('closedQuotes finds what the closed-quotation pattern found, in the same order', () => {
   const CLOSED_QUOTE = /“[^”\n]*”|"[^"\n]*"|「[^」\n]*」|『[^』\n]*』|'[^'\n]*'|‘[^’\n]*’/gu;
-  const alphabet = ['“', '”', '"', '「', '」', '『', '』', "'", '‘', '’', '\n', '\r', 'a', ' ', '가', '😀'];
+  const alphabet = ['“', '”', '"', '「', '」', '『', '』', "'", '‘', '’', '\n', '\r', 'a', ' ', '가', '\uD83D\uDE00'];
   for (let k = 0; k < 5000; k++) {
     const text = randomText(alphabet, 40);
     const want = [...text.matchAll(CLOSED_QUOTE)].map((m) => [m.index, m[0]]);
