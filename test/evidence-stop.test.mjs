@@ -151,8 +151,27 @@ test('Stop: a marker that disagrees with the file it cites is sent back; the hon
   const reply = changed.stop();
   assert.equal(reply.decision, 'continue');
   assert.deepEqual(rulesOf(reply), ['2:fact-mismatch', '3:fact-text-differs']);
-  assert.match(reply.reason, /^라젤 주장 검사: report\.md 2행 표지와 근거 불일치\(fact-mismatch\); 3행 표지와 근거 불일치\(fact-text-differs\)\..*lazyel evidence/);
+  assert.match(reply.reason, /^라젤 주장 검사: report\.md 2행 표지와 근거 불일치\(fact-mismatch\); 3행 표지로 못 증명함: 표지가 센 범위에 적힌 개수 없음\..*lazyel evidence/);
   assert.doesNotMatch(reply.reason, /210|A-2210|120/, 'no values');
+});
+
+test('Stop and repeated summaries say what the marker lacks without echoing its data or reopening Stop', async (t) => {
+  const marker = '[fact src=E1 key=id:2 field=amount value=120000]';
+  const content = `- 2번 이체액 120,000원, 정산일은 2035-06-17이다 ${marker}`;
+  const c = session(t, [{ read: 'transfers.csv', out: TRANSFERS }, { write: 'report.md', content }]);
+  const first = c.stop();
+  assert.equal(first.decision, 'continue');
+  assert.deepEqual(rulesOf(first), ['1:fact-text-differs']);
+  const gap = '표지로 못 증명함: 고른 근거에 적힌 날짜·시각 없음';
+  assert.ok(first.reason.includes(`report.md 1행 ${gap}`), first.reason);
+  assert.ok(Buffer.byteLength(first.reason) <= 300);
+  assert.doesNotMatch(first.reason, /120,?000|2035-06-17|원본과 다름/);
+  // A different marker selecting the same row does not prove the accompanying claim.
+  writeFileSync(join(c.box.workspace, 'report.md'), content.replace('key=id:2', 'row=3'));
+  assert.deepEqual(c.stop(), {});
+  const summary = await lines(c, 'report.md', '--summary');
+  assert.ok(summary.out.includes(gap), summary.out);
+  assert.doesNotMatch(summary.out, /원본과 다름/);
 });
 
 test('Stop: a figure printed by the conversation itself cannot be cited, and a narrowed query needs its condition said', (t) => {
