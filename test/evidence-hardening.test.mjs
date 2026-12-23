@@ -387,3 +387,50 @@ test('tied op=max/min rows are all accepted when citing their own id, while non-
   passes(s, '- 최고액은 841,000원(id 111)이다 [fact op=max src=E1 field=amount value=841000]');
   blocks(s, '- 최고액은 841,000원(id 112)이다 [fact op=max src=E1 field=amount value=841000]', 'fact-text-differs');
 });
+
+// --- Section 4 Round 1 adversarial attack fixes ---
+
+test('round 1: SQL comments, UNION ALL constants, sed -e, exiftool -w/-o, grep -e/include/exclude, rg -g', () => {
+  // SQL comments cannot fabricate a WHERE clause or hide DELETE behind a stray apostrophe.
+  assert.equal(readCommand(`sqlite3 case.db "SELECT id FROM items -- WHERE amount > 100"`).queries[0].narrow.length, 0);
+  assert.equal(readCommand(`sqlite3 case.db "SELECT 1 FROM items; -- don't\nDELETE FROM items;"`).grade, 'processed');
+  assert.equal(readCommand(`sqlite3 case.db "/* ' */ SELECT 1 FROM items; DELETE FROM items; /* ' */"`).grade, 'processed');
+
+  // UNION ALL constant cannot bypass evidence-self-input.
+  const u = conversation([run(`sqlite3 -header -csv case.db "SELECT amt FROM items UNION ALL SELECT 96000 AS amt;"`, 'amt\n100\n96000\n', 0)]);
+  blocks(u, '- 값 96000 [fact src=E1 row=2 field=amt value=96000]', 'evidence-self-input');
+
+  // sed -e / exiftool -w / -o are not read-only.
+  assert.equal(readCommand(`sed -n '1,5p' -e 's/a/b/p' file.txt`).grade, 'processed');
+  assert.equal(readCommand(`exiftool -w txt photo.jpg`).grade, 'processed');
+  assert.ok(readCommand(`exiftool -w txt photo.jpg`).writes.includes('txt'));
+  assert.equal(readCommand(`exiftool -o copy.jpg photo.jpg`).grade, 'processed');
+  assert.ok(readCommand(`exiftool -o copy.jpg photo.jpg`).writes.includes('copy.jpg'));
+
+  // grep attached -efoo keeps pattern; -iefoo stays non-simple; include/exclude/rg -g narrow.
+  assert.equal(readCommand('grep -efoo room.txt').narrow[0].pattern, 'foo');
+  assert.equal(readCommand('grep -iefoo room.txt').narrow[0].pattern, null);
+  assert.ok(readCommand('grep -n --include="*.txt" foo dir/').narrow.some((n) => n.kind === 'include'));
+  assert.ok(readCommand('grep -n --exclude="*.log" foo dir/').narrow.some((n) => n.kind === 'include'));
+  assert.ok(readCommand('rg -n -g "*.txt" foo dir/').narrow.some((n) => n.kind === 'include'));
+});
+
+test('round 1: op=min/max rejects order=, group agg=sum checks tainted, duplicate src/of fail, 1-col dashes ignored', () => {
+  const s = conversation([read('a.csv', 'id,amt\n1,100\n2,999999\n')]);
+  blocks(s, '- 최고액 100 [fact op=max src=E1 field=amt order=desc value=100]', 'marker-format');
+  blocks(s, '- 최저액 999999 [fact op=min src=E1 field=amt order=desc value=999999]', 'marker-format');
+  blocks(s, '- 전체 건수는 4건이다 [fact op=count src=E1,E1 value=4]', 'marker-format');
+  blocks(s, '- 전체 합계는 2000198원이다 [fact op=sum src=E1,E1 field=amt value=2000198]', 'marker-format');
+  const dupOf = [
+    '[fact src=E1 row=2 field=amt value=100 id=F1]',
+    '- 합계 200 [fact op=sum of=F1,F1 value=200]',
+  ].join('\n');
+  assert.deepEqual(rules(s, dupOf), ['block:marker-format@2']);
+
+  const g = conversation([run(`sqlite3 -header -csv case.db "SELECT grp, 96000 AS amt FROM items;"`, 'grp,amt\nA,96000\nB,96000\n', 0)]);
+  blocks(g, '- 묶음 [fact op=group src=E1 by=grp agg=sum:amt value="A:96000,B:96000"]', 'evidence-self-input');
+
+  // 1-column markdown heading with --- is plain lines, not a sqlite3 -column table.
+  const md = conversation([run('cat note.txt', 'Title\n---\nhello\n', 0)]);
+  assert.equal(md.tablesOf(md.items[0])[0].header[0], 'line');
+});
