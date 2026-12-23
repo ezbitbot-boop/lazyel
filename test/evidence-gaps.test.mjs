@@ -171,6 +171,36 @@ test('a numbered grep line keeps its source coordinates and its position in the 
   blocks(pipe, '- 241행 입금 500원 [fact src=E1 row=1 field=line has="240:입금"]');
 });
 
+test('labelled numbered grep binds an unprefixed JSONL quote to its own file, row and UID', () => {
+  const quote = '[DEMO] 인계 AB-24 지급 예정액 46만 원이라고 하네요.';
+  const message = (uid, body) => JSON.stringify({ uid, sender: '솔빛', message: body });
+  const picked = `17:${message('MX-17', quote)}\n`;
+  const other = `18:${message('MX-18', quote.replace('46만', '56만'))}\n`;
+  const first = 'echo "=== rooms ===" && grep -En claim north.txt south.txt';
+  const second = 'echo "=== messages ===" && grep -En claim courier.jsonl';
+  const third = 'echo "=== near matches ===" && grep -En other north.txt south.txt ; true';
+  const out = `=== rooms ===\nnorth.txt:17:claim\n=== messages ===\n${picked}${other}=== near matches ===\nsouth.txt:4:other\n`;
+  const store = conversation([run(`${first} && ${second} && ${third}`, out)]);
+  const marker = `[fact src=E1.2 key=uid:MX-17 field=message value="${quote}"]`;
+  const line = `- \`courier.jsonl:17\`(\`uid=MX-17\`)의 원문은 \`"${quote}"\`이다 ${marker}`;
+  passes(store, line);
+  for (const [changed, gap] of [
+    [line.replace('uid=MX-17', 'uid=MX-18'), '해당 파일·줄에 적힌 UID가 없음'],
+    [line.replace('courier.jsonl:17', 'courier.jsonl:18'), '고른 행에 해당 파일·줄 번호 없음'],
+    [line.replace('46만', '56만'), '고른 근거에 적힌 인용문 없음'],
+    [line.replace('하네요."`', '아닙니다."`'), '고른 근거에 적힌 인용문 없음'],
+    [line.replace('courier.jsonl:17', 'north.txt:17'), '고른 행에 해당 파일·줄 번호 없음'],
+  ]) {
+    const [f] = evidenceFindings({ report: changed, store }).findings;
+    assert.ok(f?.block, changed);
+    assert.equal(f.rule, 'fact-text-differs');
+    assert.equal(f.gap, gap);
+  }
+  // No provenance is inferred if two commands could produce rows inside one labelled block.
+  const mixed = conversation([run(`${first} && ${second} && grep -En claim backup.jsonl && ${third}`, out)]);
+  blocks(mixed, line);
+});
+
 test('a time and its chat date can be cited separately, including the host’s partial reads', () => {
   const store = conversation([
     read('a.txt', 'Showing lines 1-2 of 54\n--------------- 2034년 2월 20일 월요일 ---------------\n[이름] [오전 12:10] 첫 메시지\n'),
