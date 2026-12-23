@@ -120,8 +120,10 @@ test('a month and a day without the year is a day the evidence holds', () => {
   const both = '[fact src=E1 row=1 field=first_paid value="2026-04-01 09:12:00"] [fact src=E1 row=1 field=last_paid value="2026-04-07 23:59:01"]';
   passes(store, `- 결제는 4월 1일 09:12부터 4월 7일 23:59까지 이어졌다 ${both}`);
   blocks(store, `- 결제는 4월 1일 09:12부터 4월 8일 23:59까지 이어졌다 ${both}`);
-  // A time to the minute is the time of a chosen cell that has seconds.
-  passes(store, '- 첫 결제는 4월 1일 09:12였다 [fact src=E1 row=1 field=n value=12]');
+  // A time to the minute agrees with the chosen cell, but the count is not written.
+  const timeOnly = '- 첫 결제는 4월 1일 09:12였다 [fact src=E1 row=1 field=n value=12]';
+  assert.deepEqual(rules(store, timeOnly), ['note:fact-value-not-written']);
+  blocks(store, timeOnly.replace('4월 1일', '4월 2일'));
 });
 
 const SUMS = '33b088124c6338af4af35c4a27f5d71953c1392108000b5237698ccc920529d5  source/copy_a.txt\nd7b38abeb578a36e8eb90ff51581f40cac8f8846bdacd67266bcdc42d8cbf5a9  source/copy_c.txt\n';
