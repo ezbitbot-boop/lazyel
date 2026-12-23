@@ -501,3 +501,32 @@ test('section 8 round 8: SQL WITH CTE constants are tracked as self-input and ca
   const ok = conversation([run(`sqlite3 -readonly -header -csv case.db "WITH c AS (SELECT amt FROM items) SELECT amt FROM c;"`, 'amt\n500\n', 0)]);
   passes(ok, '- 값 500 [fact src=E1 row=1 field=amt value=500]');
 });
+
+test('section 8 round 10-11: proofKinds(based) scopes to cited rows, and NFD Hangul in sqlite3 -column keeps column widths', () => {
+  const hA = 'a'.repeat(64), hB = 'a'.repeat(64), hC = 'c'.repeat(64);
+  const s = conversation([run('shasum -a 256 a.txt b.txt c.txt', `${hA}  a.txt\n${hB}  b.txt\n${hC}  c.txt\n`, 0)], '두 파일 비교');
+  const single = [
+    `- a.txt 해시 [fact src=E1 key=file:a.txt field=digest value=${hA} id=F1]`,
+    `- 두 파일은 바이트가 동일하다 [verdict claim=identical based=F1]`,
+  ].join('\n');
+  assert.deepEqual(rules(s, single), ['block:verdict-overreach@2']);
+
+  const equalDiff = [
+    `- a.txt 해시 [fact src=E1 key=file:a.txt field=digest value=${hA} id=F1]`,
+    `- b.txt 해시 [fact src=E1 key=file:b.txt field=digest value=${hB} id=F2]`,
+    `- a.txt와 b.txt는 바이트가 다르다 [verdict claim=different based=F1,F2]`,
+  ].join('\n');
+  assert.deepEqual(rules(s, equalDiff), ['block:verdict-overreach@3']);
+
+  const diffOk = [
+    `- a.txt 해시 [fact src=E1 key=file:a.txt field=digest value=${hA} id=F1]`,
+    `- c.txt 해시 [fact src=E1 key=file:c.txt field=digest value=${hC} id=F2]`,
+    `- 두 파일은 바이트가 다르다 [verdict claim=different based=F1,F2]`,
+  ].join('\n');
+  assert.deepEqual(rules(s, diffOk), []);
+
+  const nfd = '김민수'.normalize('NFD');
+  const col = conversation([run('sqlite3 -readonly -header -column t.db "SELECT id, name, amt FROM u;"', `id  name    amt  \n--  ------  -----\n1   ${nfd}  12000\n2   Kim     99000\n`, 0)]);
+  passes(col, '- 1번 김민수 금액 12,000원 [fact src=E1 key=id:1 field=amt value=12000]');
+  blocks(col, '- 1번 김민수 금액 99,000원 [fact src=E1 key=id:1 field=amt value=99000]', 'fact-mismatch');
+});
