@@ -587,3 +587,29 @@ test('gap-1222 general rules G1-G4: distinct wording, enumerated count, hidden a
   passes(hs, `- a.txt 해시는 33654990…이다 [fact src=E1 key=file:a.txt field=digest value=${h}]`);
   blocks(hs, `- a.txt 해시는 33654909…이다 [fact src=E1 key=file:a.txt field=digest value=${h}]`, 'fact-text-differs');
 });
+
+test('deep audit 3c: quoted/negative SQL fallbacks, middot G2, lowercase G3, row= G4, and signed list-sum invariant', () => {
+  const c4 = conversation([run(`sqlite3 -readonly -header -csv t.db "SELECT id, CASE WHEN v > 0 THEN '96000' ELSE '0' END AS x FROM t;"`, 'id,x\n1,96000\n', 0)]);
+  blocks(c4, '- 1번 값 96,000 [fact src=E1 key=id:1 field=x value=96000]', 'evidence-self-input');
+  const c13 = conversation([run(`sqlite3 -readonly -header -csv t.db "SELECT id, CASE WHEN v > 0 THEN v ELSE -5000 END AS x FROM t;"`, 'id,x\n1,-5000\n', 0)]);
+  blocks(c13, '- 1번 값 -5,000 [fact src=E1 key=id:1 field=x value=-5000]', 'evidence-self-input');
+
+  const g2 = conversation([read('s.csv', 'id,dept,name\n1,영업,노유진\n2,영업,노유진\n3,영업,한빛나\n4,영업,한빛나\n')]);
+  blocks(g2, '- 영업 부서 사람은 4명(노유진·한빛나)이다 [fact op=count src=E1 where="dept=영업" value=4]', 'fact-text-differs');
+  passes(g2, '- 영업 부서 사람은 2명(노유진·한빛나)이다 [fact op=distinct src=E1 field=name where="dept=영업" value=2]');
+
+  const g3 = conversation([read('ev.csv', 'id,kind,city\n1,refund,seoul\n2,pay,stockholm\n')]);
+  blocks(g3, '- 환불 이벤트는 없다 [fact op=absence src=E1 where="kind=refund" where="city=stockholm"]', 'fact-scope');
+
+  const g4 = conversation([read('pay.csv', 'method,n,total\ntransfer,4,551000\ncard,6,343500\n')]);
+  blocks(g4, '- 카드 결제는 6건, 합계 551,000원이다 [fact src=E1 row=3 field=n value=6] [fact src=E1 row=2 field=total value=551000]', 'fact-text-differs');
+
+  const s = conversation([
+    read('attend.csv', 'id,adj\n1,15\n2,-20\n3,30\n4,-10\n5,-5\n'),
+    run('sqlite3 -readonly -header -csv a.db "SELECT COUNT(*) AS cnt, SUM(adj) AS net_adj, SUM(ABS(adj)) AS abs_adj FROM logs;"', 'cnt,net_adj,abs_adj\n5,10,80\n', 0),
+  ]);
+  const ok = '- 조정치: +15분, -20분, +30분, -10분, -5분 (5건, 합계 +10분, 절댓값 합계 80분) [fact src=E2 row=1 field=cnt value=5] [fact src=E2 row=1 field=net_adj value=10] [fact src=E2 row=1 field=abs_adj value=80]';
+  passes(s, ok);
+  blocks(s, ok.replace('+30분', '-30분'), 'fact-text-differs');
+  blocks(s, ok.replace('-20분', '+20분'), 'fact-text-differs');
+});
