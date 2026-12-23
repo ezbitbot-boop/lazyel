@@ -163,6 +163,17 @@ test('live summary reads the edited report when hook activity is inaccessible, w
   } finally { restore(); }
 });
 
+test('summary does not turn a marker whose scalar is missing from the report into machine verification', async (t) => {
+  const c = session(t, [{ read: 'transfers.csv', out: TRANSFERS },
+    { write: 'report.md', content: '선급금 이체 확인. [fact src=E1 key=id:2 field=amount value=120000]\n' }]);
+  const result = await lines(c, '--json', '--conversation', ID);
+  const { verdict, rules, check } = JSON.parse(result.out).reports.find(r => r.report === 'report.md').lines[0];
+  assert.deepEqual({ verdict, rules, check }, { verdict: 'unverifiable', rules: ['fact-value-not-written'], check: undefined });
+  const reply = c.stop();
+  assert.equal(reply.decision, undefined);
+  assert.deepEqual([...noteDescription(reply).findings], [{ line: 1, rule: 'fact-value-not-written' }]);
+});
+
 test('a live summary with no report states that nothing was verified', async (t) => {
   const c = session(t, [], { pending: true });
   const summary = await lines(c, '--summary', '--conversation', ID);

@@ -88,6 +88,77 @@ test('explicit row tuples beside a time marker check each value only against its
   }
 });
 
+test('a different cell or a row ordinal cannot replace the count the marker verified', () => {
+  const store = conversation([read('routes.csv', 'route,parcel_cnt,first_lot\nBETA,5,BOX-550\nALPHA,14,BOX-011\n')]);
+  const fact = '[fact src=E1 key=route:ALPHA field=parcel_cnt value=14]';
+  passes(store, `ALPHA의 화물 수는 14건이다 ${fact}`);
+  for (const value of [2, 11]) blocks(store, `ALPHA의 화물 수는 ${value}건이다 ${fact}`, 'fact-text-differs');
+  assert.deepEqual(rules(store, `ALPHA의 화물 수를 확인했다 ${fact}`), ['note:fact-value-not-written@1']);
+  passes(store, `둘째 행에서 화물 수는 14건이다 ${fact}`);
+});
+
+test('named group totals cannot use the count of a different group, even if the marker value is elsewhere on the line', () => {
+  const store = conversation([read('summary.csv', 'status,cnt,award,null_cnt\n재심,1,0,1\n반려,2,0,0\n')]);
+  const line = '`재심`: 1건, 인정액 합계 0원(`award` NULL 1건) [fact src=E1 key=status:재심 field=null_cnt value=1]';
+  passes(store, line);
+  blocks(store, line.replace('재심`: 1건', '재심`: 2건'), 'fact-text-differs');
+  const totals = '`재심` 1건, `반려` 2건 [fact src=E1 key=status:반려 field=cnt value=2]';
+  passes(store, totals);
+  blocks(store, totals.replace('재심` 1건', '재심` 2건'), 'fact-text-differs');
+});
+
+test('an explicit field assignment reports its own number, not another field or row', () => {
+  const store = conversation([read('samples.csv', 'sample_id,celsius_tenths,prior\n901,82,84\n902,84,82\n')]);
+  const line = '센서 초과(`sample_id=901`, `celsius_tenths=82`) [fact src=E1 key=sample_id:901 field=celsius_tenths value=82]';
+  passes(store, line);
+  passes(store, line.replace('celsius_tenths=82', 'celsius_tenths = 82'));
+  passes(store, '센서 온도 8.2도 [fact src=E1 key=sample_id:901 field=celsius_tenths value=82]');
+  blocks(store, line.replace('celsius_tenths=82', 'celsius_tenths=84'), 'fact-text-differs');
+});
+
+test('numeric metadata assignments name their tags, and an explicit absence need not use the digit zero', () => {
+  const store = conversation([run('exiftool photo.jpg', 'Image Width : 1440\nImage Height : 1000\n')]);
+  const line = '해상도: `Image Width = 1440`, `Image Height = 1000` [fact src=E1 key="name:Image Width" field=value value=1440] [fact src=E1 key="name:Image Height" field=value value=1000]';
+  passes(store, line);
+  blocks(store, line.replace('Width = 1440', 'Width = 1000'), 'fact-text-differs');
+  passes(store, '일련번호가 발견되지 않았다 [fact src=E1 op=absence where="name~Serial"]');
+});
+
+test('literal addends of a marked sum count as written, not different numbers with the same total', () => {
+  const store = conversation([read('transfers.csv', TRANSFERS)]);
+  const line = '합계 `261,000`원(`96,000 + 120,000 + 45,000`) [fact src=E1 key=id:1 field=amount value=96000 id=F1] [fact src=E1 key=id:2 field=amount value=120000 id=F2] [fact src=E1 key=id:3 field=amount value=45000 id=F3] [fact op=sum of=F1,F2,F3 value=261000]';
+  passes(store, line);
+  assert.deepEqual(rules(store, line.replace('96,000 + 120,000', '97,000 + 119,000')), ['note:fact-value-not-written@1']);
+});
+
+test('a repeated named value with a different column name is not certified by a coincidental cell', () => {
+  const store = conversation([read('initial.csv', 'seq,award\n717,3000\n'), read('final.csv', 'seq,raw_award\n718,0\n')]);
+  const line = '`seq=717`의 `award=3000`, `seq=718`의 `award=0` [fact src=E1 key=seq:717 field=award value=3000] [fact src=E2 key=seq:718 field=raw_award value=0]';
+  assert.deepEqual(rules(store, line), ['note:fact-value-not-written@1']);
+  passes(store, line.replace('`award=0`', '`raw_award=0`'));
+  blocks(store, line.replace('`award=0`', '`award=4`'), 'fact-text-differs');
+});
+
+test('the number of distinct values cannot be replaced by the input row count', () => {
+  const store = conversation([read('samples.csv', 'id,place\n1,서울\n2,부산\n3,서울\n')]);
+  const fact = '[fact op=distinct src=E1 field=place value=2]';
+  passes(store, `서로 다른 2곳이다 ${fact}`);
+  blocks(store, `서로 다른 3곳이다 ${fact}`, 'fact-text-differs');
+  blocks(store, `There are 3 distinct places ${fact}`, 'fact-text-differs');
+});
+
+test('separate counts from the same result need separate positions even for equal counts', () => {
+  const store = conversation([read('counts.csv', 'kind,count,other\nalpha,16,14\nbeta,16,11\ngamma,10,10\n')]);
+  const markers = [['alpha', 16], ['beta', 16], ['gamma', 10]].map(([key, value]) => `[fact src=E1 key=kind:${key} field=count value=${value}]`).join(' ');
+  const line = `alpha 16건, beta 16건, gamma 10건 ${markers}`;
+  passes(store, line);
+  blocks(store, line.replace('alpha 16건', 'alpha 14건'), 'fact-text-differs');
+  blocks(store, line.replace('alpha 16건', 'alpha 10건'), 'fact-text-differs');
+  const total = '[fact src=E1 key=kind:alpha field=count value=16]';
+  passes(store, `alpha 16건 ${total} (그중 14건은 별도 분류)`);
+  blocks(store, `alpha 14건 ${total} (그중 14건은 별도 분류)`, 'fact-text-differs');
+});
+
 test('each fabricated figure is caught where it is written', () => {
   const store = conversation([read('transfers.csv', TRANSFERS)]);
   blocks(store, '- 2번 이체는 210,000원이다 [fact src=E1 key=id:2 field=amount value=210000]', 'fact-mismatch');
