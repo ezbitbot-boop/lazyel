@@ -187,6 +187,55 @@ test('a fixed-width result is cut by screen columns: Korean cells take two each'
   passes(older, '- held 상태의 포장 건은 1,627건 [fact src=E1 key=memo:포장 key=state:held field=cnt value=1627]');
 });
 
+test('a wrapped sqlite column result retains later rows, amounts and both clocks', () => {
+  const sql = 'sqlite3 -readonly -column shop.db "SELECT ref, sent_utc, sent_local, amount FROM transfers;"';
+  const out = [
+    'ref     sent_utc    sent_local     amount',
+    '------  ----------  -------------  ------',
+    'TX-016  2038-06-    2038-06-15          87',
+    '        14T15:21:   00:21:00',
+    '        00Z',
+    '',
+    'TX-017  2038-06-    2038-06-15         123',
+    '        14T15:25:   00:25:00',
+    '        00Z',
+  ].join('\n');
+  const store = conversation([run(sql, out)]);
+  const line = '- TX-017 123원 [fact src=E1 row=2 key=ref:TX-017 field=amount value=123]';
+  passes(store, line);
+  blocks(store, line.replaceAll('123', '124'), 'fact-mismatch');
+  blocks(store, line.replace('row=2', 'row=4'), 'fact-no-row');
+  const stamps = '- TX-017: `2038-06-14T15:25:00Z`, `2038-06-15 00:25:00 KST` [fact src=E1 key=ref:TX-017 field=sent_utc value=2038-06-14T15:25:00Z] [fact src=E1 key=ref:TX-017 field=sent_local value="2038-06-15 00:25:00"]';
+  passes(store, stamps);
+  passes(store, stamps.replace('`2038-06-15 00:25:00 KST`', '`2038-06-15 00:25:00` KST'));
+  blocks(store, stamps.replaceAll('00:25:00', '00:26:00'), 'fact-mismatch');
+  blocks(store, stamps.replace('00:25:00 KST', '15:25:00 KST'), 'fact-text-differs');
+  const guess = conversation([run(sql, out.replace('14T15:25:', 'some text'))]);
+  for (const value of ['123', '124']) {
+    const result = evidenceFindings({ report: line.replaceAll('123', value), store: guess });
+    assert.deepEqual(result.findings.map(({ block, rule }) => [block, rule]), [[false, 'evidence-table-unreadable']]);
+    assert.equal(result.verified.has(1), false);
+  }
+});
+
+test('a fallback echo is not a zero-row result and does not hide a missing ID or a real match', () => {
+  for (const [command, term] of [
+    ['grep -Fn keyword messages.txt', 'keyword'],
+    ['exiftool photo.jpg | grep -F Serial', 'Serial'],
+  ]) {
+    const fallback = conversation([run(`${command} || echo "0 matches"`, '0 matches')]);
+    const noMatch = `- ${term} 없음 [fact src=E1 op=absence where="line~${term}"]`;
+    const result = evidenceFindings({ report: noMatch, store: fallback });
+    assert.deepEqual(result.findings.map(({ block, rule }) => [block, rule]), [[false, 'evidence-table-unreadable']]);
+    assert.equal(result.verified.has(1), false);
+    blocks(fallback, noMatch.replace('E1', 'E2'), 'evidence-unknown');
+    blocks(fallback, noMatch.replace('E1', 'E1,E2'), 'evidence-unknown');
+  }
+  const noMatch = '- keyword 없음 [fact src=E1 op=absence where="line~keyword"]';
+  passes(conversation([run('grep -Fn keyword messages.txt', '', 1)]), noMatch);
+  blocks(conversation([run('grep -Fn keyword messages.txt || echo "0 matches"', '7:keyword present')]), noMatch, 'fact-mismatch');
+});
+
 test('a result printed without its header takes its column names from the statement', () => {
   // As a terminal hands it over: `-header -csv` in that order prints no header, lines end `\r\r\n`,
   // and a command that printed nothing is reported in the host's words.

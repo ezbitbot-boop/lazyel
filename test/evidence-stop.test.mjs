@@ -3,13 +3,14 @@
 // read an investigation's SQL as code.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { linkSync, mkdirSync, readFileSync, truncateSync, writeFileSync } from 'node:fs';
+import { chmodSync, linkSync, mkdirSync, readFileSync, readdirSync, truncateSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { NEON, context, mark, sandbox } from '../fixtures/kit.mjs';
+import { NEON, ROOT, context, mark, sandbox } from '../fixtures/kit.mjs';
 import { main } from '../lib/cli.mjs';
 import { checkExists } from '../lib/guards/exists.mjs';
-import { decisionDescription, handle, noteConversation } from '../lib/hooks.mjs';
+import { decisionDescription, handle, noteConversation, noteDescription } from '../lib/hooks.mjs';
+import { evidenceCommand } from '../lib/evidence/list.mjs';
 import { openRun, writeBrief } from '../lib/run.mjs';
 
 const ID = 'ca98b432-642b-4fc3-a07b-04d594764e2a';
@@ -73,7 +74,9 @@ test('full host files must still be single-link, bounded regular files', async (
     const file = join(c.dir, 'transcript_full.jsonl');
     if (linked) linkSync(file, join(c.dir, 'other.jsonl'));
     else truncateSync(file, 16 * 1024 * 1024 + 1);
-    assert.match((await lines(c, '--conversation', ID, '--summary')).out, /기록을 찾지 못해/);
+    const summary = await lines(c, '--conversation', ID, '--summary');
+    assert.equal(summary.code, 0);
+    assert.match(summary.out, /^근거 확인 — 이 대화의 기록을 찾지 못해 검사하지 못했다\n보고서를 고치지 말고, 바로 위 문장을 최종 답에 그대로 전한다\.\n$/u);
     const reply = c.stop();
     assert.equal(reply.decision, undefined);
     assert.equal(decisionDescription(reply, 'Stop').guard, 'claimNote', 'the trusted activity still permits sentence checks, not a marker block');
@@ -92,6 +95,7 @@ test('live summary checks only the completed write text, never the transcript pa
   const summary = await lines(c, '--summary');
   assert.equal(summary.code, 0);
   assert.match(summary.out, /^근거 확인 — 기계 확인 1줄 · 판단 필요 0줄 · 막음 1줄\n- L3 2번 이체는 210,000원이다/);
+  assert.doesNotMatch(summary.out, /기록을 찾지 못해|바로 위 문장/);
   assert.doesNotMatch(summary.out, /NOT THE REPORT|913,524/);
   assert.deepEqual(await lines(c, '--summary', '--conversation', ID), summary);
   assert.deepEqual(c.stop(), {}, 'a host-only report must not authorize a Stop correction');
@@ -313,6 +317,80 @@ test('lazyel evidence lines --summary, without --conversation, gives the convers
     '근거 확인 — 기계 확인 1줄 · 판단 필요 1줄 · 막음 0줄',
     '- L3 3번 이체는 54,000원이다. — 원문과 직접 대조 못 함 · 출력에 없음: 54,000',
     '(사람이 판단할 목록이다. 보고서는 고치지 않는다. 전체: lazyel evidence lines)', ''].join('\n') });
+});
+
+test('the hosted CLI pins each simultaneous evidence call to its own session without listing brain', (t) => {
+  let restore;
+  t.after(() => restore?.()); // Before sandbox(t)'s recursive cleanup.
+  const box = sandbox(t);
+  const OTHER = '0b6e2f43-5c1d-4e8a-9f70-3a2b1c4d5e6f';
+  const a = session(t, [{ read: 'first.csv', out: TRANSFERS }], { box });
+  const b = session(t, [{ read: 'second.csv', out: 'id,amount\n9,51000\n' }], { box, id: OTHER });
+  const brain = join(box.dir, '.gemini', 'antigravity-cli', 'brain');
+  const blocked = () => { throw Object.assign(new Error('directory cannot be listed'), { code: 'EACCES' }); };
+  const realDenial = process.platform !== 'win32' && process.getuid?.() !== 0;
+  if (realDenial) {
+    chmodSync(brain, 0o311);
+    restore = () => chmodSync(brain, 0o700);
+    assert.throws(() => readdirSync(brain), { code: 'EACCES' });
+  }
+  const run = (flags, positional = [], listDir = realDenial ? undefined : blocked) => {
+    const output = [];
+    evidenceCommand({ env: a.env, cwd: box.workspace, flags, positional, listDir, say: (s) => { output.push(s); return 0; } });
+    return output.join('\n');
+  };
+  const line = `node "${join(ROOT, 'bin', 'lazyel')}" evidence --json`;
+  const invoke = (c, CommandLine = line, Cwd = box.workspace, extra = {}) =>
+    handle('PreToolUse', c.input({ toolCall: { name: 'run_command', args: { CommandLine, Cwd } }, ...extra }), c.env);
+  const first = invoke(a), second = invoke(b);
+  // Start both calls before running either CLI; a shared last-session pointer now refers to B.
+  for (const [reply, expected, rows] of [[first, ID, 3], [second, OTHER, 1]]) {
+    assert.equal(reply.decision, 'allow');
+    assert.equal(reply.overwrite?.CommandLine, `${line} --conversation ${expected}`);
+    const id = reply.overwrite.CommandLine.split(' ').at(-1);
+    const result = JSON.parse(run({ json: true, conversation: id }, [], () => assert.fail('explicit ID listed brain')));
+    assert.equal(result.conversation, expected);
+    assert.equal(result.evidence[0].tables[0].rows, rows);
+  }
+  const missing = run({ summary: true }, ['lines']);
+  assert.match(missing, /^근거 확인 — 대화 목록을 열 수 없어 검사하지 못했다\n보고서를 고치지 말고/);
+  assert.doesNotMatch(missing, /BypassSandbox|격리를 풀/);
+  assert.equal(invoke(a, line, box.dir).overwrite, undefined);
+  assert.equal(invoke(a, `${line} --conversation ${OTHER}`).overwrite, undefined);
+  assert.equal(invoke(a, `${line} && pwd`).overwrite, undefined);
+  assert.equal(invoke(a, line, box.workspace, { conversationId: 'not-a-host-id' }).overwrite, undefined);
+  assert.doesNotMatch(readFileSync(join(box.home, 'hooks-seen.json'), 'utf8'), new RegExp(`${ID}|${OTHER}`));
+});
+
+test('fallback discovery does not use an expired digest or substitute a different conversation', async (t) => {
+  const box = sandbox(t);
+  const a = session(t, [{ read: 'first.csv', out: TRANSFERS }], { box });
+  const b = session(t, [{ read: 'second.csv', out: TRANSFERS }], { box, id: '0b6e2f43-5c1d-4e8a-9f70-3a2b1c4d5e6f' });
+  const toolCall = { name: 'run_command', args: { CommandLine: 'lazyel evidence' } };
+  handle('PreToolUse', a.input({ toolCall }), a.env);
+  const seenPath = join(box.home, 'hooks-seen.json');
+  const seen = JSON.parse(readFileSync(seenPath, 'utf8'));
+  truncateSync(join(a.dir, 'transcript.jsonl'), 0);
+  // The current session has no transcript. Its neighbour must not fill in.
+  assert.match((await lines(a, '--summary')).out, /기록을 찾지 못해/);
+  seen.PreToolUse.at = new Date(Date.now() - 600_001).toISOString();
+  writeFileSync(seenPath, JSON.stringify(seen));
+  // Once the observation expires only the unambiguous workspace record can be found.
+  assert.equal(JSON.parse((await lines(a, '--json')).out).conversation, b.input().conversationId);
+});
+
+test('a claim timeout is noted without consuming the correction or saying that the evidence passed', (t) => {
+  const c = session(t, [{ read: 'transfers.csv', out: TRANSFERS },
+    { write: 'report.md', content: '120,001원 [fact src=E1 row=3 field=amount value=120001]' }]);
+  const now = Date.now;
+  let clock = now();
+  const mock = t.mock.method(Date, 'now', () => (clock += 2_000));
+  try {
+    const result = c.stop();
+    assert.deepEqual(result, {});
+    assert.deepEqual(noteDescription(result), { decision: 'note', guard: 'claimTimeout', reason: '라젤 주장 검사: 시간 초과로 검사하지 못함' });
+  } finally { mock.mock.restore(); }
+  assert.deepEqual(rulesOf(c.stop()), ['1:fact-mismatch']);
 });
 
 test('a report that is not UTF-8 is listed as not judged, not passed over', async (t) => {
