@@ -362,3 +362,14 @@ test('observed() excludes failed/stale outputs and keeps signs, misplaced() catc
   judgeEntries({ text: '잔액 변동 500원', entries: [entry], store: { items: [{ text: 'balance_delta -500', grade: 'primary', tool: 'command' }] } });
   assert.equal(entry.check, undefined);
 });
+
+test('explicit id <N> label beside a row with an id column cannot leak through another table via seen()', () => {
+  const s = conversation([
+    read('other.csv', 'id,note\n61,unrelated\n'),
+    run('sqlite3 -readonly -header -column ledger.db "SELECT id, cost FROM items WHERE state = \'cancelled\';"', 'id  cost\n--  ------\n60  790000\n', 0),
+  ]);
+  passes(s, '- cancelled 최고액은 790,000원(id 60)이다 [fact op=max src=E2 where="state=cancelled" field=cost value=790000]');
+  blocks(s, '- cancelled 최고액은 790,000원(id 61)이다 [fact op=max src=E2 where="state=cancelled" field=cost value=790000]', 'fact-text-differs');
+  const s2 = conversation([read('items.csv', 'id,qty,cost\n60,61,790000\n')]);
+  blocks(s2, '- 최고액은 790,000원(id 61)이다 [fact op=max src=E1 field=cost value=790000]', 'fact-text-differs');
+});
