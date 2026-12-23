@@ -491,3 +491,13 @@ test('section 8 round 6: bullet total line verifies currency unit amounts as wel
   assert.deepEqual(rules(s, ok), []);
   assert.deepEqual(rules(s, ok.replace('350,000원', '351,000원')), ['block:total-mismatch@3']);
 });
+
+test('section 8 round 8: SQL WITH CTE constants are tracked as self-input and cannot pass via outer SELECT', () => {
+  const c1 = conversation([run(`sqlite3 -readonly -header -csv case.db "WITH c AS (SELECT 96000 AS x) SELECT c.x AS amt FROM c;"`, 'amt\n96000\n', 0)]);
+  blocks(c1, '- 값 96000 [fact src=E1 row=1 field=amt value=96000]', 'evidence-self-input');
+  const c2 = conversation([run(`sqlite3 -readonly -header -column case.db "WITH c AS (SELECT 96000 AS x) SELECT x FROM c;"`, 'x    \n-----\n96000\n', 0)]);
+  blocks(c2, '- 값 96000 [fact src=E1 row=1 field=x value=96000]', 'evidence-self-input');
+  // Non-constant column from a real table inside a CTE still passes.
+  const ok = conversation([run(`sqlite3 -readonly -header -csv case.db "WITH c AS (SELECT amt FROM items) SELECT amt FROM c;"`, 'amt\n500\n', 0)]);
+  passes(ok, '- 값 500 [fact src=E1 row=1 field=amt value=500]');
+});
