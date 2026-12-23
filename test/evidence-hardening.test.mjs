@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { readCommand } from '../lib/evidence/commands.mjs';
 import { evidenceFindings } from '../lib/evidence/check.mjs';
+import { judgeEntries } from '../lib/evidence/judge.mjs';
 import { evidenceStore } from '../lib/evidence/store.mjs';
 import { koNumber, lineValues, ordered, zonedInstant } from '../lib/evidence/values.mjs';
 import { readEvidenceFile } from '../lib/guards/csv-parity.mjs';
@@ -263,4 +264,101 @@ test('grep -n context lines (-A/-B/-C) preserve their file line numbers', () => 
   passes(store, '- 6행은 beta 200 [fact src=E1 row=6 field=line value="beta 200"]');
   blocks(store, '- 3행은 beta 200 [fact src=E1 row=3 field=line value="beta 200"]', 'fact-no-row');
   blocks(store, '- 2행은 alpha 100 [fact src=E1 row=2 field=line value="alpha 100"]', 'fact-mismatch');
+});
+
+// --- Batch 4: check.mjs + judge.mjs ---
+
+test('scaled KRW prose (96만 원) cannot pass for amount(만원)=960000 (10,000x unit lie)', () => {
+  const store = conversation([read('t.csv', 'id,amount(만원)\n1,960000\n2,96\n')]);
+  blocks(store, '- 1번 금액은 96만 원이다 [fact src=E1 key=id:1 field=amount(만원) value=960000]', 'fact-unit');
+  blocks(store, '- 1번 금액은 96만원이다 [fact src=E1 key=id:1 field=amount(만원) value=960000]', 'fact-unit');
+  passes(store, '- 1번 금액은 960,000만원이다 [fact src=E1 key=id:1 field=amount(만원) value=960000]');
+  passes(store, '- 2번 금액은 96만원이다 [fact src=E1 key=id:2 field=amount(만원) value=96]');
+  const won = conversation([read('w.csv', 'id,amount(원)\n1,960000\n')]);
+  passes(won, '- 1번 금액은 96만 원이다 [fact src=E1 key=id:1 field=amount(원) value=960000]');
+});
+
+test('fact-table checks cell units, rejects inverted/zero rows=, handles zoned totalRow, and blocks narrowed totalRow', () => {
+  const unitStore = conversation([read('t.csv', 'id,amount(천원)\n1,500\n')]);
+  assert.deepEqual(rules(unitStore, '| id | 금액 |\n|---|---|\n| 1 | 500원 |\n[fact-table src=E1 cols=id,amount(천원)]'), ['block:fact-mismatch@3']);
+  passes(unitStore, '| id | 금액 |\n|---|---|\n| 1 | 500천원 |\n[fact-table src=E1 cols=id,amount(천원)]');
+
+  const rowStore = conversation([read('t.csv', 'id,amount\n1,500\n2,600\n')]);
+  assert.deepEqual(rules(rowStore, '| id | amt |\n|---|---|\n[fact-table src=E1 cols=id,amount rows=5-2]'), ['block:marker-format@3']);
+  assert.deepEqual(rules(rowStore, '| id | amt |\n|---|---|\n[fact-table src=E1 cols=id,amount rows=0-2]'), ['block:marker-format@3']);
+
+  const zoned = conversation([read('e.csv', 'id,ts\n1,2026-05-10T15:30:00Z\n2,2026-05-11T09:15:00Z\n')]);
+  passes(zoned, '| id | ts |\n|---|---|\n| 1 | 2026-05-10T15:30:00Z |\n| 2 | 2026-05-11T09:15:00Z |\n| 합계 | 2026-05-11T09:15:00Z |\n[fact-table src=E1 cols=id,ts]');
+  assert.deepEqual(rules(zoned, '| id | ts |\n|---|---|\n| 1 | 2026-05-10T15:30:00Z |\n| 2 | 2026-05-11T09:15:00Z |\n| 합계 | 2026-05-11T10:00:00Z |\n[fact-table src=E1 cols=id,ts]'), ['block:fact-mismatch@5']);
+
+  const lim = conversation([run('sqlite3 -header case.db "SELECT id, amount FROM t LIMIT 2"', 'id|amount\n1|100\n2|200\n', 0)]);
+  assert.deepEqual(rules(lim, '전체 결과:\n| id | amount |\n|---|---|\n| 1 | 100 |\n| 2 | 200 |\n| 합계 | 300 |\n[fact-table src=E1 cols=id,amount]'), ['block:fact-scope@7']);
+});
+
+test('widened() is not bypassed by stem substring ("room" inside "rooms")', () => {
+  const s = conversation([read('room.txt', '선급금\n'), read('ops.txt', '선급금\n')], 'room.txt와 ops.txt');
+  blocks(s, '- Across all rooms, 선급금 1건 [fact op=count src=E1 where="line~선급금" value=1]', 'fact-scope');
+  passes(s, '- room.txt 방 전체에서 선급금 1건 [fact op=count src=E1 where="line~선급금" value=1]');
+});
+
+test('op=distinct normalizes numbers, order= validates, op=group rejects trailing comma & swapped prose, and duplicate attrs fail', () => {
+  const num = conversation([read('n.csv', 'id,amt\n1,1000\n2,"1,000"\n3,1.5\n4,1.50\n')]);
+  passes(num, '- 서로 다른 값은 2개다 [fact op=distinct src=E1 field=amt value=2]');
+  blocks(num, '- 최대는 1000이다 [fact op=rank src=E1 by=amt order=DESC n=1 field=amt value=1000]', 'marker-format');
+  blocks(num, '- 최대는 1000이다 [fact op=rank src=E1 by=amt order=dsec n=1 field=amt value=1000]', 'marker-format');
+  blocks(num, '- 1번 1000 [fact src=E1 key=id:1 field=amt value=1000 value=999]', 'marker-format');
+
+  const grp = conversation([read('g.csv', 'team,x\nA,1\nA,2\nB,3\n')]);
+  blocks(grp, '- 묶음 [fact op=group src=E1 by=team value="A:2,B:1,"]', 'marker-number');
+  blocks(grp, '- A는 1건, B는 2건 [fact op=group src=E1 by=team value="A:2,B:1"]', 'fact-text-differs');
+  passes(grp, '- A는 2건, B는 1건 [fact op=group src=E1 by=team value="A:2,B:1"]');
+});
+
+test('of= propagates scope, op=diff handles zoned timestamps, and verdict guards tighten OWN_WORK and single-file hashes', () => {
+  const lim = conversation([
+    run('sqlite3 -header case.db "SELECT amt FROM t ORDER BY id LIMIT 1"', 'amt\n100\n', 0),
+    run('sqlite3 -header case.db "SELECT amt FROM t ORDER BY id DESC LIMIT 1"', 'amt\n200\n', 0),
+  ]);
+  const r = [
+    '- 첫 값 100 [fact src=E1 row=1 field=amt value=100 id=F1]',
+    '- 끝 값 200 [fact src=E2 row=1 field=amt value=200 id=F2]',
+    '- 전체 합계는 300이다 [fact op=sum of=F1,F2 value=300]',
+  ].join('\n');
+  assert.deepEqual(rules(lim, r), ['block:fact-scope@3']);
+
+  const z = conversation([read('e.csv', 'id,ts\n1,2026-05-10T15:30:00Z\n2,2026-05-11T01:30:00+09:00\n')]);
+  const zr = [
+    '- 시작 [fact src=E1 row=2 field=ts value="2026-05-10T15:30:00Z" id=F1]',
+    '- 끝 [fact src=E1 row=3 field=ts value="2026-05-11T01:30:00+09:00" id=F2]',
+    '- 차 1시간 [fact op=diff of=F2,F1 unit=h value=1]',
+  ].join('\n');
+  assert.deepEqual(rules(z, zr), []);
+
+  const h = 'a'.repeat(64);
+  const sameFileTwice = conversation([
+    run('shasum -a 256 a.pdf', `${h}  a.pdf\n`, 0),
+    run('sha256sum a.pdf', `${h}  a.pdf\n`, 0),
+  ], 'a.pdf와 b.pdf 비교');
+  blocks(sameFileTwice, '두 파일은 동일하다.', 'verdict-overreach');
+
+  const ownWork = conversation([run('shasum -a 256 a.jpg b.jpg', `${h}  a.jpg\n${h}  b.jpg\n`, 0)], 'a.jpg와 b.jpg 조작 여부 확인');
+  blocks(ownWork, '읽기 전용으로 확인한 결과, a.jpg는 편집되지 않았다.', 'verdict-overreach');
+  passes(ownWork, '조회 과정에서 a.jpg 파일은 편집되지 않았다(읽기 전용 명령만 사용).');
+});
+
+test('observed() excludes failed/stale outputs and keeps signs, misplaced() catches swapped names, and judge.mjs keeps signs', () => {
+  const s = conversation([
+    read('t.csv', 'id,amt\n1,100\n'),
+    run('sqlite3 bad.db "SELECT 1"', 'Error: line 500 failed\n', 1),
+  ]);
+  blocks(s, '- 1번 금액은 100원이고 참고값은 500이다 [fact src=E1 key=id:1 field=amt value=100]', 'fact-text-differs');
+  blocks(s, '- 1번 금액은 100원이고 참고값은 -500이다 [fact src=E1 key=id:1 field=amt value=100]', 'fact-text-differs');
+
+  const names = conversation([read('a.csv', 'id,name\n1,김민수\n2,박도현\n')]);
+  blocks(names, '- 1번은 박도현 [fact src=E1 key=id:1 field=name value=김민수], 2번은 김민수 [fact src=E1 key=id:2 field=name value=박도현]', 'fact-text-differs');
+  passes(names, '- 1번은 김민수 [fact src=E1 key=id:1 field=name value=김민수], 2번은 박도현 [fact src=E1 key=id:2 field=name value=박도현]');
+
+  const entry = { line: 1, reason: 'value', verdict: 'advisory' };
+  judgeEntries({ text: '잔액 변동 500원', entries: [entry], store: { items: [{ text: 'balance_delta -500', grade: 'primary', tool: 'command' }] } });
+  assert.equal(entry.check, undefined);
 });
