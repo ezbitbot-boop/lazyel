@@ -1,7 +1,6 @@
 ---
 name: lz-evidence
-description: >-
-  /lz-evidence <업무>: 조사 보고서에 근거 표지를 단다.
+description: Mark facts with evidence.
 disable-model-invocation: true
 ---
 
@@ -26,4 +25,4 @@ Rules that matter:
 
 Other operations (`sum`, `min`, `max`, `first`, `rank`, `group`, `join`, `ratio`, `diff`, tables): `docs/evidence-markers.md`.
 
-Last step, after the report file is written: run `lazyel evidence lines --summary` from the workspace root and paste its output unchanged as the last lines of your final answer. It is the list a person checks by hand (`근거 확인 — …`); do not rewrite the report because of it.
+Last step, after the report file is written: run `lazyel evidence lines --summary` from the workspace root and paste its output unchanged as the last lines of your final answer. It is the list a person checks by hand (`근거 확인 — …`). If Stop asks for markers, add them where supported, rerun the summary, and say `표지 없음, 확인 안 됨` if still without markers.

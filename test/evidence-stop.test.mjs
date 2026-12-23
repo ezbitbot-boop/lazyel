@@ -111,6 +111,37 @@ test('live lines exclude failed, partial, unsafe and oversized reports but retai
   assert.equal(reports[0].lines[0].reason, '/lz-evidence는 근거 표지가 아님(막음)');
 });
 
+test('the evidence command gets at most one Stop retry for no markers and a receipt says it is unverified', async (t) => {
+  const ask = '<USER_REQUEST>\r\n/lz-evidence notes.md를 조사해 보고서를 써 줘\r\n</USER_REQUEST>';
+  const fact = '- 이체액 120,000원이다';
+  const inputs = [{ read: 'transfers.csv', out: TRANSFERS }];
+  for (const foot of ['', ' `/lz-evidence notes.md`', ' [fact src=E1]', '\n```\n[fact src=E1 row=3 field=amount value=120000]\n```']) {
+    const c = session(t, [...inputs, { write: 'report.md', content: fact + foot }], { ask, full: true });
+    const first = c.stop();
+    assert.equal(first.decision, 'continue');
+    const realBlock = foot.startsWith(' ');
+    assert.equal(decisionDescription(first, 'Stop').guard, realBlock ? 'claimStop' : 'evidenceReminder');
+    assert.deepEqual(rulesOf(first), foot.includes('/lz-evidence') ? ['1:marker-placeholder'] : realBlock ? ['1:marker-field'] : []);
+    assert.match(first.reason, /\[fact src=E1 row=1 field=line value="값"\]/);
+    assert.match(first.reason, /최종 답에 “표지 없음, 확인 안 됨”/);
+    assert.deepEqual(c.stop(), {});
+    const summary = await lines(c, '--summary');
+    assert.match(summary.out, /^근거 확인 — 표지 없음, 확인 안 됨/);
+  }
+  const answerOnly = session(t, inputs, { ask });
+  assert.equal(answerOnly.stop().decision, 'continue');
+  assert.deepEqual(answerOnly.stop(), {});
+  assert.match((await lines(answerOnly, '--summary')).out, /^근거 확인 — 표지 없음, 확인 안 됨/);
+
+  const good = session(t, [...inputs, { write: 'report.md', content: `${fact} [fact src=E1 row=3 field=amount value=120000]` }], { ask });
+  assert.deepEqual(good.stop(), {});
+  assert.match((await lines(good, '--summary')).out, /^근거 확인 — 기계 확인 1줄/);
+
+  const unrelated = session(t, [...inputs, { write: 'report.md', content: fact }], { ask: '보고서 끝에 /lz-evidence 사용법을 소개해 줘' });
+  assert.equal(unrelated.stop().decision, undefined);
+  assert.doesNotMatch((await lines(unrelated, '--summary')).out, /표지 없음, 확인 안 됨/);
+});
+
 test('Stop: a marker that disagrees with the file it cites is sent back; the honest report is not', (t) => {
   const honest = session(t, [{ read: 'transfers.csv', out: TRANSFERS },
     { write: 'report.md', content: '# 결과\n- 2번 이체는 120,000원이다 [fact src=E1 key=id:2 field=amount value=120000]\n- A-2210에서 나간 이체는 2건 [fact op=count src=E1 where="from_acct=A-2210" value=2]\n' }]);

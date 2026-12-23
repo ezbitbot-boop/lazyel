@@ -211,13 +211,40 @@ test('a quoted key suffix and an amount extracted from a quoted message must sti
   blocks(store, '- 입금 207,000원 [fact src=E2 row=2 field=text has="207,000" value="207,000"]', 'fact-mismatch');
 });
 
-test('a bare skill label on a fact is not a marker, but a mention or a code example is not a fact', () => {
+test('a skill command used as a footnote is not a marker, but a use instruction is not a claim', () => {
   const store = conversation([read('a.csv', 'id,x\n1,25\n')]);
-  blocks(store, '- 입금 25원 /lz-evidence', 'marker-placeholder');
-  blocks(store, '| 입금 | 25원 `/lz-evidence` |', 'marker-placeholder');
+  const marker = '[fact src=E1 row=2 field=x value=25]';
+  for (const fake of ['/lz-evidence', '/lz-evidence notes.md', '`/lz-evidence notes.md`', '(/lz-evidence notes.md)', '(`/lz-evidence notes.md`)']) {
+    blocks(store, `- 입금 25원 ${fake}`, 'marker-placeholder');
+    blocks(store, `| 입금 | 25원 | ${fake} | 유지 |`, 'marker-placeholder');
+  }
+  blocks(store, '자료의 연결 관계를 대조한 결과입니다. `/lz-evidence notes.md`', 'marker-placeholder');
   passes(store, '사용법: `/lz-evidence`');
+  passes(store, '아래와 같이 실행합니다. `/lz-evidence notes.md`');
+  passes(store, '두 입력 중 1개를 검사하는 명령: `/lz-evidence notes.md`');
+  passes(store, '25개를 검사하려면 `/lz-evidence notes.md`를 실행한다.');
+  passes(store, '25개를 검사하려면 /lz-evidence notes.md를 실행한다.');
   passes(store, '```\n25원 /lz-evidence\n```');
-  passes(store, '입금 25원 [fact src=E1 row=2 field=x value=25]');
+  passes(store, `입금 25원 \`/lz-evidence notes.md\` ${marker}`);
+  blocks(store, `입금 35원 \`/lz-evidence notes.md\` ${marker}`);
+});
+
+test('an explicitly quoted requirement is checked against the Markdown read, not the transaction row', () => {
+  const policy = '보관은 **승인된 이체만 대상**입니다. 이력은 삭제하지 마세요.';
+  const store = conversation([read('review.md', policy), read('a.csv', 'id,x\n1,25\n')]);
+  const report = '- 심사 기준(`보관은 승인된 이체만 대상입니다. 이력은 삭제하지 마세요.`)에 따라 기록액은 25원 [fact src=E2 row=2 field=x value=25]';
+  passes(store, report);
+  blocks(store, report.replace('승인된', '실패한'));
+  blocks(store, report.replace('25원', '35원'));
+  blocks(store, report.replace('심사 기준', '입금 발화'));
+});
+
+test('an absence list may name several tags only when none appear in the full tag listing', () => {
+  const listing = 'File Name : a.jpg\nSoftware : Image Editor\n';
+  const report = '- 기종(`Make`·`Camera Model Name`) 태그는 없다 [fact op=absence src=E1 where="name=Make"]';
+  passes(conversation([run('exiftool a.jpg', listing)]), report);
+  blocks(conversation([run('exiftool a.jpg', `${listing}Camera Model Name : Sample\n`)]), report);
+  blocks(conversation([run('exiftool -Software -FileName a.jpg', listing)]), report);
 });
 
 test('a zero-size subgroup can accompany its verified population and an exact sum', () => {
