@@ -555,3 +555,27 @@ test('on-latest regressions: nested SQL functions pass while constants block, an
   passes(sdOnly, '- 차액: +2,000,000원, +1,785,000원, -1,000,000원, -800,000원, -620,000원 (5건, 합계 +1,365,000원, 절댓값 합계 6,205,000원) [fact src=E2 row=1 field=cnt value=5] [fact src=E2 row=1 field=total value=1365000] [fact src=E2 row=1 field=abs_total value=6205000]');
   blocks(sdOnly, '- 차액: +2,000,000원, +1,785,000원, +1,000,000원, -800,000원, -620,000원 (5건, 합계 +1,365,000원, 절댓값 합계 6,205,000원) [fact src=E2 row=1 field=cnt value=5] [fact src=E2 row=1 field=total value=1365000] [fact src=E2 row=1 field=abs_total value=6205000]', 'fact-text-differs');
 });
+
+test('gap-1222 general rules G1-G4: distinct wording, enumerated count, hidden absence code, conflicting get keys', () => {
+  // G1: 서로 다른 requires op=distinct, not op=count.
+  const g1 = conversation([read('phones.csv', 'id,phone\n1,010-1\n2,010-1\n3,010-2\n')]);
+  blocks(g1, '- 서로 다른 번호는 3개다 [fact op=count src=E1 value=3]', 'fact-text-differs');
+  passes(g1, '- 서로 다른 번호는 2개다 [fact op=distinct src=E1 field=phone value=2]');
+  passes(g1, '- 파일은 3행이고 [fact op=count src=E1 value=3], 서로 다른 번호는 2개다 [fact op=distinct src=E1 field=phone value=2]');
+
+  // G2: N명(A, B) enumerated list length must match N.
+  const g2 = conversation([read('staff.csv', 'id,dept,name\n1,영업,노유진\n2,영업,노유진\n3,영업,한빛나\n4,영업,한빛나\n')]);
+  blocks(g2, '- 영업 부서 사람은 4명(노유진, 한빛나)이다 [fact op=count src=E1 where="dept=영업" value=4]', 'fact-text-differs');
+  passes(g2, '- 영업 부서 사람은 2명(노유진, 한빛나)이다 [fact op=distinct src=E1 field=name where="dept=영업" value=2]');
+  passes(g2, '- 영업 부서 행은 4건(노유진, 한빛나 등)이다 [fact op=count src=E1 where="dept=영업" value=4]');
+
+  // G3: op=absence with unmentioned uppercase code filter flipping >0 to 0 blocks.
+  const g3 = conversation([read('ev.jsonl', '{"id":"1","kind":"refund","country":"KR"}\n{"id":"2","kind":"pay","country":"SE"}\n')]);
+  blocks(g3, '- 환불 이벤트는 없다 [fact op=absence src=E1 where="kind=refund" where="country=SE"]', 'fact-scope');
+  passes(g3, '- SE 환불 이벤트는 없다 [fact op=absence src=E1 where="kind=refund" where="country=SE"]');
+
+  // G4: conflicting key= values on same table/key-col/different fields cannot describe one item.
+  const g4 = conversation([read('pay.csv', 'method,n,total\ntransfer,4,551000\ncard,6,343500\n')]);
+  blocks(g4, '- 카드 결제는 6건, 합계 551,000원이다 [fact src=E1 key=method:card field=n value=6] [fact src=E1 key=method:transfer field=total value=551000]', 'fact-text-differs');
+  passes(g4, '- 카드 결제는 6건, 합계 343,500원이다 [fact src=E1 key=method:card field=n value=6] [fact src=E1 key=method:card field=total value=343500]');
+});
