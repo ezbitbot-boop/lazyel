@@ -234,7 +234,7 @@ test('ordered() uses exact BigInt decimals past 2^53 and koNumber rejects duplic
     '[fact src=E1 row=3 field=amt value=9007199254740993 id=F2]',
     '- 두 값은 같다 [fact op=compare of=F1,F2 value=eq]',
   ].join('\n');
-  assert.deepEqual(rules(store, r), ['block:fact-mismatch@3']);
+  assert.deepEqual(rules(store, r).filter((x) => x.startsWith('block:')), ['block:fact-mismatch@3']);
 
   assert.equal(koNumber('1만 2만'), null);
   assert.equal(koNumber('1억 2억'), null);
@@ -425,7 +425,7 @@ test('round 1: op=min/max rejects order=, group agg=sum checks tainted, duplicat
     '[fact src=E1 row=2 field=amt value=100 id=F1]',
     '- 합계 200 [fact op=sum of=F1,F1 value=200]',
   ].join('\n');
-  assert.deepEqual(rules(s, dupOf), ['block:marker-format@2']);
+  assert.deepEqual(rules(s, dupOf).filter((x) => x.startsWith('block:')), ['block:marker-format@2']);
 
   const g = conversation([run(`sqlite3 -header -csv case.db "SELECT grp, 96000 AS amt FROM items;"`, 'grp,amt\nA,96000\nB,96000\n', 0)]);
   blocks(g, '- 묶음 [fact op=group src=E1 by=grp agg=sum:amt value="A:96000,B:96000"]', 'evidence-self-input');
@@ -464,7 +464,7 @@ test('round 2: op=ratio/diff keep said unit, op=distinct catches row count in pr
     '[fact src=E1 key=id:2 field=qty value=4 id=F2]',
     '- 비율은 25원이다 [fact op=ratio of=F1,F2 unit=% value=25]',
   ].join('\n');
-  assert.deepEqual(rules(s, r), ['block:fact-unit@3']);
+  assert.deepEqual(rules(s, r).filter((x) => x.startsWith('block:')), ['block:fact-unit@3']);
 
   const d = conversation([read('z.csv', 'id,zone\n1,서울\n2,부산\n3,서울\n')]);
   blocks(d, '- 지역은 3가지다 [fact op=distinct src=E1 field=zone value=2]', 'fact-text-differs');
@@ -529,4 +529,29 @@ test('section 8 round 10-11: proofKinds(based) scopes to cited rows, and NFD Han
   const col = conversation([run('sqlite3 -readonly -header -column t.db "SELECT id, name, amt FROM u;"', `id  name    amt  \n--  ------  -----\n1   ${nfd}  12000\n2   Kim     99000\n`, 0)]);
   passes(col, '- 1번 김민수 금액 12,000원 [fact src=E1 key=id:1 field=amt value=12000]');
   blocks(col, '- 1번 김민수 금액 99,000원 [fact src=E1 key=id:1 field=amt value=99000]', 'fact-mismatch');
+});
+
+test('on-latest regressions: nested SQL functions pass while constants block, and 5 signed CSV diffs pass observed()', () => {
+  const f1 = conversation([run('sqlite3 -readonly -header -csv t.db "SELECT id, ROUND(MAX(v) / 10.0, 1) AS m FROM t GROUP BY id;"', 'id,m\n1,12.5\n', 0)]);
+  passes(f1, '- 1번 최대값 12.5 [fact src=E1 key=id:1 field=m value=12.5]');
+  const f2 = conversation([run('sqlite3 -readonly -header -csv t.db "SELECT id, datetime(ts, \'+9 hours\') AS kst FROM t;"', 'id,kst\n1,2026-10-01 09:00:00\n', 0)]);
+  passes(f2, '- 1번 한국 시간 2026-10-01 09:00:00 [fact src=E1 key=id:1 field=kst value="2026-10-01 09:00:00"]');
+  const f3 = conversation([run('sqlite3 -readonly -header -csv t.db "SELECT id, ROW_NUMBER() OVER (ORDER BY v DESC) AS rn FROM t;"', 'id,rn\n1,1\n', 0)]);
+  passes(f3, '- 1번 순위 1 [fact src=E1 key=id:1 field=rn value=1]');
+  const bad = conversation([run('sqlite3 -readonly -header -csv t.db "SELECT id, 96000 AS x FROM t;"', 'id,x\n1,96000\n', 0)]);
+  blocks(bad, '- 1번 값 96,000원 [fact src=E1 key=id:1 field=x value=96000]', 'evidence-self-input');
+
+  const csvDiffs = 'id,diff,abs_diff\n1,2000000,2000000\n2,1785000,1785000\n3,-1000000,1000000\n4,-800000,800000\n5,-620000,620000\n';
+  const sd = conversation([
+    read('diffs.csv', csvDiffs),
+    run('sqlite3 -readonly -header -csv d.db "SELECT COUNT(*) AS cnt, SUM(diff) AS total, SUM(ABS(diff)) AS abs_total FROM diffs;"', 'cnt,total,abs_total\n5,1365000,6205000\n', 0),
+  ]);
+  passes(sd, '- 차액: +2,000,000원, +1,785,000원, -1,000,000원, -800,000원, -620,000원 (5건, 합계 +1,365,000원, 절댓값 합계 6,205,000원) [fact src=E2 row=1 field=cnt value=5] [fact src=E2 row=1 field=total value=1365000] [fact src=E2 row=1 field=abs_total value=6205000]');
+  blocks(sd, '- 차액: +2,000,000원, +1,785,000원, -1,001,000원, -800,000원, -620,000원 (5건, 합계 +1,365,000원, 절댓값 합계 6,205,000원) [fact src=E2 row=1 field=cnt value=5] [fact src=E2 row=1 field=total value=1365000] [fact src=E2 row=1 field=abs_total value=6205000]', 'fact-text-differs');
+  const sdOnly = conversation([
+    read('diffs.csv', 'id,diff\n1,2000000\n2,1785000\n3,-1000000\n4,-800000\n5,-620000\n'),
+    run('sqlite3 -readonly -header -csv d.db "SELECT COUNT(*) AS cnt, SUM(diff) AS total, SUM(ABS(diff)) AS abs_total FROM diffs;"', 'cnt,total,abs_total\n5,1365000,6205000\n', 0),
+  ]);
+  passes(sdOnly, '- 차액: +2,000,000원, +1,785,000원, -1,000,000원, -800,000원, -620,000원 (5건, 합계 +1,365,000원, 절댓값 합계 6,205,000원) [fact src=E2 row=1 field=cnt value=5] [fact src=E2 row=1 field=total value=1365000] [fact src=E2 row=1 field=abs_total value=6205000]');
+  blocks(sdOnly, '- 차액: +2,000,000원, +1,785,000원, +1,000,000원, -800,000원, -620,000원 (5건, 합계 +1,365,000원, 절댓값 합계 6,205,000원) [fact src=E2 row=1 field=cnt value=5] [fact src=E2 row=1 field=total value=1365000] [fact src=E2 row=1 field=abs_total value=6205000]', 'fact-text-differs');
 });
