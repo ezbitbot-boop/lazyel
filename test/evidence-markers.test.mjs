@@ -57,6 +57,37 @@ test('a value, a count, a sum, an order and an absence are recomputed from the f
   ].join('\n'));
 });
 
+test('a line count list binds each file to its own wc row and the complete list to the printed total', () => {
+  const store = conversation([run('wc -l source/alpha.txt source/beta.txt source/gamma.txt',
+    '   1635 source/alpha.txt\n   1717 source/beta.txt\n   1425 source/gamma.txt\n   4777 total\n')]);
+  const line = '- 물리적 줄 수: `alpha.txt` 1,635줄, `beta.txt` 1,717줄, `gamma.txt` 1,425줄, 합계 4,777줄 [fact src=E1 key=file:source/alpha.txt field=count value=1635]';
+  passes(store, line);
+  for (const variant of [line.replace('beta.txt` 1,717', 'beta.txt` 1,425'), line.replace('beta.txt', 'delta.txt'),
+    line.replace('4,777', '4,778'), line.replace('`gamma.txt` 1,425줄, ', '')]) blocks(store, variant, 'fact-text-differs');
+});
+
+test('EXIF timestamps match ISO spelling without certifying a different tag', () => {
+  const shot = '2034:02:20 23:58:00';
+  const make = (original) => conversation([run('exiftool photo.jpg', `File Name : photo.jpg\nImage Size : 1440x1000\nDate/Time Original : ${original}\nCreate Date : ${shot}\nOffset Time Original : +09:00\n`)]);
+  const store = make(shot), line = `| 2034-02-20 23:58:00 | \`photo.jpg\` \`Date/Time Original\` | \`${shot}+09:00\` [fact src=E1 key="name:Create Date" field=value value="${shot}"] [fact src=E1 key="name:Offset Time Original" field=value value=+09:00] |`;
+  passes(store, line.replace('key="name:Create Date"', 'key="name:Date/Time Original"'));
+  assert.deepEqual(rules(store, line), ['note:fact-timestamp-tag@1']);
+  passes(store, `| \`photo.jpg\` | 1440x1000 [fact src=E1 key="name:Image Size" field=value value=1440x1000] | \`${shot}\` |`);
+  blocks(make('2034:02:20 23:58:01'), line, 'fact-text-differs');
+  for (const variant of [line.replace('2034-02-20 23:58:00', '2034-02-20 23:58:01'), line.replace('2034-02-20', '2034-02-21'),
+    line.replace(`${shot}+09:00`, `${shot}+08:00`)]) blocks(store, variant, 'fact-text-differs');
+});
+
+test('explicit row tuples beside a time marker check each value only against its named row', () => {
+  const store = conversation([run('sqlite3 -header case.db "SELECT seq, decided_utc, decided_kst, verdict, award FROM decisions"',
+    'seq|decided_utc|decided_kst|verdict|award\n731|2034-03-07T14:01:00Z|2034-03-07 23:01:00|승인|995000\n732|2034-03-07T15:00:00Z|2034-03-08 00:00:00|반려|0\n733|2034-03-07T15:01:00Z|2034-03-08 00:01:00|반려|125000\n')]);
+  const line = '- `seq=732`(`반려`, `0원`)의 시각은 `2034-03-08 00:00:00 KST`(`2034-03-07T15:00:00Z`). 그 전 `seq=731`(`2034-03-07 23:01:00 KST`, `승인`, `995,000원`) [fact src=E1 key=seq:732 field=decided_kst value="2034-03-08 00:00:00"]';
+  passes(store, line);
+  for (const [from, to] of [['seq=731', 'seq=733'], ['23:01:00 KST', '00:01:00 KST'], ['995,000원', '125,000원'], ['`승인`', '`반려`']]) {
+    blocks(store, line.replace(from, to), 'fact-text-differs');
+  }
+});
+
 test('each fabricated figure is caught where it is written', () => {
   const store = conversation([read('transfers.csv', TRANSFERS)]);
   blocks(store, '- 2번 이체는 210,000원이다 [fact src=E1 key=id:2 field=amount value=210000]', 'fact-mismatch');
