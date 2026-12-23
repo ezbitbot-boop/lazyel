@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { claimChecks, closedQuotes, compileClaimRules, mergeClaimRules, sourceIds } from '../lib/guards/claim-checks.mjs';
-import { judgeEntries } from '../lib/evidence/judge.mjs';
+import { MARKER_TEXT, judgeEntries, markerSpans, withoutMarkers } from '../lib/evidence/judge.mjs';
 
 const rules = compileClaimRules(mergeClaimRules(JSON.parse(readFileSync(new URL('../config/claim-rules.json', import.meta.url), 'utf8'))));
 let seed = 7;
@@ -41,6 +41,18 @@ test('a megabyte of openers or blank lines is checked in linear time', () => {
   assert.ok(seconds(() => claimChecks({ artifact: '「'.repeat(MB), sources, rules })) < 10);
   assert.ok(seconds(() => sourceIds([{ name: 'a.txt', text: '\n'.repeat(MB) }])) < 10, 'a run of blank lines');
   assert.ok(seconds(() => sourceIds([{ name: 'a.txt', text: '\r\n'.repeat(MB / 2) }])) < 10);
+});
+
+test('withoutMarkers takes out exactly what the marker pattern took out', () => {
+  const alphabet = ['[fact', '[fact-table', '[fact-tables', '[verdict', '[factx', '[source:', '[', ']', '"', '\\', '\\"', ' ', '\n', '\r', '\u2028', 'a', '=', 'src=E1', '가'];
+  for (let k = 0; k < 20000; k++) {
+    const text = randomText(alphabet, 14);
+    assert.equal(withoutMarkers(text), text.replace(MARKER_TEXT, ' '), JSON.stringify(text));
+    assert.deepEqual(markerSpans(text).map((m) => [m.index, m.length]), [...text.matchAll(MARKER_TEXT)].map((m) => [m.index, m[0].length]), JSON.stringify(text));
+  }
+  for (const unit of ['[fact ', '[fact "', '[source:a', '[verdict "a\\"', '[fact-table x']) {
+    assert.ok(seconds(() => withoutMarkers(unit.repeat(MB / unit.length))) < 5, unit);
+  }
 });
 
 test('the judge list does not redo per-line work for every number of a long line', () => {
