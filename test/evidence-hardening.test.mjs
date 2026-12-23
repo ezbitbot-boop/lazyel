@@ -474,3 +474,9 @@ test('round 2: op=ratio/diff keep said unit, op=distinct catches row count in pr
   blocks(p, '- 1위는 Mara Quinn(347,000원), 2위는 Ilya Ponte(367,000원) [fact src=E1 key=rank:1 field=amount value=367000] [fact src=E1 key=rank:2 field=amount value=347000]', 'fact-text-differs');
   passes(p, '- 1위는 Mara Quinn(367,000원), 2위는 Ilya Ponte(347,000원) [fact src=E1 key=rank:1 field=amount value=367000] [fact src=E1 key=rank:2 field=amount value=347000]');
 });
+
+test('section 8 round 1: swapped 최고/최저 labels beside op=max and op=min markers block', () => {
+  const s = conversation([read('fees.csv', 'id,fee\n1,-50000\n2,75000\n')]);
+  passes(s, '- 최고액은 75,000원, 최저액은 -50,000원이다 [fact op=max src=E1 field=fee value=75000] [fact op=min src=E1 field=fee value=-50000]');
+  blocks(s, '- 최고액은 -50,000원, 최저액은 75,000원이다 [fact op=max src=E1 field=fee value=75000] [fact op=min src=E1 field=fee value=-50000]', 'fact-text-differs');
+});
