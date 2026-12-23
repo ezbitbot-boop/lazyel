@@ -588,6 +588,171 @@ test('gap-1222 general rules G1-G4: distinct wording, enumerated count, hidden a
   blocks(hs, `- a.txt 해시는 33654909…이다 [fact src=E1 key=file:a.txt field=digest value=${h}]`, 'fact-text-differs');
 });
 
+test('same-table rows may each have a separate labeled tally and amount', () => {
+  const store = conversation([run('sqlite3 -readonly -header -csv t.db "SELECT kind,status,tx_cnt,total_won FROM ledger;"',
+    'kind,status,tx_cnt,total_won\n반환,보류,1,2490000\n반환,취소,1,1865000\n예치,확정,10,35920000\n수수료,확정,12,92400\n')]);
+  const facts = (row, n, total) => ` [fact src=E1 row=${row} field=tx_cnt value=${n}] [fact src=E1 row=${row} field=total_won value=${total}]`;
+  const equal = facts(1, 1, 2490000) + facts(2, 1, 1865000);
+  const unequal = facts(3, 10, 35920000) + facts(4, 12, 92400);
+  passes(store, '- `반환`·`보류`는 1건, 2,490,000원이며, `반환`·`취소`는 1건, 1,865,000원이다' + equal);
+  passes(store, '- `예치`·`확정`은 10건 35,920,000원, `수수료`·`확정`은 12건 92,400원이다' + unequal);
+  blocks(store, '- `예치`·`확정`은 10건 92,400원, `수수료`·`확정`은 12건 35,920,000원이다' + unequal, 'fact-text-differs');
+});
+
+test('an accurate distinct digest count with a row-count marker stays unverified', () => {
+  const digests = ['a', 'b', 'c'].map((c) => c.repeat(64));
+  const output = digests.map((d, i) => `${d}  ${i}.pdf`).join('\n');
+  const store = conversation([run('shasum -a 256 *.pdf', output)]);
+  const prose = '- 바이트 해시는 모두 다르다(`distinct` 3종)';
+  const findings = evidenceFindings({ store, report: prose + ' [fact op=count src=E1 value=3]' });
+  assert.equal(findings.verified.has(1), false);
+  assert.deepEqual(findings.findings.map(({ block, rule }) => [block, rule]), [[false, 'fact-distinct-unbound']]);
+  assert.match(findings.findings[0].gap, /op=distinct/);
+  passes(store, prose + ' [fact op=distinct src=E1 field=digest value=3]');
+  const duplicate = conversation([run('shasum -a 256 *.pdf', output.replace(digests[2], digests[0]))]);
+  blocks(duplicate, prose + ' [fact op=count src=E1 value=3]', 'fact-text-differs');
+});
+
+test('matching numbers elsewhere in evidence do not prove a changed count or subtotal', () => {
+  const store = conversation([run('sqlite3 -readonly -header -csv t.db "SELECT cnt,approved,other_cnt,second_cnt,txs FROM tally;"',
+    'cnt,approved,other_cnt,second_cnt,txs\n2,2,3,4,TX-201; TX-202\n')]);
+  const tally = ' [fact src=E1 row=1 field=cnt value=2]';
+  const show = '- `TX-201`, `TX-202`가 2회 발생했다.';
+  passes(store, show + tally);
+  blocks(store, show.replace('2회', '4회') + tally, 'fact-text-differs');
+  assert.deepEqual(rules(store, show.replace('TX-201', 'TX-209') + tally), ['note:fact-claim-unbound@1']);
+  const list = '- 2건(`TX-201`, `TX-202`) 중 최종 승인: 2건';
+  const both = tally + ' [fact src=E1 row=1 field=approved value=2]';
+  passes(store, list + both);
+  for (const wrong of [list.replace('2건', '3건'), list.replace('승인: 2', '승인: 3')]) {
+    assert.equal(evidenceFindings({ store, report: wrong + both }).verified.has(1), false);
+  }
+  const terms = ' [fact src=E1 row=1 field=cnt value=2 id=F1] [fact src=E1 row=1 field=other_cnt value=3 id=F2]'
+    + ' [fact src=E1 row=1 field=second_cnt value=4 id=F3] [fact op=sum of=F1,F2,F3 value=9]';
+  const subtotal = '- `a.txt` `2`건, `b.txt` `3`건, `c.txt` `4`건 → 소계 `9`건';
+  passes(store, subtotal + terms);
+  blocks(store, subtotal.replace('`2`건', '`3`건') + terms, 'fact-text-differs');
+});
+
+test('a stated measurement cutoff is not proved by a coincidentally equal count', () => {
+  const store = conversation([run(
+    'sqlite3 -readonly -header -csv t.db "SELECT SUM(over_limit) AS cnt, SUM(NOT over_limit) AS normal_cnt FROM (SELECT celsius_tenths > 80 AS over_limit FROM readings);"', 'cnt,normal_cnt\n8,5\n')]);
+  const prose = '- 기준 초과(`> 8.0℃`)는 8건이다 [fact src=E1 row=1 field=cnt value=8]';
+  passes(store, prose);
+  assert.deepEqual(rules(store, prose.replace('> 8.0℃', '> 9.0℃')), ['note:fact-claim-unbound@1']);
+  passes(store, '- 정상 범위(`≤ 8.0℃`)는 5건이다 [fact src=E1 row=1 field=normal_cnt value=5]');
+});
+
+test('an unchanged quotation or name cannot prove a different label elsewhere in the line', () => {
+  const store = conversation([read('a.csv', 'id,owner,quote\n1,돌담0,[CODE-R02] 물품을 받았습니다.\n')]);
+  const tag = '- `[CODE-R02]`: `[CODE-R02] 물품을 받았습니다.` [fact src=E1 key=id:1 field=quote value="[CODE-R02] 물품을 받았습니다."]';
+  passes(store, tag);
+  assert.deepEqual(rules(store, tag.replace('CODE-R02', 'CODE-R07')), ['note:fact-claim-unbound@1']);
+  const assignment = "- `stock.owner = '돌담0'`: `돌담0` [fact src=E1 key=id:1 field=owner value=돌담0]";
+  passes(store, assignment);
+  assert.deepEqual(rules(store, assignment.replace('돌담0', '돌담7')), ['note:fact-assignment-unbound@1']);
+});
+
+test('a row index does not hide an invalid condition preceding a nonmatching key', () => {
+  const store = conversation([read('a.csv', 'id,n\n' + Array.from({ length: 256 }, (_, i) => `${i + 1},10\n`).join(''))]);
+  blocks(store, '- 해당 기록은 0건이다 [fact op=count src=E1 where="missing~none" where="id=0" value=0]', 'fact-no-field');
+  passes(store, '- 해당 기록은 1건이다 [fact op=count src=E1 where="id=1" value=1]');
+});
+
+test('a partial read does not verify its clipped final CSV cell or quoted record', () => {
+  const header = 'Partial read (lines 1-3 of 3). Showing bytes 0-31 of 45 in this line range, truncated at the 31-byte limit.\n';
+  for (const tail of ['B,500', 'B,"500\n0']) {
+    const store = conversation([read('a.csv', header + `id,amount\nA,100\n${tail}`)]);
+    passes(store, '- Amount: 100 [fact src=E1 row=2 field=amount value=100]');
+    blocks(store, '- Amount: 500 [fact src=E1 row=3 field=amount value=500]', 'fact-no-row');
+  }
+});
+
+test('POSIX slash aliases and exiftool imports stale the actual write destination', () => {
+  if (process.platform !== 'win32') {
+    const store = conversation([{ ...read('a.csv', 'id,amount\nA,100\n'), abs: '//case/a.csv' }, write('a.csv', 'id,amount\nA,200\n')]);
+    blocks(store, '- Amount: 100 [fact src=E1 row=2 field=amount value=100]', 'evidence-stale');
+  }
+  const photo = read('photo.jpg', 'initial description here\n');
+  const quote = '- initial description here [fact src=E1 row=1 field=line value="initial description here"]';
+  passes(conversation([photo, run('exiftool -csv photo.jpg', 'SourceFile,Comment\nphoto.jpg,hello')]), quote);
+  blocks(conversation([photo, run('exiftool -csv=meta.csv photo.jpg', '1 image files updated')]), quote, 'evidence-stale');
+});
+
+test('SQL quotes, common scopes, and unused CTEs preserve the authority of result columns', () => {
+  const sql = (query, output) => conversation([run(`sqlite3 -header -csv t.db "${query}"`, output)]);
+  blocks(sql("SELECT [sale--price] AS price FROM items WHERE status = 'paid';", 'price\n7\n'),
+    '- 1 row [fact op=count src=E1 value=1]', 'fact-scope');
+  blocks(sql("SELECT COALESCE(status, 'unrecorded') AS state FROM items;", 'state\nunrecorded\n'),
+    '- unrecorded [fact src=E1 row=1 field=state value=unrecorded]', 'evidence-self-input');
+  const nullDisplay = sql("SELECT id, COALESCE(CAST(amount AS TEXT), 'NULL') AS shown FROM items;", 'id,shown\n1,NULL\n2,42\n');
+  const table = ['| id | amount |', '|---|---|', '| 1 | NULL |', '| 2 | 42 |', '[fact-table src=E1 cols=id,shown]'].join('\n');
+  assert.deepEqual([...evidenceFindings({ store: nullDisplay, report: table }).verified], [3, 4]);
+  passes(sql('SELECT 7 AS adjustment, amount AS c1 FROM ledger;', 'adjustment,c1\n7,500\n'),
+    '- Amount: 500 [fact src=E1 row=1 field=c1 value=500]');
+  passes(sql('SELECT amount FROM empty_ledger; SELECT amount FROM ledger;', 'amount\n500\n'),
+    '- 1 row [fact op=count src=E1 value=1]');
+  passes(sql('WITH defaults AS (SELECT 42 AS amount) SELECT items.amount AS amount FROM items;', 'amount\n7\n'),
+    '- Amount: 7 [fact src=E1 row=1 field=amount value=7]');
+  passes(conversation([run(`sqlite3 -header -csv t.db 'SELECT round("amount", 2) AS rounded FROM items;'`, 'rounded\n12.35\n')]),
+    '- Amount: 12.35 [fact src=E1 row=1 field=rounded value=12.35]');
+  const label = sql("SELECT 'Bob''s'; SELECT id, value FROM items;", "'Bob''s'\nBob's\nid,value\n1,7\n");
+  passes(label, '- 7 [fact src=E1.1 row=1 field=value value=7]');
+  const text = 'x,'.repeat(8000);
+  const unused = sql(`WITH a AS (SELECT id FROM items), b AS (SELECT '${text}y' AS label) SELECT a.id FROM a;`, 'id\n11\n');
+  passes(unused, '- ID: 11 [fact src=E1 row=1 field=id value=11]');
+});
+
+test('read-only output options preserve evidence and count, context, and aligned rows', () => {
+  const source = read('a.txt', 'beta first\nalpha second\n');
+  passes(conversation([source, run('sort -to a.txt', 'alpha second\nbeta first\n')]),
+    '- beta first [fact src=E1 row=1 field=line value="beta first"]');
+  passes(conversation([run("sed -n -e '1p' notes.txt", 'alpha\n')]), '- alpha [fact src=E1 row=1 field=line value=alpha]');
+  passes(conversation([run('grep -n -c alpha notes.txt', '2\n')]), '- 2 matches [fact src=E1 row=1 field=count value=2]');
+  passes(conversation([run('grep -Hn -B 1 alpha 123-notes.txt', '123-notes.txt-4-beta\n123-notes.txt:5:alpha\n')]),
+    '- `123-notes.txt:4` beta [fact src=E1 row=4 field=line value=beta]');
+  passes(conversation([run('psql -X -P footer=off -c "SELECT amount FROM items"', ' amount \n--------\n     42\n')]),
+    '- Amount: 42 [fact src=E1 row=1 field=amount value=42]');
+  passes(conversation([run('LC_ALL=C diff -q a.txt b.txt | cat', 'Files a.txt and b.txt differ\n')]),
+    '- The two files are different.');
+});
+
+test('grouped numbers stay whole in category totals and signed lists', () => {
+  const store = conversation([read('a.csv', 'city,amt\n서울,1000\n부산,2000\n')]);
+  const marker = ' [fact op=group src=E1 by=city agg=sum:amt value="서울:1000,부산:2000"]';
+  passes(store, '- 서울 1,000원, 부산 2,000원' + marker);
+  blocks(store, '- 서울 2,000원, 부산 1,000원' + marker, 'fact-text-differs');
+  const ledger = conversation([read('amt.csv', 'cnt,total,a,b,extra\n2,3000,1000,2000,1100\n')]);
+  const marked = '- 내역: +1,000원, +2,000원 (2건, 합계 +3,000원) [fact src=E1 row=2 field=cnt value=2] [fact src=E1 row=2 field=total value=3000]';
+  passes(ledger, marked);
+  blocks(ledger, marked.replace('+1,000', '+1,100'), 'fact-text-differs');
+  const large = Array(28).fill('234').join(',');
+  const amount = conversation([read('a.csv', `id,label\n1,"${large}"\n`)]);
+  passes(amount, `- 기록값은 ${large} [fact src=E1 row=2 field=label value="${large}"]`);
+});
+
+test('valid early ISO years and exact ordering over a large numeric evidence column', () => {
+  assert.equal(zonedInstant('0099-12-31T00:00:00Z'), Date.parse('0099-12-31T00:00:00Z'));
+  assert.equal(zonedInstant('0099-02-29T00:00:00Z'), null);
+  const amounts = Array(160_000).fill('1.01');
+  amounts[1] = '1.1';
+  const keys = ordered(amounts);
+  assert.ok(keys[0] < keys[1] && keys[1] > keys.at(-1));
+});
+
+test('separate case-sensitive paths can be shown to have equal content', { skip: process.platform === 'win32' }, () => {
+  const digest = 'a0'.repeat(32);
+  const store = conversation([
+    run('shasum -a 256 A.txt', `${digest}  A.txt\n`),
+    run('shasum -a 256 a.txt', `${digest}  a.txt\n`),
+  ]);
+  passes(store, [
+    `- A.txt: ${digest.slice(0, 8)}… [fact src=E1 row=1 field=digest value=${digest} id=F1]`,
+    `- a.txt: ${digest.slice(0, 8)}… [fact src=E2 row=1 field=digest value=${digest} id=F2]`,
+    '- A.txt와 a.txt는 내용이 동일하다 [verdict claim=identical based=F1,F2]',
+  ].join('\n'));
+});
+
 test('deep audit 3c: quoted/negative SQL fallbacks, middot G2, lowercase G3, row= G4, and signed list-sum invariant', () => {
   const c4 = conversation([run(`sqlite3 -readonly -header -csv t.db "SELECT id, CASE WHEN v > 0 THEN '96000' ELSE '0' END AS x FROM t;"`, 'id,x\n1,96000\n', 0)]);
   blocks(c4, '- 1번 값 96,000 [fact src=E1 key=id:1 field=x value=96000]', 'evidence-self-input');
