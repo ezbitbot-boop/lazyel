@@ -480,3 +480,14 @@ test('section 8 round 1: swapped 최고/최저 labels beside op=max and op=min m
   passes(s, '- 최고액은 75,000원, 최저액은 -50,000원이다 [fact op=max src=E1 field=fee value=75000] [fact op=min src=E1 field=fee value=-50000]');
   blocks(s, '- 최고액은 -50,000원, 최저액은 75,000원이다 [fact op=max src=E1 field=fee value=75000] [fact op=min src=E1 field=fee value=-50000]', 'fact-text-differs');
 });
+
+test('section 8 round 6: bullet total line verifies currency unit amounts as well as counts', () => {
+  const s = conversation([read('trades.csv', 'id,seller,price(원)\n1,김하늘,120000\n2,이민지,230000\n')]);
+  const ok = [
+    '- 김하늘 판매액은 120,000원이다 [fact src=E1 key=id:1 field=price(원) value=120000]',
+    '- 이민지 판매액은 230,000원이다 [fact src=E1 key=id:2 field=price(원) value=230000]',
+    '- 합계: 350,000원',
+  ].join('\n');
+  assert.deepEqual(rules(s, ok), []);
+  assert.deepEqual(rules(s, ok.replace('350,000원', '351,000원')), ['block:total-mismatch@3']);
+});
