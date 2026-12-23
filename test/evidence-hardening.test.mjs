@@ -599,6 +599,21 @@ test('same-table rows may each have a separate labeled tally and amount', () => 
   blocks(store, '- `예치`·`확정`은 10건 92,400원, `수수료`·`확정`은 12건 35,920,000원이다' + unequal, 'fact-text-differs');
 });
 
+test('a common difference applies to every named row but does not prove their parenthetical figures', () => {
+  const store = conversation([read('comparison.csv',
+    'site,rows,won,rows_diff,won_diff\n북창고,40,571097,0,0\n남창고,50,584555,0,0\n서창고,40,585654,0,1\n')]);
+  const markers = (site, money = 0) => ` [fact src=E1 key=site:${site} field=rows_diff value=0] [fact src=E1 key=site:${site} field=won_diff value=${money}]`;
+  const report = '- 북창고(40건, 571,097원), 남창고(50건, 584,555원)은 두 대장의 건수와 금액 차이가 모두 0이다';
+  const cited = markers('북창고') + markers('남창고');
+  assert.deepEqual(rules(store, report + cited), ['note:fact-difference-context@1']);
+  assert.deepEqual(rules(store, report.replace('571,097', '571,099') + cited), ['note:fact-difference-context@1']);
+  blocks(store, report.replace('모두 0', '모두 40') + cited, 'fact-text-differs');
+  blocks(store, report.replace('남창고(50건, 584,555원)', '서창고(40건, 585,654원)') + markers('북창고') + markers('서창고', 1), 'fact-text-differs');
+  const counts = ' [fact src=E1 key=site:북창고 field=rows_diff value=0] [fact src=E1 key=site:남창고 field=rows_diff value=0]';
+  assert.deepEqual(rules(store, '- 북창고(40건), 남창고(50건)의 건수 차이가 모두 0이다' + counts), ['note:fact-difference-context@1']);
+  blocks(store, '- 북창고(40건), 남창고(50건)의 건수 차이가 모두 40이다' + counts, 'fact-text-differs');
+});
+
 test('an accurate distinct digest count with a row-count marker stays unverified', () => {
   const digests = ['a', 'b', 'c'].map((c) => c.repeat(64));
   const output = digests.map((d, i) => `${d}  ${i}.pdf`).join('\n');
