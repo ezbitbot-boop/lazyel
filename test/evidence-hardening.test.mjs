@@ -380,3 +380,10 @@ test('negative numbers in cells cannot account for their positive opposite via w
   blocks(s, '- 거래(id 108, 이서연) 금액은 214,000원이다 [fact src=E1 key=id:108 field=amount value=-214000]', 'fact-text-differs');
   blocks(s, '- 109번 금액은 100,000원이고 참고값은 214,000이다 [fact src=E1 key=id:109 field=amount value=100000]', 'fact-text-differs');
 });
+
+test('tied op=max/min rows are all accepted when citing their own id, while non-tied ids block', () => {
+  const s = conversation([read('tie.csv', 'id,amount\n107,841000\n111,841000\n112,500000\n')]);
+  passes(s, '- 최고액은 841,000원(id 107)이다 [fact op=max src=E1 field=amount value=841000]');
+  passes(s, '- 최고액은 841,000원(id 111)이다 [fact op=max src=E1 field=amount value=841000]');
+  blocks(s, '- 최고액은 841,000원(id 112)이다 [fact op=max src=E1 field=amount value=841000]', 'fact-text-differs');
+});
