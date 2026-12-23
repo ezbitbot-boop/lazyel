@@ -373,3 +373,10 @@ test('explicit id <N> label beside a row with an id column cannot leak through a
   const s2 = conversation([read('items.csv', 'id,qty,cost\n60,61,790000\n')]);
   blocks(s2, '- 최고액은 790,000원(id 61)이다 [fact op=max src=E1 field=cost value=790000]', 'fact-text-differs');
 });
+
+test('negative numbers in cells cannot account for their positive opposite via wholes()', () => {
+  const s = conversation([read('tx.csv', 'id,name,amount\n108,이서연,-214000\n109,박도현,100000\n')]);
+  passes(s, '- 거래(id 108, 이서연) 금액은 -214,000원이다 [fact src=E1 key=id:108 field=amount value=-214000]');
+  blocks(s, '- 거래(id 108, 이서연) 금액은 214,000원이다 [fact src=E1 key=id:108 field=amount value=-214000]', 'fact-text-differs');
+  blocks(s, '- 109번 금액은 100,000원이고 참고값은 214,000이다 [fact src=E1 key=id:109 field=amount value=100000]', 'fact-text-differs');
+});
