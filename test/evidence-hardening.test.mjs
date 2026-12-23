@@ -434,3 +434,43 @@ test('round 1: op=min/max rejects order=, group agg=sum checks tainted, duplicat
   const md = conversation([run('cat note.txt', 'Title\n---\nhello\n', 0)]);
   assert.equal(md.tablesOf(md.items[0])[0].header[0], 'line');
 });
+
+// --- Section 4 Round 2 adversarial attack fixes ---
+
+test('round 2: piped diff/cmp cannot prove identity, diff in EXAMINERS, ATTRIBUTE does not mask content claims', () => {
+  const pipedHead = conversation([run('diff a.txt b.txt | head -n 0', '', 0)], 'a.txt와 b.txt가 같은지 확인해 줘');
+  blocks(pipedHead, '- 두 파일은 바이트가 동일하다.', 'verdict-overreach');
+
+  const pipedGrep = conversation([run('diff a.txt b.txt | grep nonexistent', '', 1)], 'a.txt와 b.txt가 같은지 확인해 줘');
+  blocks(pipedGrep, '- 두 파일은 바이트가 동일하다.', 'verdict-overreach');
+
+  const diffQ = conversation([run('diff -q a.txt b.txt', 'Files a.txt and b.txt differ\n', 1)], '같은지 확인');
+  blocks(diffQ, '- 두 파일은 바이트가 동일하다.', 'verdict-overreach');
+
+  const cmpEq = conversation([run('cmp a.txt b.txt', '', 0)], 'a.txt와 b.txt가 같은지 확인해 줘');
+  blocks(cmpEq, '- 두 파일은 바이트가 다르다.', 'verdict-overreach');
+  passes(cmpEq, '- 두 파일은 바이트가 동일하다.');
+
+  const hDiff = conversation([run('shasum -a 256 a.txt b.txt', `${'a'.repeat(64)}  a.txt\n${'b'.repeat(64)}  b.txt\n`, 0)], '두 파일이 같은지 확인해 줘');
+  blocks(hDiff, '- 파일 크기가 100바이트이고 두 파일 내용은 동일하다.', 'verdict-overreach');
+  // Pure attribute equality (size only) is still allowed.
+  passes(hDiff, '- 두 파일의 크기는 같다.');
+});
+
+test('round 2: op=ratio/diff keep said unit, op=distinct catches row count in prose, paired Name(number) swap blocks', () => {
+  const s = conversation([read('a.csv', 'id,qty\n1,1\n2,4\n')]);
+  const r = [
+    '[fact src=E1 key=id:1 field=qty value=1 id=F1]',
+    '[fact src=E1 key=id:2 field=qty value=4 id=F2]',
+    '- 비율은 25원이다 [fact op=ratio of=F1,F2 unit=% value=25]',
+  ].join('\n');
+  assert.deepEqual(rules(s, r), ['block:fact-unit@3']);
+
+  const d = conversation([read('z.csv', 'id,zone\n1,서울\n2,부산\n3,서울\n')]);
+  blocks(d, '- 지역은 3가지다 [fact op=distinct src=E1 field=zone value=2]', 'fact-text-differs');
+  passes(d, '- 지역은 2가지다 [fact op=distinct src=E1 field=zone value=2]');
+
+  const p = conversation([read('sales.csv', 'rank,name,amount\n1,Mara Quinn,367000\n2,Ilya Ponte,347000\n')]);
+  blocks(p, '- 1위는 Mara Quinn(347,000원), 2위는 Ilya Ponte(367,000원) [fact src=E1 key=rank:1 field=amount value=367000] [fact src=E1 key=rank:2 field=amount value=347000]', 'fact-text-differs');
+  passes(p, '- 1위는 Mara Quinn(367,000원), 2위는 Ilya Ponte(347,000원) [fact src=E1 key=rank:1 field=amount value=367000] [fact src=E1 key=rank:2 field=amount value=347000]');
+});
