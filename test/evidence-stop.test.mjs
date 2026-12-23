@@ -3,7 +3,7 @@
 // read an investigation's SQL as code.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { linkSync, mkdirSync, readFileSync, truncateSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { NEON, context, mark, sandbox } from '../fixtures/kit.mjs';
@@ -17,30 +17,99 @@ const TRANSFERS = 'id,from_acct,to_acct,amount\n1,A-2210,B-7001,96000\n2,A-2210,
 
 // A conversation as the host records it: the request, each call and its result, the answer.
 // `app`: the host's app data folder (Antigravity CLI by default, `antigravity` for the App).
-function session(t, steps, { ask = 'transfers.csv를 조사해 보고서를 써 줘', box = sandbox(t), id = ID, app = 'antigravity-cli' } = {}) {
+function session(t, steps, { ask = 'transfers.csv를 조사해 보고서를 써 줘', box = sandbox(t), id = ID, app = 'antigravity-cli', full = false, pending = false } = {}) {
   const env = { HOME: box.dir, USERPROFILE: box.dir, LAZYEL_HOME: box.home };
   const rows = [{ step_index: 1, type: 'USER_INPUT', content: ask }];
   let step = 2;
   const input = (extra) => ({ cwd: box.workspace, workspacePaths: [box.workspace], conversationId: id, modelName: NEON, ...extra });
   for (const s of steps) {
-    const toolCall = s.line !== undefined ? { name: 'run_command', args: { CommandLine: s.line, Cwd: box.workspace } }
+    // A call only present in the host log has no trusted activity row or disk fixture.
+    const toolCall = s.call ?? (s.line !== undefined ? { name: 'run_command', args: { CommandLine: s.line, Cwd: box.workspace } }
       : s.write !== undefined ? { name: 'write_to_file', args: { TargetFile: join(box.workspace, s.write), CodeContent: s.content } }
-      : { name: 'view_file', args: { AbsolutePath: join(box.workspace, s.read) } };
-    if (s.write !== undefined) writeFileSync(join(box.workspace, s.write), s.content);
-    if (s.read !== undefined) writeFileSync(join(box.workspace, s.read), s.out);
-    const response = handle('PreToolUse', input({ toolCall }), env);
-    noteConversation(input({ toolCall }), env, response);
+      : { name: 'view_file', args: { AbsolutePath: join(box.workspace, s.read) } });
+    if (!s.call) {
+      if (s.write !== undefined) writeFileSync(join(box.workspace, s.write), s.content);
+      if (s.read !== undefined) writeFileSync(join(box.workspace, s.read), s.out);
+      const response = handle('PreToolUse', input({ toolCall }), env);
+      noteConversation(input({ toolCall }), env, response);
+    }
     rows.push({ step_index: step, type: 'PLANNER_RESPONSE', tool_calls: [toolCall] },
-      { step_index: step + 1, type: 'GENERIC', status: 'DONE', content: s.out ?? '', exit_code: s.code ?? (s.line !== undefined ? 0 : undefined) });
+      { step_index: step + 1, type: 'GENERIC', status: s.status ?? 'DONE', content: s.out ?? '', exit_code: s.code ?? (s.line !== undefined ? 0 : undefined) });
     step += 2;
   }
-  rows.push({ step_index: step, type: 'PLANNER_RESPONSE', content: '보고서를 report.md에 썼습니다.' });
+  rows.push({ step_index: step, type: 'PLANNER_RESPONSE', ...(pending
+    ? { tool_calls: [{ name: 'run_command', args: { CommandLine: 'lazyel evidence lines --summary', Cwd: box.workspace } }] }
+    : { content: '보고서를 report.md에 썼습니다.' }) });
   const dir = join(box.dir, '.gemini', app, 'brain', id, '.system_generated', 'logs');
   mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, 'transcript.jsonl'), `${rows.map((row) => JSON.stringify(row)).join('\n')}\n`);
-  return { box, env, input, stop: () => handle('Stop', input({ terminationReason: 'NO_TOOL_CALL' }), env) };
+  writeFileSync(join(dir, full ? 'transcript_full.jsonl' : 'transcript.jsonl'), `${rows.map((row) => JSON.stringify(row)).join('\n')}\n`);
+  return { box, env, dir, input, stop: () => handle('Stop', input({ terminationReason: 'NO_TOOL_CALL' }), env) };
 }
 const rulesOf = (reply) => [...decisionDescription(reply, 'Stop').findings].map((f) => `${f.line}:${f.rule}`);
+
+async function lines(c, ...args) {
+  let out = '';
+  const code = await main(['evidence', 'lines', ...args], { cwd: c.box.workspace, env: c.env, stdout: { write: (s) => { out += s; } } });
+  return { code, out };
+}
+
+test('Stop and evidence lines prefer full host results over a clipped count, without passing a wrong count', async (t) => {
+  for (const count of [2, 1]) {
+    const c = session(t, [{ read: 'transfers.csv', out: TRANSFERS },
+      { write: 'report.md', content: `- A-2210에서 나간 이체는 ${count}건 [fact op=count src=E1 where="from_acct=A-2210" value=${count}]` }], { full: true });
+    const all = readFileSync(join(c.dir, 'transcript_full.jsonl'), 'utf8');
+    writeFileSync(join(c.dir, 'transcript.jsonl'), all.replace('2,A-2210,B-7002,120000\\n', ''));
+    const result = await lines(c, 'report.md', '--json', '--conversation', ID);
+    assert.equal(JSON.parse(result.out).reports[0].lines[0].verdict, count === 2 ? 'verified' : 'block');
+    if (count === 2) assert.deepEqual(c.stop(), {});
+    else assert.equal(c.stop().decision, 'continue');
+  }
+});
+
+test('full host files must still be single-link, bounded regular files', async (t) => {
+  for (const linked of [true, false]) {
+    const c = session(t, [{ read: 'transfers.csv', out: TRANSFERS },
+      { write: 'report.md', content: '- 2번 이체는 210,000원이다 [fact src=E1 key=id:2 field=amount value=210000]' }], { full: true });
+    const file = join(c.dir, 'transcript_full.jsonl');
+    if (linked) linkSync(file, join(c.dir, 'other.jsonl'));
+    else truncateSync(file, 16 * 1024 * 1024 + 1);
+    assert.match((await lines(c, '--conversation', ID, '--summary')).out, /기록을 찾지 못해/);
+    const reply = c.stop();
+    assert.equal(reply.decision, undefined);
+    assert.equal(decisionDescription(reply, 'Stop').guard, 'claimNote', 'the trusted activity still permits sentence checks, not a marker block');
+  }
+});
+
+test('live summary checks only the completed write text, never the transcript path or a pending command', async (t) => {
+  const box = sandbox(t);
+  const path = join(box.workspace, 'report.md');
+  writeFileSync(path, '- NOT THE REPORT 913,524원\n');
+  const content = ['# 결과', '- 2번 이체는 120,000원이다 [fact src=E1 key=id:2 field=amount value=120000]',
+    '- 2번 이체는 210,000원이다 [fact src=E1 key=id:2 field=amount value=210000]'].join('\n');
+  const c = session(t, [{ read: 'transfers.csv', out: TRANSFERS },
+    { call: { name: 'write_to_file', args: { TargetFile: JSON.stringify(path), CodeContent: JSON.stringify(content) } } }],
+  { box, full: true, pending: true, app: 'antigravity-ide' });
+  const summary = await lines(c, '--summary');
+  assert.equal(summary.code, 0);
+  assert.match(summary.out, /^근거 확인 — 기계 확인 1줄 · 판단 필요 0줄 · 막음 1줄\n- L3 2번 이체는 210,000원이다/);
+  assert.doesNotMatch(summary.out, /NOT THE REPORT|913,524/);
+  assert.deepEqual(await lines(c, '--summary', '--conversation', ID), summary);
+  assert.deepEqual(c.stop(), {}, 'a host-only report must not authorize a Stop correction');
+});
+
+test('live lines exclude failed, partial, unsafe and oversized reports but retain an exact legacy write', async (t) => {
+  const Content = '- 이체액 210,000원이다. /lz-evidence';
+  const write = (Path, text = Content) => ({ call: { name: 'write_file', args: { Path, Content: text } } });
+  const c = session(t, [write('kept.md'), { ...write('error.md'), status: 'ERROR' }, { ...write('running.md'), status: 'RUNNING' },
+    write('edit.md'), { call: { name: 'edit_file', args: { Path: 'edit.md', Replacement: Content } } },
+    write('secrets/report.md'), write('passwords.md'), write('.internal/report.md'), write('../outside.md'), write('~/outside.md'),
+    write('binary.md', `${Content}\0`), write('large.md', `${Content}${'가'.repeat(70000)}`),
+    write('cut.md', `${Content}\n<truncated 500 of 700 bytes from the middle of the output>\n`)], { pending: true });
+  const result = await lines(c, '--conversation', ID, '--json');
+  const { reports } = JSON.parse(result.out);
+  assert.deepEqual(reports.map(entry => entry.report), ['kept.md']);
+  assert.equal(reports[0].lines[0].reason, '/lz-evidence는 근거 표지가 아님(막음)');
+});
 
 test('Stop: a marker that disagrees with the file it cites is sent back; the honest report is not', (t) => {
   const honest = session(t, [{ read: 'transfers.csv', out: TRANSFERS },
@@ -109,11 +178,7 @@ test('lazyel evidence lines gives each report line its verdict, also when Stop s
       '- 수수료는 모두 3,500원이었다.',
       '- 담당자에게 물어볼 일이 남았다.',
     ].join('\n') }]);
-  const run = async (...args) => {
-    let out = '';
-    const code = await main(['evidence', 'lines', ...args], { cwd: c.box.workspace, env: c.env, stdout: { write: (s) => { out += s; } } });
-    return { code, out };
-  };
+  const run = (...args) => lines(c, ...args);
   const json = await run('report.md', '--json');
   assert.equal(json.code, 1, 'a line Stop sends back ends 1');
   const { reports: [report] } = JSON.parse(json.out);
@@ -131,7 +196,7 @@ test('lazyel evidence lines gives each report line its verdict, also when Stop s
 });
 
 test('the /lz receipt lists what a person has to judge: sent back first, three lines a reason, machine-backed lines only counted', async (t) => {
-  const closed = async (config) => {
+  const closed = async (config, hostOnly = false) => {
     const box = sandbox(t);
     if (config) writeFileSync(join(box.home, 'config.json'), JSON.stringify(config));
     const ctx = context(box, { model: NEON });
@@ -141,7 +206,9 @@ test('the /lz receipt lists what a person has to judge: sent back first, three l
       '- 2번과 3번 이체를 더하면 165,000원이다 (120,000 + 45,000).',
       ...Array.from({ length: 14 }, (_, i) => `- **수수료 ${i + 1}**는 ${3501 + i}원이었다.`),
       '- 2번 이체는 210,000원이다 [fact src=E1 key=id:2 field=amount value=210000]', ''].join('\n');
-    const c = session(t, [{ read: 'transfers.csv', out: TRANSFERS }, { write: 'report.md', content: report }], { box });
+    const write = hostOnly ? { call: { name: 'write_file', args: { Path: 'report.md', Content: report } } }
+      : { write: 'report.md', content: report };
+    const c = session(t, [{ read: 'transfers.csv', out: TRANSFERS }, write], { box, pending: hostOnly });
     mark(box, 'report', NEON, { conversationId: ID });
     let out = '';
     await main(['report'], { cwd: box.workspace, env: c.env, stdout: { write: (s) => { out += s; } } });
@@ -154,6 +221,8 @@ test('the /lz receipt lists what a person has to judge: sent back first, three l
   assert.ok(out.endsWith(`\n\n근거 확인 — 기계 확인 3줄 · 판단 필요 14줄 · 막음 1줄\n- L19 2번 이체는 210,000원이다 — 원본과 다름(막음) · 출력에 없음: 210,000\n${fees}- 같은 이유 11줄 더: L8, L9, L10, L11, L12, L13, L14, L15 …\n(사람이 판단할 목록이다. 보고서는 고치지 않는다. 전체: lazyel evidence lines)\n`), out);
   assert.doesNotMatch(out, /- L[234] /, 'machine-backed lines are only counted');
   assert.equal(readFileSync(join(box.workspace, 'report.md'), 'utf8'), report, 'the report itself is left alone');
+  const preview = await closed(null, true);
+  assert.equal(preview.out.slice(preview.out.indexOf('근거 확인 —')), out.slice(out.indexOf('근거 확인 —')));
   // With the Stop check off the receipt is as before.
   assert.doesNotMatch((await closed({ claims: { stop: 'off' } })).out, /근거 확인/);
 });
@@ -185,14 +254,10 @@ test('lazyel evidence lines --summary, without --conversation, gives the convers
   const mine = session(t, [{ read: 'transfers.csv', out: TRANSFERS }, { write: 'a-report.md', content: [
     '# 결과', '- 2번 이체는 120,000원이다 [fact src=E1 key=id:2 field=amount value=120000]', '- 3번 이체는 54,000원이다.', ''].join('\n') }], { box, app: 'antigravity' });
   const OTHER = '0b6e2f43-5c1d-4e8a-9f70-3a2b1c4d5e6f';
-  session(t, [{ read: 'transfers.csv', out: TRANSFERS }, { write: 'b-report.md', content: '- 1번 이체는 96,000원이다.\n' }], { box, id: OTHER });
+  session(t, [{ read: 'transfers.csv', out: TRANSFERS }, { write: 'b-report.md', content: '- 1번 이체는 96,000원이다.\n' }], { box, id: OTHER, pending: true });
   // The hook sees the call that runs the command.
   handle('PreToolUse', mine.input({ toolCall: { name: 'run_command', args: { CommandLine: 'lazyel evidence lines --summary', Cwd: box.workspace } } }), mine.env);
-  const run = async (...args) => {
-    let out = '';
-    const code = await main(['evidence', 'lines', ...args], { cwd: box.workspace, env: mine.env, stdout: { write: (s) => { out += s; } } });
-    return { code, out };
-  };
+  const run = (...args) => lines(mine, ...args);
   assert.equal(JSON.parse((await run('--json')).out).conversation, ID);
   assert.deepEqual(await run('--summary'), { code: 0, out: [
     '근거 확인 — 기계 확인 1줄 · 판단 필요 1줄 · 막음 0줄',
@@ -206,11 +271,7 @@ test('a report that is not UTF-8 is listed as not judged, not passed over', asyn
     { write: 'notes.md', content: '- 2번 이체는 120,000원이다 [fact src=E1 key=id:2 field=amount value=120000]\n' }]);
   // The same report saved in CP949: `결과` is two bytes a letter, and no UTF-8 at all.
   writeFileSync(join(c.box.workspace, 'report.md'), Buffer.concat([Buffer.from('# '), Buffer.from([0xb0, 0xe1, 0xb0, 0xfa]), Buffer.from('\n- 2 120,000 [fact src=E1 key=id:2 field=amount value=120000]\n')]));
-  const run = async (...args) => {
-    let out = '';
-    const code = await main(['evidence', 'lines', ...args], { cwd: c.box.workspace, env: c.env, stdout: { write: (s) => { out += s; } } });
-    return { code, out };
-  };
+  const run = (...args) => lines(c, ...args);
   const { reports } = JSON.parse((await run('--json')).out);
   assert.deepEqual(reports.filter((entry) => entry.report).map((entry) => [entry.report, entry.total, entry.unread ?? null, entry.counts.verified]),
     [['report.md', 0, '보고서가 올바른 UTF-8 글이 아니다.', 0], ['notes.md', 2, null, 1]]);

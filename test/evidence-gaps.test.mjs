@@ -153,3 +153,139 @@ test('a tag name written without its spaces is the same name', () => {
   const store = conversation([run('exiftool source/a.jpg', 'Date/Time Original              : 2034:07:15 00:09:41\nMake                            : Pentax\n')]);
   passes(store, '- DateTimeOriginal: `2034:07:15 00:09:41` [fact src=E1 row=1 field=value value="2034:07:15 00:09:41"]');
 });
+
+test('a numbered grep line keeps its source coordinates and its position in the result', () => {
+  const store = conversation([run('grep -nF 입금 source/a.csv source/b.txt',
+    'source/a.csv:240:AB-01,입금 4,852,000원\nsource/b.txt:2:[이름] [오후 2:30] 입금 4,825,000원\n')]);
+  const line = '- `a.csv:240` 입금 `4,852,000원` [fact src=E1 row=1 field=line has="a.csv:240:AB-01,입금 4,852,000원"]';
+  passes(store, line);
+  passes(store, line.replace('row=1', 'row=240'));
+  passes(store, '- `b.txt:2` 입금 4,825,000원 [fact src=E1 row=2 field=line has="입금 4,825,000원"]');
+  blocks(store, line.replace('a.csv:240', 'b.txt:240'));
+  blocks(store, line.replace('a.csv:240', 'a.csv:241'));
+  blocks(store, line.replace('4,852,000원', '4,825,000원'));
+  blocks(store, line.replace('row=1', 'row=2'), 'fact-mismatch');
+  blocks(store, line.replace('has="a.csv', 'has="b.csv'), 'fact-mismatch');
+  const pipe = conversation([run('grep -n 입금 a.txt | head -1', '240:입금 500원\n')]);
+  passes(pipe, '- 240행 입금 500원 [fact src=E1 row=1 field=line has="240:입금"]');
+  blocks(pipe, '- 241행 입금 500원 [fact src=E1 row=1 field=line has="240:입금"]');
+});
+
+test('a time and its chat date can be cited separately, including the host’s partial reads', () => {
+  const store = conversation([
+    read('a.txt', 'Showing lines 1-2 of 54\n--------------- 2034년 2월 20일 월요일 ---------------\n[이름] [오전 12:10] 첫 메시지\n'),
+    read('a.txt', 'Showing lines 53-54 of 54\n[이름] [오후 11:50] 앞 메시지\n[이름] [오후 11:58] 입금 500원 확인했습니다.\n'),
+    run('grep -Fn -- "---------------" a.txt', '1:--------------- 2034년 2월 20일 월요일 ---------------\n30:--------------- 2034년 3월 7일 화요일 ---------------\n'),
+    run('grep -Fn -- "---------------" b.txt', '30:--------------- 2034년 3월 7일 화요일 ---------------\n'),
+  ]);
+  passes(store, '- `2034-02-20 00:10:00` [fact src=E1 row=2 field=at value="2034-02-20 00:10"]');
+  const line = '- `2034-03-07 23:58:00` KST `"입금 500원 확인했습니다."` [fact src=E2 row=54 field=time value="오후 11:58"] [fact src=E3 row=30 field=line has="2034년 3월 7일"]';
+  passes(store, line);
+  blocks(store, line.replace('E3', 'E4'));
+  blocks(store, line.replace('row=30', 'row=1').replace('03-07', '02-20').replace('3월 7일', '2월 20일'));
+  blocks(store, line.replace('03-07', '03-08'));
+  blocks(store, line.replace('23:58', '11:58'));
+  blocks(store, line.replace('500원', '550원'));
+  const again = conversation([read('a.txt', 'Showing lines 1-1 of 2\nold\n'), read('a.txt', 'Showing lines 1-1 of 2\nnew\n')]);
+  blocks(again, '- old [fact src=E1 row=1 field=line value=old]', 'evidence-stale');
+});
+
+test('a zone outside a code span still names the clock, including across midnight', () => {
+  const store = conversation([read('events.jsonl', EVENTS)]);
+  const marker = '[fact src=E1 key=id:ev-02 field=ts_utc value="2026-05-10T15:30:00Z"]';
+  passes(store, `- \`2026-05-11 00:30:00\` KST ${marker}`);
+  passes(store, `- 발화(KST): \`e.txt\` \`2026-05-11 00:30:00\` ${marker}`);
+  blocks(store, `- \`2026-05-10 15:30:00\` KST ${marker}`);
+  blocks(store, `- \`2026-05-11 00:31:00\` KST ${marker}`);
+});
+
+test('a quoted key suffix and an amount extracted from a quoted message must still match', () => {
+  const store = conversation([run('exiftool a.jpg', 'Image Size : 1440x1000\nCamera Model Name : TestName\n'),
+    read('a.txt', '[이름] [오전 9:00] 입금 193만 원입니다.\n[이름] [오후 1:00] 입금 2,207,000원입니다.\n')]);
+  passes(store, '- 크기 [fact src=E1 key=name:"Image Size" field=value value=1440x1000]');
+  blocks(store, '- 크기 [fact src=E1 key=name:"Image Size" field=value value=1440x1001]', 'fact-mismatch');
+  blocks(store, '- 크기 [fact src=E1 key=name:"Image Size field=value value=1440x1000]', 'marker-format');
+  passes(store, '- 입금 1,930,000원 [fact src=E2 row=1 field=text has="193만 원" conv=ko-num value=1930000]');
+  passes(store, '- 입금 2,207,000원 [fact src=E2 row=2 field=text has="2,207,000" value="2,207,000"]');
+  blocks(store, '- 입금 930,000원 [fact src=E2 row=1 field=text has="93만 원" conv=ko-num value=930000]', 'fact-mismatch');
+  blocks(store, '- 입금 207,000원 [fact src=E2 row=2 field=text has="207,000" value="207,000"]', 'fact-mismatch');
+});
+
+test('a bare skill label on a fact is not a marker, but a mention or a code example is not a fact', () => {
+  const store = conversation([read('a.csv', 'id,x\n1,25\n')]);
+  blocks(store, '- 입금 25원 /lz-evidence', 'marker-placeholder');
+  blocks(store, '| 입금 | 25원 `/lz-evidence` |', 'marker-placeholder');
+  passes(store, '사용법: `/lz-evidence`');
+  passes(store, '```\n25원 /lz-evidence\n```');
+  passes(store, '입금 25원 [fact src=E1 row=2 field=x value=25]');
+});
+
+test('a zero-size subgroup can accompany its verified population and an exact sum', () => {
+  const store = conversation([read('a.csv', 'id,owner,amount\n1,Alice,100\n2,Bob,300\n')]);
+  const report = [
+    '금액 100원 [fact src=E1 row=2 field=amount value=100 id=F1]',
+    '금액 300원 [fact src=E1 row=3 field=amount value=300 id=F2]',
+    '2건 합계 400원, Tim은 0건 [fact op=absence src=E1 where="owner=Tim"] [fact op=sum of=F1,F2 value=400]',
+  ].join('\n');
+  passes(store, report);
+  blocks(store, report.replace('2건 합계', '5건 합계'));
+  blocks(store, report.replace('F1,F2 value=400', 'F1 value=100'));
+});
+
+test('a schema annotation must match the named table and a written amount retains its unit', () => {
+  const store = conversation([
+    run('sqlite3 case.db ".schema"', 'CREATE TABLE sales(id INTEGER PRIMARY KEY,owner TEXT REFERENCES task);\nCREATE TABLE task(name TEXT PRIMARY KEY);\n'),
+    run('sqlite3 -header case.db "SELECT count(*) AS n FROM sales"', 'n\n5\n'),
+    run('pdfinfo sample.pdf', 'Pages : 2\nFile size : 47026 bytes\n'),
+  ]);
+  const schema = '- `sales`: 5행, 기본키 `id` (`INTEGER PRIMARY KEY`) [fact src=E2 row=1 field=n value=5]';
+  passes(store, schema);
+  blocks(store, schema.replace('INTEGER', 'TEXT'));
+  passes(store, schema.replace('기본키', '`owner REFERENCES task`, 기본키'));
+  blocks(store, schema.replace('기본키', '`owner REFERENCES other`, 기본키'));
+  passes(store, '- `47,026` bytes [fact src=E3 key="name:File size" field=value value="47026 bytes" unit=bytes]');
+});
+
+test('the written subtraction must use the two facts in order', () => {
+  const store = conversation([read('a.csv', 'id,n\n1,22000\n2,14000\n')]);
+  const report = ['22,000원 [fact src=E1 row=2 field=n value=22000 id=F1]', '14,000원 [fact src=E1 row=3 field=n value=14000 id=F2]',
+    '차이(`지급 금액 − 환수 금액`)는 8,000원 (`22,000 − 14,000`) [fact op=diff of=F1,F2 value=8000]'].join('\n');
+  passes(store, report);
+  blocks(store, report.replace('22,000 − 14,000', '23,000 − 15,000'));
+});
+
+test('a breakdown of an earlier sum has to reuse its actual row and add up', () => {
+  const store = conversation([run('grep -n 입금 a.txt', '8:입금 2,000원\n9:입금 3,000원\n10:입금 3,000원\n')]);
+  const report = [
+    '입금 2,000원 [fact src=E1 row=8 field=line has="2,000" id=F1]',
+    '입금 3,000원 [fact src=E1 row=9 field=line has="3,000" id=F2]',
+    '합계 5,000원 [fact op=sum of=F1,F2 value=5000]',
+    '합계 `5,000`원 (`2,000 + 3,000`) [fact src=E1 row=9 field=line has="3,000"]',
+  ].join('\n');
+  passes(store, report);
+  blocks(store, report.replace('2,000 +', '2,010 +'));
+  blocks(store, report.replace('row=9 field=line has="3,000"]', 'row=10 field=line has="3,000"]'));
+});
+
+test('the number of photos beside absence markers must count named evidence files', () => {
+  const store = conversation([run('exiftool a.jpg', 'Make : Test\nModel : Test\n'), run('exiftool b.jpg', 'Make : Test\nModel : Test\n')]);
+  const line = '- `a.jpg`, `b.jpg` 2개 사진에 일련번호 없음 [fact src=E1 op=absence where="name~Serial"] [fact src=E2 op=absence where="name~Serial"]';
+  passes(store, line);
+  blocks(store, line.replace('2개', '3개'));
+  blocks(store, line.replace('b.jpg', 'c.jpg'));
+});
+
+test('an exact sensor reading in tenths and a threshold are not interchangeable', () => {
+  const store = conversation([read('a.csv', 'id,celsius_tenths\n1,82\n')], '기준은 8.0도 초과');
+  const reading = '- `celsius_tenths = 82` (`8.2`도, 기준 `8.0`도 초과) [fact src=E1 row=2 field=celsius_tenths value=82]';
+  passes(store, reading);
+  blocks(store, reading.replace('8.2', '8.3'));
+});
+
+test('all null in a named group requires both counts on the same row, not a global claim', () => {
+  const store = conversation([run('sqlite3 -header case.db "SELECT lot,valid_cnt,null_cnt FROM samples WHERE period=1"', 'lot|valid_cnt|null_cnt\nAA|0|6\nBB|0|2\n')]);
+  const line = '- `AA`는 `6`건이 전부 `NULL`(유효 `0`개) [fact src=E1 key=lot:AA field=valid_cnt value=0] [fact src=E1 key=lot:AA field=null_cnt value=6]';
+  passes(store, line);
+  blocks(store, line.replace('lot:AA', 'lot:BB'), 'fact-scope');
+  blocks(store, line.replace('`AA`', '파일 전체 `AA`'), 'fact-scope');
+});
