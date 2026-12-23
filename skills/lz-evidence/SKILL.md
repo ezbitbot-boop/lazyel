@@ -1,7 +1,6 @@
 ---
 name: lz-evidence
-description: >-
-  /lz-evidence <업무>: 조사 보고서에 근거 표지를 단다.
+description: Mark facts with evidence.
 disable-model-invocation: true
 ---
 
@@ -9,7 +8,7 @@ disable-model-invocation: true
 
 Investigate with reads and read-only commands (`cat`, `grep -n`, `sqlite3 … "SELECT …"`, `shasum`, `exiftool`). A value you typed, computed in a script, or read back from a file you wrote is not evidence.
 
-Before writing the report run `lazyel evidence` from the workspace root (`node "<...>/bin/lazyel" evidence`, path from session-start). It lists this conversation's evidence ids (`E1`, `E2.1` …), which are usable, and what narrowed each. Never guess an id.
+Before writing the report run `node "<...>/bin/lazyel" evidence` from the workspace root, using the CLI path from SessionStart. The hook supplies this conversation to a single CLI call. If the CLI cannot list conversations, pass `--conversation <current conversation ID>` only if the ID is known. Do not change the sandbox or guess IDs. The command lists evidence IDs (`E1`, `E2.1` …), usable sources and their scope.
 
 Put one marker at the end of each fact line. Lazyel recomputes it from the original at Stop; a mismatch is sent back.
 
@@ -26,4 +25,4 @@ Rules that matter:
 
 Other operations (`sum`, `min`, `max`, `first`, `rank`, `group`, `join`, `ratio`, `diff`, tables): `docs/evidence-markers.md`.
 
-Last step, after the report file is written: run `lazyel evidence lines --summary` from the workspace root and paste its output unchanged as the last lines of your final answer. It is the list a person checks by hand (`근거 확인 — …`); do not rewrite the report because of it.
+Last step, after the report file is written: run `node "<...>/bin/lazyel" evidence lines --summary` from the workspace root with the same CLI path. Paste the `근거 확인 — …` summary unchanged as the last lines of your final answer. If the conversation record cannot be read, paste only the `근거 확인 — …` status line and leave the report unchanged. If Stop asks for markers, add them where supported, rerun the summary, and say `표지 없음, 확인 안 됨` if still without markers.
