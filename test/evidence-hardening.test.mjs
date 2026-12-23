@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import { readCommand } from '../lib/evidence/commands.mjs';
 import { evidenceFindings } from '../lib/evidence/check.mjs';
 import { evidenceStore } from '../lib/evidence/store.mjs';
+import { koNumber, lineValues, ordered, zonedInstant } from '../lib/evidence/values.mjs';
 import { readEvidenceFile } from '../lib/guards/csv-parity.mjs';
 
 const WS = '/case';
@@ -209,4 +210,57 @@ test('Windows paths: case-insensitive stale/supersede, UNC double-slash preserve
       rmSync(dir, { recursive: true, force: true });
     }
   }
+});
+
+// --- Batch 3: values.mjs + grep context lines ---
+
+test('lineValues extracts numbers glued after Korean words without breaking Latin identifiers', () => {
+  const vals = lineValues('- 이체는 5건이다 (합계999999원, A-2210, IMG_2041.jpg)');
+  assert.ok(vals.numbers.some((n) => n.value === 999999));
+  assert.ok(!vals.numbers.some((n) => n.value === 2210));
+  assert.ok(!vals.numbers.some((n) => n.value === 2041));
+  const store = conversation([read('t.csv', 'id,amt\n1,100\n2,200\n3,300\n4,400\n5,500\n')]);
+  blocks(store, '- 이체는 5건이다 (합계999999원) [fact op=count src=E1 value=5]', 'fact-text-differs');
+  blocks(store, '- 총99건이다 [fact op=count src=E1 value=5]', 'fact-text-differs');
+});
+
+test('ordered() uses exact BigInt decimals past 2^53 and koNumber rejects duplicate/invalid units', () => {
+  const ord = ordered(['9007199254740992', '9007199254740993']);
+  assert.ok(ord[0] < ord[1]);
+  const store = conversation([read('big.csv', 'id,amt\n1,9007199254740992\n2,9007199254740993\n')]);
+  const r = [
+    '[fact src=E1 row=2 field=amt value=9007199254740992 id=F1]',
+    '[fact src=E1 row=3 field=amt value=9007199254740993 id=F2]',
+    '- 두 값은 같다 [fact op=compare of=F1,F2 value=eq]',
+  ].join('\n');
+  assert.deepEqual(rules(store, r), ['block:fact-mismatch@3']);
+
+  assert.equal(koNumber('1만 2만'), null);
+  assert.equal(koNumber('1억 2억'), null);
+  assert.equal(koNumber('1만 20000'), null);
+  assert.equal(koNumber('1억 2,300만 4,500'), 123004500);
+  assert.equal(koNumber('4억 8천만'), 480000000);
+});
+
+test('zonedInstant rejects impossible calendar dates and fractional-second ISO stamps keep timezone checks', () => {
+  assert.equal(zonedInstant('2026-02-31T00:00:00Z'), null);
+  assert.equal(zonedInstant('2026-02-29T00:00:00Z'), null);
+  assert.notEqual(zonedInstant('2024-02-29T00:00:00Z'), null);
+  assert.equal(zonedInstant('2026-13-01T00:00:00Z'), null);
+  assert.equal(zonedInstant('2026-05-10T25:00:00Z'), null);
+
+  const store = conversation([read('e.jsonl', '{"id":"ev1","ts":"2026-05-10T15:30:00.500Z"}\n')]);
+  blocks(store, '- ev1은 2026-05-10 15:30:00.500 KST다 [fact src=E1 key=id:ev1 field=ts value="2026-05-10T15:30:00.500Z"]', 'fact-text-differs');
+  blocks(store, '- ev1은 2026-05-10T15:30:00.500Z(KST)다 [fact src=E1 key=id:ev1 field=ts value="2026-05-10T15:30:00.500Z"]', 'fact-text-differs');
+  passes(store, '- ev1은 한국 시간 2026-05-11 00:30:00.500다 [fact src=E1 key=id:ev1 field=ts value="2026-05-10T15:30:00.500Z"]');
+});
+
+test('grep -n context lines (-A/-B/-C) preserve their file line numbers', () => {
+  const store = conversation([run('grep -n -A 1 alpha a.txt', '5:alpha 100\n6-beta 200\n', 0)]);
+  const rows = store.tablesOf(store.items[0])[0].rows;
+  assert.equal(rows[0].n, 5);
+  assert.equal(rows[1].n, 6);
+  passes(store, '- 6행은 beta 200 [fact src=E1 row=6 field=line value="beta 200"]');
+  blocks(store, '- 3행은 beta 200 [fact src=E1 row=3 field=line value="beta 200"]', 'fact-no-row');
+  blocks(store, '- 2행은 alpha 100 [fact src=E1 row=2 field=line value="alpha 100"]', 'fact-mismatch');
 });
