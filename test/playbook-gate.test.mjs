@@ -77,9 +77,10 @@ test('written by the playbook, the same task ends 확인됨', (t) => {
 test('the checker can be left out only with a reason, and the report carries it', (t) => {
   const box = opened(t, 'The image model training script crashes on start. Fix `train.py` so the smoke test passes.');
   writeFileSync(join(box.workspace, 'train.py'), 'print("ok")\n');
-  assert.equal(brief(box, ['python3 train.py']).code, 2);
-  assert.equal(brief(box, ['python3 train.py'], ['--skip-playbook', '  ']).code, 2);
-  const skipped = brief(box, ['python3 train.py'], ['--skip-playbook', '학습 코드를 고치는 일이고 프롬프트 글이 아니다']);
+  writeFileSync(join(box.workspace, 'smoke.mjs'), 'console.log("ok");\n');
+  assert.equal(brief(box, ['node smoke.mjs']).code, 2);
+  assert.equal(brief(box, ['node smoke.mjs'], ['--skip-playbook', '  ']).code, 2);
+  const skipped = brief(box, ['node smoke.mjs'], ['--skip-playbook', '학습 코드를 고치는 일이고 프롬프트 글이 아니다']);
   assert.equal(skipped.code, 0, skipped.out);
   cli(box, ['check']);
   const report = cli(box, ['report', '--did', 'train.py를 고쳤다']);
