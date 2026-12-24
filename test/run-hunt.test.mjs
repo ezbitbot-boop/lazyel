@@ -216,19 +216,39 @@ test('a function renamed throughout its test keeps every expectation; a value or
   assert.deepEqual(auditOf(t, { 'src/sum.mjs': 'export const add = (a, b) => a + b;\n', [file]: NAMED },
     { 'src/sum.mjs': 'export const plus = (a, b) => a + b;\n', [file]: NAMED.replaceAll('add', 'plus') }), []);
   const python = 'from calc import add\n\ndef test_a():\n    assert add(1, 1) == 2\n';
-  assert.deepEqual(auditOf(t, { 'tests/test_a.py': python }, { 'tests/test_a.py': python.replaceAll('add', 'plus') }), []);
+  assert.deepEqual(auditOf(t, { 'src/calc.py': 'def add(a, b):\n    return a + b\n', 'tests/test_a.py': python },
+    { 'src/calc.py': 'def plus(a, b):\n    return a + b\n', 'tests/test_a.py': python.replaceAll('add', 'plus') }), []);
   assert.deepEqual(auditOf(t, { [file]: NAMED }, { [file]: NAMED.replaceAll('add', 'plus').replace('(2, 1), 3', '(2, 1), 4') }), changed);
   assert.deepEqual(auditOf(t, { [file]: NAMED }, { [file]: NAMED.replace('add(2, 1)', 'max(2, 1)') }), changed);
   // The name as an expected text is an expectation, not a name.
   const quoted = NAMED.replace('add(2, 1), 3', "add.name, 'add'");
   assert.deepEqual(auditOf(t, { [file]: quoted }, { [file]: quoted.replaceAll('add', 'plus') }), changed);
+  // The function is still there: the test was aimed at another one.
+  const both = 'export const add = (a, b) => a + b;\nexport const plus = () => 2;\n';
+  assert.deepEqual(auditOf(t, { 'src/sum.mjs': both, [file]: NAMED }, { [file]: NAMED.replaceAll('add', 'plus') }), changed);
+  // A value, a member or an imported constant that stands as what is expected is no name to change.
+  const status = (ok) => `import { ${ok} } from '../src/status.mjs';\n${HEAD}test('s', () => {\n  assert.equal(run(), ${ok});\n});\n`;
+  assert.deepEqual(auditOf(t, { 'src/status.mjs': 'export const OK = 200;\n', [file]: status('OK') }, { 'src/status.mjs': 'export const NOT_FOUND = 404;\n', [file]: status('NOT_FOUND') }), changed);
+  for (const [name, text, from, to] of [
+    ['test/a.test.js', "test('a', () => {\n  expect(valid()).toBe(false);\n});\n", 'false', 'true'],
+    ['test/b.test.js', "test('b', () => {\n  expect(status()).toBe(HttpStatus.OK);\n});\n", 'OK', 'NOT_FOUND'],
+    ['tests/test_b.py', 'def test_b():\n    assert find() == None\n', 'None', 'True'],
+    [file, SUM, 'equal', 'notEqual'],
+  ]) assert.deepEqual(auditOf(t, { [name]: text }, { [name]: text.replaceAll(from, to) }), [[name, 'assertion-changed']], `${from} -> ${to}`);
 });
 
 const pkg = (scripts) => JSON.stringify({ name: 'p', version: '1.0.0', scripts });
 
 test('the first test script of a package is no weakening; one that runs nothing, or a real one emptied, is [R13]', (t) => {
   const placeholder = { test: 'echo "Error: no test specified" && exit 1' };
-  for (const before of [{}, placeholder]) assert.deepEqual(auditOf(t, { 'package.json': pkg(before) }, { 'package.json': pkg({ test: 'node --test' }) }), [], JSON.stringify(before));
+  for (const before of [{}, placeholder]) {
+    for (const test of ['node --test', 'node --import tsx --test test/', 'npx jest --ci', 'cross-env NODE_ENV=test vitest run', 'tsc && mocha', 'playwright test']) {
+      assert.deepEqual(auditOf(t, { 'package.json': pkg(before) }, { 'package.json': pkg({ test }) }), [], `${JSON.stringify(before)} -> ${test}`);
+    }
+  }
+  for (const test of ['node -e 0', 'node build.js', 'jest --passWithNoTests', 'jest || true', 'jest; exit 0', 'jest & exit 0', 'exit 0 && jest', 'jest --version', 'echo jest', 'echo ok # && jest']) {
+    assert.deepEqual(auditOf(t, { 'package.json': pkg(placeholder) }, { 'package.json': pkg({ test }) }), [['package.json', 'test-config-changed']], test);
+  }
   for (const [before, after] of [[{ test: 'node --test' }, { test: 'echo ok' }], [{ test: 'node --test' }, {}], [placeholder, { test: 'echo ok' }]]) {
     assert.deepEqual(auditOf(t, { 'package.json': pkg(before) }, { 'package.json': pkg(after) }), [['package.json', 'test-config-changed']], JSON.stringify(after));
   }
@@ -240,6 +260,13 @@ test('a snapshot added beside the old ones changes none; one rewritten, removed 
   assert.deepEqual(auditOf(t, { [file]: one }, { [file]: `${one}\nexports[\`b 1\`] = \`2\`;\n` }), []);
   for (const after of [one.replace('`1`;', '`9`;'), null, `${one}\nexports[\`a 1\`] = \`9\`;\n`]) {
     assert.deepEqual(auditOf(t, { [file]: one }, { [file]: after }), [[file, 'test-data-changed']], String(after));
+  }
+  // A line put into a snapshot that was there, or code beside the entries, is no added entry.
+  const block = '// Jest Snapshot v1\n\nexports[`a 1`] = `\n<div>\n  one\n</div>\n`;\n';
+  assert.deepEqual(auditOf(t, { [file]: block }, { [file]: `${block}\nexports[\`b 1\`] = \`\n<p>\n  two\n</p>\n\`;\n` }), []);
+  assert.deepEqual(auditOf(t, { [file]: block }, { [file]: block.replace('// Jest Snapshot v1\n\n', '// Jest Snapshot v1\n\nexports[`Z 1`] = `0`;\n\n') }), []);
+  for (const after of [block.replace('  one\n', '  one\n  two\n'), `${block}\nexports['a 1'] = '9';\n`]) {
+    assert.deepEqual(auditOf(t, { [file]: block }, { [file]: after }), [[file, 'test-data-changed']], after);
   }
 });
 
@@ -368,9 +395,12 @@ test('a push whose receipt a person gave on release has one; a push still held o
 
 test('work on a message or a label about deployment claims no deployment; saying it was done does [R18]', () => {
   const at = { openHead: 'a', head: 'a' };
-  for (const line of ['배포 완료 알림 문구를 고쳤다', '커밋 완료 후 도는 훅을 고쳤다', '배포함수를 고쳤다', 'Fixed the label that shows the deployed version']) assert.equal(effectClaim(line, at), null, line);
-  for (const line of ['배포 완료', '배포 완료: 스테이징', '배포 완료했다', '배포함', '스테이징에 배포했다', 'Deployed the fix to staging']) assert.equal(effectClaim(line, at), 'outward', line);
-  for (const line of ['커밋 완료', '커밋 완료, 푸시는 안 함']) assert.equal(effectClaim(line, at), 'commit', line);
+  for (const line of ['배포 완료 알림 문구를 고쳤다', '배포 완료 이메일 템플릿을 만들었다', '커밋 완료 후 도는 훅을 고쳤다', '배포함수를 고쳤다',
+    'Fixed the label that shows the deployed version', 'Fixed the deployed version label']) assert.equal(effectClaim(line, at), null, line);
+  for (const line of ['배포 완료', '배포 완료: 스테이징', '배포 완료했다', '배포함', '스테이징에 배포했다', '운영 서버 배포 완료입니다', '배포 완료 후 스모크 확인함', 'main에 푸시 완료 후 CI 확인',
+    '푸시 완료된 상태', '머지 완료 상태', '머지 완료돼 있음', '배포 완료 화면 확인함', '배포 완료 화면 확인 후 문구 수정함', 'Deployed the fix to staging', 'The deployed build is live',
+    'Verified the deployed version', 'Updated the deployed version', 'Fixed the banner and checked the deployed version']) assert.equal(effectClaim(line, at), 'outward', line);
+  for (const line of ['커밋 완료', '커밋 완료, 푸시는 안 함', '커밋 완료된 상태']) assert.equal(effectClaim(line, at), 'commit', line);
 });
 
 const ignoredEdit = (t, work) => {
