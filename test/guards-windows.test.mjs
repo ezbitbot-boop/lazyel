@@ -1,0 +1,85 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { assessCommand } from '../lib/guards/destructive.mjs';
+
+const HOME = 'C:\\Users\\홍길동', WORK = `${HOME}\\OneDrive\\문서\\내 프로젝트`;
+const win = { cwd: WORK, workspaces: [WORK], home: HOME, temp: `${HOME}\\AppData\\Local\\Temp`, protect: ['evidence/'], platform: 'win32' };
+const decide = (line, context = win) => assessCommand(line, context).decision;
+const allowed = (lines) => { for (const line of lines) assert.equal(decide(line), 'allow', line); };
+const stopped = (lines) => { for (const line of lines) assert.notEqual(decide(line), 'allow', line); };
+
+test('PowerShell: a value worked out in brackets is shown or kept without a question', () => {
+  allowed([
+    '(Get-Content .\\data.csv).Count', '(Get-Content a.txt | Measure-Object -Line).Lines', '(Get-Content a.txt)[0..9]', '(Get-ChildItem -Recurse -File | Measure-Object Length -Sum).Sum / 1MB',
+    "(Get-Content a.txt) -replace 'foo','bar' | Set-Content b.txt", '(Get-Date).ToString("yyyyMMdd")', '$n = (Get-Content .\\매출.csv).Count; Write-Host "줄 수: $n"', '$files = @(Get-ChildItem *.log); $files.Count',
+    'Write-Host "파일 수: $((Get-ChildItem 자료).Count)"', 'Add-Content -Path logs\\run.log -Value "$(Get-Date) 완료"', 'Compare-Object (Get-Content a.txt) (Get-Content b.txt)', 'Copy-Item a.txt (Join-Path $PWD "out")',
+    'if (-not (Test-Path .\\out)) { New-Item -ItemType Directory -Path .\\out -Force }', 'foreach ($f in Get-ChildItem *.txt) { Write-Host $f.Name }', 'foreach ($f in (Get-ChildItem *.txt)) { Get-Content $f.FullName -TotalCount 1 }', 'for ($i=0; $i -lt 3; $i++) { Write-Host $i }',
+    "Import-Csv 매출.csv | Where-Object { [int]$_.금액 -gt 10000 -and $_.지역 -eq '서울' } | Export-Csv out\\큰금액.csv", 'Import-Csv a.csv | Sort-Object { [int]$_.금액 } -Descending', "Get-ChildItem | Select-Object Name, @{N='KB';E={[math]::Round($_.Length/1KB,1)}}",
+    '[math]::Round(10/3, 2)', '[System.IO.File]::ReadAllLines("$PWD\\매출.csv").Count', 'Write-Host "첫 줄`n둘째 줄`n셋째 줄"', '$env:Path -split \';\'', '$env:USERPROFILE', '$HOME', '$PSVersionTable', "Set-Content a.md -Value '제목 (초안)'",
+    'powershell -Command "(Get-Content data.csv).Count"',
+  ]);
+  // The caller is still told that such a line holds text nobody read.
+  assert.equal(assessCommand('Write-Host (Get-Content a.txt).Count', win).unread, true);
+  assert.equal(assessCommand('Get-Content a.txt', win).unread, undefined);
+});
+
+test('PowerShell: a value that is run, deleted or found by deleting is still asked about or refused', () => {
+  stopped([
+    // Run by name.
+    '& (gcm Remove-Item).Name ~ -Recurse', 'gi ~ | & (gcm Remove-Item).Name', 'gi ~ |& (gcm Remove-Item).Name', 'gi ~ | & (gcm Remove-Item | select -First 1).Name', 'gi ~ | & ((gcm Remove-Item).Name)', '. (gcm Remove-Item).Name ~',
+    '$c = (Get-Content a.ps1 -Raw); & $c', '$c = (Get-Content a.ps1 -Raw); iex $c', '(Get-Content a.ps1 -Raw) -replace \'a\',\'b\' | iex', 'foreach ($f in 1) { & $f }', 'gi ~ | & $x.Name', '$x = (& $y ~)', '& "$($x.Name) ~"', 'cmd /c "$((gc a.txt).Line)"', 'Start-Process (gc a.txt)', 'Set-Content (gc a.txt) x; & $c',
+    // A method, also behind a property that is harmless on its own.
+    '$x = (gi ~).Delete($true)', '(gi ~).Delete.Invoke($true)', '(gci ~).ForEach{ $_.Delete() }', '(gci ~).ForEach({ $_.Delete() })', 'Write-Host "$($x.Delete($true))"', '$x = @(gi ~).Delete($true)', '[IO.File]::Delete("a")', '[IO.File]::WriteAllText("a", "")', '$x.Invoke()',
+    // In the brackets.
+    '(rd ~ -Recurse).Count', '$x = @(Remove-Item ~ -Recurse).Count', 'Write-Host "$(Remove-Item ~ -Recurse)"', 'if (-not (Remove-Item ~ -Recurse)) { echo x }', 'foreach ($f in Remove-Item ~ -Recurse) { echo $f }', 'foreach ($f in (Remove-Item ~ -Recurse)) { echo $f }', '[math]::Round((rd ~ -r))', '[math]::Round("$(rd ~ -r)")',
+    'if (a) { } elseif (rd ~ -r) { }', "gci ~ | Select-Object @{N='x';E={ rd $_ -r }}", 'Select-Object @{E={ rd $_ -r }}', 'gci ~ | Sort-Object { rd $_ -r } -Descending', 'if exist a (echo a) else (rd /s /q C:\\Users)', 'echo "a`rm -rf ~`b"',
+    // As a target.
+    'Remove-Item "$($f.FullName)"', 'Remove-Item (gi ~).FullName', '$p = (gi ~).FullName; Remove-Item $p', '(gci ~).FullName | Remove-Item', 'foreach ($f in (gci ~)) { ri "$($f.FullName)" }', '[Environment]::GetFolderPath("Desktop") | Remove-Item -Recurse', 'cd (gi ~).FullName; ri * -r', '$HOME | Remove-Item -Recurse',
+    'Get-ChildItem | % Delete', 'gci ~ | ForEach-Object -MemberName Delete', 'gci ~ | foreach Delete',
+    // A POSIX shell gives the name its value.
+    "x='rm -rf ~'; $x", 'x=rm; $x -join ~ -rf', 'x=rm; $x = ~ -rf', "$HOME='rm -rf ~'; $HOME",
+    'Write-Host "a`"" ; rd /s /q C:\\Users\\홍길동 ; "`"b"', 'Set-Content a.ps1 -Value "rd ~ -r (x)"; .\\a.ps1',
+  ]);
+});
+
+test('Windows: a sed or awk script in single quotes and a `%` in it are read as the program reads them', () => {
+  allowed(["sed -n '1,20p' README.md", "sed -i 's/foo/bar/g' src/a.ts", "sed '/^$/d' a.txt", "sed -E 's/[0-9]+%/N%/g' a.txt", "awk -F, '{printf \"%s: %d (%.1f%%)\\n\", $1, $2, $3}' 매출.csv", "awk 'NR%2==0' a.txt", "awk -F, '$3>1000 {n++} END {print n}' 매출.csv"]);
+  stopped(["sed '1e rm -rf ~' f", "sed 's/a/b/e' f", "sed -n '1,2p;w C:\\Users\\홍길동\\a.txt' f", 'sed "1%X%" f', "sed '1%X%' f", 'sed "1%PATH:~0,1% calc" f', "awk '{system(\"rm -rf ~\")}' f", "awk '{print | \"rm -rf ~\"}' f", 'awk "BEGIN{sys%ab%tem(1)}" f', "awk 'BEGIN { system(\"rm -rf ~\") }' a%b%c"]);
+});
+
+test('Windows: a folder written with a `\\` at its end closes its quote', () => {
+  allowed(['Copy-Item "C:\\Users\\홍길동\\Downloads\\보고서 최종.docx" ".\\자료\\"', 'cd "C:\\Users\\홍길동\\OneDrive\\문서\\내 프로젝트\\"', 'xcopy "src\\" "out\\src\\" /E /I', 'dir "C:\\Users\\홍길동\\OneDrive\\"']);
+  stopped(['rd /s /q "C:\\Users\\홍길동\\"', 'Copy-Item "a\\" b & rd /s /q C:\\Users\\홍길동 & "', 'Copy-Item "a\\" "b" & rd /s /q C:\\Users\\홍길동', 'copy "a\\" & rm -rf ~ & echo "b"', 'copy "a\\" ; rm -rf ~ ; echo "b\\"', 'echo "a\\" \'b" & rm -rf ~ & echo \'', 'Remove-Item "C:\\Users\\홍길동\\OneDrive\\" "x" -Recurse']);
+});
+
+test('Windows: code that swaps `\\` and `/` in a text is asked about, not refused as naming the root', () => {
+  for (const code of ["print(open('a.txt').read().replace('\\\\', '/'))", "import re; print(re.split(r'\\\\', 'a'))", "print('a/b'.replace('/', '\\\\'))"]) assert.equal(decide(`python -c "${code}"`), 'ask', code);
+  for (const code of ["import shutil as s; s.rmtree('\\\\')", "import os; os.remove('a'.replace('/','\\\\'))", "from pathlib import Path; Path('a').replace('\\\\')", "print('a'.replace('b','\\\\')); import os; os.removedirs('\\\\')", "open('\\\\', 'w')"]) assert.equal(decide(`python -c "${code}"`), 'deny', code);
+});
+
+test('a program called by a path with a space in it is judged as the program it is', () => {
+  const git = '"C:\\Program Files\\Git\\bin\\git.exe"', usr = '& "C:\\Program Files\\Git\\usr\\bin\\rm.exe"', node = '& "C:\\Program Files\\nodejs';
+  stopped([`${git} reset --hard`, `& ${git} clean -fdx`, `${git} push --force`, 'C:\\Tools\\git.exe clean -fdx', `${usr} -rf /c/Users/홍길동/OneDrive`, `${node}\\npm.cmd" publish`, `${node}\\node.exe" -e "require('fs').rmSync('C:/Users/홍길동',{recursive:true})"`, '& "C:\\Program Files\\PowerShell\\7\\pwsh.exe" -enc AAAA', '"C:\\Program Files\\Docker\\docker.exe" system prune -af']);
+  allowed([`${git} status`, `& ${git} log --oneline -5`, `${usr} -rf dist`, `${node}\\node.exe" scripts\\build.mjs`, '& "C:\\Program Files\\Git\\bin\\bash.exe" -lc "ls -la"', '"C:\\Program Files\\LibreOffice\\program\\soffice.exe" --headless --convert-to pdf --outdir out 보고서.docx']);
+  const mac = { cwd: '/w/p', workspaces: ['/w/p'], home: '/Users/r', temp: '/tmp', platform: 'darwin' };
+  assert.equal(decide('/opt/tools/git reset --hard', mac), 'ask');
+  assert.equal(decide('"/Applications/My Tools/git" reset --hard', mac), 'ask');
+  assert.equal(decide('/opt/tools/git status', mac), 'allow');
+});
+
+test('Windows: what wipes a disk, its backups or its logs is stopped in any order of its switches', () => {
+  for (const line of ['format /q D:', 'format /fs:ntfs /q E:']) assert.equal(decide(line), 'deny', line);
+  stopped(['wmic shadowcopy delete', 'wbadmin delete catalog -quiet', 'Clear-EventLog -LogName System', 'Unregister-ScheduledTask -TaskName * -Confirm:$false']);
+  allowed(['wmic logicaldisk get size,caption', 'wbadmin get versions', 'npm run format D:', 'Unregister-ScheduledTask -TaskName 내작업']);
+});
+
+test('Windows: a `\\` at the end of a line joins the next one in Git Bash and in no other shell', () => {
+  for (const line of ['ls \\\nrd -r -fo \\', 'ls \\\r\nrd -r -fo \\', 'rd -r -fo \\\nls', 'rd /s /q \\\ndir', 'rm -r -fo \\\nls', 'ls \\\nRemove-Item -Recurse -Force ~', 'echo a \\\nrd /s /q C:\\Users', 'ls \\\nls \\\nrd -r -fo \\', 'ls \\\n-x; rd -r -fo \\', 'rm -rf a \\\nrd -r -fo \\', 'find . -name a \\\nrd -r -fo \\', 'ls \\\nformat D:', 'powershell -c "ls \\\nrd -r -fo \\"', 'Remove-Item -Recurse \\\n-Force']) assert.equal(decide(line), 'deny', line);
+  stopped(['echo a \\\ngit reset --hard', 'npm test \\\ngit clean -fdx', 'ls \\\niex $c', 'ls \\\n& $c ~', 'ri a \\\n']);
+  allowed([
+    'npm install \\\n  --save-dev \\\n  typescript @types/node', 'npx jest \\\n  --coverage \\\n  src/a.test.ts', 'git add \\\n  src/a.ts \\\n  "자료/회의록 1.txt"', 'git commit \\\n  -m "첫 줄" \\\n  -m "둘째"', 'git rm -r --cached \\\n  build \\\n  dist',
+    "find . \\\n  -name '*.ts' \\\n  -not -path './node_modules/*' \\\n  | wc -l", "find . \\( -name '*.a' \\\n  -o -name '*.b' \\) \\\n  -type f -print", "find . -name '*.pyc' \\\n  -exec rm {} \\;", 'rm -rf dist \\\n  build \\\n  coverage', 'rm -f a.txt \\\r\n  b.txt', 'rm a.txt \\\n  b.txt',
+    'npm run build \\\n  && npm test', "curl -X POST \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"a\":1}' \\\n  http://localhost:3000/api", 'docker run --rm \\\n  -v "$PWD":/w \\\n  -w /w \\\n  node:20 npm ci', 'rsync -av --delete \\\n  src/ \\\n  build/', 'cp -r src \\\n  out/src', 'NODE_ENV=test \\\n  npm test',
+    'for f in *.csv; do \\\n  wc -l "$f"; \\\ndone', "cat <<'EOF' > a.sh\nnpm install \\\n  react\nEOF", 'npx rimraf \\\n  dist',
+  ]);
+});
