@@ -91,3 +91,43 @@ test('a row or a code the marker did not choose', () => {
     '이 건의 금액은 165,000원이다': 'pass',
   });
 });
+
+// Rows no marker of the line speaks of are held to the table the marked ones stand in.
+test('two rows of one table keep their other columns, whatever column the marker is of', () => {
+  const paid = '[fact src=E1 key=ref:PY-51 field=paid value="2026-03-01 09:10"] [fact src=E1 key=ref:PY-52 field=paid value="2026-03-01 09:25"]';
+  judged(CASE, paid, {
+    '`PY-51`(`2026-03-01 09:10`, 150,000원, 취소)과 `PY-52`(`2026-03-01 09:25`, 165,000원, 확정)이다': 'pass',
+    '150,000원은 PY-51(`2026-03-01 09:10`), 165,000원은 PY-52(`2026-03-01 09:25`)이고 앞의 150,000원이 먼저다': 'pass',
+    '`PY-51`(`2026-03-01 09:10`, 165,000원, 취소)과 `PY-52`(`2026-03-01 09:25`, 150,000원, 확정)이다': 'block',
+    '`PY-51`(`2026-03-01 09:10`, 150,000원, 확정)과 `PY-52`(`2026-03-01 09:25`, 165,000원, 취소)이다': 'block',
+  });
+});
+
+function query(sql, out, answer) {
+  const rows = [{ step_index: 1, type: 'USER_INPUT', content: '자료를 조사해 주세요' },
+    { step_index: 2, type: 'PLANNER_RESPONSE', tool_calls: [{ name: 'run_command', args: { CommandLine: `sqlite3 -header -list case.db "${sql}"`, Cwd: WS } }] },
+    { step_index: 3, type: 'GENERIC', status: 'DONE', content: out, exit_code: 0 }];
+  return verdict(evidenceStore(rows, { workspace: WS }), answer);
+}
+test('a count and an amount of one row under each other\'s unit are sent back, by what the query counted', () => {
+  const ask = (words) => query('SELECT state, COUNT(*) AS n, SUM(won) AS total FROM t GROUP BY state;', 'state|n|total\n확정|14|42920000\n취소|1|180000\n', `- ${words} [fact src=E1 key=state:확정 field=total value=42920000]`);
+  assert.equal(ask('확정은 14건, 42,920,000원이다'), 'pass');
+  assert.equal(ask('확정은 42,920,000원(14건)이다'), 'pass');
+  assert.equal(ask('확정은 42,920,000건, 14원이다'), 'block');
+});
+
+test('columns called by their own words, a sum among its parts and an equation that does not come out', () => {
+  const counts = (words) => query('SELECT (SELECT COUNT(*) FROM runs) AS runs_cnt, (SELECT COUNT(*) FROM rentals) AS rentals_cnt;', 'runs_cnt|rentals_cnt\n40|18012\n', `- ${words} [fact src=E1 row=1 field=runs_cnt value=40] [fact src=E1 row=1 field=rentals_cnt value=18012]`);
+  assert.equal(counts('`runs` 40행, `rentals` 18,012행이다'), 'pass');
+  assert.equal(counts('`runs` 18,012행, `rentals` 40행이다'), 'block');
+  const both = `${amount(106, 150000, 'F1')} ${amount(107, 165000, 'F2')}`, sum = '[fact op=sum of=F1,F2 value=315000]';
+  const line = (words) => verdict(CASE, `- \`PY-51\`은 150,000원, \`PY-52\`는 165,000원이다 ${both}\n- ${words} ${sum}`);
+  assert.equal(line('지급 총액은 315,000원(앞 150,000원, 뒤 165,000원)이다'), 'pass');
+  assert.equal(line('지급 총액은 150,000원(앞 315,000원, 뒤 165,000원)이다'), 'block');
+  assert.equal(line('앞 150,000원과 뒤 165,000원으로 합계 315,000원이다'), 'pass');
+  assert.equal(line('앞 150,000원과 뒤 315,000원으로 합계 165,000원이다'), 'block');
+  assert.equal(line('합계 150,000원 + 165,000원 = 315,000원이다'), 'pass');
+  for (const told of ['합계는 150,000원 더하기 165,000원, 즉 315,000원', '취소분 150,000원(두 건 315,000원에서 165,000원을 뺀 금액)', '취소 150,000원(누계 315,000원, 직전 확정 165,000원)', 'PY-51 150,000원(PY-51·PY-52 315,000원, PY-52 165,000원)']) assert.equal(line(told), 'pass', told);
+  assert.equal(line('앞 150,000원(전체 315,000원 가운데 165,000원은 뒤)이다'), 'pass');
+  judged(CASE, both, { 'PY-51(150,000원) + PY-52(165,000원) = 315,000원': 'pass', 'PY-51(315,000원) + PY-52(165,000원) = 150,000원': 'block' });
+});
