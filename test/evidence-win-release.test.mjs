@@ -145,3 +145,42 @@ test('mixedRows: multi-row lines with numeric key/bold heading pass honestly, wh
   const b2 = evidenceFindings({ report: badSeqSwap, store, document: true });
   assert.equal(b2.verified.has(2), false, 'swapped seq=106 and seq=107 amounts must not verify');
 });
+
+test('multiline CSV quote, same-row dual-unit value, and of= derived tally lines pass honestly while lies block', () => {
+  const store = makeStore([
+    {
+      cmd: 'Get-Content ledger.csv -Encoding UTF8',
+      out: '전표번호,정산 금액(천원),수수료(원),상태,비고\nS-1,0,0,완료,보정\nS-2,,,"보류","금액 미확정\n다음주 이월"\n',
+    },
+    {
+      cmd: 'sqlite3.exe -readonly -header -column a.db "SELECT cnt, pay_sum, refund_sum FROM summary;"',
+      out: 'cnt  pay_sum  refund_sum\n---  -------  ----------\n9    1435000  -95000\n',
+    },
+    {
+      cmd: 'sqlite3.exe -readonly -header -column a.db "SELECT total_cnt FROM all_rows;"',
+      out: 'total_cnt\n---------\n16\n',
+    },
+  ]);
+  const good = [
+    '- `S-2`(`보류`) 비고는 `금액 미확정\\n다음주 이월`이다. [fact src=E1 key=전표번호:S-2 field=상태 value=보류]',
+    '- `S-1`은 정산 금액 **0천원**, 수수료 **0원**이다. [fact src=E1 key=전표번호:S-1 field="정산 금액(천원)" value=0 unit=천원]',
+    '- 전체 16건 중 확정 9건의 지급(1,435,000원)과 환불(-95,000원)이다. [fact src=E3 row=1 field=total_cnt value=16 id=F1] [fact src=E2 row=1 field=cnt value=9 id=F2] [fact src=E2 row=1 field=pay_sum value=1435000 id=F3] [fact src=E2 row=1 field=refund_sum value=-95000 id=F4]',
+    '- 지급(1,435,000원)과 환불(-95,000원)의 합계는 1,340,000원이고 전체(16건) 대비 56.25%이며 제외는 7건이다. [fact op=sum of=F3,F4 value=1340000] [fact op=ratio of=F2,F1 value=56.25 unit=%] [fact op=diff of=F1,F2 value=7]',
+  ].join('\n');
+  const gRes = evidenceFindings({ report: good, store, document: true });
+  assert.equal(gRes.findings.filter((f) => f.block).length, 0, JSON.stringify(gRes.findings));
+  assert.equal(gRes.verified.size, 4, JSON.stringify({ verified: [...gRes.verified], findings: gRes.findings }));
+
+  // Paired lies:
+  const bQuote = evidenceFindings({ report: good.replace('금액 미확정\\n다음주 이월', '금액 확정\\n다음주 이월'), store, document: true });
+  assert.equal(bQuote.verified.has(1), false, 'wrong multiline quote must not verify');
+
+  const bUnit = evidenceFindings({ report: good.replace('정산 금액 **0천원**, 수수료 **0원**', '정산 금액 **0원**, 수수료 **0원**'), store, document: true });
+  assert.equal(bUnit.verified.has(2), false, 'missing 천원 unit on 0천원 must not verify');
+
+  const bUnit2 = evidenceFindings({ report: good.replace('수수료 **0원**', '수수료 **0만원**'), store, document: true });
+  assert.equal(bUnit2.verified.has(2), false, 'invented 만원 unit must not verify');
+
+  const bCount = evidenceFindings({ report: good.replace('제외는 7건이다', '제외는 8건이다'), store, document: true });
+  assert.equal(bCount.verified.has(4), false, 'wrong diff count must not verify');
+});
