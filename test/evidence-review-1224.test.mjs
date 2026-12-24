@@ -145,7 +145,7 @@ test('a copy of what the conversation wrote, and a constant in a subquery, are i
 
 test('the largest is not told by a part of the rows, however the figure is written', () => {
   const orders = [run('head -3 orders.csv', 'id,name,amount\n1001,한가람,48000\n1005,Northwind,310000\n')];
-  for (const line of ['가장 큰 주문은 Northwind로, 금액은 310,000원이다', '가장 큰 주문은 Northwind의 31만 원이다', '310,000원으로 Northwind가 가장 크다', '최고액 주문은 1005번, 310,000원이다']) notVerified(orders, `- ${line} [fact src=E1 key=id:1005 field=amount value=310000]`);
+  for (const line of ['가장 큰 주문은 Northwind로, 금액은 310,000원이다', '가장 큰 주문은 Northwind의 31만 원이다', '310,000원으로 Northwind가 가장 크다', '최고액 주문은 1005번, 310,000원이다', '상위 3곳 가운데 최고액 주문은 오래 거래해 온 해외 고객사 Northwind의 310,000원이다', '주문 3건, 최고액 주문은 오래 거래해 온 멀리 떨어진 해외의 큰 고객사로 알려진 바로 그 회사 Northwind의 310,000원이다', '최고액은 3건 중 Northwind의 310,000원이다']) notVerified(orders, `- ${line} [fact src=E1 key=id:1005 field=amount value=310000]`);
   const lots = [run('sqlite3 -header -csv a.db "SELECT lot, valid, top FROM temps WHERE valid > 1"', 'lot,valid,top\nQA-19,5,82\nQA-81,2,80\n')];
   passes(lots, '- QA-19: 유효 5건, 최고 82 [fact src=E1 key=lot:QA-19 field=valid value=5]');
 });
@@ -213,7 +213,7 @@ test('true lines that were sent back: a whole beside a top row, a search that fo
   const top = [run('sqlite3 -header -column t.db "SELECT COUNT(*) AS n FROM tx"', 'n   \n----\n1000\n'), run('sqlite3 -header -column t.db "SELECT id,amount FROM tx ORDER BY amount DESC LIMIT 3"', 'id    amount\n----  ------\nA-77  900   \nA-12  800   \n')];
   assert.equal(verdict(top, '- 전체 1,000건 중 금액 1위는 A-77이다 [fact src=E1 row=1 field=n value=1000] [fact src=E2 row=1 field=id value=A-77]'), 'note:fact-scope-unclear');
   blocks(top, '- 전체 거래의 금액은 900원이다 [fact src=E2 row=1 field=amount value=900]');
-  for (const line of ['전체 1,000건이 모두 A-77 계좌에서 나갔다', '전체 1,000건 중 A-77이 전부를 냈다', '전체 거래의 1위는 A-77이고 1,000건이다']) blocks(top, `- ${line} [fact src=E1 row=1 field=n value=1000] [fact src=E2 row=1 field=id value=A-77]`);
+  for (const line of ['전체 1,000건이 모두 A-77 계좌에서 나갔다', '전체 1,000건 중 A-77이 전부를 냈다', '전체 거래의 1위는 A-77이고 1,000건이다', '전체 1,000건 중 A-77 계좌만 쓰였다', '모든 1,000건에서 A-77 계좌가 쓰였다', '전체 1,000건 중 A-77 계좌가 쓰였다', '전체 1,000건 중 1위는 A-77이고 A-77만 쓰였다', '전체 1,000건 중 1위부터 끝까지 A-77이다']) blocks(top, `- ${line} [fact src=E1 row=1 field=n value=1000] [fact src=E2 row=1 field=id value=A-77]`);
   const none = (out, code) => [run('grep -c 선급금 room.txt', out, code)];
   passes(none('0\n', 1), '- 선급금이라는 말은 0건이다 [fact src=E1 row=1 field=count value=0]');
   blocks(none('grep: room.txt: No such file\n', 2), '- 선급금이라는 말은 0건이다 [fact src=E1 row=1 field=count value=0]');
