@@ -217,6 +217,11 @@ test('a log or an audit record that is only read, and `npm audit`, go without a 
     'gzip -k app.log', 'jq . audit.json', 'npm audit', 'npm audit --json', 'cargo audit', 'yarn npm audit']) assert.equal(shell(box, line), 'allow', line);
   for (const line of ['sort -o app.log app.log', 'sort --output=app.log a.txt', "awk '{ print > \"app.log\" }' a.txt", "awk '{ print \"}\" > \"app.log\" }' app.log", "awk -i inplace '{ print }' app.log", "sed -i 's/a/b/' app.log", "sed 's/a/b/w app.log' app.log",
     'uniq a.txt app.log', 'gzip app.log', 'sort a.txt > app.log', 'sort app.log > audit.log', 'sort app.log | tee app.log', 'python3 fix.py app.log', 'cd audit; rm -rf *', 'npm audit > app.log', 'npm test && rm -rf audit']) assert.notEqual(shell(box, line), 'allow', line);
+  // What a second look found: an operand `-`, options that write or start a program, `audit` as an argument.
+  put(box.workspace, { '.lazyel/evidence/receipt': 'x\n', 'audit.json.gz': 'x\n', 'README.md': 'x\n', 'scrub.sh': 'x\n' });
+  for (const line of ["printf 'ok\\n' | uniq - .lazyel/evidence/receipt", 'echo x | uniq - app.log', 'echo x | xxd - app.log', 'uniq -- a.txt app.log', 'gawk --dump-variables=app.log 1 README.md', 'gawk -dapp.log 1 README.md', 'gawk --pretty-print=app.log 1 README.md', 'gawk --profile=app.log 1 README.md',
+    'awk -W exec fix.awk app.log', "gawk '@include \"inplace\"; { print }' app.log", 'zstd -kf README.md -o app.log', 'gzip -kf --uncompress audit.json.gz', 'gzip -k --dec audit.json.gz', 'echo eA== | base64 -Do app.log', 'yarn rimraf audit', 'npm exec rimraf audit', 'sort --compress-program=./scrub.sh -S 1K app.log', 'sort -ro app.log app.log', 'sort -oapp.log a.txt']) assert.notEqual(shell(box, line), 'allow', line);
+  for (const line of ['cat a.txt | uniq -c - ', 'sort -t, -k2,2nr app.log', 'sort -k 2 -rn app.log', "awk -F, -v n=3 '$1 == n' app.log", 'gzip -9k app.log', 'base64 -w0 app.log', 'xxd -l64 app.log']) assert.equal(shell(box, line), 'allow', line);
 });
 
 test('`$PWD` is the folder the line stands in, and `/` between characters is no folder', (t) => {
