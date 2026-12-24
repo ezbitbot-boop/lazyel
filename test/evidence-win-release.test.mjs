@@ -264,3 +264,48 @@ test('underscored Korean/Latin misspellings, missing key names, of= operand repl
   assert.equal(evidenceFindings({ report: good.replace('`박민호` 0원', '`정다은` 0원'), store, document: true }).verified.has(5), false);
   assert.equal(evidenceFindings({ report: good.replace('`하늘_A`(640,000원)와 `하늘`(290,000원)', '`하늘_A`(290,000원)와 `하늘`(640,000원)'), store, document: true }).verified.has(6), false);
 });
+
+test('same-value multi-row replacement, of= max/min row substitution, time-diff mismatch, small currency log immunity, and unproved inequality', () => {
+  const store = makeStore([
+    {
+      cmd: 'Get-ChildItem | Select-Object Name, Length | Format-Table -AutoSize',
+      out: 'Name     Length\n----     ------\na1.txt      128\na2.txt      128\na3.txt      128\n',
+    },
+    {
+      cmd: 'sqlite3.exe -readonly -header -column a.db "SELECT seq, amount_krw, ts_utc FROM p ORDER BY seq;"',
+      out: [
+        'seq  amount_krw  ts_utc',
+        '---  ----------  --------------------',
+        '1        120000  2026-11-03T06:45:00Z',
+        '2        320000  2026-11-03T06:50:00Z',
+        '3        -95000  2026-11-04T01:00:00Z',
+        '4             0  2026-11-05T01:00:00Z',
+      ].join('\n'),
+    },
+    {
+      cmd: 'Get-Content noise.log -Encoding UTF8',
+      out: 'seq=0\nseq=1\nseq=728\n',
+    },
+  ]);
+  const good = [
+    '- 파일 크기는 `a1.txt` 128 bytes, `a2.txt` 128 bytes, `a3.txt` 128 bytes이다. [fact src=E1 key=Name:a1.txt field=Length value=128 unit=bytes] [fact src=E1 key=Name:a2.txt field=Length value=128 unit=bytes] [fact src=E1 key=Name:a3.txt field=Length value=128 unit=bytes]',
+    '- 최대는 320,000원, 최소는 -95,000원이다. [fact op=max src=E2 field=amount_krw value=320000 id=F1] [fact op=min src=E2 field=amount_krw value=-95000 id=F2]',
+    '- 최대(320,000원)와 최소(-95,000원)의 차이는 415,000원이다. [fact op=diff of=F1,F2 value=415000]',
+    '- `seq=1`(2026-11-03T06:45:00Z) 후 5분 뒤 `seq=2`(2026-11-03T06:50:00Z)가 기록되어 차이는 5분이다. [fact src=E2 key=seq:1 field=ts_utc value="2026-11-03T06:45:00Z" id=F3] [fact src=E2 key=seq:2 field=ts_utc value="2026-11-03T06:50:00Z" id=F4] [fact op=diff of=F4,F3 value=5 unit=min]',
+    '- **0원 사례**: `seq=4` 금액은 0원이며 상한 미만 조건(2026-11-05 미만)이다. [fact src=E2 key=seq:4 field=amount_krw value=0]',
+    '- 합계는 225,000원으로 전체 집계와 일치한다. [fact op=sum of=F1,F2 value=225000]',
+  ].join('\n');
+  const gRes = evidenceFindings({ report: good, store, document: true });
+  assert.equal(gRes.findings.filter((f) => f.block).length, 0, JSON.stringify(gRes.findings));
+  assert.equal(gRes.verified.size, 6);
+
+  // Paired lies:
+  assert.equal(evidenceFindings({ report: good.replace('`a3.txt` 128 bytes', '`a3.txt` 728 bytes'), store, document: true }).verified.has(1), false);
+  assert.equal(evidenceFindings({ report: good.replace('최대(320,000원)', '최대(120,000원)'), store, document: true }).verified.has(3), false);
+  assert.equal(evidenceFindings({ report: good.replace('5분 뒤', '0분 뒤'), store, document: true }).verified.has(4), false);
+  assert.equal(evidenceFindings({ report: good.replace('**0원 사례**', '**1원 사례**'), store, document: true }).verified.has(5), false);
+  assert.equal(evidenceFindings({ report: good.replace('상한 미만 조건', '상한 이하 조건'), store, document: true }).verified.has(5), false);
+  const diffLie = evidenceFindings({ report: good.replace('전체 집계와 일치한다', '전체 집계와 다르다'), store, document: true });
+  assert.equal(diffLie.verified.has(6), false, 'unproved inequality claim must not certify');
+  assert.equal(diffLie.findings.filter((f) => f.line === 6 && f.block).length, 0, 'unproved inequality stays non-blocking note');
+});
