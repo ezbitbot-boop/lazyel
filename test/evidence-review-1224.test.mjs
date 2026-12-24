@@ -172,6 +172,11 @@ test('a row told whole stays verified: the last of several, other rows beside it
   passes(rows, `- \`QA-31\`: 같은 시각에 \`seq=517\`(\`승인\`, \`3,065,000\`)과 \`seq=518\`(\`반려\`, \`0\`)이 기록됨. \`seq\`가 큰 \`seq=518\`(\`반려\`)이 최종 심사다. ${at(518, 'verdict', '반려')}`);
   passes(rows, `- QA-31\n  - \`seq=518\` | \`반려\` ${at(518, 'lot', 'QA-31')} ${at(518, 'verdict', '반려')}`);
   notVerified(rows, `- \`seq=518\`은 \`승인\`이다 ${at(518, 'verdict', '반려')}`);
+  // A letter off is no other row, and the largest is not told by a part of the rows.
+  const orders = [run('head -3 orders.csv', 'id,name,amount\n1001,한가람,48000\n1005,Northwind,310000\n')], order = (id, value) => `[fact src=E1 key=id:${id} field=amount value=${value}]`;
+  doubted(orders, `- 한기람(1001번) 주문: 48,000원 ${order(1001, 48000)}`);
+  doubted(orders, `- 가장 큰 주문은 Northwind의 310,000원이다 ${order(1005, 310000)}`);
+  passes(orders, `- 한가람(1001번) 주문: 48,000원 ${order(1001, 48000)}`);
   doubted(rows, `- \`seq=517\` \`승인\` 3,065,000만 원이다 ${at(517, 'verdict', '승인')}`);
   const photo = [run('exiftool a.jpg', 'Make                            : Ternplate-Z\nCamera Model Name               : Fenn-V\n')];
   passes(photo, '- Make(제조사): `Ternplate-Z` [fact src=E1 key="name:Make" field=value value="Ternplate-Z"]');
