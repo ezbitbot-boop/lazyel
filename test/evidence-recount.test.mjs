@@ -132,18 +132,31 @@ test('a total no way of reading the rows gives is still asked about: below zero,
   assert.deepEqual(found(rows('상태', '확정', '보류')), []);
 });
 
+test('a total between the least and the most of a column that is no money and no count may be an average', () => {
+  quiet([
+    table('팀 | 응시 | 합격률', '가 | 100 | 90', '나 | 300 | 70', '합계 | 400 | 75'),
+    table('팀 | 인원 | 나이', '가 | 10 | 31', '나 | 30 | 45', '합계 | 40 | 42'),
+    table('구간 | 거리(km) | 속도(km/h)', '가 | 100 | 80', '나 | 300 | 100', '합계 | 400 | 94'),
+    table('품목 | 무게 | 값(원/kg)', '가 | 100 | 1,000', '나 | 300 | 2,000', '합계 | 400 | 1,750'),
+  ]);
+  for (const head of ['금액(원)', '지급액', '발화 수', '금액']) assert.deepEqual(found(table(`방 | ${head}`, '가 | 1,000', '나 | 3,000', '합계 | 2,600')), [[5, '2,600', 4000]], head);
+  assert.deepEqual(found(table('방 | 지급', '가 | 1,000원', '나 | 3,000원', '합계 | 2,600원')), [[5, '2,600원', 4000]]);
+});
+
 test('what a row carries over from elsewhere may be in its total', () => {
   quiet([table('항목 | 1월 | 2월 | 합계', '가 | 100 | 200 | 300', '나 | 100 | 300 | 400', '다 | 200 | 100 | 350', '합계 | 400 | 600 | 1,050')]);
 });
 
 test('the result of an equation in another unit is not read by its first digits', () => {
   quiet(['- 합계: 8,000,000 + 3,000,000 = 1,100만 원', '8,000,000원 + 3,000,000원 = 1,100만 원', '- 합계: 1,500,000원 + 500,000원 = 2,000천원', '- 합계: 1,500,000 + 500,000 = 200 만 원', '- 합계: 1,500,000 + 500,000 = 2백만 원', '- 합계: 90 + 45 = 2시간 15분', '- 합계: 1,500 + 500 = 2톤', '- 행사 가격: 1+1 = 2,000원', '- 합계: 3개 + 2,000원 = 5,000원']);
+  for (const [line, text] of [['1,000 + 2,000 = 4,000 KRW', '4,000'], ['100 + 200 = 400kg', '400'], ['10 + 20 = 40일', '40'], ['4,000 - 1,000 = 3,100 KRW', '3,100'], ['1,000 + 2,000 = 4,000 일치', '4,000']]) assert.deepEqual(found(line).map((f) => f[1]), [text], line);
 });
 
 test('an equation after a label or a bullet is worked out, and one that goes on from a figure is not', () => {
   for (const lead of ['- 차이: ', '차이: ', '- **차이**: ', '- ', '* ', '1. ', '- 차이는 ', '- 순지급(원장): ', '- 방별 합 ']) assert.deepEqual(found(`${lead}4,000 - 1,000 = 3,100원`), [[1, '3,100원', 3000]], lead);
   assert.deepEqual(found('- 방별 합(`38+42+40+34 = 164`)'), [[1, '164', 154]]);
   quiet(['- 차이: 4,000 - 1,000 = 3,000원', '- 총액은 3개 × 1,000 + 500 = 3,500', '- 잔액 10,000에서 4,000 - 1,000 = 7,000', '- 이월금 포함 4,000 - 1,000 = 5,000', '- 3 x 4 + 5 = 17', '- 100 + 200 = 150 (평균)', '- 총 A + 4,000 - 1,000 = 9,000', '- (단위: 천원) 1,235 + 2,346 = 3,580', '- 방별 합(`38+42+40+34 = 154`)']);
+  assert.deepEqual(found('- 구조가 같다. 즉 `5,975,000 - 55,000 = 5,930,000원`이다'), [[1, '5,930,000원', 5920000]]);
 });
 
 test('long lines and long tables of sums take little time', () => {
