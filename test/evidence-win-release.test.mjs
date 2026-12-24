@@ -184,3 +184,37 @@ test('multiline CSV quote, same-row dual-unit value, and of= derived tally lines
   const bCount = evidenceFindings({ report: good.replace('제외는 7건이다', '제외는 8건이다'), store, document: true });
   assert.equal(bCount.verified.has(4), false, 'wrong diff count must not verify');
 });
+
+test('unit inheritance on of=, column-suffix _krw units, sum/diff unit mixing, and parenthetical unit restatements', () => {
+  const store = makeStore([
+    {
+      cmd: 'Get-ChildItem | Select-Object Name, Length | Format-Table -AutoSize',
+      out: 'Name   Length\n----   ------\na.txt     128\nb.txt      48\n',
+    },
+    {
+      cmd: 'sqlite3.exe -readonly -header -column a.db "SELECT id, amount_krw, pay_sum, ref_sum FROM t;"',
+      out: 'id  amount_krw  pay_sum  ref_sum\n--  ----------  -------  -------\n1       185000  1435000   -95000\n',
+    },
+    {
+      cmd: 'sqlite3.exe -readonly -header -column a.db "SELECT id, ts FROM ev;"',
+      out: 'id  ts\n--  --------------------\n1   2026-11-11T02:00:00Z\n2   2026-11-11T04:00:00Z\n',
+    },
+  ]);
+  const good = [
+    '- a.txt는 128 bytes, b.txt는 48 bytes이다. [fact src=E1 key=Name:a.txt field=Length value=128 unit=bytes id=F1] [fact src=E1 key=Name:b.txt field=Length value=48 unit=bytes id=F2]',
+    '- a.txt(128 bytes)와 b.txt(48 bytes)의 합은 176 bytes, 차이는 80 bytes이다. [fact op=sum of=F1,F2 value=176] [fact op=diff of=F1,F2 value=80]',
+    '- 1번 금액은 185,000원, 지급 1,435,000원, 환불 -95,000원이다. [fact src=E2 key=id:1 field=amount_krw value=185000] [fact src=E2 key=id:1 field=pay_sum value=1435000 id=F3] [fact src=E2 key=id:1 field=ref_sum value=-95000 id=F4]',
+    '- 지급(1,435,000원)과 환불(-95,000원)의 합계는 1,340,000원이다. [fact op=sum of=F3,F4 value=1340000]',
+    '- 시각은 `2026-11-11T02:00:00Z`와 `2026-11-11T04:00:00Z`로 차이는 2시간(`2 h`)이다. [fact src=E3 key=id:1 field=ts value="2026-11-11T02:00:00Z" id=F5] [fact src=E3 key=id:2 field=ts value="2026-11-11T04:00:00Z" id=F6] [fact op=diff of=F6,F5 value=2 unit=h]',
+  ].join('\n');
+  const gRes = evidenceFindings({ report: good, store, document: true });
+  assert.equal(gRes.findings.filter((f) => f.block).length, 0, JSON.stringify(gRes.findings));
+  assert.equal(gRes.verified.size, 5);
+
+  // Paired lies:
+  assert.equal(evidenceFindings({ report: good.replace('128 bytes)와', '128 KB)와'), store, document: true }).verified.has(2), false);
+  assert.equal(evidenceFindings({ report: good.replace('176 bytes', '176 KB'), store, document: true }).verified.has(2), false);
+  assert.equal(evidenceFindings({ report: good.replace('185,000원', '185,000천원'), store, document: true }).verified.has(3), false);
+  assert.equal(evidenceFindings({ report: good.replace('1,435,000원)과', '1,435,000천원)과'), store, document: true }).verified.has(4), false);
+  assert.equal(evidenceFindings({ report: good.replace('(`2 h`)', '(`0 h`)'), store, document: true }).verified.has(5), false);
+});
