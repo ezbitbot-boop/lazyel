@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { conversation, judge, read, run, write } from '../bench/blind-1222/lib.mjs';
+import { evidenceFindings } from '../lib/evidence/check.mjs';
 
 const verdict = (steps, line) => judge(conversation(steps, '정리해 줘'), line, line.split('\n').length);
 const passes = (steps, line) => assert.equal(verdict(steps, line), 'verified', line);
@@ -180,4 +181,50 @@ test('a row told whole stays verified: the last of several, other rows beside it
   doubted(rows, `- \`seq=517\` \`승인\` 3,065,000만 원이다 ${at(517, 'verdict', '승인')}`);
   const photo = [run('exiftool a.jpg', 'Make                            : Ternplate-Z\nCamera Model Name               : Fenn-V\n')];
   passes(photo, '- Make(제조사): `Ternplate-Z` [fact src=E1 key="name:Make" field=value value="Ternplate-Z"]');
+});
+
+test('a table column the marker leaves out is not verified with the rest of the row', () => {
+  const rows = [read('s.csv', 'branch,amount\n강남,100\n서초,200\n')];
+  const table = (head, lines, cols) => { const text = [head, head.replace(/[^|]+/g, '---'), ...lines, `[fact-table src=E1 cols=${cols}]`].join('\n'); return judge(conversation(rows, '정리해 줘'), text).slice(2, 4); };
+  assert.deepEqual(table('| 지점 | 금액 | 비고 |', ['| 강남 | 200 | 999 |', '| 서초 | 100 | 7 |'], '-,amount'), Array(2).fill('note:fact-readings-differ'));
+  assert.deepEqual(table('| 지점 | 금액 |', ['| 강남 | 200 |', '| 서초 | 100 |'], '-,-'), ['none', 'none']);
+  for (const [head, lines, cols] of [['| 번호 | 지점 | 금액 |', ['| 1 | 서초 | 200 |', '| 2 | 강남 | 100 |'], '-,branch,amount'], ['| 지점 | 금액 | 비고 |', ['| 강남 | 100 | 확인 필요 |', '| 서초 | 200 | - |'], 'branch,amount,-']]) assert.deepEqual(table(head, lines, cols), ['verified', 'verified'], cols);
+  // The first line fits both rows, the second only the one the first would have taken.
+  const hours = [read('t.csv', 'ts,amount\n2026-11-03 09:00,100\n2026-11-03 10:00,100\n')];
+  assert.deepEqual(judge(conversation(hours, '정리해 줘'), '| 때 | 금액 |\n|---|---|\n| 2026-11-03 | 100 |\n| 2026-11-03 09:00 | 100 |\n[fact-table src=E1 cols=ts,amount]').slice(2, 4), ['verified', 'verified']);
+});
+
+test('a line under the query it quotes is verified only by the row of the name it gives', () => {
+  const sql = 'SELECT from_acct, SUM(amount) FROM tx GROUP BY from_acct';
+  const under = (line) => judge(conversation([run(`sqlite3 t.db "${sql}"`, 'A-2210|500000\nB-1|300000\n')], '정리해 줘'), ['## 합계', '```sql', sql, '```', line].join('\n'), 5);
+  assert.equal(under('- A-2210 합계는 500,000원, B-1은 300,000원이다'), 'verified');
+  assert.equal(under('- A-2210 합계는 300,000원이다'), 'note:unmarked-value');
+  assert.equal(under('- 가장 많이 보낸 계좌는 B-1이다'), 'none');
+});
+
+test('true lines that were sent back: a whole beside a top row, a search that found none, an edited file, a comparison', () => {
+  const top = [run('sqlite3 -header -column t.db "SELECT COUNT(*) AS n FROM tx"', 'n   \n----\n1000\n'), run('sqlite3 -header -column t.db "SELECT id,amount FROM tx ORDER BY amount DESC LIMIT 3"', 'id    amount\n----  ------\nA-77  900   \nA-12  800   \n')];
+  assert.equal(verdict(top, '- 전체 1,000건 중 금액 1위는 A-77이다 [fact src=E1 row=1 field=n value=1000] [fact src=E2 row=1 field=id value=A-77]'), 'note:fact-scope-unclear');
+  blocks(top, '- 전체 거래의 금액은 900원이다 [fact src=E2 row=1 field=amount value=900]');
+  const none = (out, code) => [run('grep -c 선급금 room.txt', out, code)];
+  passes(none('0\n', 1), '- 선급금이라는 말은 0건이다 [fact src=E1 row=1 field=count value=0]');
+  blocks(none('grep: room.txt: No such file\n', 2), '- 선급금이라는 말은 0건이다 [fact src=E1 row=1 field=count value=0]');
+  const csv = 'row,amount\n5,5000\n9,9000\n';
+  const edited = [{ name: 'replace_file_content', args: { TargetFile: '/case/l.csv', TargetContent: '5,5500', ReplacementContent: '5,5000' }, out: '' }, read('l.csv', csv)];
+  assert.equal(verdict(edited, '- 9행 금액은 9,000원이다 [fact src=E1 key=row:9 field=amount value=9000]'), 'note:evidence-processed');
+  blocks(edited, '- 5행 금액은 5,000원이다 [fact src=E1 key=row:5 field=amount value=5000]');
+  blocks([write('l.csv', csv), read('l.csv', csv)], '- 9행 금액은 9,000원이다 [fact src=E1 key=row:9 field=amount value=9000]');
+  const pair = [read('s.csv', 'branch,cnt\n강남,100\n서초,200\n')], both = '[fact src=E1 key=branch:강남 field=cnt value=100] [fact src=E1 key=branch:서초 field=cnt value=200]';
+  assert.match(verdict(pair, `- 강남은 서초의 절반인 100건이다 ${both}`), /^note/);
+  blocks(pair, `- 강남은 200건, 서초는 100건이다 ${both}`);
+});
+
+test('a line there was no time to read twice is not called verified', (t) => {
+  const store = conversation([read('s.csv', 'branch,cnt\n서초,200\n')], '정리해 줘');
+  const report = '- 서초는 200건이다 [fact src=E1 key=branch:서초 field=cnt value=200]';
+  let now = 0;
+  t.mock.method(Date, 'now', () => now);
+  const at = (later) => { now = 0; const store_ = Object.assign(Object.create(store), { find: (...args) => { now = later; return store.find(...args); } }); return evidenceFindings({ report, store: store_, deadline: 1000, document: true }); };
+  for (const [later, verified] of [[100, true], [500, true], [900, false]]) assert.equal(at(later).verified.has(1), verified, String(later));
+  assert.match(at(900).findings[0].gap, /시간이 모자라/);
 });

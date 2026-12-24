@@ -984,3 +984,12 @@ test('figures: what two supported figures of the line add up to, differ by or di
     '작년 매출 100억 원, 올해 매출 108억 원으로 작년 대비 증가율은 8%다.',
   ]) assert.ok(check(`${line}\n`, q3).numbers.length > 0, line);
 });
+
+test('of many reports the last ones written are read, one written again among them', () => {
+  const write = (path) => ({ k: 'write', path });
+  const rows = [write('/w/report.md'), ...Array.from({ length: 8 }, (_, i) => write(`/w/a${i}.txt`)), write('/w/report.md')];
+  const opened = [];
+  stopFindings({ rows, rules: RULES, read: (path) => { opened.push(path); return '내용 없음'; } });
+  assert.ok(opened.includes('/w/report.md'));
+  assert.ok(!opened.includes('/w/a0.txt'));
+});
