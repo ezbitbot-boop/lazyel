@@ -149,7 +149,7 @@ test('what the reader cannot follow is asked about, and refused once it also nam
   }
   assert.equal(decide(`python3 - <<'PY'\nimport os\nfor r, d, f in os.walk('source'):\n  for x in f: print(r+'/'+x)\nPY`), 'ask');
   // Only inside code for an interpreter, and only where nothing runs or deletes.
-  for (const line of [`$RM -rf '/' in x`, `python3 -c "import os; os.execvp('rm', ['rm','-rf','/'.join(['',''])])"`, `python3 -c "print(''+'/'+'')"`, `python3 -c "print('/'+x)"`, `$X '/' in y; python3 -c "print(p.split('/'))"`]) assert.equal(decide(line), 'deny', line);
+  for (const line of [`$RM -rf '/' in x`, `python3 -c "import os; os.execvp('rm', ['rm','-rf','/'.join(['',''])])"`, `python3 -c "print(''+'/'+'')"`, `python3 -c "print('/'+x)"`, `python3 -c "from os import remove as r; [r(f) for f in x.split('/')]"`, `node -e "const {rmSync:z}=require('fs'); z(x.split('/')[0])"`, `python3 -c "exec(open('x').read()); '/'.join([])"`, `$X '/' in y; python3 -c "print(p.split('/'))"`]) assert.equal(decide(line), 'deny', line);
   assert.equal(decide("git log --oneline | perl -pe 's/^/- /'"), 'ask');
   assert.equal(rule('echo "$(ls ~)"'), 'unread-root');
 });
