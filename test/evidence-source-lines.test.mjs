@@ -1,0 +1,92 @@
+// Report lines that name a line of a source file are held against that line (lib/evidence/source-lines.mjs),
+// and values a script of the conversation printed are told apart from values nobody saw (judge.mjs).
+import assert from 'node:assert/strict';
+import { mkdirSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { test } from 'node:test';
+import { sandbox } from '../fixtures/kit.mjs';
+import { scriptEntries } from '../lib/evidence/judge.mjs';
+import { sourceEntries } from '../lib/evidence/source-lines.mjs';
+
+const CHAT = ['--------------- 2032년 10월 21일 목요일 ---------------', '[유리솔] [오전 12:09] 최종신고 LK-730 / 신고액 3,275,000원.', '[박하돛] [오후 1:12] 최종신고 LK-703 / 신고액 271만 원.', ''].join('\n');
+function place(t, files) {
+  const { workspace, dir } = sandbox(t);
+  for (const [name, text] of Object.entries(files)) { mkdirSync(dirname(join(workspace, name)), { recursive: true }); writeFileSync(join(workspace, name), text); }
+  const statOf = (path) => { try { return statSync(path); } catch { return null; } };
+  const judge = (text, options = {}) => {
+    const entries = text.split('\n').map((_, i) => ({ line: i + 1, verdict: 'unmarked', rules: [], reason: '근거 표지 없음', unseen: ['x'] }));
+    sourceEntries({ text, entries, store: { items: [], writes: [], ...options.store }, workspace, statOf, ...options });
+    return entries.at(-1);
+  };
+  return { workspace, dir, judge };
+}
+const HEAD = '| 파일 | 줄 | 시각 | 발신자 | 접수 | 금액 |\n|---|---:|---|---|---|---:|\n';
+const kind = (e) => e.check ?? e.unseenKind ?? (e.sourced ? 'times' : 'open');
+
+test('a line that says what its source line says is checked by the machine, the day taken from the separator above', (t) => {
+  const { judge } = place(t, { 'source/Pier.txt': CHAT, 'source/log.jsonl': '{"uid":"HX-1","sent":"2034-02-20T15:06:00Z","sender":"여울칸0","message":"회신 CY-108 193만 원"}\n' });
+  for (const row of ['| `Pier.txt` | 2 | 2032-10-21 00:09:00 | `유리솔` | `LK-730` | 3,275,000 |', '| Pier.txt | 3 | 2032-10-21 13:12 | 박하돛 | LK-703 | 2,710,000 |']) assert.equal(kind(judge(HEAD + row)), 'source', row);
+  for (const line of ['- `Pier.txt:2`에서 `LK-730` 신고액은 3,275,000원이다', '- 원문 "최종신고 LK-703 / 신고액 271만 원"(source/Pier.txt:3)', '- `log.jsonl:1` KST 2034-02-21 00:06:00 `CY-108` 1,930,000원']) assert.equal(kind(judge(line)), 'source', line);
+});
+
+test('other amounts or codes than the source line has are told of first; a time or a name is not called wrong', (t) => {
+  const { judge } = place(t, { 'Pier.txt': CHAT });
+  const wrong = judge(`${HEAD}| Pier.txt | 2 | 2032-10-21 00:09 | 유리솔 | LK-730 | 3,285,000 |`);
+  assert.deepEqual([wrong.unseenKind, wrong.reason, wrong.unseen], ['differs', '원본 2번째 줄과 다름(Pier.txt)', ['3,285,000']]);
+  assert.deepEqual(judge(`${HEAD}| Pier.txt | 2 | 2032-10-21 00:09 | 유리솔 | LK-731 | 3,275,000 |`).unseen, ['LK-731']);
+  assert.equal(kind(judge(`${HEAD}| Pier.txt | 3 | 2032-10-21 00:09 | 유리솔 | LK-730 | 3,275,000 |`)), 'differs', 'another line');
+  const late = judge(`${HEAD}| Pier.txt | 2 | 2032-10-21 00:19 | 유리솔 | LK-730 | 3,275,000 |`);
+  assert.deepEqual([kind(late), late.unseen], ['times', ['2032-10-21 00:19']]);
+  assert.equal(kind(judge(`${HEAD}| Pier.txt | 2 | 2032-10-21 00:09 | 박하돛 | LK-730 | 3,275,000 |`)), 'open');
+  // Prose may set the source beside another figure, a table may hold the ledger's beside the chat's.
+  assert.equal(kind(judge('- `Pier.txt:2`의 신고액은 잘못이고 원장은 4,825,000원이다')), 'open');
+  assert.equal(kind(judge('| 파일:줄 | 신고액 | 원장 |\n|---|---:|---:|\n| Pier.txt:2 | 3,275,000 | 4,825,000 |')), 'open');
+  // Another sign, or a figure whose heading is of something else, is not called wrong.
+  const plain = place(t, { 'b.txt': 'LK-704 환불 -1,200,000원\nLK-705 신고액 3,275,000원\n', 'c.csv': 'id,at,amount\nTX-1001,2034-02-20T00:00:00Z,1500000\nTX-1002,2034-02-21T00:00:00Z,1650000\n' });
+  for (const row of ['| 파일:줄 | 접수 | 금액 |\n|---|---|---|\n| b.txt:1 | LK-704 | 1,200,000 |', '| 근거 | 원장 금액 | 차액 |\n|---|---|---|\n| b.txt:2 | 3,000,000 | 275,000 |', '| 파일:줄 | 금액(천원) |\n|---|---|\n| b.txt:2 | 3,276 |']) assert.notEqual(kind(plain.judge(row)), 'differs', row);
+  assert.equal(kind(plain.judge('| 파일:줄 | 접수 | 금액 |\n|---|---|---|\n| b.txt:1 | LK-704 | -1,200,000 |')), 'source');
+  assert.equal(kind(plain.judge('| 파일:줄 | 거래 | 금액 |\n|---|---|---|\n| c.csv:3 | TX-1002 | 1,650,000 |')), 'source');
+  assert.equal(kind(plain.judge('| 파일:줄 | 거래 | 금액 |\n|---|---|---|\n| c.csv:3 | TX-1002 | 1,655,000 |')), 'differs');
+  // A heading `번호` does not make a code an ordinal.
+  for (const head of ['번호', 'No']) {
+    assert.equal(kind(judge(`| ${head} | 금액 | 근거 |\n|---|---|---|\n| LK-999 | 3,275,000원 | Pier.txt:2 |`)), 'differs', head);
+    assert.equal(kind(judge(`| ${head} | 금액 | 근거 |\n|---|---|---|\n| 1 | 3,275,000원 | Pier.txt:2 |`)), 'source', head);
+  }
+  assert.equal(kind(judge('- `Pier.txt:2`에서 `LK-730`은 3,275,000원을 신고하지 않았다')), 'open');
+  // How many lines a file has is no line of it.
+  assert.equal(kind(judge('| 파일 | 줄 수 | 금액 |\n|---|---:|---:|\n| Pier.txt | 3 | 9,999,000 |')), 'open');
+});
+
+test('only a plain file of the workspace that was there before is read, and a CSV only while a line is a record', (t) => {
+  const csv = 'id,memo,amount\nA-1,x,"1,000"\nA-2,"두\n줄",2000\nA-3,z,"3,000"\n';
+  const { judge, workspace, dir } = place(t, { 'Pier.txt': CHAT, 'a.csv': csv, 'x/two.txt': CHAT, 'y/two.txt': CHAT, '카톡 대화.txt': CHAT, 'z/대화.txt': CHAT, 'secrets/k.txt': CHAT, '.hidden/h.txt': CHAT });
+  writeFileSync(join(dir, 'outside.txt'), CHAT);
+  symlinkSync(join(dir, 'outside.txt'), join(workspace, 'link.txt'));
+  const at = (file, n = 2, options) => kind(judge(`${HEAD}| ${file} | ${n} | - | - | LK-730 | 3,275,000 |`, options));
+  assert.equal(at('Pier.txt'), 'source');
+  for (const file of ['link.txt', '../outside.txt', 'two.txt', 'none.txt', '.hidden/h.txt', 'h.txt', '대화.txt']) assert.equal(at(file), 'open', file);
+  assert.equal(at('Pier.txt', 2, { store: { writes: [{ leaf: 'Pier.txt' }] } }), 'open', 'the conversation wrote it');
+  assert.equal(at('Pier.txt', 2, { since: 1 }), 'open', 'made after the conversation began');
+  assert.equal(at('Pier.txt', 2, { allowed: () => false }), 'open', 'protected');
+  assert.equal(at('Pier.txt', 999), 'open');
+  const row = (n, code, amount) => kind(judge(`${HEAD}| a.csv | ${n} | - | - | ${code} | ${amount} |`));
+  assert.equal(row(2, 'A-1', '1,000'), 'source');
+  assert.equal(row(1, 'A-1', '1,000'), 'open', 'a record counted without the heading');
+  assert.equal(row(5, 'A-3', '9,000'), 'open', 'past a cell of two lines');
+});
+
+test('values one script printed together are counted apart; typed ones, scattered ones and conclusions stay on the list', () => {
+  const script = (text, made = 'python3 - <<PY\nprint(rows)\nPY') => ({ grade: 'processed', tool: 'command', command: made, made, text, cwd: '/w' });
+  const judge = (line, ...items) => { const entries = [{ line: 1, verdict: 'unmarked', rules: [], reason: '근거 표지 없음', unseen: ['x'], unseenKind: 'computed' }];
+    scriptEntries({ text: line, entries, store: { items, request: '' }, report: 'report.md' }); return entries[0]; };
+  const out = "유리솔 15\n박하돛 22\n{'LK-730': 3275000, 'LK-703': 2710000}\n유리솔: 1건, 3,275,000원\n박하돛: 2건, 2,710,000원\n총액 41382000\n";
+  for (const line of ['| `유리솔` | 15 |', '| 박하돛 | 22 |', '- `LK-730`: 3,275,000원', '| 유리솔 | 1 | 3,275,000 |', '- 박하돛: 2건, 2,710,000원']) assert.equal(judge(line, script(out)).check, 'script', line);
+  // The figure of another name, of nobody, or of a sentence: a person sees it.
+  for (const line of ['| `유리솔` | 22 |', '| 유리솔 | 2,710,000 |', '| 유리솔 | 2 | 2,710,000 |', '- 유리솔 22건', '- 유리솔: 22건', '유리솔은 2,710,000원을 받았다', '- `LK-730`: 2,710,000원', '신고 총액은 2,710,000원', '- 총액: 2,710,000원', '- 총액: 41,382,000원', '| 초록잠수 | 15 |', '- `LK-730`: 41,382,000원']) assert.equal(judge(line, script(out)).check, undefined, line);
+  assert.equal(judge('| 유리솔 | 4 |', script("방 A {'유리솔': 4}\n방 B {'유리솔': 5}\n합 {'유리솔': 9}\n")).check, undefined, 'which of three counts is not known');
+  assert.equal(judge('- 총액 41,382,000원은 횡령이다', script(out)).check, undefined, 'a conclusion');
+  assert.equal(judge('- `LK-730`: 3,275,000원', script(out, 'python3 -c "print(3275000)"')).check, undefined, 'typed into the script');
+  assert.equal(judge('- `LK-730`: 3,275,000원', script(out, 'python3 -c "print(open(\'report.md\').read())"')).check, undefined, 'the report read back');
+  assert.equal(judge('- `LK-730`: 3,275,000원', script(out, 'node "/x/bin/lazyel" evidence lines')).check, undefined);
+  assert.deepEqual(judge('- 총액 41,382,000원, 차액 77,000원', script(out)).unseen, ['77,000'], 'only what no script printed');
+});
