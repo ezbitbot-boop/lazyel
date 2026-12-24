@@ -600,9 +600,13 @@ test('a path is judged by where its links lead and however its name is spelled',
   const real = (path) => path.replace(/^\/w\/proj\/data(?=\/|$)/, '/big/data').replace(/^\/link(?=\/|$)/, '/w/proj');
   const decide = (line, more = {}) => assessCommand(line, { cwd: '/w/proj', workspaces: ['/w/proj'], home: '/Users/r', temp: '/tmp', platform: 'darwin', real, ...more }).decision;
   for (const line of ['rm -rf data/*', 'rm -rf data/old', 'rm -rf data/', 'cd data && rm -rf *', 'find data/ -type f -delete']) assert.equal(decide(line), 'deny', line);
-  // The link itself goes, not what it leads to; and the workspace may be reached through one.
-  for (const line of ['rm data', 'rm -rf data', 'cd /link && rm -rf dist']) assert.equal(decide(line), 'allow', line);
-  assert.equal(decide('rm -rf /link/.git'), 'ask');
+  // The link itself goes, not what it leads to.
+  for (const line of ['rm data', 'rm -rf data', 'cd src && rm -rf dist']) assert.equal(decide(line), 'allow', line);
+  // A shell's `cd ..` goes back by the name it came in by, not by where the link leads.
+  const deep = (path) => path.replace(/^\/w\/proj\/deep(?=\/|$)/, '/w/proj/build/out').replace(/^\/Users\/r\/in(?=\/|$)/, '/w/proj/build/out');
+  assert.equal(decide('cd deep && cd .. && rm -rf .git', { real: deep }), 'ask');
+  assert.equal(decide('cd ~/in && cd .. && rm -rf *', { real: deep }), 'deny');
+  assert.equal(decide('rm -rf /link/.git'), 'deny');
   const typed = '/Users/r/프로젝트'.normalize('NFC'), stored = typed.normalize('NFD');
   assert.equal(decide(`cd "${typed}" && rm -rf dist`, { cwd: stored, workspaces: [stored] }), 'allow');
   assert.equal(decide(`rm -rf "${typed}/.git"`, { cwd: stored, workspaces: [stored] }), 'ask');
