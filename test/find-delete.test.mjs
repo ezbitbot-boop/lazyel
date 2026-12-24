@@ -58,6 +58,9 @@ test('links are not followed, an unfinished search says what it found, and an un
   let turns = 0;
   assert.ok(find('d', ['-type', 'f', '-delete'], { late: () => (turns += 1) > 10 }).length < 30);
   for (const words of [['-perm', '777', '-delete'], ['(', '-name', 'x', '-delete'], ['-name'], [')', '-delete'], ['-mtime', '+1h', '-delete']]) assert.equal(find('d', words), null, words.join(' '));
+  c.put(`d/${'a'.repeat(200)}.한글`);
+  for (const [glob, count] of [['*a*a*a*a*a*a*a*a*a*b', 0], ['*.한?', 1], ['*.[!x]글', 1], ['f.[a-t]xt', 30], ['F.TXT', 0], ['f\\.txt', 30]]) assert.equal(find('d', ['-name', glob, '-delete']).length, count, glob);
+  assert.equal(find('d', ['-iname', 'F.T*', '-delete']).length, 30);
   utimesSync(join(c.ws, 'd/1/f.txt'), new Date(), new Date(Date.now() - 9 * 86_400_000));
   assert.deepEqual(find('d', ['-mtime', '+7', '-delete']), [join('d', '1', 'f.txt')]);
 });
