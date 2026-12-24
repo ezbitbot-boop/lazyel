@@ -22,7 +22,7 @@ function place(t) {
     git(dir, 'add', '-A');
     git(dir, 'commit', '-qm', 'x');
   };
-  const lost = (path, { pattern = null, recursive = true } = {}) => unsaved([{ path: join(ws, path), pattern, recursive }], { workspace: ws, budget: 30_000 });
+  const lost = (path, { pattern = null, recursive = true, since } = {}) => unsaved([{ path: join(ws, path), pattern, recursive }], { workspace: ws, budget: 30_000, since });
   const touch = (path, ahead = 5000) => utimesSync(join(ws, path), new Date(), new Date(Date.now() + ahead));
   return { ws: realpathSync.native(ws), put, git, repo, lost, touch };
 }
@@ -111,4 +111,66 @@ test('a touched file whose line ends Git converts is not a change; other line en
   c.repo('raw', { '.gitattributes': '*.bin -text\n', 'a.bin': 'a\nb\n' }, ['core.autocrlf', 'true']);
   c.put('raw/a.bin', crlf);
   assert.equal(c.lost('raw/a.bin')?.why, '커밋하지 않은 변경');
+});
+
+// The commit is on a remote as far as this repository knows.
+const sent = (c, dir) => c.git(dir, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
+
+test('a commit only a worktree is on goes with the worktree and with its repository', (t) => {
+  const c = place(t);
+  c.repo('wt/two');
+  sent(c, 'wt/two');
+  c.git('wt/two', 'worktree', 'add', '-q', '--detach', '../two-wt');
+  for (const path of ['wt', 'wt/two', 'wt/two-wt']) assert.equal(c.lost(path), null, path);
+  c.put('wt/two-wt/work.txt');
+  c.git('wt/two-wt', 'add', '-A');
+  c.git('wt/two-wt', 'commit', '-qm', 'only');
+  for (const path of ['wt', 'wt/two', 'wt/two/.git', 'wt/two-wt']) assert.equal(c.lost(path)?.why, '다른 곳에 없는 커밋', path);
+  // On a branch the repository keeps it when the worktree goes, and loses it when it goes itself.
+  c.git('wt/two-wt', 'checkout', '-q', '-b', 'kept');
+  assert.equal(c.lost('wt/two-wt'), null);
+  for (const path of ['wt', 'wt/two']) assert.equal(c.lost(path)?.why, '다른 곳에 없는 커밋', path);
+});
+
+test('the commits of a submodule go with the repository that keeps them', (t) => {
+  const c = place(t);
+  c.repo('up');
+  c.repo('sub/three');
+  c.git('sub/three', '-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'add', `file://${c.ws.replaceAll('\\', '/')}/up`, 's');
+  c.git('sub/three', 'commit', '-qm', 's');
+  sent(c, 'sub/three');
+  for (const path of ['sub', 'sub/three', 'sub/three/.git']) assert.equal(c.lost(path), null, path);
+  c.put('sub/three/s/w.txt');
+  c.git('sub/three/s', 'add', '-A');
+  c.git('sub/three/s', 'commit', '-qm', 'only');
+  for (const path of ['sub', 'sub/three', 'sub/three/.git']) assert.equal(c.lost(path)?.why, '다른 곳에 없는 커밋', path);
+  assert.equal(c.lost('sub/three/s'), null, 'kept in .git/modules');
+});
+
+test('old files in a repository made during the conversation are nowhere else until they are sent', (t) => {
+  const c = place(t);
+  c.put('fresh/proj/thesis.txt');
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 30);
+  const since = Date.now();
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 30);
+  c.git('fresh/proj', 'init', '-q');
+  c.git('fresh/proj', 'add', '-A');
+  for (const path of ['fresh', 'fresh/proj']) assert.equal(c.lost(path, { since })?.why, 'Git에 없는 파일', `${path}: added, not committed`);
+  c.git('fresh/proj', 'commit', '-qm', 'x');
+  for (const path of ['fresh', 'fresh/proj']) assert.equal(c.lost(path, { since })?.why, '다른 곳에 없는 커밋', path);
+  assert.equal(c.lost('fresh/proj/.git', { since }), null, 'the files stay');
+  sent(c, 'fresh/proj');
+  for (const path of ['fresh', 'fresh/proj']) assert.equal(c.lost(path, { since }), null, path);
+  c.repo('made/proj');
+  for (const path of ['made', 'made/proj']) assert.equal(c.lost(path, { since }), null, 'all of it made in the conversation');
+});
+
+test('what a repository ignores is asked about when the plain folder above it goes, but for what is made again', (t) => {
+  const c = place(t);
+  c.repo('ign/one', { '.gitignore': 'data/\nnode_modules/\n', 'a.txt': 'a\n' });
+  sent(c, 'ign/one');
+  c.put('ign/one/node_modules/m/i.js');
+  assert.equal(c.lost('ign'), null);
+  c.put('ign/one/data/raw.csv');
+  assert.deepEqual(c.lost('ign'), { path: join(c.ws, 'ign/one/data/raw.csv'), why: 'Git에 없는 파일' });
 });

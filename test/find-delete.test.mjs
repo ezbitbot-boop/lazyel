@@ -55,6 +55,10 @@ test('links are not followed, an unfinished search says what it found, and an un
   const find = (as, words, more = {}) => findFiles({ path: join(c.ws, as), as, words }, more)?.files.map((file) => relative(c.ws, file)) ?? null;
   assert.equal(find('d', ['-type', 'f', '-delete']).length, 30);
   assert.deepEqual(find('link', ['-type', 'f', '-delete']), []);
+  // Nor is the folder named itself, unless the name ends in `/`.
+  c.put('linkless/a.txt');
+  assert.equal(c.judge('find link -type f -delete').decision, 'allow');
+  assert.equal(c.judge('find link/ -type f -delete').decision, 'ask');
   let turns = 0;
   assert.ok(find('d', ['-type', 'f', '-delete'], { late: () => (turns += 1) > 10 }).length < 30);
   for (const words of [['-perm', '777', '-delete'], ['(', '-name', 'x', '-delete'], ['-name'], [')', '-delete'], ['-mtime', '+1h', '-delete']]) assert.equal(find('d', words), null, words.join(' '));
@@ -63,4 +67,15 @@ test('links are not followed, an unfinished search says what it found, and an un
   assert.equal(find('d', ['-iname', 'F.T*', '-delete']).length, 30);
   utimesSync(join(c.ws, 'd/1/f.txt'), new Date(), new Date(Date.now() - 9 * 86_400_000));
   assert.deepEqual(find('d', ['-mtime', '+7', '-delete']), [join('d', '1', 'f.txt')]);
+});
+
+test('many files held against many folders are judged within the time given', (t) => {
+  const c = place(t), dirs = Array.from({ length: 3000 }, (_, i) => join(c.ws, `m/${i}`));
+  for (const dir of dirs) mkdirSync(dir, { recursive: true });
+  for (let i = 0; i < 12_000; i += 1) writeFileSync(join(dirs.at(-1), `${i}`), '');
+  const began = Date.now();
+  // All of it is new, so none of it is an answer before the last.
+  const got = unsaved(dirs.map((path) => ({ path, pattern: null, recursive: true })), { workspace: c.ws, since: 1, budget: 900 });
+  assert.ok(got === null || /제때/.test(got.why), got?.why);
+  assert.ok(Date.now() - began < 1300, `${Date.now() - began}ms`);
 });
