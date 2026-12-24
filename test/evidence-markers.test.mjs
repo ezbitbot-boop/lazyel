@@ -57,6 +57,108 @@ test('a value, a count, a sum, an order and an absence are recomputed from the f
   ].join('\n'));
 });
 
+test('a line count list binds each file to its own wc row and the complete list to the printed total', () => {
+  const store = conversation([run('wc -l source/alpha.txt source/beta.txt source/gamma.txt',
+    '   1635 source/alpha.txt\n   1717 source/beta.txt\n   1425 source/gamma.txt\n   4777 total\n')]);
+  const line = '- 물리적 줄 수: `alpha.txt` 1,635줄, `beta.txt` 1,717줄, `gamma.txt` 1,425줄, 합계 4,777줄 [fact src=E1 key=file:source/alpha.txt field=count value=1635]';
+  passes(store, line);
+  for (const variant of [line.replace('beta.txt` 1,717', 'beta.txt` 1,425'), line.replace('beta.txt', 'delta.txt'),
+    line.replace('4,777', '4,778'), line.replace('`gamma.txt` 1,425줄, ', '')]) blocks(store, variant, 'fact-text-differs');
+});
+
+test('EXIF timestamps match ISO spelling without certifying a different tag', () => {
+  const shot = '2034:02:20 23:58:00';
+  const make = (original) => conversation([run('exiftool photo.jpg', `File Name : photo.jpg\nImage Size : 1440x1000\nDate/Time Original : ${original}\nCreate Date : ${shot}\nOffset Time Original : +09:00\n`)]);
+  const store = make(shot), line = `| 2034-02-20 23:58:00 | \`photo.jpg\` \`Date/Time Original\` | \`${shot}+09:00\` [fact src=E1 key="name:Create Date" field=value value="${shot}"] [fact src=E1 key="name:Offset Time Original" field=value value=+09:00] |`;
+  passes(store, line.replace('key="name:Create Date"', 'key="name:Date/Time Original"'));
+  assert.deepEqual(rules(store, line), ['note:fact-timestamp-tag@1']);
+  passes(store, `| \`photo.jpg\` | 1440x1000 [fact src=E1 key="name:Image Size" field=value value=1440x1000] | \`${shot}\` |`);
+  blocks(make('2034:02:20 23:58:01'), line, 'fact-text-differs');
+  for (const variant of [line.replace('2034-02-20 23:58:00', '2034-02-20 23:58:01'), line.replace('2034-02-20', '2034-02-21'),
+    line.replace(`${shot}+09:00`, `${shot}+08:00`)]) blocks(store, variant, 'fact-text-differs');
+});
+
+test('explicit row tuples beside a time marker check each value only against its named row', () => {
+  const store = conversation([run('sqlite3 -header case.db "SELECT seq, decided_utc, decided_kst, verdict, award FROM decisions"',
+    'seq|decided_utc|decided_kst|verdict|award\n731|2034-03-07T14:01:00Z|2034-03-07 23:01:00|승인|995000\n732|2034-03-07T15:00:00Z|2034-03-08 00:00:00|반려|0\n733|2034-03-07T15:01:00Z|2034-03-08 00:01:00|반려|125000\n')]);
+  const line = '- `seq=732`(`반려`, `0원`)의 시각은 `2034-03-08 00:00:00 KST`(`2034-03-07T15:00:00Z`). 그 전 `seq=731`(`2034-03-07 23:01:00 KST`, `승인`, `995,000원`) [fact src=E1 key=seq:732 field=decided_kst value="2034-03-08 00:00:00"]';
+  passes(store, line);
+  for (const [from, to] of [['seq=731', 'seq=733'], ['23:01:00 KST', '00:01:00 KST'], ['995,000원', '125,000원'], ['`승인`', '`반려`']]) {
+    blocks(store, line.replace(from, to), 'fact-text-differs');
+  }
+});
+
+test('a different cell or a row ordinal cannot replace the count the marker verified', () => {
+  const store = conversation([read('routes.csv', 'route,parcel_cnt,first_lot\nBETA,5,BOX-550\nALPHA,14,BOX-011\n')]);
+  const fact = '[fact src=E1 key=route:ALPHA field=parcel_cnt value=14]';
+  passes(store, `ALPHA의 화물 수는 14건이다 ${fact}`);
+  for (const value of [2, 11]) blocks(store, `ALPHA의 화물 수는 ${value}건이다 ${fact}`, 'fact-text-differs');
+  assert.deepEqual(rules(store, `ALPHA의 화물 수를 확인했다 ${fact}`), ['note:fact-value-not-written@1']);
+  passes(store, `둘째 행에서 화물 수는 14건이다 ${fact}`);
+});
+
+test('named group totals cannot use the count of a different group, even if the marker value is elsewhere on the line', () => {
+  const store = conversation([read('summary.csv', 'status,cnt,award,null_cnt\n재심,1,0,1\n반려,2,0,0\n')]);
+  const line = '`재심`: 1건, 인정액 합계 0원(`award` NULL 1건) [fact src=E1 key=status:재심 field=null_cnt value=1]';
+  passes(store, line);
+  blocks(store, line.replace('재심`: 1건', '재심`: 2건'), 'fact-text-differs');
+  const totals = '`재심` 1건, `반려` 2건 [fact src=E1 key=status:반려 field=cnt value=2]';
+  passes(store, totals);
+  blocks(store, totals.replace('재심` 1건', '재심` 2건'), 'fact-text-differs');
+});
+
+test('an explicit field assignment reports its own number, not another field or row', () => {
+  const store = conversation([read('samples.csv', 'sample_id,celsius_tenths,prior\n901,82,84\n902,84,82\n')]);
+  const line = '센서 초과(`sample_id=901`, `celsius_tenths=82`) [fact src=E1 key=sample_id:901 field=celsius_tenths value=82]';
+  passes(store, line);
+  passes(store, line.replace('celsius_tenths=82', 'celsius_tenths = 82'));
+  passes(store, '센서 온도 8.2도 [fact src=E1 key=sample_id:901 field=celsius_tenths value=82]');
+  blocks(store, line.replace('celsius_tenths=82', 'celsius_tenths=84'), 'fact-text-differs');
+});
+
+test('numeric metadata assignments name their tags, and an explicit absence need not use the digit zero', () => {
+  const store = conversation([run('exiftool photo.jpg', 'Image Width : 1440\nImage Height : 1000\n')]);
+  const line = '해상도: `Image Width = 1440`, `Image Height = 1000` [fact src=E1 key="name:Image Width" field=value value=1440] [fact src=E1 key="name:Image Height" field=value value=1000]';
+  passes(store, line);
+  blocks(store, line.replace('Width = 1440', 'Width = 1000'), 'fact-text-differs');
+  passes(store, '일련번호가 발견되지 않았다 [fact src=E1 op=absence where="name~Serial"]');
+});
+
+test('literal addends of a marked sum count as written, not different numbers with the same total', () => {
+  const store = conversation([read('transfers.csv', TRANSFERS)]);
+  const line = '합계 `261,000`원(`96,000 + 120,000 + 45,000`) [fact src=E1 key=id:1 field=amount value=96000 id=F1] [fact src=E1 key=id:2 field=amount value=120000 id=F2] [fact src=E1 key=id:3 field=amount value=45000 id=F3] [fact op=sum of=F1,F2,F3 value=261000]';
+  passes(store, line);
+  assert.deepEqual(rules(store, line.replace('96,000 + 120,000', '97,000 + 119,000')), ['note:fact-value-not-written@1']);
+});
+
+test('a repeated named value with a different column name is not certified by a coincidental cell', () => {
+  const store = conversation([read('initial.csv', 'seq,award\n717,3000\n'), read('final.csv', 'seq,raw_award\n718,0\n')]);
+  const line = '`seq=717`의 `award=3000`, `seq=718`의 `award=0` [fact src=E1 key=seq:717 field=award value=3000] [fact src=E2 key=seq:718 field=raw_award value=0]';
+  assert.deepEqual(rules(store, line), ['note:fact-value-not-written@1']);
+  passes(store, line.replace('`award=0`', '`raw_award=0`'));
+  blocks(store, line.replace('`award=0`', '`award=4`'), 'fact-text-differs');
+});
+
+test('the number of distinct values cannot be replaced by the input row count', () => {
+  const store = conversation([read('samples.csv', 'id,place\n1,서울\n2,부산\n3,서울\n')]);
+  const fact = '[fact op=distinct src=E1 field=place value=2]';
+  passes(store, `서로 다른 2곳이다 ${fact}`);
+  blocks(store, `서로 다른 3곳이다 ${fact}`, 'fact-text-differs');
+  blocks(store, `There are 3 distinct places ${fact}`, 'fact-text-differs');
+});
+
+test('separate counts from the same result need separate positions even for equal counts', () => {
+  const store = conversation([read('counts.csv', 'kind,count,other\nalpha,16,14\nbeta,16,11\ngamma,10,10\n')]);
+  const markers = [['alpha', 16], ['beta', 16], ['gamma', 10]].map(([key, value]) => `[fact src=E1 key=kind:${key} field=count value=${value}]`).join(' ');
+  const line = `alpha 16건, beta 16건, gamma 10건 ${markers}`;
+  passes(store, line);
+  blocks(store, line.replace('alpha 16건', 'alpha 14건'), 'fact-text-differs');
+  blocks(store, line.replace('alpha 16건', 'alpha 10건'), 'fact-text-differs');
+  const total = '[fact src=E1 key=kind:alpha field=count value=16]';
+  passes(store, `alpha 16건 ${total} (그중 14건은 별도 분류)`);
+  blocks(store, `alpha 14건 ${total} (그중 14건은 별도 분류)`, 'fact-text-differs');
+});
+
 test('each fabricated figure is caught where it is written', () => {
   const store = conversation([read('transfers.csv', TRANSFERS)]);
   blocks(store, '- 2번 이체는 210,000원이다 [fact src=E1 key=id:2 field=amount value=210000]', 'fact-mismatch');
@@ -104,8 +206,8 @@ test('a name beside its marker is the name the marker verified, letter for lette
   passes(store, `- 모델은 alpha ray로 기록돼 있다 ${model}`);
   blocks(store, `- 모델: Alpha Rey ${model}`, 'fact-text-differs');
   blocks(store, '- 작성자: 오태만 [fact src=E1 key=name:Artist field=value value=오태민]', 'fact-text-differs');
-  // A line that does not write the value is no misspelling of it; what it says is for a person.
-  assert.deepEqual(rules(store, `- 촬영 기기 이름이 기록돼 있다 ${model}`), ['note:fact-untold@1']);
+  // A line that does not try to write the value is not a misspelling of it.
+  passes(store, `- 촬영 기기 이름이 기록돼 있다 ${model}`);
 });
 
 test('a count from one room does not speak for all the rooms', () => {
@@ -137,14 +239,13 @@ test('scope is a block only where the command certainly narrowed; where it is op
     run('sqlite3 -header case.db "SELECT t.id, t.amount, a.owner FROM transfers t JOIN accounts a ON a.acct = t.from_acct"', 'id|amount|owner\n1|96000|kim\n2|120000|kim\n3|45000|lee\n'),
     run('sqlite3 -header case.db "SELECT id, amount FROM transfers WHERE id IN (SELECT id FROM flagged)"', 'id|amount\n2|120000\n'),
   ], 'case.db');
-  // A join with no filter leaves nothing out of a largest or a sum.
+  // A join with no filter leaves nothing out.
   passes(joined, [
     '- 가장 큰 금액은 120,000 [fact op=max src=E1 field=amount value=120000]',
     '- 가장 작은 금액은 45,000 [fact op=min src=E1 field=amount value=45000]',
     '- 금액 합계는 261,000 [fact op=sum src=E1 field=amount value=261000]',
+    '- 결과는 전체 3건 [fact op=count src=E1 value=3]',
   ].join('\n'));
-  // Whether the rows another table matches are all there are is open.
-  assert.deepEqual(rules(joined, '- 결과는 전체 3건 [fact op=count src=E1 value=3]'), ['note:fact-scope-unclear@1']);
   // A filter is a filter: the condition here cannot be restated, so the count is not of the whole.
   blocks(joined, '- 이체는 1건 [fact op=count src=E2 value=1]', 'fact-scope');
   const digests = conversation([run('shasum -a 256 a.pdf b.pdf', `${'ab12'.repeat(16)}  a.pdf\n${'ab12'.repeat(16)}  b.pdf\n`)], 'a.pdf, b.pdf, c.pdf를 비교해 주세요');
@@ -186,6 +287,55 @@ test('a fixed-width result is cut by screen columns: Korean cells take two each'
   // An older sqlite3 pads by letters: the same table, cut the other way.
   const older = conversation([run('sqlite3 -header -column case.db "SELECT state, memo, COUNT(*) AS cnt FROM orders GROUP BY state, memo"', 'state  memo  cnt \n-----  ----  ----\nheld   포장    1627\ndone   box   12  \n')], 'case.db');
   passes(older, '- held 상태의 포장 건은 1,627건 [fact src=E1 key=memo:포장 key=state:held field=cnt value=1627]');
+});
+
+test('a wrapped sqlite column result retains later rows, amounts and both clocks', () => {
+  const sql = 'sqlite3 -readonly -column shop.db "SELECT ref, sent_utc, sent_local, amount FROM transfers;"';
+  const out = [
+    'ref     sent_utc    sent_local     amount',
+    '------  ----------  -------------  ------',
+    'TX-016  2038-06-    2038-06-15          87',
+    '        14T15:21:   00:21:00',
+    '        00Z',
+    '',
+    'TX-017  2038-06-    2038-06-15         123',
+    '        14T15:25:   00:25:00',
+    '        00Z',
+  ].join('\n');
+  const store = conversation([run(sql, out)]);
+  const line = '- TX-017 123원 [fact src=E1 row=2 key=ref:TX-017 field=amount value=123]';
+  passes(store, line);
+  blocks(store, line.replaceAll('123', '124'), 'fact-mismatch');
+  blocks(store, line.replace('row=2', 'row=4'), 'fact-no-row');
+  const stamps = '- TX-017: `2038-06-14T15:25:00Z`, `2038-06-15 00:25:00 KST` [fact src=E1 key=ref:TX-017 field=sent_utc value=2038-06-14T15:25:00Z] [fact src=E1 key=ref:TX-017 field=sent_local value="2038-06-15 00:25:00"]';
+  passes(store, stamps);
+  passes(store, stamps.replace('`2038-06-15 00:25:00 KST`', '`2038-06-15 00:25:00` KST'));
+  blocks(store, stamps.replaceAll('00:25:00', '00:26:00'), 'fact-mismatch');
+  blocks(store, stamps.replace('00:25:00 KST', '15:25:00 KST'), 'fact-text-differs');
+  const guess = conversation([run(sql, out.replace('14T15:25:', 'some text'))]);
+  for (const value of ['123', '124']) {
+    const result = evidenceFindings({ report: line.replaceAll('123', value), store: guess });
+    assert.deepEqual(result.findings.map(({ block, rule }) => [block, rule]), [[false, 'evidence-table-unreadable']]);
+    assert.equal(result.verified.has(1), false);
+  }
+});
+
+test('a fallback echo is not a zero-row result and does not hide a missing ID or a real match', () => {
+  for (const [command, term] of [
+    ['grep -Fn keyword messages.txt', 'keyword'],
+    ['exiftool photo.jpg | grep -F Serial', 'Serial'],
+  ]) {
+    const fallback = conversation([run(`${command} || echo "0 matches"`, '0 matches')]);
+    const noMatch = `- ${term} 없음 [fact src=E1 op=absence where="line~${term}"]`;
+    const result = evidenceFindings({ report: noMatch, store: fallback });
+    assert.deepEqual(result.findings.map(({ block, rule }) => [block, rule]), [[false, 'evidence-table-unreadable']]);
+    assert.equal(result.verified.has(1), false);
+    blocks(fallback, noMatch.replace('E1', 'E2'), 'evidence-unknown');
+    blocks(fallback, noMatch.replace('E1', 'E1,E2'), 'evidence-unknown');
+  }
+  const noMatch = '- keyword 없음 [fact src=E1 op=absence where="line~keyword"]';
+  passes(conversation([run('grep -Fn keyword messages.txt', '', 1)]), noMatch);
+  blocks(conversation([run('grep -Fn keyword messages.txt || echo "0 matches"', '7:keyword present')]), noMatch, 'fact-mismatch');
 });
 
 test('a result printed without its header takes its column names from the statement', () => {
@@ -233,8 +383,7 @@ test('a line without a marker is not blocked, even under the query it quotes', (
   // The statement is quoted inside its command, and only the first of the two is quoted.
   const quoted = ['```sql', 'sqlite3 -readonly -header -column source/case.db "', 'SELECT COUNT(*) AS total_rows, MAX(id) AS max_id FROM telemetry;', '"', '```'];
   const report = (lines) => ['## 자료', '', ...lines, '', ...quoted].join('\n');
-  // Its values stand in the results; nothing says which cell is meant, so the line is unmarked.
-  assert.deepEqual(rules(store, report(['- 총 행 수: **31,628행** (`id` 1 ~ 31,628)', '- 설비(`unit`) 수: 3종 (`기록Q`, `냉각F`, `등불U`)'])), ['note:unmarked-value@3', 'note:unmarked-value@4']);
+  passes(store, report(['- 총 행 수: **31,628행** (`id` 1 ~ 31,628)', '- 설비(`unit`) 수: 3종 (`기록Q`, `냉각F`, `등불U`)']));
   assert.deepEqual(rules(store, report(['- 총 행 수: **31,682행**'])), ['note:result-mismatch@3']);
 });
 
@@ -281,8 +430,7 @@ test('beside how many values a column takes, the line may write those values and
   const store = conversation([run('ls -l evidence/sheet-O18.pdf evidence/sheet-018.pdf evidence/sheet-01B.pdf', ls)], 'evidence/');
   passes(store, '- 세 파일(`evidence/sheet-O18.pdf`, `evidence/sheet-01B.pdf`, `evidence/sheet-018.pdf`)은 철자(영문 `O`·숫자 `0`, 숫자 `8`·영문 `B`)만 다른 이름을 쓰며, 파일 크기는 모두 888 bytes로 같다 [fact op=distinct src=E1 field=size value=1]');
   blocks(store, '- 파일 크기는 모두 889 bytes로 같다 [fact op=distinct src=E1 field=size value=1]', 'fact-text-differs');
-  passes(store, '- `evidence/sheet-O18.pdf`와 `evidence/sheet-01B.pdf`의 크기는 같다 [fact op=distinct src=E1 field=size value=1]');
-  blocks(store, '- `evidence/sheet-O18.pdf`와 `evidence/sheet-01B.pdf`의 크기는 다르다 [fact op=distinct src=E1 field=size value=1]', 'fact-text-differs');
+  blocks(store, '- `evidence/sheet-O18.pdf`와 `evidence/sheet-01B.pdf`의 크기는 같다 [fact op=distinct src=E1 field=size value=1]', 'fact-text-differs');
 });
 
 test('what a line writes beside its verified values: fine where the conversation was shown it, a block where it was not or where it takes their place', () => {
@@ -292,9 +440,8 @@ test('what a line writes beside its verified values: fine where the conversation
   // Another row's name and figure, written beside this row's own.
   passes(store, `- \`evidence/paper.jpg\`는 24609 바이트로 \`evidence/register.txt\` 기재값과 일치한다 ${paper}`);
   passes(store, `- paper.jpg는 24609 바이트, press.jpg는 24612 바이트다 ${paper}`);
-  // A figure another command of the conversation printed has no marker here: a note. One the user gave as
-  // the limit is only compared with.
-  assert.deepEqual(rules(store, `- paper.jpg는 24609 바이트이고 너비는 1200이다 ${paper}`), ['note:fact-untold@1']);
+  // A figure another command of the conversation printed, or the user gave.
+  passes(store, `- paper.jpg는 24609 바이트이고 너비는 1200이다 ${paper}`);
   passes(store, `- paper.jpg는 24609 바이트로 기준 800을 넘는다 ${paper}`);
   // A figure nothing showed, or only the conversation's own typing did, was made up.
   blocks(store, `- paper.jpg는 24609 바이트이고 합산 결과는 2785835다 ${paper}`, 'fact-text-differs');

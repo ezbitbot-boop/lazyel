@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readFileSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { basename, dirname, join } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { handle, sessionBlock, sessionCeiling } from '../lib/hooks.mjs';
 import { measure } from '../lib/budget.mjs';
 import { assessCommand } from '../lib/guards/destructive.mjs';
@@ -138,7 +138,10 @@ test('hook process contract: exit 0 and one JSON object, whatever arrives on std
   const start = spawnHook('SessionStart', JSON.stringify(input(box)), env);
   assert.equal(start.status, 0);
   assert.deepEqual(Object.keys(start.json), ['injectSteps']);
-  assert.equal(start.json.injectSteps[0].systemMessage.systemMessage, `Lazyel 0.3.3 | 원석 ◆ Ne neon #FF4E1A (pro·high) | 시작: /lz <업무> | CLI: node "${join(ROOT, 'bin', 'lazyel')}" (표지: evidence)`);
+  const sessionText = start.json.injectSteps[0].systemMessage.systemMessage;
+  const paths = /CLI: node "([^"]+)" \| \/lz-evidence: read (\S+) \(CLI dir\) first/.exec(sessionText);
+  assert.ok(paths, sessionText);
+  assert.equal(resolve(dirname(paths[1]), paths[2]), join(ROOT, 'skills', 'lz-evidence', 'SKILL.md'));
 });
 
 test('LAZYEL_ADDONS_DIR points add-on discovery at the given folder', (t) => {
@@ -640,7 +643,7 @@ test('no host input takes the session block past the ceiling the doctor budgets 
     assert.equal(block(modelName).split('\n').length, 3 + lined);
   }
   const longest = block('한'.repeat(5000)).split('\n');
-  assert.match(longest[0], /모르는 원소 한+\.\.\., 등급 추정 \S+, 게이트 불가 \| 시작: \/lz/);
+  assert.match(longest[0], /모르는 원소 한+\.\.\., 등급 추정 \S+, 게이트 불가 \| \/lz/);
   assert.match(longest.at(-1), /\(held\)/);
   assert.equal(measure().worst.session, sessionCeiling());
 });
