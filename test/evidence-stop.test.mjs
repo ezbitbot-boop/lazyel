@@ -617,3 +617,22 @@ test('the host keeps its conversations under USERPROFILE on Windows, whatever HO
   assert.equal(hostHome({ HOME: 'H:\\', USERPROFILE: 'C:\\Users\\k' }, 'none', 'win32'), 'C:\\Users\\k');
   assert.equal(hostHome({ HOME: '/home/k' }, 'none', 'linux'), '/home/k');
 });
+
+test('the summary puts a total no output shows first, and a time only told on another clock last', async (t) => {
+  const c = session(t, [{ read: 'events.csv', out: 'id,at,amount\n1,2034-02-19T16:00:00Z,96000\n2,2034-02-19T18:30:00Z,120000\n' },
+    { write: 'report.md', content: ['# 결과',
+      '- 대상 기간은 `2034-02-19T15:00:00Z`부터다.', // the request's own time, on the other clock
+      '- 담당자는 다음날 2034-02-21 09:00:00에 확인했다.', // no such time
+      '- 수수료는 7,700원이었다.',
+      '- 두 건의 합계는 216,000원이다.', // 96,000 + 120,000, worked out by nobody the check can follow
+      '- 두 건의 차이는 25,000원이다.', ''].join('\n') }], { ask: '한국 시각 2034-02-20 00:00:00부터의 events.csv를 정리해 줘' });
+  const { out } = await lines(c, '--summary', '--conversation', ID);
+  const listed = [...out.matchAll(/^- L(\d+) .*? — (.*)$/gm)].map((m) => [Number(m[1]), m[2]]);
+  assert.deepEqual(listed.slice(0, 2), [[5, '계산값, 근거에 없음: 216,000'], [6, '계산값, 근거에 없음: 25,000']], out);
+  assert.deepEqual(listed.at(-1), [2, '다른 시간대로 바꿔 적은 시각: 2034-02-19T15:00:00Z'], out);
+  assert.match(out, /^- L3 .*출력에 없음: 2034-02-21 09:00:00/m);
+  assert.match(out, /^- L4 .*출력에 없음: 7,700/m);
+  const { reports: [{ counts, lines: all }] } = JSON.parse((await lines(c, 'report.md', '--json', '--conversation', ID)).out);
+  assert.equal(counts.block, 0);
+  assert.deepEqual(all.filter((l) => l.unseenKind).map((l) => [l.line, l.unseenKind]), [[2, 'converted'], [5, 'computed'], [6, 'computed']]);
+});

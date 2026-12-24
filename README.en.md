@@ -20,6 +20,14 @@ node bin/lazyel update --from .
 node ~/.gemini/config/plugins/lazyel/bin/lazyel doctor
 ```
 
+Windows PowerShell (5.1 and 7):
+
+```powershell
+git clone https://github.com/ezbitbot-boop/lazyel.git; Set-Location lazyel
+node bin/lazyel update --from .
+node "$env:USERPROFILE\.gemini\config\plugins\lazyel\bin\lazyel" doctor
+```
+
 `update --from .` installs into `~/.gemini/config/plugins/lazyel` (Windows: `%USERPROFILE%\.gemini\config\plugins\lazyel`). If doctor shows 0 FAIL, restart Antigravity. At first `hooks.fired` is WARN (no hook has fired yet). More under [Installation in detail](#installation-in-detail).
 
 ## Compared with no Lazyel
@@ -65,6 +73,8 @@ A `PreToolUse` whose tool name cannot be read returns an approval request and le
 Always-on context is measured in bytes (`lazyel budget`): every file in `rules/`, each skill's name and description, and the session block. If the total with the session block at its longest (a model name not in the table, a broken config, an open run) exceeds 2,500 B, doctor's `budget.always-on` is FAIL. A model name sent by the host is cut at 60 B and made into one line. If a hook attaches text to an allowed tool call (over 20 B) or a Stop notice exceeds 300 B, `budget.hooks` is FAIL; a skill body over 8,000 B, in any skill, makes `skills` FAIL.
 
 Updates are done by a person with commands: `node bin/lazyel update check` (compare only), `node bin/lazyel update` (fetches the latest stable tag, swaps it in after a doctor check, rolls back automatically on failure), `node bin/lazyel update rollback`. The first install is `node bin/lazyel update --from .` from a copy of the repository. There is no automatic checking or automatic installing. Details in [docs/bench-router.md](docs/bench-router.md).
+
+To uninstall, delete the plugin folder (`~/.gemini/config/plugins/lazyel`, on Windows `%USERPROFILE%\.gemini\config\plugins\lazyel`). To also remove kept previous versions (`versions/`), config, and hook logs, delete `~/.lazyel` (Windows: `%USERPROFILE%\.lazyel`) and any `.lazyel` folder inside workspaces.
 
 `plugin.json` uses only the official schema (https://antigravity.google/docs/build-plugins). `agy plugin validate` has not been run on this repository [unverified].
 
