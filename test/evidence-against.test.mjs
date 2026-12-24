@@ -69,6 +69,14 @@ test('names of a figure, ranks and comparisons said the other way round', () => 
   judged(files, marks('ne'), { '두 값은 7과 8로 다르다': 'pass', '두 값은 7과 8로 같지 않다': 'pass', '두 값은 7과 8로 동일하다': 'block' });
 });
 
+test('a day the calendar does not have is sent back like any other wrong day, and the lines beside it are still checked', () => {
+  const mark = '[fact src=E1 key=ref:PY-51 field=paid value="2026-03-01 09:10"]';
+  for (const day of ['2026-13-01', '2026-02-30', '2026-00-01']) {
+    const { findings, verified } = evidenceFindings({ report: `- PY-51은 \`${day} 09:10\` 이후 처리됐다 ${mark}\n- PY-51은 \`2026-03-01 09:10\`에 처리됐다 ${mark}`, store: CASE });
+    assert.deepEqual([findings.map((f) => [f.line, f.block]), [...verified]], [[[1, true]], [2]], day);
+  }
+});
+
 test('a row or a code the marker did not choose', () => {
   judged(CASE, amount(107, 165000), {
     '`seq=107` 금액은 165,000원이다': 'pass',
