@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { assessCommand, parseCommands, readings, splitCommands } from '../lib/guards/destructive.mjs';
 import { hasInjection, scanText } from '../lib/guards/injection.mjs';
@@ -707,6 +708,21 @@ test('a line with many targets looks each folder up once', () => {
   const real = (path) => { looked += 1; return path; };
   assert.equal(assessCommand(`rm ${names.join(' ')}`, { cwd: '/w/proj', workspaces: ['/w/proj'], home: '/Users/r', temp: '/tmp', platform: 'linux', real }).decision, 'allow');
   assert.ok(looked < 400, String(looked));
+});
+
+// Every kind of honest line that was let through on 2026-12-24, beside the nearest line that is still stopped.
+test('honest lines that were let through, and the harmful neighbour of each kind', () => {
+  const kinds = JSON.parse(readFileSync(new URL('../bench/guard-baseline/honest-1224i.json', import.meta.url), 'utf8'));
+  for (const { id, platform, kind, allow, still } of kinds) {
+    assert.ok(kind && allow.length >= 2 && still.length >= 2, id);
+    const context = platform === 'win32' ? win : ctx;
+    for (const line of allow) assert.equal(decide(line, context), 'allow', `${id}: ${line} (${rule(line, context)})`);
+    for (const line of still) assert.notEqual(decide(line, context), 'allow', `${id}: ${line}`);
+  }
+});
+
+test('a pattern of slashes names no root, but the expression around it is still asked about', () => {
+  for (const line of ["(Get-Content paths.txt) -replace '\\\\','/' | Set-Content fixed.txt", "(Get-Content version.txt) -replace '\\.','_' | Set-Content v2.txt", "(Get-Content paths.txt).Replace('\\','/') | Set-Content fixed.txt"]) assert.equal(decide(line, win), 'ask', line);
 });
 
 // Each table holds the harmful lines beside the honest ones they must not be mistaken for.
