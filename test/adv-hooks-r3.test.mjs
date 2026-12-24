@@ -82,6 +82,8 @@ test('R3-1: git apply --unsafe-paths --directory=.. h.patch into the plugin is f
   closed('cd .. && patch -p1 -i proj/h.patch', 'force_ask');
   closed('patch -p1 --directory=.. --input=h.patch', 'force_ask');
   closed('git -C .. apply proj/h.patch', 'force_ask');
+  // What the first reading cannot place asks; the write into the plugin that the second shows is the larger.
+  closed('patch -p1 < "$P" # \\\npatch -d .. -p1 < h.patch', 'force_ask');
 });
 
 test('R3-1: git apply --unsafe-paths --directory=.. x.patch into the Lazyel home asks', () => {

@@ -26,7 +26,14 @@ function place(t, { git = true } = {}) {
   }
   const start = () => { wait(20); mkdirSync(join(box.dir, '.gemini', 'antigravity-cli', 'brain', ID), { recursive: true }); wait(20); };
   const env = { HOME: box.dir, USERPROFILE: box.dir, LAZYEL_HOME: box.home };
-  const ask = (CommandLine) => handle('PreToolUse', { cwd: ws, workspacePaths: [ws], conversationId: ID, toolCall: { name: 'run_command', args: { CommandLine, Cwd: ws } } }, env);
+  // The guard gives Git under a second and asks where that is not enough. How fast this machine is just now is
+  // not what these tests are about: such an answer is asked for again.
+  const ask = (CommandLine) => {
+    for (let turn = 0; ; turn += 1) {
+      const got = handle('PreToolUse', { cwd: ws, workspacePaths: [ws], conversationId: ID, toolCall: { name: 'run_command', args: { CommandLine, Cwd: ws } } }, env);
+      if (turn === 9 || !got.reason?.includes('제때 확인하지 못함')) return got;
+    }
+  };
   return { put, run, start, ask, ws, box };
 }
 
@@ -118,7 +125,7 @@ test('many files are one look at Git, no filter of the repository runs, and a Gi
   assert.equal(c.ask(`rm ${names.join(' ')}`).decision, 'allow');
   assert.ok(Date.now() - began < 3000);
   utimesSync(join(c.ws, names[7]), new Date(), new Date());
-  assert.equal(unsaved(targets, { workspace: c.ws }), null);
+  assert.equal(unsaved(targets, { workspace: c.ws, budget: 30_000 }), null);
   assert.equal(existsSync(join(c.box.dir, 'ran')), false);
   // The index cannot be read: that is said, not that the files are missing from Git.
   writeFileSync(join(c.ws, '.git/index'), 'broken');

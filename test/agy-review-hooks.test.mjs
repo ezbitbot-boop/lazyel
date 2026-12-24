@@ -251,7 +251,12 @@ test('a reading loop after ordinary programs is still not a write to the record'
 test('a line that reads two ways starts in its own folder each time', (t) => {
   const { box } = running(t);
   mkdirSync(join(box.workspace, 'sub'), { recursive: true });
-  for (const line of ['cd sub && find .. -name run.json -delete', 'cd sub # \\\nfind .. -name run.json -delete']) assert.equal(shell(box, line).decision, 'deny', line);
+  // Said by the check of the record, not by the delete guard.
+  for (const line of ['cd sub && find .. -name run.json -delete', 'cd sub # \\\nfind .. -name run.json -delete']) {
+    const got = shell(box, line);
+    assert.equal(got.decision, 'deny', line);
+    assert.match(got.reason, /실행 기록/, line);
+  }
   assert.equal(shell(box, 'cd sub # \\\nls ..').decision, 'allow');
   // What only the second reading shows stands before a `cd` that both show.
   const slashed = (path) => path.replaceAll('\\', '/');
