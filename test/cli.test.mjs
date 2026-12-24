@@ -525,7 +525,7 @@ test('completion claim without a passing receipt is rejected once, then marked',
   assert.match(cli(box, ['status']).out, /^열린 실행 \S+ \(working\)/);
 
   const second = cli(box, ['report', '--did', '테스트 통과했다']);
-  assert.equal(second.code, 0);
+  assert.equal(second.code, 1, 'a run closed as 실패');
   assert.match(second.out, /\n결과: 실패\n/);
   assert.match(second.out, /- 테스트 통과했다 \[영수증 없음\]/);
 });
