@@ -59,6 +59,7 @@ test('links are not followed, an unfinished search says what it found, and an un
   c.put('linkless/a.txt');
   assert.equal(c.judge('find link -type f -delete').decision, 'allow');
   assert.equal(c.judge('find link/ -type f -delete').decision, 'ask');
+  for (const line of ['cd link && find . -type f -delete', 'cd link && find ./ -type f -delete']) assert.equal(c.judge(line).decision, 'ask', line);
   let turns = 0;
   assert.ok(find('d', ['-type', 'f', '-delete'], { late: () => (turns += 1) > 10 }).length < 30);
   for (const words of [['-perm', '777', '-delete'], ['(', '-name', 'x', '-delete'], ['-name'], [')', '-delete'], ['-mtime', '+1h', '-delete']]) assert.equal(find('d', words), null, words.join(' '));
