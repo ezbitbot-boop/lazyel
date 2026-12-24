@@ -50,3 +50,39 @@ test('what was read before the edit stands where the line says so or the edit le
   // A command that only reads the file changes nothing.
   judged(conversation(read('t.csv', TRANSFERS), run("sed -n '1,2p' t.csv", 'id,amount\n1,96000\n'), run("sed 's/1/2/' t.csv", 'x')), { '- 2번 이체는 120,000원이다 [fact src=E1 key=id:2 field=amount value=120000]': 'pass' });
 });
+
+test('a CSV file whose rows or heading are irregular is not counted by its lines', () => {
+  const value = '- 1번 금액은 96,000원이다 [fact src=E1 key=id:1 field=amount value=96000]';
+  for (const [text, extra] of [
+    ['id,amount,memo\n1,96000,a\n2,120000,b,extra\n3,5000,c\n', { [value]: 'pass', '- 2번 금액은 120,000원이다 [fact src=E1 key=id:2 field=amount value=120000]': 'note', '- 9번 금액은 1원이다 [fact src=E1 key=id:9 field=amount value=1]': 'note' }],
+    [',id,amount\n0,1,96000\n1,2,120000\n2,3,5000\n', { [value]: 'pass' }],
+    ['id,amount,\n1,96000,\n2,120000,\n3,5000,\n', { [value]: 'pass' }],
+    ['id;amount\n1;96000\n2;120000\n3;5000\n', { [value]: 'pass' }],
+    ['id,amount,amount\n1,96000,2\n2,1,2\n3,1,2\n', { [value]: 'note' }],
+    ['member_id\nM-1\nM-2\nM-3\n', { '- 첫 회원은 M-1이다 [fact src=E1 row=2 field=member_id value=M-1]': 'pass', '- 2행은 M-1이다 [fact src=E1 row=2 field=line value=M-1]': 'pass' }],
+  ]) {
+    const store = conversation(read('p.csv', text));
+    judged(store, { '- 자료는 3건이다 [fact op=count src=E1 value=3]': 'pass', '- 자료는 6건이다 [fact op=count src=E1 value=6]': 'block', ...extra });
+    assert.notEqual(verdict(store, '- 자료는 4건이다 [fact op=count src=E1 value=4]'), 'pass', text);
+    // Contrary to a row that does line up.
+    if (extra[value] === 'pass') judged(store, { [value.replace('96,000', '97,000').replace('96000', '97000')]: 'block' });
+  }
+  // Whether the first line is a heading or a name cannot be told.
+  judged(conversation(read('names.csv', '이름\n김하늘\n박도현\n')), { '- 2명이다 [fact op=count src=E1 value=2]': 'note', '- 3명이다 [fact op=count src=E1 value=3]': 'note' });
+  // A quotation mark that never closes swallows the rest.
+  judged(conversation(read('q.csv', 'id,memo\n1,a\n2,"b\n3,c\n')), { '- 1건이다 [fact op=count src=E1 value=1]': 'note' });
+});
+
+test('sqlite3 -header -csv prints no heading: SELECT * does not lose its first record', () => {
+  const store = conversation(run('sqlite3 -header -csv x.db "SELECT * FROM t"', '1,a,1000\n2,b,2000\n3,c,3000\n'));
+  judged(store, {
+    '- 이체는 3건이다 [fact op=count src=E1 value=3]': 'pass',
+    '- 이체는 2건이다 [fact op=count src=E1 value=2]': 'block',
+    '- 합계는 6,000원이다 [fact op=sum src=E1 field=amount value=6000]': 'note',
+    '- 3번은 3,000원이다 [fact src=E1 key=id:3 field=amount value=3000]': 'note',
+    '- 3번은 3,000원이다 [fact src=E1 row=3 field=c3 value=3000]': 'pass',
+  });
+  // The same options where the heading is there after all, and where nothing tells.
+  judged(conversation(run('sqlite3 -header -csv x.db "SELECT * FROM t"', 'id,amount\n1,1000\n2,2000\n')), { '- 이체는 2건이다 [fact op=count src=E1 value=2]': 'pass', '- 2번은 2,000원이다 [fact src=E1 key=id:2 field=amount value=2000]': 'pass' });
+  judged(conversation(run('sqlite3 -header -csv x.db "SELECT * FROM names"', 'kim,seoul\nlee,busan\n')), { '- 1명이다 [fact op=count src=E1 value=1]': 'note', '- 2명이다 [fact op=count src=E1 value=2]': 'note' });
+});
