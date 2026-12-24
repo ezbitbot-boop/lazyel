@@ -1,7 +1,7 @@
 // Report lines that name a line of a source file are held against that line (lib/evidence/source-lines.mjs),
 // and values a script of the conversation printed are told apart from values nobody saw (judge.mjs).
 import assert from 'node:assert/strict';
-import { mkdirSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { sandbox } from '../fixtures/kit.mjs';
@@ -73,6 +73,124 @@ test('only a plain file of the workspace that was there before is read, and a CS
   assert.equal(row(2, 'A-1', '1,000'), 'source');
   assert.equal(row(1, 'A-1', '1,000'), 'open', 'a record counted without the heading');
   assert.equal(row(5, 'A-3', '9,000'), 'open', 'past a cell of two lines');
+});
+
+test('a line with a name, a word or a denial its source line does not have is left to a person', (t) => {
+  const { judge } = place(t, { 'Pier.txt': `${CHAT}[여울이] [오후 2:00] 최종신고 LK-705 / 신고액 1,200,000원은 확정이 아닙니다.\n`, 'log.jsonl': '{"uid":"HX-1","sender":"여울칸O","message":"회신 CY-108 193만 원"}\n' });
+  for (const line of ['- 유리솔의 `LK-730` 신고액은 3,275,000원이다(Pier.txt:2)', '- 발신자 유리솔, 시각 2032-10-21 00:09, 금액 3,275,000원 (`Pier.txt:2`)', '| 근거 | 내용 |\n|---|---|\n| Pier.txt:2 | 유리솔: LK-730, 신고액 3,275,000원 |', '- `log.jsonl:1` uid HX-1, 여울칸O, 1,930,000원', '- `Pier.txt:4`(`여울이`, `2032-10-21 14:00`)', '| 근거 | 발신자 | 접수 | 금액 |\n|---|---|---|---|\n| Pier.txt:4 | 여울이 | LK-705 | 1,200,000 |']) assert.equal(kind(judge(line)), 'source', line);
+  for (const line of ['- 박하돛의 `LK-730` 신고액은 3,275,000원이다(Pier.txt:2)', '- 유리솔이 박하돛에게 `LK-730` 3,275,000원을 신고했다(Pier.txt:2)', '- 유리솔에게 `LK-730` 신고액 3,275,000원(Pier.txt:2)', '- `LK-730` 신고액 3,275,000원은 거짓이다(Pier.txt:2)',
+    '- `Pier.txt:2`: 유리솔 `LK-730` 3,275,000원 미신고', '- 여울칸0 CY-108 1,930,000원(log.jsonl:1)', '- 여울 LK-705 신고액 1,200,000원은 확정이 아닙니다(Pier.txt:4)', '- 여울이 LK-705 신고액은 1,200,000원이다(Pier.txt:4)',
+    '| 근거 | 발신자 | 접수 | 상태 |\n|---|---|---|---|\n| Pier.txt:4 | 여울이 | LK-705 | 확정 |', '| 근거 | 내용 |\n|---|---|\n| Pier.txt:2 | 박하돛: LK-730, 신고액 3,275,000원 |', '| 근거 | 내용 |\n|---|---|\n| Pier.txt:2 | LK-730 3,275,000원을 신고하지 않음 |', '| 근거 | 발신자 | 접수 |\n|---|---|---|\n| log.jsonl:1 | 여울칸 | CY-108 |']) assert.equal(kind(judge(line)), 'open', line);
+});
+
+test('a file name with spaces is read whole, and never as the file its end names', (t) => {
+  const other = CHAT.replaceAll('3,275,000', '9,999,000');
+  const both = place(t, { '카톡 대화.txt': CHAT, 'z/대화.txt': other, '내 자료/방 (1).txt': CHAT });
+  for (const line of ['| 파일 | 줄 | 접수 | 금액 |\n|---|---|---|---|\n| `카톡 대화.txt` | 2 | LK-730 | 3,275,000 |', '| 파일:줄 | 접수 | 금액 |\n|---|---|---|\n| `카톡 대화.txt:2` | LK-730 | 3,275,000 |', '- `카톡 대화.txt`:2 `LK-730` 신고액 3,275,000원', '- `LK-730` 신고액 3,275,000원(내 자료/방 (1).txt:2)', '- `LK-730` 신고액 3,275,000원(`내 자료\\방 (1).txt:2`)', '- `LK-730` 신고액 3,275,000원 `방 (1).txt:2`']) assert.equal(kind(both.judge(line)), 'source', line);
+  // Without backticks it may be either file.
+  assert.equal(kind(both.judge('- 카톡 대화.txt:2 `LK-730` 신고액 3,275,000원')), 'open');
+  const alone = place(t, { ['카톡 대화.txt'.normalize('NFD')]: CHAT });
+  for (const line of ['- 카톡 대화.txt:2 `LK-730` 신고액 3,275,000원', '| 근거 | 접수 | 금액 |\n|---|---|---|\n| 카톡 대화.txt:2 | LK-730 | 3,275,000 |']) assert.equal(kind(alone.judge(line)), 'source', line);
+  assert.equal(kind(alone.judge('| 근거 | 접수 | 금액 |\n|---|---|---|\n| 카톡 대화.txt:2 | LK-730 | 3,285,000 |')), 'differs');
+  // The file named is not there; the one its end names is another file.
+  const end = place(t, { '대화.txt': other });
+  for (const name of ['카톡 대화.txt', '`카톡 대화.txt`', 'z/대화.txt', 'C:\\z\\대화.txt', '새대화.txt']) for (const row of [`| 근거 | 접수 | 금액 |\n|---|---|---|\n| ${name}:2 | LK-730 | 3,275,000 |`, `| 파일 | 줄 | 접수 | 금액 |\n|---|---|---|---|\n| ${name} | 2 | LK-730 | 9,999,000 |`]) assert.equal(kind(end.judge(row)), 'open', row);
+});
+
+test('of a name that may be another file too, nothing is said: too many entries, a folder that cannot be read, a link', (t) => {
+  const row = '| 근거 | 접수 | 금액 |\n|---|---|---|\n| Pier.txt:2 | LK-730 | 3,275,000 |';
+  const many = place(t, { 'Pier.txt': CHAT, 'a/x.txt': '' });
+  assert.equal(kind(many.judge(row)), 'source');
+  for (let i = 0; i < 4001; i += 1) writeFileSync(join(many.workspace, 'a', `${i}.dat`), '');
+  mkdirSync(join(many.workspace, 'a', 'b'));
+  assert.equal(kind(many.judge(row)), 'open');
+  const linked = place(t, { 'a/Pier.txt': CHAT, 'other.dat': CHAT });
+  symlinkSync(join(linked.workspace, 'other.dat'), join(linked.workspace, 'Pier.txt'));
+  assert.equal(kind(linked.judge(row)), 'open');
+  if (process.platform === 'win32' || process.getuid() === 0) return;
+  const shut = place(t, { 'Pier.txt': CHAT, 'shut/Pier.txt': CHAT });
+  chmodSync(join(shut.workspace, 'shut'), 0);
+  try { assert.equal(kind(shut.judge(row)), 'open'); } finally { chmodSync(join(shut.workspace, 'shut'), 0o700); }
+});
+
+test('UTF-16 is read where the file says so by its mark; an encoding that would be a guess is not', (t) => {
+  const le = Buffer.from(`\uFEFF${CHAT.replaceAll('\n', '\r\n')}`, 'utf16le');
+  const { judge } = place(t, { 'le.txt': le, 'be.txt': Buffer.from(le).swap16(), 'bare.txt': le.subarray(2), 'odd.txt': le.subarray(0, -1),
+    'cp949.txt': Buffer.concat([Buffer.from([0xc0, 0xaf, 0xb8, 0xae]), Buffer.from(' LK-730 3,275,000\n')]), 'mark.jsonl': '\uFEFF{"id":"LK-730","amount":3275000}\n' });
+  const at = (file, n, amount = '3,275,000') => kind(judge(`| 근거 | 접수 | 금액 |\n|---|---|---|\n| ${file}:${n} | LK-730 | ${amount} |`));
+  for (const file of ['le.txt', 'be.txt']) assert.deepEqual([at(file, 2), at(file, 2, '3,285,000')], ['source', 'differs'], file);
+  assert.equal(at('mark.jsonl', 1), 'source');
+  for (const [file, n] of [['bare.txt', 2], ['odd.txt', 2], ['cp949.txt', 1]]) assert.deepEqual([at(file, n), at(file, n, '3,285,000')], ['open', 'open'], file);
+});
+
+test('a denial written without a space is one, and words that only look like it are not', (t) => {
+  const denied = ['입금 안됨', '입금안됨', '입금 안했어요', '입금 안됐어요', '입금 확정 아냐', '입금 아녔음', '입금 불가', '입금 거절', '입금 미확인', '입금 안 됨', '입금 아녜요', '입금 failed'];
+  const plain = ['입금 안내', '입금 안전', '입금 보안 확인', '제안된 입금', '불가피 입금', '입금 미안해요', '[안하늘] 입금'];
+  const { judge } = place(t, { 'P.txt': [...denied, ...plain].map((what) => `LK-705 1,200,000원 ${what}\n`).join('') });
+  for (const [i, what] of [...denied, ...plain].entries()) {
+    const expected = i < denied.length ? 'open' : 'source';
+    assert.equal(kind(judge(`- LK-705 1,200,000원 입금(P.txt:${i + 1})`)), expected, what);
+    assert.equal(kind(judge(`| 근거 | 접수 | 금액 | 상태 |\n|---|---|---|---|\n| P.txt:${i + 1} | LK-705 | 1,200,000 | 입금 |`)), expected, `${what} (cell)`);
+  }
+});
+
+test('the digits of a clock are no day, amount or part of a name, and a zone is held against the clock', (t) => {
+  const { judge } = place(t, { 'P.txt': `${CHAT}[2팀장] [오후 1:12] 최종신고 LK-706 / 신고액 1,500,000원.\n[김서준] [오전 10:12] 최종신고 LK-707 / 신고액 1,600,000원.\n`, 'log.jsonl': '{"sent":"2034-02-20T15:06:00Z","sender":"여울칸0","message":"회신 CY-108 193만 원"}\n' });
+  for (const line of ['- 10월 21일 유리솔 LK-730 신고액 3,275,000원(P.txt:2)', '- 10/21 유리솔 LK-730 신고액 3,275,000원(P.txt:2)', '- 2팀장 LK-706 신고액 1,500,000원(P.txt:4)', '- 10월 21일 오전 10:12 김서준 LK-707 신고액 1,600,000원(P.txt:5)', '- KST 2032-10-21 00:09 유리솔 LK-730(P.txt:2)',
+    '- `log.jsonl:1` UTC 2034-02-20 15:06:00 CY-108', '- `log.jsonl:1` KST 2034-02-21 00:06:00 CY-108', '- `log.jsonl:1` `2034-02-21 00:06:00` (KST) CY-108', '- `log.jsonl:1` 00:06 KST CY-108 1,930,000원', '- `log.jsonl:1` 2월 21일 CY-108 1,930,000원', '- `log.jsonl:1` CY-108 (`여울칸0`, UTC `2034-02-20T15:06:00Z`)', '| 근거 | KST | 원문(생략 없음) |\n|---|---|---|\n| P.txt:2 | 2032-10-21 00:09:00 | "최종신고 LK-730 / 신고액 3,275,000원." |',
+    '| 근거 | 시각(KST) | 접수 |\n|---|---|---|\n| log.jsonl:1 | 2034-02-21 00:06:00 | CY-108 |']) assert.equal(kind(judge(line)), 'source', line);
+  for (const line of ['- 12월 9일 유리솔 LK-730 신고액 3,275,000원(P.txt:2)', '- 12/9 유리솔 LK-730 신고액 3,275,000원(P.txt:2)', '- 유리솔 LK-730 신고액 9원(P.txt:2)', '- 10월 12일 김서준 LK-707 신고액 1,600,000원(P.txt:5)', '- 1팀장 LK-706 신고액 1,500,000원(P.txt:4)',
+    '- `log.jsonl:1` UTC 2034-02-21 00:06:00 CY-108', '- `log.jsonl:1` KST 2034-02-20 15:06:00 CY-108', '- `log.jsonl:1` `2034-02-21 00:06:00` (UTC) CY-108', '- `log.jsonl:1` 15:06 KST CY-108 1,930,000원', '- `log.jsonl:1` CY-108 (KST `2034-02-20T15:06:00Z`)', '- UTC 2032-10-21 00:09 유리솔 LK-730(P.txt:2)',
+    '| 근거 | 시각(UTC) | 접수 |\n|---|---|---|\n| log.jsonl:1 | 2034-02-21 00:06:00 | CY-108 |']) assert.ok(['open', 'times'].includes(kind(judge(line))), line);
+});
+
+test('a name that may be a longer one, or a file the row is only compared with, is not held against', (t) => {
+  const { judge } = place(t, { '대화.txt': CHAT, 'P.txt': CHAT, 'other.txt': CHAT.replaceAll('3,275,000', '9,999,000').replaceAll('LK-730', 'LK-999') });
+  const cell = (name, amount) => kind(judge(`| 근거 | 접수 | 금액 |\n|---|---|---|\n| ${name} | LK-730 | ${amount} |`));
+  for (const name of ['`원본 대화.txt:2`', '`메시지 대화.txt`:2', '메시지 대화.txt:2', '카톡(2) 대화.txt:2', '카톡 - 대화.txt:2', '[백업]P.txt:2', '사본+P.txt:2', '백업·P.txt:2', '백업(P.txt:2', '백업:P.txt:2', 'C:P.txt:2']) for (const amount of ['3,275,000', '9,999,000']) assert.equal(cell(name, amount), 'open', `${name} ${amount}`);
+  for (const name of ['`대화.txt:2`', '원본: 대화.txt:2', '파일:P.txt:2', '근거 P.txt:2', '(P.txt:2)', './P.txt:2']) assert.deepEqual([cell(name, '3,275,000'), cell(name, '9,999,000')], ['source', 'differs'], name);
+  assert.equal(kind(judge('| 파일 | 줄 | 접수 | 금액 | 비교 |\n|---|---|---|---|---|\n| P.txt | 2 | LK-730 | 3,275,000 | other.txt:2 |')), 'open');
+  assert.equal(kind(judge('| 접수 | 금액 | 비교 |\n|---|---|---|\n| LK-730 | 3,275,000 | other.txt:2 |')), 'open');
+});
+
+test('a heading or a sign that makes the figure or the name another one is not passed over', (t) => {
+  const { judge } = place(t, { 'P.txt': `${CHAT}[솔★] [오후 2:00] 최종신고 LK-708 / 신고액 1,700,000원.\n` });
+  const cell = (head) => kind(judge(`| 근거 | 접수 | ${head} |\n|---|---|---|\n| P.txt:2 | LK-730 | 3,275,000 |`));
+  assert.equal(cell('금액(원)'), 'source');
+  for (const head of ['금액(천원)', '금액(USD)', '금액($)', '신고하지 않은 금액']) assert.equal(cell(head), 'open', head);
+  for (const line of ['- LK-730 $3,275,000(P.txt:2)', '- LK-730 ≠ 3,275,000원(P.txt:2)', '- LK-730 3,275,000원 \u274C(P.txt:2)', '- 솔☆ LK-708 신고액 1,700,000원(P.txt:4)', '- 솔 LK-708 신고액 1,700,000원(P.txt:4)']) assert.equal(kind(judge(line)), 'open', line);
+  assert.equal(kind(judge('- 솔★ LK-708 신고액 1,700,000원(P.txt:4)')), 'source');
+});
+
+test('a day and a clock written apart are one moment of the source', (t) => {
+  const { judge } = place(t, { 'P.txt': `${CHAT}[김서준] [오후 2:00] LK-709 1,800,000원 11월 5일까지\n`, 'log.jsonl': '{"sent":"2034-02-20T15:06:00Z","message":"회신 CY-108 193만 원"}\n', 'c.csv': 'day,at,code\n2034-02-20,15:06,CY-108\n' });
+  for (const line of ['- 2월 21일 00:06 CY-108(log.jsonl:1)', '- 2월 20일 15:06 UTC CY-108(log.jsonl:1)', '- 00:06, 2월 21일 CY-108(log.jsonl:1)', '- 10월 21일 오후 2:00 김서준 LK-709 11월 5일까지(P.txt:4)', '- \u2705 김서준 LK-709 1,800,000원(P.txt:4)',
+    '| 근거 | 날짜 | 시각 | 접수 |\n|---|---|---|---|\n| log.jsonl:1 | 2034-02-21 | 00:06 | CY-108 |', '| 근거 | 날짜 | 시각 | 접수 |\n|---|---|---|---|\n| c.csv:2 | 2034-02-20 | 15:06 | CY-108 |']) assert.equal(kind(judge(line)), 'source', line);
+  for (const line of ['- 2월 21일 15:06 CY-108(log.jsonl:1)', '- 2월 21일 15:06 UTC CY-108(log.jsonl:1)', '- 2월 20일 00:06 KST CY-108(log.jsonl:1)', '- 15:06, 2월 21일 CY-108(log.jsonl:1)', '- 11월 5일 오후 2:00 김서준 LK-709(P.txt:4)', '- 10월 21일까지 김서준 LK-709(P.txt:4)', '- \u274c 김서준 LK-709 1,800,000원(P.txt:4)',
+    '| 근거 | 날짜 | 시각 | 접수 |\n|---|---|---|---|\n| log.jsonl:1 | 2034-02-21 | 15:06 | CY-108 |', '| 근거 | 날짜 | 시각(UTC) | 접수 |\n|---|---|---|---|\n| log.jsonl:1 | 2034-02-21 | 15:06 | CY-108 |']) assert.ok(['open', 'times'].includes(kind(judge(line))), line);
+});
+
+test('a source line with one long run of letters, or thousands of names with signs, is held against at once', (t) => {
+  const names = Array.from({ length: 8000 }, (_, i) => `n${i}\u2605`).join(' ');
+  const { judge } = place(t, { 'run.txt': `LK-730 3,275,000원 ${'a1'.repeat(40000)}\n`, 'names.txt': `LK-730 3,275,000원 ${names}\n` });
+  for (const file of ['run.txt', 'names.txt']) {
+    const start = performance.now();
+    assert.equal(kind(judge(`- LK-730 3,275,000원(${file}:1)`)), 'source', file);
+    // It takes some hundredths of a second; the run took two minutes when each letter was a start.
+    assert.ok(performance.now() - start < 2000, file);
+  }
+});
+
+test('the time limit is looked at within a line', (t) => {
+  const { judge } = place(t, { 'P.txt': CHAT });
+  assert.equal(kind(judge('- LK-730 3,275,000원 P.txt:2')), 'source');
+  const now = Date.now;
+  t.after(() => { Date.now = now; });
+  // Past the limit after a hundred looks: a line of thousands of places does not go on to its end.
+  let looks = 0;
+  Date.now = () => (looks += 1);
+  assert.equal(kind(judge(`- LK-730 3,275,000원 ${'P.txt:2 '.repeat(3000)}`, { deadline: 100 })), 'open');
+  assert.ok(looks < 200, String(looks));
 });
 
 test('values one script printed together are counted apart; typed ones, scattered ones and conclusions stay on the list', () => {
