@@ -38,6 +38,7 @@
 ### Added (못 잡던 것)
 
 - `/lz-evidence`로 시작한 일에서, 보고서가 스스로 셈한 합계·차이·개수가 제 항목과 안 맞거나 어느 출력에도 없으면 Stop이 한 번 되묻는다. 항목이 다 있으면 바른 값을 함께 보인다. 두 번째부터는 막지 않고 요약 맨 앞에만 남긴다([docs/evidence-markers.md](docs/evidence-markers.md) 7절).
+- `evidence lines`가 요청 기간을 빠뜨린 SQLite 집계를 알린다: `E48 집계에 요청 기간 밖 기록 4건 포함`. 막지는 않는다(Node 22.13부터).
 
 ### Fixed (Windows 배포 점검)
 
