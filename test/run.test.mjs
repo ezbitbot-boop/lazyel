@@ -1109,6 +1109,8 @@ test('a test command in which no test passed is 판정불가 although it exits 0
     ['swift test', 'Executed 3 tests, with 3 tests skipped and 0 failures (0 unexpected) in 0.1 seconds\n'],
     ['dotnet test --filter X', 'No test matches the given testcase filter `X` in a.dll\n'],
     ['./gradlew test', '> Task :test NO-SOURCE\n\nBUILD SUCCESSFUL in 1s\n'],
+    // Quoted, the `\`-newline stays in the word: one command still, however it is read.
+    ["node --test --test-name-pattern='zzz \\\n' test/", '\u2139 tests 0\n\u2139 pass 0\n\u2139 fail 0\n'],
   ];
   // One package or project without tests beside one that has them, whatever stands before its lines.
   nothing.push(['dotnet test --filter X', '필터와 일치하는 테스트가 없습니다.\n'], ['mvn test', '[INFO] No tests to run.\n']);
