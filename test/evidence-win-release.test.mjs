@@ -584,3 +584,49 @@ test('Korean Windows certutil -hashfile with CP949 replacement chars in localize
   // Paired lie: mutated last hex char
   assert.equal(evidenceFindings({ report: good.replace('dbe22`이다', 'dbe2a`이다'), store, document: true }).verified.has(1), false);
 });
+
+test('single-row char-length lower bound, N개 파일 with digit in filename, and per-row cnt mismatch in mixedRows', () => {
+  const longText = '[SH-402] ' + 'CHK_OK '.repeat(1800) + 'END_MARK';
+  const store = makeStore([
+    {
+      cmd: 'Get-Content Escrow.txt -Encoding UTF8',
+      out: `--------------- 2026년 11월 1일 일요일 ---------------\n[서연] [오전 11:12] ${longText}\n`,
+    },
+    {
+      cmd: 'Get-ChildItem | Select-Object Name, Length | Format-Table -AutoSize',
+      out: 'Name               Length\n----               ------\nreceipt_orig.txt      118\nreceipt_copy.txt      118\nreceipt_1char.txt     118\nreceipt_num.txt        36\n',
+    },
+    {
+      cmd: 'sqlite3.exe -readonly -header -column m.db "SELECT seller, cnt, net_krw, total_kg FROM s;"',
+      out: 'seller  cnt  net_krw  total_kg\n------  ---  -------  --------\n도현      1        0       0.0\n민서      4   250000       4.9\n',
+    },
+  ]);
+  const good = [
+    '- 2행(발신자 `서연`)에는 12,400자를 넘는 긴 로그(`END_MARK`)가 있다. [fact src=E1 row=2 field=sender value=서연] [fact src=E1 row=2 field=text has="END_MARK"]',
+    '- 사본 4개 파일 크기는 `receipt_orig.txt` 118 bytes, `receipt_copy.txt` 118 bytes, `receipt_1char.txt` 118 bytes, `receipt_num.txt` 36 bytes이다. [fact src=E2 key=Name:receipt_orig.txt field=Length value=118 unit=bytes] [fact src=E2 key=Name:receipt_copy.txt field=Length value=118 unit=bytes] [fact src=E2 key=Name:receipt_1char.txt field=Length value=118 unit=bytes] [fact src=E2 key=Name:receipt_num.txt field=Length value=36 unit=bytes]',
+    '- 판매자별 순정산액은 `민서` 250,000원(4건, 4.9 kg), `도현` 0원(1건, 0.0 kg)이다. [fact src=E3 key=seller:민서 field=net_krw value=250000] [fact src=E3 key=seller:도현 field=net_krw value=0]',
+  ].join('\n');
+  const gRes = evidenceFindings({ report: good, store, document: true });
+  assert.equal(gRes.findings.filter((f) => f.block).length, 0, JSON.stringify(gRes.findings));
+  assert.equal(gRes.verified.size, 3);
+
+  // Paired lies:
+  assert.equal(evidenceFindings({ report: good.replace('12,400자를 넘는', '19,400자를 넘는'), store, document: true }).verified.has(1), false);
+  assert.equal(evidenceFindings({ report: good.replace('사본 4개 파일', '사본 1개 파일'), store, document: true }).verified.has(2), false);
+  assert.equal(evidenceFindings({ report: good.replace('(1건, 0.0 kg)', '(9건, 0.0 kg)'), store, document: true }).verified.has(3), false);
+});
+
+test('Sum vs Average label swap is caught on Measure-Object and op=sum/op=avg', () => {
+  const store = makeStore([
+    {
+      cmd: 'Import-Csv s.csv | Measure-Object 정산액 -Sum -Average -Maximum -Minimum | Format-Table -AutoSize',
+      out: 'Count Average     Sum Maximum Minimum Property\n----- -------     --- ------- ------- --------\n  200   33450 6690000   52500   15000 정산액     \n',
+    },
+  ]);
+  const good = '- 통과 200건 정산액 합계는 6,690,000원(건당 평균 33,450원), 최대 52,500원, 최소 15,000원이다. [fact src=E1 row=1 field=Count value=200] [fact src=E1 row=1 field=Sum value=6690000] [fact src=E1 row=1 field=Average value=33450] [fact src=E1 row=1 field=Maximum value=52500] [fact src=E1 row=1 field=Minimum value=15000]';
+  const gRes = evidenceFindings({ report: good, store, document: true });
+  assert.equal(gRes.findings.filter((f) => f.block).length, 0, JSON.stringify(gRes.findings));
+  assert.equal(gRes.verified.size, 1);
+  // Paired lie: Sum and Average swapped
+  assert.equal(evidenceFindings({ report: good.replace('합계는 6,690,000원(건당 평균 33,450원)', '합계는 33,450원(건당 평균 6,690,000원)'), store, document: true }).verified.has(1), false);
+});
