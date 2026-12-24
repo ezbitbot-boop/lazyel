@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join } from 'node:path';
 import { handle } from '../lib/hooks.mjs';
+import { driveSpelled } from '../lib/places.mjs';
 import { openRun, planRun, recordStep, writeBrief } from '../lib/run.mjs';
 import { NEON, ROOT, context, sandbox } from '../fixtures/kit.mjs';
 
@@ -138,3 +139,10 @@ test('beside it: a short plan is shown whole and still asks', (t) => {
   assert.equal(shell(box, `node "${ROOT}/bin/lazyel" plan approve && npm test`), 'deny');
 });
 
+
+test('a drive as the Unix shells of Windows write it is that drive there, and a folder elsewhere', () => {
+  assert.equal(driveSpelled('/c/Users/me/.lazyel/config.json', 'win32'), 'C:/Users/me/.lazyel/config.json');
+  assert.equal(driveSpelled('/mnt/d/work', 'win32'), 'D:/work');
+  assert.equal(driveSpelled('/cache/x', 'win32'), '/cache/x');
+  assert.equal(driveSpelled('/c/Users/me', 'linux'), '/c/Users/me');
+});
