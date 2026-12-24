@@ -18,6 +18,14 @@ node bin/lazyel update --from .
 node ~/.gemini/config/plugins/lazyel/bin/lazyel doctor
 ```
 
+Windows PowerShell(5.1·7 공통):
+
+```powershell
+git clone https://github.com/ezbitbot-boop/lazyel.git; Set-Location lazyel
+node bin/lazyel update --from .
+node "$env:USERPROFILE\.gemini\config\plugins\lazyel\bin\lazyel" doctor
+```
+
 `update --from .`이 `~/.gemini/config/plugins/lazyel`(Windows는 `%USERPROFILE%\.gemini\config\plugins\lazyel`)에 설치한다. doctor의 FAIL이 0이면 Antigravity를 다시 켠다. 처음에는 `hooks.fired`가 WARN이다(훅이 아직 불린 적 없음). 더 자세한 것은 아래 [설치 자세히](#설치-자세히)에 있다.
 
 ## 라젤 없이와 비교
@@ -63,6 +71,8 @@ agy 팁: 작업 중 곁질문은 `/btw <질문>`(본 대화 기록에 안 남음
 상시 문맥은 바이트로 잰다(`lazyel budget`): `rules/`의 모든 파일, 스킬마다 이름과 설명, 세션 블록. 세션 블록이 가장 길 때(표에 없는 모델 이름, 깨진 설정, 열린 실행)의 합계가 2,500 B를 넘으면 doctor의 `budget.always-on`이 FAIL이다. 호스트가 보낸 모델 이름은 60 B에서 자르고 한 줄로 만든다. 훅이 허용된 도구 호출에 글을 붙이거나(20 B 초과) Stop 알림이 300 B를 넘으면 `budget.hooks`가 FAIL이고, 8,000 B를 넘는 스킬 본문은 어느 스킬이든 `skills`가 FAIL이다.
 
 업데이트는 사람이 명령으로 한다: `node bin/lazyel update check`(비교만), `node bin/lazyel update`(최신 안정판 태그를 받아 doctor 확인 뒤 교체, 실패면 자동 되돌림), `node bin/lazyel update rollback`. 첫 설치는 저장소 사본에서 `node bin/lazyel update --from .`이다. 자동 확인·자동 설치는 없다. 자세한 것은 [docs/bench-router.md](docs/bench-router.md).
+
+지우려면 플러그인 폴더(`~/.gemini/config/plugins/lazyel`, Windows는 `%USERPROFILE%\.gemini\config\plugins\lazyel`)를 삭제한다. 이전 판 보관본(`versions/`), 설정, 훅 기록까지 모두 지우려면 `~/.lazyel`(Windows는 `%USERPROFILE%\.lazyel`)과 각 작업 폴더의 `.lazyel`도 함께 삭제한다.
 
 `plugin.json`은 공식 스키마만 쓴다(https://antigravity.google/docs/build-plugins). `agy plugin validate`는 이 저장소에서 돌려 보지 않았다 [미확인].
 
