@@ -366,7 +366,7 @@ test('doctor, stone, pool, addons, budget and scan', async (t) => {
 
   // The document's own words do not make a name exist.
   writeFileSync(join(box.workspace, 'guide.md'), 'Call `multiplyAll()` first.\n');
-  assert.equal(cli(box, ['lint', 'guide.md']).code, 1);
+  assert.equal((await cli(box, ['lint', 'guide.md'])).code, 1);
 
   const lintJson = await cli(box, ['lint', 'missing-lint.md', '--json']);
   assert.equal(lintJson.code, 1);
