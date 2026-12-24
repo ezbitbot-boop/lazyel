@@ -109,6 +109,23 @@
 
 남은 한계: 자료의 일부 행만 보고 `마지막 주문은 Northwind의 310,000원이다`처럼 적은 줄은 표지의 값이 맞으면 `기계 확인`이 된다. `최종 심사는 …`처럼 맞는 줄과 글만으로는 가를 수 없어서다. `가장 큰`·`최고액`은 참고로 내린다.
 
+## 9회차: 새 검토자 둘의 19건 (12-24)
+
+작업 과정을 모르는 검토자 둘이 main(`5158f6ea`)의 코드만 읽고 19건을 적었다. 실행은 이 레인이 했다. 가드 9건과 근거 10건이 모두 재현됐다. 17건을 고쳤고, 가드 두 건(8·9)은 고치지 않았다.
+
+- **통과하던 삭제를 묻거나 거절한다.** 데이터베이스 클라이언트가 부르는 셸(`psql -c '\! …'`, `sqlite3 a.db '.shell …'`, `mysql -e 'system …'`, `COPY … PROGRAM`), 골라내지 않는 `find`(`! -name x -delete`, `-prune -o -type f -delete`, `-delete`가 조건보다 앞), 길을 붙인 이름(`/usr/local/bin/kubectl delete …`), `gcloud storage rm -r`, git이 부르는 명령(`difftool -x`, `--upload-pack`, `diff.external`)과 `clean.requireForce=false`, 담고 지우는 압축(`tar --remove-files`, `zip -m`, `7z -sdel`). 7회차에 남긴 것 가운데 압축 둘이 이것이다.
+- **보호 폴더의 원본 덮어쓰기를 더 본다.** `rsync -a in/ secrets/`, `cp -R in/. secrets/`, `cp in/* secrets/`는 같은 이름의 파일이 있을 때, `git checkout … -- secrets/x`·`git restore`·`unzip -o -d`·`tar x -C`·`sort -o`·`dos2unix`·`patch`는 있는 원본에 쓸 때 묻는다. 모르는 프로그램이 보호 폴더의 길을 받는 것(`python fix.py secrets/x`)까지 묻지는 않는다.
+- **확인하지 않은 것을 `기계 확인`으로 세지 않는다.** 표지가 맡지 않은 표의 열, SQL을 옮긴 구역의 수 없는 줄이나 다른 행의 수를 쓴 줄, 시간이 모자라 둘째로 읽지 못한 줄, 표지 없는 줄이 다른 행 이름에 붙인 수. 먼저 쓰고 마지막에 다시 고친 보고서는 9개가 넘어도 본다.
+- **막히던 참인 줄을 풀었다.** 전체를 센 표지가 함께 있는 `전체 1,000건 중 1위는 …`(참고), 0건인 `grep -c`, 편집 도구로 일부만 고친 파일의 다른 줄(참고), `강남은 서초의 절반인 100건`(참고), 짝이 엇갈려 막히던 표.
+
+실제 보고서 52개에서 참고로 더 내려간 줄은 14개이고, 모두 표지가 맡지 않은 열에 PDF나 사진에서 본 값을 적은 표의 행이다. 이 밖에 SQL 구역의 제목·설명 줄처럼 확인할 것이 없는 줄이 `기계 확인` 수에서 빠졌다. 새로 막힌 줄은 없다.
+
+알려진 불편(고치지 않음): 아래는 해가 없는데도 묻는다. 풀면 `7353e434`에서 묻던 것이 통과로 바뀌므로 그대로 둔다.
+
+- 이미 있는 `*.log`나 `audit*` 파일을 `sort`·`awk`·`sed`·`cut`·`uniq`·`python`으로 읽기, `git add src/audit.ts`, 파일 도구로 `src/audit.ts`나 `audit.md` 고치기.
+- `/lz` 중에 설정 파일을 플래그로 넘기기(`docker build -f Dockerfile .`, `npx jest -c jest.config.js`, `pytest -c pytest.ini`).
+- 삭제가 든 함수를 heredoc으로 스크립트 파일에 쓰기(`cat > clean.sh <<'EOF'`).
+
 ## 결정한 것 (12-24)
 
 남겨 두었던 여덟 가지를 정했다.
