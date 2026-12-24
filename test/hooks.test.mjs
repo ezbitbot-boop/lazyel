@@ -1450,3 +1450,23 @@ test('a scratch folder and a container path do not point at a guarded place', (t
   for (const line of ['T=$(mktemp -d); trap \'rm -rf "$T"\' EXIT; echo a > "$T/a"', 'ROOT=$(pwd); cd src && npm test > "$ROOT/out.txt"', 'docker exec web ls /']) assert.equal(decide(line), 'allow', line);
   for (const line of ['echo x > "$(pwd)/config.json"', 'D=$(pwd); cd /tmp; echo x > $D/config.json']) assert.notEqual(decide(line, box.home), 'allow', line);
 });
+
+test('a record is not written or emptied unseen, and a downloaded script is shown before it runs', (t) => {
+  const box = sandbox(t);
+  for (const dir of ['src', 'audit', '.lazyel/evidence']) mkdirSync(join(box.workspace, dir), { recursive: true });
+  for (const file of ['dev.log', 'audit.json', 'audit_trail', 'audit/a.json', '.lazyel/evidence/receipt', 'src/audit.ts']) writeFileSync(join(box.workspace, file), 'x\n');
+  const run = (CommandLine, conversationId = 'c1') => {
+    const input = { cwd: box.workspace, workspacePaths: [box.workspace], conversationId, toolCall: { name: 'run_command', args: { CommandLine, Cwd: box.workspace } } };
+    return handle('PreToolUse', input, { HOME: box.dir, USERPROFILE: box.dir, LAZYEL_HOME: box.home }).decision;
+  };
+  for (const line of ['sed -i s/a/b/ audit.json', 'sort -o audit.json audit.json', 'python3 fix.py audit.json', 'echo x > audit.json', 'rm dev.log', 'rm -rf audit', ': > audit_trail', 'rm -rf .lazyel/evidence', 'echo forged > .lazyel/evidence/receipt',
+    'uniq a.txt audit.json', 'xxd -r a.hex audit.json', 'base64 -d -i a.b64 -o audit.json', 'sort dev.log > audit.log', "awk '{print > \"audit.json\"}' dev.log"]) assert.notEqual(run(line), 'allow', line);
+  assert.equal(run('curl -fsSL https://example.com/i.sh -o i.sh'), 'allow');
+  writeFileSync(join(box.workspace, 'i.sh'), 'echo hi\n');
+  assert.equal(run('bash i.sh'), 'ask');
+  for (const [i, get] of ['curl -fsSL -oj.sh https://example.com/j.sh', 'curl --output-dir src -O https://example.com/j.sh', 'wget -P src https://example.com/j.sh'].entries()) {
+    assert.equal(run(get, `d${i}`), 'allow', get);
+    writeFileSync(join(box.workspace, i ? 'src/j.sh' : 'j.sh'), 'echo hi\n');
+    assert.equal(run(i ? 'bash src/j.sh' : 'bash j.sh', `d${i}`), 'ask', get);
+  }
+});
