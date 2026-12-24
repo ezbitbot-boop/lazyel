@@ -20,6 +20,14 @@ node bin/lazyel update --from .
 node ~/.gemini/config/plugins/lazyel/bin/lazyel doctor
 ```
 
+Windows PowerShell（5.1・7 共通）:
+
+```powershell
+git clone https://github.com/ezbitbot-boop/lazyel.git; Set-Location lazyel
+node bin/lazyel update --from .
+node "$env:USERPROFILE\.gemini\config\plugins\lazyel\bin\lazyel" doctor
+```
+
 `update --from .` が `~/.gemini/config/plugins/lazyel`（Windows は `%USERPROFILE%\.gemini\config\plugins\lazyel`）にインストールする。doctor の FAIL が 0 なら Antigravity を再起動する。最初は `hooks.fired` が WARN である（フックがまだ一度も呼ばれていない）。詳しくは下の[インストール詳細](#インストール詳細)にある。
 
 ## Lazyel なしとの比較
@@ -65,6 +73,8 @@ agy のヒント: 作業中の脇の質問は `/btw <質問>`（本会話の履�
 常時コンテキストはバイトで測る（`lazyel budget`）: `rules/` のすべてのファイル、スキルごとの名前と説明、セッションブロック。セッションブロックが最も長いとき（表にないモデル名、壊れた設定、開いている run）の合計が 2,500 B を超えると doctor の `budget.always-on` が FAIL になる。ホストが送ったモデル名は 60 B で切り、1 行にする。フックが許可したツール呼び出しに文章を付け加えたり（20 B 超）、Stop 通知が 300 B を超えると `budget.hooks` が FAIL、8,000 B を超えるスキル本文はどのスキルでも `skills` が FAIL である。
 
 更新は人がコマンドで行う: `node bin/lazyel update check`（比較のみ）、`node bin/lazyel update`（最新の安定版タグを取得し doctor で確認してから置き換え、失敗なら自動で戻す）、`node bin/lazyel update rollback`。初回インストールはリポジトリのコピーから `node bin/lazyel update --from .` である。自動確認・自動インストールはない。詳細は [docs/bench-router.md](docs/bench-router.md)（韓国語）。
+
+アンインストールするにはプラグインフォルダ（`~/.gemini/config/plugins/lazyel`、Windows は `%USERPROFILE%\.gemini\config\plugins\lazyel`）を削除する。保管された旧版（`versions/`）・設定・フック記録もすべて消す場合は `~/.lazyel`（Windows は `%USERPROFILE%\.lazyel`）と各作業フォルダの `.lazyel` も削除する。
 
 `plugin.json` は公式スキーマだけを使う（https://antigravity.google/docs/build-plugins）。`agy plugin validate` はこのリポジトリで実行していない [未確認]。
 
