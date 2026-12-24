@@ -30,6 +30,11 @@
   - **의도적으로 읽지 않는 것**: 쓰기 옵션이 붙은 명령(`sort -o`, `uniq in out`), 직접 적은 값, 오류 코드를 덮은 파이프 빈 출력(`grep | cat`), 중복 한글 단위(`1만 2만`), 잘못된 `order=` 값, 중복 속성이 있는 표지. (Windows PowerShell 명령 추가는 1번 창, 무표지 자동 대조 문샷은 2번 창 담당으로 이 가지에 포함하지 않음.)
   - **시험 도구**: `bench/gap-1222/run-replay.mjs`의 Windows 경로 오류(`fileURLToPath`) 수정, `test/evidence-mock-case.test.mjs`(3-8 모의 사건 종단 Stop 검사) 추가.
 
+### Changed (근거 스킬과 요약)
+
+- `/lz-evidence`는 먼저 표지 없이 의뢰의 모든 질문에 답하는 보고서를 쓰고, 그다음에 표지를 단다. 표지 때문에 내용을 빼거나 줄이지 않는다.
+- `evidence lines --summary`와 영수증의 목록은 근거 출력에 없는 합계·차이·비율을 `계산값, 근거에 없음`으로 맨 앞에 보이고, 다른 시간대로 바꿔 적은 시각은 맨 뒤로 보낸다.
+
 ### Fixed (Windows 배포 점검)
 
 - README 4개 언어에 Windows PowerShell 설치 명령과 삭제 방법을 적었다. 사용자 폴더 경로가 길거나 한글이어도 설치 전 확인이 막지 않는다.
