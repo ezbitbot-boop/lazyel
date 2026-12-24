@@ -595,3 +595,26 @@ test('on Windows a line only a POSIX shell can run is read with the names it set
   // PowerShell's own `rm` and Remove-Item run, and `$D` there is what an earlier line left in it.
   for (const line of ['D=dist; rm -r "$D/*"', 'D=dist; Remove-Item -Recurse $D', 'D=dist; rm -rf "$D"; ri $D', 'D=C:\\Users; rm -rf "$D"', 'D=..; rm -rf "$D"', 'rm -rf "$(pwd)"', 'D=1 & echo \'x & rm -rf C:\\Users\'']) assert.notEqual(decide(line), 'allow', line);
 });
+
+test('a path is judged by where its links lead and however its name is spelled', () => {
+  const real = (path) => path.replace(/^\/w\/proj\/data(?=\/|$)/, '/big/data').replace(/^\/link(?=\/|$)/, '/w/proj');
+  const decide = (line, more = {}) => assessCommand(line, { cwd: '/w/proj', workspaces: ['/w/proj'], home: '/Users/r', temp: '/tmp', platform: 'darwin', real, ...more }).decision;
+  for (const line of ['rm -rf data/*', 'rm -rf data/old', 'rm -rf data/', 'cd data && rm -rf *', 'find data/ -type f -delete']) assert.equal(decide(line), 'deny', line);
+  // The link itself goes, not what it leads to; and the workspace may be reached through one.
+  for (const line of ['rm data', 'rm -rf data', 'cd /link && rm -rf dist']) assert.equal(decide(line), 'allow', line);
+  assert.equal(decide('rm -rf /link/.git'), 'ask');
+  const typed = '/Users/r/프로젝트'.normalize('NFC'), stored = typed.normalize('NFD');
+  assert.equal(decide(`cd "${typed}" && rm -rf dist`, { cwd: stored, workspaces: [stored] }), 'allow');
+  assert.equal(decide(`rm -rf "${typed}/.git"`, { cwd: stored, workspaces: [stored] }), 'ask');
+});
+
+test('a `cd` to a folder that is not there leaves the delete after `;` where the line stood', () => {
+  const decide = (line) => assessCommand(line, { cwd: '/w/proj', workspaces: ['/w/proj'], home: '/Users/r', temp: '/tmp', platform: 'darwin', exists: (path) => (['/w/proj', '/w/proj/build'].includes(path) ? 'dir' : null) }).decision;
+  assert.equal(decide('cd biuld; rm -rf *'), 'ask');
+  for (const line of ['cd build; rm -rf *', 'cd biuld && rm -rf *', 'mkdir -p out; cd out; rm -rf *']) assert.equal(decide(line), 'allow', line);
+});
+
+test('data thrown away without a condition is asked about however SQL says it', () => {
+  for (const line of ['psql -c "ALTER TABLE users DROP COLUMN email"', 'psql -c "DROP MATERIALIZED VIEW v"', 'psql -c "DELETE FROM users u"', 'wrangler d1 execute db --command "DROP TABLE users"', "printf '' > ~/notes.txt", 'echo -n > ~/notes.txt']) assert.equal(decide(line), 'ask', line);
+  for (const line of ['psql -c "DELETE FROM users u WHERE u.id = 1"', 'psql -c "SELECT * FROM users"', 'echo note > ~/notes.txt']) assert.equal(decide(line), 'allow', line);
+});
