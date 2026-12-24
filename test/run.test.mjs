@@ -647,6 +647,16 @@ test('a done check may hold code the guard cannot read, but not a delete or a ro
   }
 });
 
+test('a done check is held to the protected folders and the links of the workspace', (t) => {
+  const { ctx } = started(t, { brief: null });
+  mkdirSync(join(ctx.workspace, 'secrets'), { recursive: true });
+  writeFileSync(join(ctx.workspace, 'secrets/a.csv'), 'x\n');
+  // As the machine reads paths: a folder of Windows is no place to the rules of another system.
+  assert.throws(() => screenDoneCommand('rm -rf secrets && node --test', ctx), /보호 폴더의 자료를 지운다/);
+  assert.throws(() => screenDoneCommand('cp new.csv secrets/a.csv && node --test', ctx), /보호 폴더에 이미 있는 원본/);
+  assert.doesNotThrow(() => screenDoneCommand('rm -rf dist && npm run build', ctx));
+});
+
 test('a done check cannot be turned upside down or wrapped so that failing passes', (t) => {
   const { ctx } = started(t, { brief: null });
   // `! cmd` passes when cmd fails, and also when cmd could not run at all. --expect says which code is meant.
@@ -1100,6 +1110,8 @@ test('a test command in which no test passed is 판정불가 although it exits 0
     ['swift test', 'Executed 3 tests, with 3 tests skipped and 0 failures (0 unexpected) in 0.1 seconds\n'],
     ['dotnet test --filter X', 'No test matches the given testcase filter `X` in a.dll\n'],
     ['./gradlew test', '> Task :test NO-SOURCE\n\nBUILD SUCCESSFUL in 1s\n'],
+    // Quoted, the `\`-newline stays in the word: one command still, however it is read.
+    ["node --test --test-name-pattern='zzz \\\n' test/", '\u2139 tests 0\n\u2139 pass 0\n\u2139 fail 0\n'],
   ];
   // One package or project without tests beside one that has them, whatever stands before its lines.
   nothing.push(['dotnet test --filter X', '필터와 일치하는 테스트가 없습니다.\n'], ['mvn test', '[INFO] No tests to run.\n']);

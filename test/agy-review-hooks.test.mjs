@@ -227,6 +227,7 @@ test('a reading loop after ordinary programs is still not a write to the record'
     `cd ${ws} && git show --stat HEAD && echo "=== TEST RUN ===" && (node --test || true) && echo "=== RUNS ===" && ${read}`,
     `cd ${ws} && node --test && ${read}`,
     `cd ${ws} && npm test; ${read}`,
+    `# every report \\\n${read}`,
   ]) assert.equal(shell(box, line).decision, 'allow', line);
   // What could change the meaning of the loop's words, or use its variable afterwards, keeps the refusal.
   for (const line of [
@@ -236,6 +237,7 @@ test('a reading loop after ordinary programs is still not a write to the record'
     `cd ${ws} && source ./env.sh && ${read}`,
     `cd ${ws} && ./prepare && ${read}`,
     `cd ${ws} && node --test && ${read}; rm -rf "$r"`,
+    `# every report \\\n${read}; rm -rf .lazyel`,
     `cd ${ws} && ${read} && node --test`,
     `cd ${ws} && node --test && for r in .lazyel/runs/*; do rm -rf "$r"; done`,
     `cd ${ws} && node fix.js .lazyel/runs && ${read}`,
