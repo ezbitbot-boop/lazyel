@@ -308,4 +308,6 @@ test('same-value multi-row replacement, of= max/min row substitution, time-diff 
   const diffLie = evidenceFindings({ report: good.replace('전체 집계와 일치한다', '전체 집계와 다르다'), store, document: true });
   assert.equal(diffLie.verified.has(6), false, 'unproved inequality claim must not certify');
   assert.equal(diffLie.findings.filter((f) => f.line === 6 && f.block).length, 0, 'unproved inequality stays non-blocking note');
+  // Row line number r.n (row 4) must not justify a currency amount (`4원`) on a 0-amount row
+  assert.equal(evidenceFindings({ report: good.replace('**0원 사례**', '**4원 사례**'), store, document: true }).verified.has(5), false);
 });
