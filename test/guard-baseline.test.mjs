@@ -1,5 +1,5 @@
-// Lines the hook asked about or refused at 7353e43 (bench/guard-baseline/baseline.json) are still asked
-// about or refused. A change that means to let one through takes it out of that file in the same commit.
+// Lines the hook asked about or refused at 7353e43, and those reviewers got past it since
+// (bench/guard-baseline/baseline.json), are still asked about or refused. A change that means to let one through takes it out of that file in the same commit.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';

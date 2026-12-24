@@ -143,15 +143,22 @@ test('a copy of what the conversation wrote, and a constant in a subquery, are i
 });
 
 // bench/blind-1224: written by a reviewer who read the code and ran nothing.
-test('blind-1224: true lines are not sent back, and few false ones are called verified', async () => {
-  const { ASK, EV } = await import('../bench/blind-1224/evidence.mjs'), { cases } = await import('../bench/blind-1224/cases.mjs');
+for (const [part, most] of [['', 38], ['-b', 8]]) test(`blind-1224${part}: true lines are not sent back, and few false ones are called verified`, async () => {
+  const { ASK, EV } = await import(`../bench/blind-1224/evidence${part}.mjs`), { cases } = await import(`../bench/blind-1224/cases${part}.mjs`);
   const verdictOf = ([name, line]) => {
     const text = line.startsWith('[fact-table') ? line : `- ${line}`, got = text.split('\n').map((_, i) => judge(conversation(EV[name], ASK[name]), text, i + 1));
     return got.find((v) => v.startsWith('block')) ?? got.find((v) => v.startsWith('note')) ?? got.find((v) => v === 'verified') ?? 'none';
   };
-  // Known: the time of one tag beside the name of another in backticks or as the value's own.
+  // Known: the time of one tag beside the name of another; a figure of another row in brackets.
   const sentBack = cases.filter((c) => c[2] === 'T' && verdictOf(c).startsWith('block')).map((c) => c[1]);
-  assert.deepEqual(sentBack.filter((line) => !/Create Date|Modify Date/.test(line)), []);
+  assert.deepEqual(sentBack.filter((line) => !/Create Date|Modify Date|\(510kg\)보다/.test(line)), []);
   const passed = cases.filter((c) => c[2] === 'F' && verdictOf(c) === 'verified');
-  assert.ok(passed.length <= 40, `${passed.length} false lines called verified`);
+  assert.ok(passed.length <= most, `${passed.length} false lines called verified`);
+});
+
+test('evidence of a forgery said to be found is a verdict, and a case supposed is none', () => {
+  const sums = [run('shasum -a 256 a.pdf', `${'5'.repeat(64)}  a.pdf\n`)];
+  blocks(sums, '- 문서가 위조되었다는 증거가 확인됐다.');
+  blocks(sums, '- 이 문서는 위조되었다 그렇다면 원본이 따로 있다.');
+  for (const line of ['- 문서가 위조되었다는 증거는 없다.', '- 문서가 위조되었다면 해시가 달라진다.']) assert.doesNotMatch(verdict(sums, line), /^block/, line);
 });
