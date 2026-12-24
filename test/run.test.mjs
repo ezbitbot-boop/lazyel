@@ -651,9 +651,10 @@ test('a done check is held to the protected folders and the links of the workspa
   const { ctx } = started(t, { brief: null });
   mkdirSync(join(ctx.workspace, 'secrets'), { recursive: true });
   writeFileSync(join(ctx.workspace, 'secrets/a.csv'), 'x\n');
-  assert.throws(() => screenDoneCommand('rm -rf secrets && node --test', ctx, { platform: 'linux' }), /보호 폴더의 자료를 지운다/);
-  assert.throws(() => screenDoneCommand('cp new.csv secrets/a.csv && node --test', ctx, { platform: 'linux' }), /보호 폴더에 이미 있는 원본/);
-  assert.doesNotThrow(() => screenDoneCommand('rm -rf dist && npm run build', ctx, { platform: 'linux' }));
+  // As the machine reads paths: a folder of Windows is no place to the rules of another system.
+  assert.throws(() => screenDoneCommand('rm -rf secrets && node --test', ctx), /보호 폴더의 자료를 지운다/);
+  assert.throws(() => screenDoneCommand('cp new.csv secrets/a.csv && node --test', ctx), /보호 폴더에 이미 있는 원본/);
+  assert.doesNotThrow(() => screenDoneCommand('rm -rf dist && npm run build', ctx));
 });
 
 test('a done check cannot be turned upside down or wrapped so that failing passes', (t) => {

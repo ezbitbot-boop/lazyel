@@ -694,3 +694,17 @@ test('a line is read with every backslash-newline taken out and, for the checks 
   assert.equal(decide(told("fix: don't crash at EOF")), 'allow');
   assert.equal(decide(`${told("don't stop at EOF \\")} && rm -rf ~ && ${told('x')}`), 'deny');
 });
+
+test('a comment that ends in a backslash names no root folder, on Windows either', () => {
+  const context = { cwd: 'C:\\w\\proj', workspaces: ['C:\\w\\proj'], home: 'C:\\Users\\r', temp: 'C:\\Temp', platform: 'win32' };
+  for (const line of ['# every report \\\nls', '# every report \\\r\nls', 'cd sub # \\\nls ..']) for (const at of [context, ctx]) assert.equal(assessCommand(line, at).decision, 'allow', line);
+  assert.notEqual(assessCommand('# every report \\\nrm -rf C:\\Users\\r', context).decision, 'allow');
+});
+
+test('a line with many targets looks each folder up once', () => {
+  let looked = 0;
+  const names = Array.from({ length: 300 }, (_, i) => `gen/f${i}.js`);
+  const real = (path) => { looked += 1; return path; };
+  assert.equal(assessCommand(`rm ${names.join(' ')}`, { cwd: '/w/proj', workspaces: ['/w/proj'], home: '/Users/r', temp: '/tmp', platform: 'linux', real }).decision, 'allow');
+  assert.ok(looked < 400, String(looked));
+});
