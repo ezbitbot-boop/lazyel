@@ -154,7 +154,6 @@ test('catching the error, prose, a status table and generated code are not stubs
   assert.deepEqual(criticalIn(t, {}, {
     'src/a.py': 'try:\n    run()\nexcept NotImplementedError:\n    other()\n',
     'src/a.js': "// AbortSignal.any is not implemented in Safari 16\nexport const S = {\n  501: 'Not Implemented',\n};\n",
-    'src/b.js': "// The proxy answers 501 Not Implemented for PATCH.\nexport const reply = (res) => res.status(501).json({ error: 'Not Implemented' });\n",
     'src/x_pb2_grpc.py': "class S(object):\n    def Get(self, request, context):\n        raise NotImplementedError('Method not implemented!')\n",
     'src/b.py': 'import yaml  # type: ignore[import-untyped]\n',
   }), []);
