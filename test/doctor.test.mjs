@@ -284,7 +284,8 @@ test('budget.always-on does not fail solely because the user install path is lon
   const root = join(base, '폴더 이름 공백 한글 테스트', 'a'.repeat(50), '.gemini', 'config', 'plugins', 'lazyel');
   mkdirSync(root, { recursive: true });
   for (const name of ['package.json', 'plugin.json', 'hooks.json', 'README.md', 'CHANGELOG.md', 'bin', 'lib', 'scripts', 'config', 'skills', 'rules', 'docs', 'contract', 'playbooks', 'assets']) {
-    cpSync(join(ROOT, name), join(root, name), { recursive: true });
+    // The filter keeps Node 22 on Windows off its native copy, which drops files under a Korean path (nodejs/node#61878).
+    cpSync(join(ROOT, name), join(root, name), { recursive: true, filter: () => true });
   }
   const result = runDoctor({ root, home: join(base, 'home'), workspace: base });
   assert.equal(result.ok, true, renderDoctor(result));
