@@ -878,3 +878,15 @@ test('a backtick inside a word leaves the line unread, on Windows as well', () =
   for (const line of ['cp x ~/.lazy`el/config.json', 'Get-Content secr`ets/a', 'echo `rm -rf ~', 'git commit -m "x`y"']) for (const at of [win, ctx]) assert.notEqual(assessCommand(line, at).decision, 'allow', line);
   for (const line of ['dotnet publish `\n  -c Release', 'Write-Host "Build done`n"']) assert.equal(assessCommand(line, win).decision, 'allow', line);
 });
+
+test('Windows: a lone `\\(`, `\\)`, `\\!` or `\\;` among the words of find and test is theirs, and the root folder anywhere else', () => {
+  const win = { cwd: 'C:\\ws', workspaces: ['C:\\ws'], home: 'C:\\Users\\me', temp: 'C:\\t', platform: 'win32' };
+  for (const command of ['find . \\( -name a \\) -print', "find . \\( -name '*.a' -o -name '*.b' \\) -type f -delete", 'find . \\( \\( -name a \\) -o \\! -name b \\) -print', "find . -name '*.x' -exec rm {} \\;", 'find . -name a -exec echo {} \\; -exec ls {} \\; | head',
+    'find . -name a -exec echo {} \\;; ls', 'time find.exe . \\! -name a', '[ \\( -f a \\) ] && rm a', 'if test \\( "$a" = b \\) -o -f c; then ls; fi', 'find . -type f -exec grep x {} \\;\nls']) assert.equal(decide(command, win), 'allow', command);
+  // As on a Mac: a line that is not read to its end is shown, not refused for the `\`.
+  assert.equal(decide('find . \\( -name a \\) -exec $TOOL {} \\;', win), decide('find . \\( -name a \\) -exec $TOOL {} \\;'));
+  for (const command of ['rd /s /q \\', 'rm -rf \\', 'rm -rf \\ ', '(rd /s \\)', 'del \\ (x)', 'Remove-Item \\ (x', 'Remove-Item -Recurse \\;', 'find . \\( -name a \\) -delete; rm -rf \\', 'find . -name a & rd /s \\', 'find . \\( -name a \\) | rd /s \\',
+    // PowerShell runs what stands behind the `;` and in the brackets.
+    'find . -name a \\; rd /s /q \\', 'find . -exec rm {} \\; rd /s /q \\', 'find . -exec rm {} \\;\nrd /s /q \\', 'find . \\( rd /s /q \\ \\)', 'find . \\(rd /s /q \\)', 'find . \\( -name a \\; rd /s /q \\ \\)', '(find . -name a \\) ; rd /s /q \\', '[ -f a \\; rd /s /q \\',
+    'rd /s /q \\ & find . \\( -name a \\)', 'echo find \\; & rd /s \\', 'find . -exec rm -rf \\ {} \\;']) assert.equal(decide(command, win), 'deny', command);
+});
