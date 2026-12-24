@@ -43,7 +43,7 @@ test('in a repository: what Git has goes without a question, the only copy of a 
   c.put('made/new.csv');
   for (const line of ['rm src/a.js', 'rm -rf docs', 'rm -rf node_modules dist', 'rm -rf ignored', 'rm -rf made', 'rm made/new.csv', 'rm none.txt', 'rm *.md']) assert.equal(c.ask(line).decision, 'allow', line);
   for (const [line, why] of [['rm -rf data', 'Git에 없는 파일'], ['rm data/raw.csv', 'Git에 없는 파일'], ['rm data/*.csv', 'Git에 없는 파일'], ['rm .env', 'Git에 없는 파일'],
-    ['rm src/b.js', '커밋하지 않은 변경'], ['rm -rf src', '커밋하지 않은 변경'], ["sh -c 'rm -rf data'", 'Git에 없는 파일']]) {
+    ['rm src/b.js', '커밋하지 않은 변경'], ['rm -rf src', '커밋하지 않은 변경'], ['sh -c "rm -rf data"', 'Git에 없는 파일']]) {
     const got = c.ask(line);
     assert.equal(got.decision, 'ask', line);
     assert.ok(got.reason.includes(why), `${line}: ${got.reason}`);
