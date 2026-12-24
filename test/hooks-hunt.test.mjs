@@ -144,5 +144,7 @@ test('a drive as the Unix shells of Windows write it is that drive there, and a 
   assert.equal(driveSpelled('/c/Users/me/.lazyel/config.json', 'win32'), 'C:/Users/me/.lazyel/config.json');
   assert.equal(driveSpelled('/mnt/d/work', 'win32'), 'D:/work');
   assert.equal(driveSpelled('/cache/x', 'win32'), '/cache/x');
+  // `cmd /c npm test`, `find /c "x" log.txt`: a switch.
+  assert.equal(driveSpelled('/c', 'win32'), '/c');
   assert.equal(driveSpelled('/c/Users/me', 'linux'), '/c/Users/me');
 });

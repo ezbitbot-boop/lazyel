@@ -759,6 +759,21 @@ test('Windows: `D:` goes to that drive, `C:` comes back to the folder left there
   });
 });
 
+test('Windows: `/a/b` is a folder of the drive A: and one of this drive, and a drive that is not there moves nothing', () => {
+  const at = (cwd, files = null) => ({ cwd, workspaces: [cwd], home: 'C:\\Users\\me', temp: 'C:\\Temp', protect: ['evidence/'], platform: 'win32', ...(files && { exists: (path) => files[path] ?? null }) });
+  table(at('C:\\a\\b\\proj'), { deny: ['rm -rf /c/', 'rm -rf /c', 'rm -rf /c/*', 'rm -rf /d', 'Remove-Item -Recurse -Force /c/', 'rm -rf /a/b', 'rm -rf /a/b/'] });
+  assert.equal(decide('echo "$(date)" /a/b', { ...at('C:\\work\\app'), home: 'C:\\a\\b\\me' }), 'deny');
+  // The switches of cmd's tools are no drives.
+  table(at('C:\\work\\app'), { allow: ['move /y a.txt b.txt', 'icacls build /grant Users:R /t /c', 'find /c "x" a.txt', 'rd /s /q dist', 'cmd /c dir', 'rm -rf /c/work/app/dist', 'cd /c/work/app && rm -rf dist'] });
+  const files = { 'c:\\': 'dir', 'c:\\work\\app': 'dir', 'c:\\work\\app\\dist': 'dir', 'c:\\w\\proj': 'dir', 'c:\\w\\proj\\dist': 'dir', 'c:\\w\\proj\\evidence': 'dir', 'c:\\w\\proj\\evidence\\a.csv': 'file' };
+  assert.equal(decide('rm -rf /c/work/app/dist', at('C:\\work\\app', files)), 'allow');
+  assert.equal(decide('rm -rf /c/work/app/dist', at('C:\\work\\app', { ...files, 'c:\\c\\work\\app\\dist': 'dir' })), 'deny');
+  table(at('C:\\w\\proj', files), { allow: ['Remove-Item -Recurse /w/proj/dist'], ask: ['echo x > /w/proj/evidence/a.csv', 'cd /w/proj/evidence; echo x > a.csv'] });
+  // Q: may not be there: then the line goes on in the workspace.
+  table(at('C:\\Users\\me\\proj'), { deny: ['Q: & rd /s /q ..\\..\\me', 'Q:; Remove-Item -Recurse -Force ..\\..\\me'] });
+  table(at('C:\\work\\app', { ...files, 'd:\\': 'dir' }), { allow: ['D: & dir & C: & rd /s /q dist'], deny: ['D: & rd /s /q dist'] });
+});
+
 test('PowerShell: a name may hold any number of files, unless the same line says what is in it', () => {
   table(win, {
     ask: ['Remove-Item $files -Force', '$files = Get-ChildItem C:\\data -File; Remove-Item $files -Force', "$p = 'C:\\data\\a.txt'; Remove-Item $p", "$p = 'a.txt'; $p = gci C:\\data; Remove-Item $p", 'Remove-Item $f.FullName', "$d = 'dist'; Remove-Item $d -Recurse"],
