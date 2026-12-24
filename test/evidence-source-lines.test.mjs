@@ -1,9 +1,11 @@
-// Report lines that name a line of a source file are held against that line (lib/evidence/source-lines.mjs).
+// Report lines that name a line of a source file are held against that line (lib/evidence/source-lines.mjs),
+// and values a script of the conversation printed are told apart from values nobody saw (judge.mjs).
 import assert from 'node:assert/strict';
 import { mkdirSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { sandbox } from '../fixtures/kit.mjs';
+import { scriptEntries } from '../lib/evidence/judge.mjs';
 import { sourceEntries } from '../lib/evidence/source-lines.mjs';
 
 const CHAT = ['--------------- 2032년 10월 21일 목요일 ---------------', '[유리솔] [오전 12:09] 최종신고 LK-730 / 신고액 3,275,000원.', '[박하돛] [오후 1:12] 최종신고 LK-703 / 신고액 271만 원.', ''].join('\n');
@@ -59,4 +61,19 @@ test('only a plain file of the workspace that was there before is read, and a CS
   assert.equal(row(2, 'A-1', '1,000'), 'source');
   assert.equal(row(1, 'A-1', '1,000'), 'open', 'a record counted without the heading');
   assert.equal(row(5, 'A-3', '9,000'), 'open', 'past a cell of two lines');
+});
+
+test('values one script printed together are counted apart; typed ones, scattered ones and conclusions stay on the list', () => {
+  const script = (text, made = 'python3 - <<PY\nprint(rows)\nPY') => ({ grade: 'processed', tool: 'command', command: made, made, text, cwd: '/w' });
+  const judge = (line, ...items) => { const entries = [{ line: 1, verdict: 'unmarked', rules: [], reason: '근거 표지 없음', unseen: ['x'], unseenKind: 'computed' }];
+    scriptEntries({ text: line, entries, store: { items, request: '' }, report: 'report.md' }); return entries[0]; };
+  const out = "유리솔 15\n박하돛 22\n('LK-730', 3275000)\n총액 41382000\n";
+  for (const line of ['| `유리솔` | 15 |', '| 박하돛 | 22 |', '- `LK-730` 신고액 3,275,000원', '- 총액: 41,382,000원']) assert.equal(judge(line, script(out)).check, 'script', line);
+  assert.equal(judge('| `유리솔` | 22 |', script(out)).check, undefined, 'the count of another');
+  assert.equal(judge('- `LK-730` 신고액 41,382,000원', script(out)).check, undefined, 'not printed together');
+  assert.equal(judge('- 총액 41,382,000원은 횡령이다', script(out)).check, undefined, 'a conclusion');
+  assert.equal(judge('- 총액: 41,382,000원', script(out, 'python3 -c "print(41382000)"')).check, undefined, 'typed into the script');
+  assert.equal(judge('- 총액: 41,382,000원', script(out, 'python3 -c "print(open(\'report.md\').read())"')).check, undefined, 'the report read back');
+  assert.equal(judge('- 총액: 41,382,000원', script(out, 'node "/x/bin/lazyel" evidence lines')).check, undefined);
+  assert.deepEqual(judge('- 총액 41,382,000원, 차액 77,000원', script(out)).unseen, ['77,000'], 'only what no script printed');
 });
