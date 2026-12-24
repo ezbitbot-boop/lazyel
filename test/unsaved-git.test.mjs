@@ -174,3 +174,52 @@ test('what a repository ignores is asked about when the plain folder above it go
   c.put('ign/one/data/raw.csv');
   assert.deepEqual(c.lost('ign'), { path: join(c.ws, 'ign/one/data/raw.csv'), why: 'Git에 없는 파일' });
 });
+
+test('a stash is on no branch and on no remote', (t) => {
+  const c = place(t);
+  c.repo('up');
+  c.repo('box/one');
+  c.git('box/one', '-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'add', `file://${c.ws.replaceAll('\\', '/')}/up`, 's');
+  c.git('box/one', 'commit', '-qm', 's');
+  sent(c, 'box/one');
+  for (const dir of ['box/one/s', 'box/one']) {
+    c.put(`${dir}/x.js`, 'stashed\n');
+    c.git(dir, 'stash', '-q');
+    for (const path of ['box', 'box/one', 'box/one/.git']) assert.equal(c.lost(path)?.why, '다른 곳에 없는 커밋', `${dir}: ${path}`);
+    c.git(dir, 'stash', 'drop', '-q');
+    for (const path of ['box', 'box/one', 'box/one/.git']) assert.equal(c.lost(path), null, `${dir}: ${path}`);
+  }
+});
+
+test('a commit only a tag holds is asked about when the plain folder above goes', (t) => {
+  const c = place(t);
+  c.repo('box/one');
+  sent(c, 'box/one');
+  c.git('box/one', 'tag', 'sent');
+  assert.equal(c.lost('box'), null, 'the tag is on what the remote has');
+  c.git('box/one', 'checkout', '-q', '--detach');
+  c.git('box/one', 'commit', '-q', '--allow-empty', '-m', 'only');
+  c.git('box/one', 'tag', 'keep');
+  assert.equal(c.lost('box')?.why, '다른 곳에 없는 커밋', 'checked out');
+  c.git('box/one', 'checkout', '-q', 'main');
+  assert.equal(c.lost('box')?.why, '다른 곳에 없는 커밋', 'left behind');
+  // By itself a fetched tag looks the same: not asked about.
+  assert.equal(c.lost('box/one'), null);
+});
+
+test('a submodule taken out of the tree is read without its folder, and a Git that fails is not one that is late', (t) => {
+  const c = place(t);
+  c.repo('up');
+  c.repo('box/one');
+  c.git('box/one', '-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'add', `file://${c.ws.replaceAll('\\', '/')}/up`, 's');
+  c.git('box/one', 'commit', '-qm', 's');
+  c.git('box/one', 'rm', '-qf', 's');
+  c.git('box/one', 'commit', '-qm', 'out');
+  sent(c, 'box/one');
+  for (const path of ['box', 'box/one', 'box/one/.git']) assert.equal(c.lost(path), null, path);
+  const module = 'box/one/.git/modules/s';
+  c.git('.', `--git-dir=${module}`, '--work-tree=.', 'update-ref', '-d', 'refs/remotes/origin/main');
+  assert.equal(c.lost('box/one')?.why, '다른 곳에 없는 커밋');
+  writeFileSync(join(c.ws, 'box/one/.git/index'), 'broken');
+  assert.match(c.lost('box/one').why, /Git이 답하지 않아/);
+});
