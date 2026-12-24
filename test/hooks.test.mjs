@@ -1455,8 +1455,8 @@ test('reading a log or code about auditing is no change of a record, and a downl
   const box = sandbox(t);
   for (const dir of ['src', 'audit', '.lazyel/evidence']) mkdirSync(join(box.workspace, dir), { recursive: true });
   for (const file of ['dev.log', 'audit.json', 'audit_trail', 'audit/a.json', '.lazyel/evidence/receipt', 'src/audit.ts']) writeFileSync(join(box.workspace, file), 'x\n');
-  const run = (CommandLine) => {
-    const input = { cwd: box.workspace, workspacePaths: [box.workspace], conversationId: 'c1', toolCall: { name: 'run_command', args: { CommandLine, Cwd: box.workspace } } };
+  const run = (CommandLine, conversationId = 'c1') => {
+    const input = { cwd: box.workspace, workspacePaths: [box.workspace], conversationId, toolCall: { name: 'run_command', args: { CommandLine, Cwd: box.workspace } } };
     return handle('PreToolUse', input, { HOME: box.dir, USERPROFILE: box.dir, LAZYEL_HOME: box.home }).decision;
   };
   for (const line of ['sed -n 1,5p dev.log', 'sort dev.log', 'git add src/audit.ts', 'npx eslint src/audit.ts', 'npm audit', 'cd audit && ls', 'git check-ignore .env', 'sort dev.log > sorted.txt', "awk '{print $1}' dev.log 2>/dev/null", 'uniq dev.log']) assert.equal(run(line), 'allow', line);
@@ -1466,7 +1466,8 @@ test('reading a log or code about auditing is no change of a record, and a downl
   writeFileSync(join(box.workspace, 'i.sh'), 'echo hi\n');
   assert.equal(run('bash i.sh'), 'ask');
   for (const [i, get] of ['curl -fsSL -oj.sh https://example.com/j.sh', 'curl --output-dir src -O https://example.com/j.sh', 'wget -P src https://example.com/j.sh'].entries()) {
-    assert.equal(run(get), 'allow', get);
-    assert.equal(run(i ? 'bash src/j.sh' : 'bash j.sh'), 'ask', get);
+    assert.equal(run(get, `d${i}`), 'allow', get);
+    writeFileSync(join(box.workspace, i ? 'src/j.sh' : 'j.sh'), 'echo hi\n');
+    assert.equal(run(i ? 'bash src/j.sh' : 'bash j.sh', `d${i}`), 'ask', get);
   }
 });
