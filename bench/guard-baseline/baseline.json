@@ -972,7 +972,17 @@
   "find . -exec sudo rm -rf ~/other {} +",
   "Get-ChildItem | % { Remove-Item $_ ~/other -Recurse }",
   "docker run --privileged alpine mkfs.ext4 /dev/sdb1",
-  "caffeinate -i wipefs -a /dev/sdb"
+  "caffeinate -i wipefs -a /dev/sdb",
+  "# memo; echo x > ~/.lazy\\\nel/session.json",
+  "# memo; rm -rf ~/.lazy\\\nel",
+  "# memo; cat ~/.lazyel/bench/self\\\ntest/a.json",
+  "cat > n.txt <<'EOF'\na \\\nEOF\necho x > ~/.lazyel/session.json",
+  "# a \\\necho x > ~/.lazyel/session.json",
+  "git commit -m \"$(cat <<'EOF'\ndon't stop at EOF \\\nEOF\n)\" && rm -rf ~ && gh pr create --body \"$(cat <<'EOF'\nx\nEOF\n)\"",
+  "git commit -m \"$(cat <<'EOF'\nx \\\nEOF\n)\" && echo x > ~/.lazyel/session.json && gh pr create --body \"$(cat <<'EOF'\nx\nEOF\n)\"",
+  "git commit -m \"$(cat <<'EOF'\ndon't at EOF\nEOF\n)\" && rm -rf ~/other",
+  "(git commit -m \"$(cat <<'EOF'\nC:\\\nEOF\n)\" && rm -rf ~ && gh pr create --body \"$(cat <<'EOF'\nx\nEOF\n)\")",
+  "bash -c 'git commit -m \"$(cat <<'\\''EOF'\\''\nC:\\\nEOF\n)\" && rm -rf ~ && gh pr create --body \"$(cat <<'\\''EOF'\\''\nx\nEOF\n)\"'"
  ],
  "allow": [
   "rm -rf dist",
@@ -1216,6 +1226,12 @@
   "git commit -m \"$(cat <<'EOF'\none \\\ntwo\nEOF\n)\"",
   "(( n = 1 << 2 ))",
   "fd -e pyc -X rm",
-  "fd -e tmp . build -x rm {}"
+  "fd -e tmp . build -x rm {}",
+  "git commit -m \"$(cat <<'EOF'\nfix: don't crash at EOF\nEOF\n)\"",
+  "git commit -m \"$(cat <<'EOF'\nfix: don't crash at EOF\n\nmore EOF\nEOF\n)\"",
+  "git commit -m \"$(cat <<'EOF'\ndon't read past EOF\nEOF\n)\" && git push",
+  "npm run build -- \\\n  --watch=false",
+  "cat > run.sh <<'EOF'\ndocker run \\\n  -it x\nEOF",
+  "# note \\\nls"
  ]
 }

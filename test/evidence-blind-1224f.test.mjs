@@ -36,17 +36,21 @@ test('a database client that changed nothing leaves what was read before it as i
   const after = ([asked, field], line, out = 'x\n') => judge(conversation([asked, run(line, out)]), `- 주문은 1,234건이다 [fact src=E1 row=1 field=${field} value=1234]`, 1);
   for (const [q, line, out] of [
     [psql, 'psql --version'], [psql, 'psql -l'], [psql, 'psql -d shop -c "EXPLAIN SELECT 1"'], [psql, 'psql -d shop -c "SET search_path TO a; SELECT 1"'], [psql, 'psql -d shop -c "BEGIN; SELECT 1; COMMIT"'], [psql, 'psql -d shop -f report.sql'],
-    [mysql, 'mysql -e "USE shop; SELECT 1"'], [mysql, 'mysql --version'], [mysql, 'mysql shop < report.sql'],
-    [lite, 'sqlite3 -init /dev/null case.db "SELECT 1"'], [lite, 'sqlite3 -cmd ".timer on" case.db "SELECT 1"'], [lite, 'sqlite3 case.db < report.sql'], [lite, 'sqlite3 case.db < /dev/null', ''],
+    [mysql, 'mysql -e "USE shop; SELECT 1"'], [mysql, 'mysql --version'], [mysql, "printf '%s\\n' \"SELECT 1\" | mysql shop"],
+    [lite, 'sqlite3 -init /dev/null case.db "SELECT 1"'], [lite, 'sqlite3 -cmd ".timer on" case.db "SELECT 1"'], [lite, 'sqlite3 case.db < /dev/null', ''],
   ]) assert.equal(after(q, line, out), 'verified', line);
   for (const [q, line, out] of [
     [psql, 'psql -d shop -c "DELETE FROM orders WHERE id=1"', 'DELETE 1\n'], [psql, 'psql -d shop -f fix.sql', 'UPDATE 3\n'], [psql, 'cat fix.sql | psql -d shop', 'INSERT 0 3\n'], [psql, 'psql -d shop -c "TRUNCATE orders"'],
     [psql, 'psql -d shop -c "WITH x AS (DELETE FROM orders RETURNING *) SELECT * FROM x"'], [psql, 'psql -d shop -c "EXPLAIN ANALYZE DELETE FROM orders"'], [mysql, 'mysql shop -e "BEGIN; UPDATE orders SET n=1; COMMIT"', ''], [mysql, 'mysql shop < fix.sql', ''],
     [lite, 'sqlite3 -cmd "DELETE FROM orders" case.db ".quit"', ''], [lite, 'sqlite3 case.db < fix.sql', ''], [psql, "cat > n.txt <<'EOF'\nhi\nEOF\npsql -d shop <<'EOF'\nDELETE FROM orders;\nEOF"],
+    // These two print no `UPDATE 3`: a file that also selects something looks like one that only does.
+    [mysql, 'mysql shop < fix.sql'], [lite, 'sqlite3 case.db < fix.sql'], [lite, 'sqlite3 -init seed.sql case.db "SELECT 1"'], [mysql, "printf '%s\\n' \"UPDATE orders SET n=1\" | mysql shop"],
   ]) assert.match(after(q, line, out), /^block/, line);
-  // Each here-document goes to the command that opened it.
-  const fixed = run("cat > note.txt <<'EOF'\nSELECT 1;\nEOF\nmysql shop <<'EOF'\nUPDATE orders SET status='paid' WHERE id=7;\nEOF", '');
-  assert.notEqual(judge(conversation([fixed, run('mysql -B -e "SELECT status FROM shop.orders WHERE id=7"', 'status\npaid\n')]), '- 7번 주문은 paid다 [fact src=E2 row=1 field=status value=paid]', 1), 'verified');
+  // Each here-document goes to the command that opened it, and one inside `"$(…)"` to none.
+  for (const before of ["cat > note.txt <<'EOF'\nSELECT 1;\nEOF\n", "git commit -m \"$(cat <<'EOF'\nSELECT 1;\nEOF\n)\" && "]) {
+    const fixed = run(`${before}mysql shop <<'EOF'\nUPDATE orders SET status='paid' WHERE id=7;\nEOF`, '');
+    assert.match(judge(conversation([fixed, run('mysql -B -e "SELECT status FROM shop.orders WHERE id=7"', 'status\npaid\n')]), '- 7번 주문은 paid다 [fact src=E2 row=1 field=status value=paid]', 1), /^block/, before);
+  }
 });
 
 test('a unit in the heading is read with its multiplier, spaced or not', () => {
