@@ -729,6 +729,23 @@ test('a pattern of slashes names no root, but the expression around it is still 
 const table = (context, lines) => { for (const [want, list] of Object.entries(lines)) for (const line of list) assert.equal(decide(line, context), want, line); };
 const HOME = 'C:\\Users\\홍길동';
 
+test('a switch that only shows counts where it is a switch: not in quotes, in a list, behind `--` or as the value of another', () => {
+  const docs = `${HOME}\\Documents`;
+  table(win, {
+    deny: [
+      `Remove-Item -Recurse -Force ${docs} -Exclude '-WhatIf'`, `Remove-Item -Recurse -Force ${docs} -Exclude "-WhatIf"`, `pwsh -c "Remove-Item -Recurse -Force ${docs} -Exclude '-WhatIf'"`, `powershell -Command "Remove-Item -Recurse -Force ${docs} -Exclude '-WhatIf'"`,
+      "Get-ChildItem ~ | Remove-Item -Recurse -Force -Exclude '-WhatIf'", 'Remove-Item -Recurse -Force ~ "-WhatIf"', 'Remove-Item ~ -Recurse -Exclude a, -WhatIf', 'Remove-Item ~ -Recurse -ErrorAction -WhatIf', 'Remove-Item ~ -Recurse -- -WhatIf',
+      'Remove-Item ~ -Recurse `-WhatIf', 'robocopy src D:\\backup /MIR /XF /L',
+    ],
+    ask: ['Stop-Computer -ComputerName "-WhatIf"', 'Clear-RecycleBin -DriveLetter "-WhatIf"', 'Remove-Item * -Recurse -Exclude "-Include" *.tmp', 'Publish-Module -Path .\\M -Repository "-WhatIf"'],
+    allow: [`Remove-Item -Recurse -Force ${docs} -WhatIf`, `Remove-Item -WhatIf ${docs} -Recurse`, `Remove-Item ${docs} -Recurse -Exclude *.md -WhatIf`, `pwsh -c "Remove-Item -Recurse -Force ${docs} -WhatIf"`, 'Stop-Computer -Force -WhatIf', 'robocopy src D:\\backup /MIR /L'],
+  });
+  table(ctx, {
+    ask: ["kubectl delete ns prod -l '--dry-run=client'", 'kubectl delete ns prod -- --dry-run=client', 'kubectl -n auth -l can-i delete ns prod', 'rclone sync data remote:backup --exclude --dry-run', 'fly apps destroy web -- --help', 'npm publish -WhatIf'],
+    allow: ['kubectl delete ns prod --dry-run=client', 'kubectl delete ns prod --wait --dry-run=server', 'kubectl -n prod auth can-i delete pods', 'rclone sync data remote:backup --exclude x --dry-run'],
+  });
+});
+
 test('Windows: the value of a parameter is no target, so a delete fed by a pipe is still one', () => {
   table(win, {
     deny: ['Get-ChildItem ~ -Recurse | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue', 'gci ~ | ri -r -fo -ea 0'],
