@@ -18,6 +18,7 @@
 ### Fixed
 
 - 삭제 방지와 훅이 정직한 일을 묻거나 거절하던 것을 푼다: PowerShell 줄 잇기·here-string·`foreach`·`-WhatIf`, `zip -r "Report (final).zip"`, `php -l`, `rm -f .git/index.lock`, `fd … ~`, `kubectl … --dry-run`, `/lz` 중의 `.env.example`·`ls .env`, `src/audit.ts` 고치기, 긴 글 덜어 내기, 다른 프로젝트의 대화 등. 푸는 줄과 아직 막히는 이웃의 목록은 `docs/REVIEW-1222.md` 12회차에 있다.
+- 로그나 감사 기록을 읽기만 하는 `sort`·`awk`·`sed`·`cut`·`uniq`·`jq`, `audit` 폴더가 있을 때의 `npm audit`, `expr 10 / 2`, 셸 배열, `[[ … =~ … ]]`, `kubectl logs delete-…`, `make -C "$PWD/web"`를 묻지 않는다. 쓰거나 지우는 꼴은 전처럼 묻는다.
 - 삭제 방지가 윈도우 셸과 새 도구의 삭제·덮어쓰기·게시를 묻거나 거절한다: 파이프로 받는 `Remove-Item … -ErrorAction …`, `cmd //c "rd /s /q …"`, `D: && rd …`, `/c/…` 경로, `Out-File -Encoding utf8 <원본>`, `Rename-Item .git …`, `vssadmin delete shadows`, `docker push`·`twine`·`nuget push`·`gradlew publish`, `rclone sync`, `cdk destroy`·`heroku pg:reset`·`rails db:drop`·`borg delete` 등. `output`·`out` 폴더에 처음부터 있던 파일을 지울 때도 묻는다.
 - `/lz` 실행의 보류·계획 승인·관문 파일 잠금이 상위 폴더나 다른 작업 폴더에서 연 대화에도 걸린다. `Cwd`를 `.lazyel` 안에 두고 기록을 고치는 것, `secrets`·변수에 담은 이름·`grep_search`로 보호 자료를 읽는 것을 막는다. 긴 계획도 승인 창에 모든 단계가 보인다.
 - 실행 전에 커밋하지 않은 시험을 고치거나 지운 것, 느슨해진 경계값, Go 시험의 기대값, RSpec·xUnit·NUnit·PHPUnit·GoogleTest의 건너뛰기를 시험 약화로 본다. 모두 건너뛴 시험은 통과로 치지 않는다. 지운 파일을 커밋해도 영수증이 살아 있고, 이름만 바꾼 함수나 새 스냅숏을 약화라고 하지 않는다.

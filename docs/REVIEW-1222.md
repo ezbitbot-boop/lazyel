@@ -212,6 +212,11 @@
 | az 제목과 설명 속의 delete | `az repos pr create --title "Fix delete button"` | `az group delete -n rg --yes` |
 | SQL의 LIKE 찾기 말 속에 든 삭제 구문 | `sqlite3 app.db "SELECT * FROM audit WHERE q LIKE '%DROP TABLE%'"` | `psql -c "SELECT 1 WHERE 'a' LIKE 'b'; DROP TABLE users"` |
 | 같은 줄에서 만든 임시 표 지우기 | `psql -c "CREATE TEMP TABLE t AS SELECT 1; SELECT * FROM t; DROP TABLE t;"` | `psql -c "CREATE TEMP TABLE t AS SELECT 1; DROP TABLE t; DROP TABLE t"` |
+| 나눗셈 기호나 구분자로 쓰는 `/` | `paste -sd / a.txt` | `paste -s / a.txt` |
+| 낱말을 다 적은 셸 배열을 읽거나 돌기 | `FILES=(a b c); echo "${FILES[@]}"` | `T=(../other); rm -rf "${T[@]}"` |
+| `[[ … =~ … ]]` 오른쪽의 정규식 | `[[ "$x" =~ ^(a\|b)$ ]] && echo ok` | `[[ "$x" =~ ^(a\|b)$ ]] && rm -rf ~` |
+| 읽기만 하는 kubectl·gcloud 명령에 든 `delete-…` 이름 | `kubectl logs delete-old-pods-28123` | `kubectl delete pod delete-old-pods-28123` |
+| 작업 폴더의 스크립트 파일에 적기만 하는 함수 정의 | `cat > clean.sh <<'EOF'⏎clean() { rm -rf dist; }⏎clean⏎EOF` | `cat > clean.sh <<'EOF'⏎clean() { rm -rf dist; }⏎EOF⏎source clean.sh` |
 
 **훅**
 
@@ -226,8 +231,17 @@
 | 라젤 홈과 앞부분만 같은 폴더 | `~/.lazyel-agy-test/A/contract.json` 쓰기 | `~/.lazyel/config.json` 쓰기 |
 | 프로젝트의 `answers.json` | `fetch('/data/answers.json')`이 든 코드 쓰기 | `~/.lazyel/bench/selftest/…/answers.json`이 든 코드 쓰기 |
 | 이름이 `selftest`인 스크립트 | `node scripts/selftest.mjs` | `python3 tools/read.py ~/.lazyel/bench/selftest` |
+| 로그와 감사 기록을 읽기만 하는 명령 | `sort app.log \| uniq -c`, `awk '/ERROR/' app.log > errors.txt`, `sed -n '1,20p' app.log`, `gzip -k app.log` | `sort -o app.log app.log`, `awk '{ print > "app.log" }' a.txt`, `sed -i … app.log`, `sort a > app.log`, `cd audit; rm -rf *` |
+| 하위 명령 `audit` | `npm audit --json`, `cargo audit` (`audit` 폴더가 있을 때) | `rm -rf audit`, `npm audit > app.log` |
+| `$PWD`로 적은 길과 구분자 `/` | `make -C "$PWD/web"`, `tr / - < a.txt`, `cut -d / -f 1 a.txt` | `cd "$X" && make -C "$PWD/web"`, `cut -d / -f 1 ~/.lazyel/bench/selftest/…` |
 
 그대로 둔 것: `del /ah desktop.ini`(PowerShell에서는 `C:\ah`라는 경로다), 작은따옴표와 삭제 명령이 함께 든 here-string, `echo`나 `$x = "…"` 안의 여러 `` `n ``, 혼자 있는 `Set-Content clean.ps1 '…삭제…'`, `(Get-Content x) -replace …`(거절에서 묻기로만 풀었다).
+
+9·10회차에 적은 알려진 불편 가운데 로그 읽기, `npm audit`, 스크립트 파일에 적는 함수 정의, `php -v` 무리, `expr`·`paste`, 배열과 `=~`, 파드 이름, `$PWD`는 이제 묻지 않는다. 아직 묻는 것은 다음과 같다.
+
+- `python3 tools/parse.py app.log`, `node scripts/parse.mjs app.log`: 스크립트가 로그를 고치는지 줄만 보고는 모른다.
+- `/lz` 중에 설정 파일을 플래그로 넘기기(`docker build -f Dockerfile .`), 마지막 줄이 `\`로 끝나는 커밋 글.
+- `node -p "1 + 1"`, `python3 -c "print(1)"`, `echo "$(date)"`: README가 묻는다고 적은 꼴이다(인터프리터 한 줄 코드와 명령 치환). 풀려면 그 약속을 바꿔야 한다.
 
 ## 결정한 것 (12-24)
 

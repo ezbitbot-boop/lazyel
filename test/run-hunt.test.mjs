@@ -246,7 +246,7 @@ test('the first test script of a package is no weakening; one that runs nothing,
       assert.deepEqual(auditOf(t, { 'package.json': pkg(before) }, { 'package.json': pkg({ test }) }), [], `${JSON.stringify(before)} -> ${test}`);
     }
   }
-  for (const test of ['node -e 0', 'node build.js', 'jest --passWithNoTests', 'jest --showConfig', 'jest --clearCache', 'vitest list', 'jest || true', 'jest; exit 0', 'jest & exit 0', 'exit 0 && jest', 'jest --version', 'echo jest', 'echo ok # && jest']) {
+  for (const test of ['node -e 0', 'node build.js', 'jest --passWithNoTests', 'jest --showConfig', 'jest --clearCache', 'vitest list', 'pytest --fixtures-per-test', 'jest || true', 'jest; exit 0', 'jest & exit 0', 'exit 0 && jest', 'jest --version', 'echo jest', 'echo ok # && jest']) {
     assert.deepEqual(auditOf(t, { 'package.json': pkg(placeholder) }, { 'package.json': pkg({ test }) }), [['package.json', 'test-config-changed']], test);
   }
   for (const [before, after] of [[{ test: 'node --test' }, { test: 'echo ok' }], [{ test: 'node --test' }, {}], [placeholder, { test: 'echo ok' }]]) {
