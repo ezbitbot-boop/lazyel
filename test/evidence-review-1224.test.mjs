@@ -31,6 +31,15 @@ test('the header line of SELECT * is not a row', () => {
   blocks(rows, '- 로그인 기록은 총 4건이다. [fact op=count src=E1 value=4]');
 });
 
+test('a value the line does not write, or a currency nothing shows, is not verified', () => {
+  const orders = [read('orders.csv', 'id,status,amount\n1003,refunded,48000\n1004,paid,9900\n')];
+  const status = '[fact src=E1 key=id:1003 field=status value=refunded]', amount = '[fact src=E1 key=id:1003 field=amount value=48000]';
+  passes(orders, `- 1003번 주문의 상태는 refunded이다. ${status}`);
+  notVerified(orders, `- 1003번 주문의 상태는 결제 완료다. ${status}`);
+  passes(orders, `- 1003번 주문의 금액은 48,000원이다. ${amount}`);
+  notVerified(orders, `- 1003번 주문의 금액은 48,000달러이다. ${amount}`);
+});
+
 test('the half of the day and the zone a line names are checked', () => {
   const chat = [read('chat.txt', '--------------- 2026년 11월 3일 화요일 ---------------\n[오태민] [오전 9:03] 네 11시에 도착합니다\n[박도현] [오전 10:00] 확인했습니다\n')];
   passes(chat, '- 오태민은 오전 9:03에 답했다. [fact src=E1 row=2 field=time value="오전 9:03"]');
