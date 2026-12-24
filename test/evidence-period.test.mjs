@@ -14,6 +14,9 @@ const iso = (p) => p && [p.from, p.to].map((list) => new Date(list[0]).toISOStri
 test('the period of a request: its clock, whole days and minutes, one of them only', () => {
   assert.deepEqual(iso(requestPeriod('한국 시각 2034-02-20 00:00:00 이상, 2034-03-08 00:00:00 미만')), ['2034-02-19T15:00', '2034-03-07T15:00']);
   assert.deepEqual(iso(requestPeriod('UTC 2034-02-20부터 2034-03-07까지')), ['2034-02-20T00:00', '2034-03-08T00:00']);
+  assert.deepEqual(iso(requestPeriod('UTC 2034년 2월 20일부터 3월 7일까지')), ['2034-02-20T00:00', '2034-03-08T00:00']);
+  assert.deepEqual(iso(requestPeriod('UTC 2034년 12월 20일부터 1월 7일까지')), ['2034-12-20T00:00', '2035-01-08T00:00']);
+  assert.deepEqual(iso(requestPeriod('UTC 2034-02-20부터 2034-03-07 전까지')), ['2034-02-20T00:00', '2034-03-07T00:00']);
   // No clock named: both are kept, and only a row outside on either is outside.
   assert.equal(requestPeriod('2034년 2월 20일부터 2034년 3월 7일까지').from.length, 2);
   for (const text of ['2034-02-20 회의록을 정리해 줘', '2034-02-20부터 2034-03-07까지와 2035-01-01부터 2035-02-01까지', '기간은 지난달이다']) assert.equal(requestPeriod(text), null, text);
