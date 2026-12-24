@@ -461,6 +461,15 @@ test('quality report: several sources, line numbers out, exit 1 on a claim, 4 on
     const code = await main(['quality', 'report', '--artifact', 'report.md', ...sources.flatMap((s) => ['--source', s])], { cwd: box.workspace, env: { LAZYEL_HOME: box.home }, stdout: { write(s) { text += s; } } });
     return { code, out: JSON.parse(text) };
   };
+  // A ratio or a difference of the source's figures is one of them; a figure in backticks, or one past
+  // what the claim check reads, is still compared.
+  file('facts.md', '- 고객 문의 1,845건 중 1,790건 해결\n- 응답 120ms\n');
+  file('report.md', '- 고객 문의 1,845건 중 1,790건 해결\n- 응답 120ms\n\n1,845건 가운데 1,790건을 해결했고 55건이 남았다.\n');
+  assert.equal((await quality('facts.md')).code, 0);
+  file('report.md', '- 고객 문의 1,845건 중 1,790건 해결\n- 응답 120ms\n\n응답 시간은 `250ms`다.\n');
+  assert.equal((await quality('facts.md')).code, 1);
+  file('report.md', `- 고객 문의 1,845건 중 1,790건 해결\n- 응답 120ms\n\n${'응답 120ms\n'.repeat(420)}\n응답은 99ms다.\n`);
+  assert.equal((await quality('facts.md')).code, 1);
   file('facts.md', '- 경고 8건\n- 실패 다수 발생\n');
   for (const n of [1, 2]) file(`D${n}.md`, `# D${n}\n- 감사 범위는 본사 서버다\n`);
   file('report.md', '- 경고 8건\n- 실패 다수 발생\n\n실패 8건 [D7].\n');
