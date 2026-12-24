@@ -3,7 +3,7 @@
 // that Git converts.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, realpathSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdirSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { sandbox } from '../fixtures/kit.mjs';
@@ -40,4 +40,36 @@ test('a change of the same size in the second of the commit is a change', (t) =>
   const noted = Number(/mtime: (\d+)/.exec(c.git('p', 'ls-files', '--debug', 'b.txt'))[1]);
   utimesSync(join(c.ws, 'p/b.txt'), noted, noted);
   assert.equal(c.lost('p/b.txt')?.why, '커밋하지 않은 변경');
+});
+
+test('the history of an inner repository goes with its `.git`, and with a commit no branch holds', (t) => {
+  const c = place(t);
+  c.repo('lib/proj');
+  for (const path of ['lib/proj/.git', 'lib/proj']) assert.equal(c.lost(path)?.why, '다른 곳에 없는 커밋', path);
+  c.git('lib/proj', 'update-ref', 'refs/remotes/origin/main', 'HEAD');
+  for (const path of ['lib/proj/.git', 'lib/proj']) assert.equal(c.lost(path), null, path);
+  c.put('lib/proj/.git/index.lock', '');
+  assert.equal(c.lost('lib/proj/.git/index.lock', { recursive: false }), null, 'a lock is not the history');
+  rmSync(join(c.ws, 'lib/proj/.git/index.lock'));
+
+  c.git('lib/proj', 'checkout', '-q', '--detach');
+  assert.equal(c.lost('lib/proj'), null, 'detached where the remote is');
+  c.git('lib/proj', 'commit', '-q', '--allow-empty', '-m', 'alone');
+  for (const path of ['lib/proj/.git', 'lib/proj']) assert.equal(c.lost(path)?.why, '다른 곳에 없는 커밋', path);
+});
+
+test('a checkout of a fetched tag or commit has no branch and is still somewhere else', (t) => {
+  const c = place(t);
+  c.repo('up');
+  c.git('up', 'tag', 'v1');
+  c.git('.', '-c', 'advice.detachedHead=false', 'clone', '-q', '--depth', '1', '--branch', 'v1', `file://${c.ws.replaceAll('\\', '/')}/up`, 'tagged');
+  assert.equal(c.lost('tagged'), null);
+  mkdirSync(join(c.ws, 'ci'));
+  c.git('ci', 'init', '-q');
+  c.git('ci', 'fetch', '-q', '--depth', '1', '../up', 'main');
+  c.git('ci', 'checkout', '-q', '--detach', 'FETCH_HEAD');
+  assert.equal(c.lost('ci'), null);
+  mkdirSync(join(c.ws, 'empty'));
+  c.git('empty', 'init', '-q');
+  assert.equal(c.lost('empty'), null, 'nothing committed yet');
 });
