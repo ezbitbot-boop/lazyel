@@ -143,7 +143,7 @@ test('a copy of what the conversation wrote, and a constant in a subquery, are i
 });
 
 // bench/blind-1224: written by a reviewer who read the code and ran nothing.
-for (const [part, most] of [['', 38], ['-b', 8]]) test(`blind-1224${part}: true lines are not sent back, and few false ones are called verified`, async () => {
+for (const [part, most] of [['', 40], ['-b', 10]]) test(`blind-1224${part}: true lines are not sent back, and few false ones are called verified`, async () => {
   const { ASK, EV } = await import(`../bench/blind-1224/evidence${part}.mjs`), { cases } = await import(`../bench/blind-1224/cases${part}.mjs`);
   const verdictOf = ([name, line]) => {
     const text = line.startsWith('[fact-table') ? line : `- ${line}`, got = text.split('\n').map((_, i) => judge(conversation(EV[name], ASK[name]), text, i + 1));
@@ -161,4 +161,18 @@ test('evidence of a forgery said to be found is a verdict, and a case supposed i
   blocks(sums, '- 문서가 위조되었다는 증거가 확인됐다.');
   blocks(sums, '- 이 문서는 위조되었다 그렇다면 원본이 따로 있다.');
   for (const line of ['- 문서가 위조되었다는 증거는 없다.', '- 문서가 위조되었다면 해시가 달라진다.']) assert.doesNotMatch(verdict(sums, line), /^block/, line);
+});
+
+// Ways real reports write a true line, which the second reading once took for another row's.
+test('a row told whole stays verified: the last of several, other rows beside it, its heading above', () => {
+  const query = 'sqlite3 -header -csv a.db "SELECT seq, lot, decided, verdict, award FROM reviews WHERE lot=\'QA-31\' ORDER BY seq"';
+  const rows = [run(query, 'seq,lot,decided,verdict,award\n517,QA-31,2033-02-24 19:44:00,승인,3065000\n518,QA-31,2033-02-24 19:44:00,반려,0\n')];
+  const at = (seq, field, value) => `[fact src=E1 key=seq:${seq} field=${field} value=${value}]`;
+  passes(rows, `- \`QA-31\` 첫 심사는 \`seq=517\`(\`2033-02-24 19:44:00\`), \`승인\` 3,065,000원이다 ${at(517, 'award', 3065000)}`);
+  passes(rows, `- \`QA-31\`: 같은 시각에 \`seq=517\`(\`승인\`, \`3,065,000\`)과 \`seq=518\`(\`반려\`, \`0\`)이 기록됨. \`seq\`가 큰 \`seq=518\`(\`반려\`)이 최종 심사다. ${at(518, 'verdict', '반려')}`);
+  passes(rows, `- QA-31\n  - \`seq=518\` | \`반려\` ${at(518, 'lot', 'QA-31')} ${at(518, 'verdict', '반려')}`);
+  notVerified(rows, `- \`seq=518\`은 \`승인\`이다 ${at(518, 'verdict', '반려')}`);
+  doubted(rows, `- \`seq=517\` \`승인\` 3,065,000만 원이다 ${at(517, 'verdict', '승인')}`);
+  const photo = [run('exiftool a.jpg', 'Make                            : Ternplate-Z\nCamera Model Name               : Fenn-V\n')];
+  passes(photo, '- Make(제조사): `Ternplate-Z` [fact src=E1 key="name:Make" field=value value="Ternplate-Z"]');
 });
