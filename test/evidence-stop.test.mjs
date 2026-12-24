@@ -368,6 +368,14 @@ test('the judge list takes off a line whose values stand in one output row, and 
     '(사람이 판단할 목록이다. 보고서는 고치지 않는다. 전체: lazyel evidence lines)', ''].join('\n'));
 });
 
+test('a line that gives one row’s figure to the name of another stays with a person', async (t) => {
+  const c = session(t, [{ read: 's.csv', out: 'branch,amount\n강남,100\n서초,250\n' }, { write: 'report.md', content: '- 강남 매출은 100원\n- 서초 매출은 100원\n' }], { ask: 's.csv를 정리해 줘' });
+  let out = '';
+  await main(['evidence', 'lines', '--summary'], { cwd: c.box.workspace, env: c.env, stdout: { write: (s) => { out += s; } } });
+  assert.match(out, /기계 확인 1줄 · 판단 필요 1줄/);
+  assert.match(out, /L2 /);
+});
+
 test('lazyel evidence lines --summary, without --conversation, gives the conversation running it a list to paste', async (t) => {
   const box = sandbox(t);
   // The Antigravity App keeps its transcripts in ~/.gemini/antigravity; another conversation in the

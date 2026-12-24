@@ -390,17 +390,18 @@ test('a competing Stop between correction and run nudge cannot split the only an
   assert.equal(kept().correctionUsed, true);
 });
 
-test('after a run nudge, later mismatches are measured but no unsent correction or nudge is counted', (t) => {
+test('a run nudge does not use up the correction of a value found wrong later', (t) => {
   const { f, ctx, start, stop, wrong, receipts, kept } = paidRun(t);
   const finish = () => handle('Stop', stop, f.baseEnv);
   assert.match(finish().reason, /lazyel finish/);
-  wrong();
   assert.deepEqual(finish(), {});
-  assert.deepEqual(kept().receipt.mismatches.map(m => m.pointer), ['/paid_amount']);
-  assert.equal(kept().correctionUsed, false);
-  assert.equal(readdirSync(receipts).some(name => name.endsWith('.corrected')), false);
-  assert.equal(JSON.parse(f.cli('status', '--json').out).sealed[0].correctionUsed, false);
-  assert.doesNotMatch(f.cli('status').out, /교정 씀/);
+  wrong();
+  const corrected = finish();
+  assert.match(corrected.reason, /결과 값 불일치: .*\/paid_amount/);
+  assert.doesNotMatch(corrected.reason, /lazyel finish/);
+  assert.equal(kept().correctionUsed, true);
+  assert.equal(readdirSync(receipts).some(name => name.endsWith('.corrected')), true);
+  assert.deepEqual(finish(), {}, 'each notice once');
   checkRun(ctx);
   reportRun(ctx);
   start();
