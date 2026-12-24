@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { handle } from '../lib/hooks.mjs';
 import { cancelRun, checkKey, checkRun, findOpen, openRun, readMarker, writeBrief } from '../lib/run.mjs';
 import { NEON, ROOT, context, fakeExec, sandbox } from '../fixtures/kit.mjs';
@@ -246,4 +246,19 @@ test('a reading loop after ordinary programs is still not a write to the record'
     assert.equal(result.decision, 'deny', line);
     assert.match(result.reason, /실행 기록/, line);
   }
+});
+
+test('a line that reads two ways starts in its own folder each time', (t) => {
+  const { box } = running(t);
+  mkdirSync(join(box.workspace, 'sub'), { recursive: true });
+  // Said by the check of the record, not by the delete guard.
+  for (const line of ['cd sub && find .. -name run.json -delete', 'cd sub # \\\nfind .. -name run.json -delete']) {
+    const got = shell(box, line);
+    assert.equal(got.decision, 'deny', line);
+    assert.match(got.reason, /실행 기록/, line);
+  }
+  assert.equal(shell(box, 'cd sub # \\\nls ..').decision, 'allow');
+  // What only the second reading shows stands before a `cd` that both show.
+  const slashed = (path) => path.replaceAll('\\', '/');
+  assert.equal(shell(box, `cd "${slashed(dirname(box.home))}" # \\\necho x > ${basename(box.home)}/session.json\ncd "${slashed(box.workspace)}"`).decision, 'deny');
 });
