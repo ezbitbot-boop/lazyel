@@ -465,3 +465,107 @@ test('PowerShell Measure-Object with right-aligned Count and overflowing Average
   // Paired lie: wrong Count
   assert.equal(evidenceFindings({ report: good.replace('승인 191건', '승인 192건'), store, document: true }).verified.has(1), false);
 });
+
+test('Korean composed has="23만 5천원", _hrs dual-unit, ungrouped total swap, col=val all keys, 0개/N개 파일, and of= missing count', () => {
+  const store = makeStore([
+    {
+      cmd: 'Get-Content chat.txt -Encoding UTF8',
+      out: '--------------- 2026년 9월 4일 금요일 ---------------\n[현우] [오전 10:35] [PR-305] 특별 수당 23만 5천원 영수 확인.\n',
+    },
+    {
+      cmd: 'sqlite3.exe -readonly -header -column p.db "SELECT emp, net_krw, total_hrs FROM by_emp;"',
+      out: 'emp   net_krw  total_hrs\n----  -------  ---------\n태윤        0        0.0\n지우   300000       46.5\n',
+    },
+    {
+      cmd: 'Get-Content bonus.jsonl -Encoding UTF8',
+      out: [
+        '{"grp":"PR-305","emp":"지우A","bonus_krw":1380000}',
+        '{"grp":"PR-305","emp":"지우","bonus_krw":1365000}',
+        '{"grp":"PR-305","emp":"지우_A","bonus_krw":1325000}',
+      ].join('\n') + '\n',
+    },
+    {
+      cmd: 'sqlite3.exe -readonly -header -column p.db "SELECT seq, amount_krw, hours_val FROM d ORDER BY seq;"',
+      out: [
+        'seq  amount_krw  hours_val',
+        '---  ----------  ---------',
+        '301      140000       14.0',
+        '307      190000       15.0',
+        '308       90000        8.0',
+        '309     -125000        8.0',
+      ].join('\n'),
+    },
+    {
+      cmd: 'Get-FileHash a.txt, b.txt, c.txt, d.txt -Algorithm SHA256 | Format-List',
+      out: [
+        'Algorithm : SHA256\nHash      : 5BF6A513C7F9A4FD89B08AC4AC23959F63186D2A92C8E197310E782A811FA470\nPath      : C:\\p\\a.txt',
+        'Algorithm : SHA256\nHash      : 5BF6A513C7F9A4FD89B08AC4AC23959F63186D2A92C8E197310E782A811FA470\nPath      : C:\\p\\b.txt',
+        'Algorithm : SHA256\nHash      : 6D11D2674E0CCBC0260C9072F6C4DE2A25614B4755B08B906688897D160973D0\nPath      : C:\\p\\c.txt',
+        'Algorithm : SHA256\nHash      : 776730605F788F087DD6E7961CA96912303C249DC1B8EDC4FEA7DE70489EDB04\nPath      : C:\\p\\d.txt',
+      ].join('\n\n'),
+    },
+    {
+      cmd: 'Get-ChildItem | Select-Object Name, Length | Format-Table -AutoSize',
+      out: 'Name   Length\n----   ------\na.txt     113\nb.txt     113\nc.txt     113\nd.txt      38\nx.csv   17362\ny.log       6\n',
+    },
+  ]);
+  const good = [
+    '- 2행에서 `현우`는 23만 5천원(235,000원)을 기록했다. [fact src=E1 row=2 field=sender value=현우] [fact src=E1 row=2 field=text has="23만 5천원" value=235000 unit=원]',
+    '- 사원별 순지급액은 `지우` 300,000원(46.5시간), `태윤` 0원(0.0시간)이다. [fact src=E2 key=emp:지우 field=net_krw value=300000] [fact src=E2 key=emp:태윤 field=net_krw value=0]',
+    '- 전체 성과급 합계는 4,070,000원이며, 사원별 합계는 `지우A` 1,380,000원, `지우` 1,365,000원, `지우_A` 1,325,000원이다. [fact op=sum src=E3 where="grp=PR-305" field=bonus_krw value=4070000] [fact op=sum src=E3 where="grp=PR-305" where="emp=지우A" field=bonus_krw value=1380000] [fact op=sum src=E3 where="grp=PR-305" where="emp=지우" field=bonus_krw value=1365000] [fact op=sum src=E3 where="grp=PR-305" where="emp=지우_A" field=bonus_krw value=1325000]',
+    '- `seq=308`(90,000원) 대비 `seq=309`(-125,000원)의 순합계는 -35,000원이다. [fact src=E4 key=seq:308 field=amount_krw value=90000 id=F1] [fact src=E4 key=seq:309 field=amount_krw value=-125000 id=F2] [fact op=sum of=F1,F2 value=-35000]',
+    '- 원장 전체는 4건이며, 308·309 2건이 있다. [fact op=count src=E4 value=4 id=F3] [fact op=count src=E4 where="hours_val=8.0" value=2 id=F4]',
+    '- 8시간 거래가 전체 원장(4건)에서 차지하는 비중은 50%이다. [fact op=ratio of=F4,F3 value=50 unit=%]',
+    '- 사본 4개 파일의 고유 해시 개수는 3가지이다. [fact op=distinct src=E5 field=digest value=3]',
+    '- 사본 4개 파일 크기는 `a.txt` 113 bytes, `b.txt` 113 bytes, `c.txt` 113 bytes, `d.txt` 38 bytes이며, `x.csv`는 17,362 bytes이다. [fact src=E6 key=Name:a.txt field=Length value=113 unit=bytes] [fact src=E6 key=Name:b.txt field=Length value=113 unit=bytes] [fact src=E6 key=Name:c.txt field=Length value=113 unit=bytes] [fact src=E6 key=Name:d.txt field=Length value=38 unit=bytes] [fact src=E6 key=Name:x.csv field=Length value=17362 unit=bytes]',
+  ].join('\n');
+  const gRes = evidenceFindings({ report: good, store, document: true });
+  assert.equal(gRes.findings.filter((f) => f.block).length, 0, JSON.stringify(gRes.findings));
+  assert.equal(gRes.verified.size, 8);
+
+  // Paired lies:
+  assert.equal(evidenceFindings({ report: good.replace('235,000원', '235,000천원'), store, document: true }).verified.has(1), false);
+  assert.equal(evidenceFindings({ report: good.replace('합계는 4,070,000원이며, 사원별 합계는 `지우A` 1,380,000원', '합계는 1,380,000원이며, 사원별 합계는 `지우A` 4,070,000원'), store, document: true }).verified.has(3), false);
+  assert.equal(evidenceFindings({ report: good.replace('`seq=309`', '`seq=307`'), store, document: true }).verified.has(4), false);
+  assert.equal(evidenceFindings({ report: good.replace('원장(4건)', '원장(14건)'), store, document: true }).verified.has(6), false);
+  assert.equal(evidenceFindings({ report: good.replace('사본 4개 파일의 고유', '사본 0개 파일의 고유'), store, document: true }).verified.has(7), false);
+  assert.equal(evidenceFindings({ report: good.replace('사본 4개 파일 크기는', '사본 6개 파일 크기는'), store, document: true }).verified.has(8), false);
+});
+
+test('op=join on narrowed SQL table + unnarrowed CSV, CSV backtick record replacement, multi-row duplicate row#, and ordinal contradiction', () => {
+  const store = makeStore([
+    {
+      cmd: 'sqlite3.exe -readonly -header -column p.db "SELECT emp, SUM(amount_krw) AS net_krw FROM d WHERE grp_code=\'PR-305\' AND status=\'확정\' GROUP BY emp;"',
+      out: 'emp   net_krw\n----  -------\n지우   300000\n지우A  450000\n',
+    },
+    {
+      cmd: 'Get-Content roster.csv -Encoding UTF8',
+      out: 'emp,dept\n지우,개발\n지우A,개발\n현우,총무\n',
+    },
+    {
+      cmd: 'Get-Content lock.txt -Encoding UTF8',
+      out: 'lock_id,pending,state\nLK-01,11,OPEN\n',
+    },
+    {
+      cmd: 'Get-Content lock.txt -Encoding UTF8',
+      out: 'lock_id,pending,state\nLK-01,0,LOCKED\n',
+    },
+    {
+      cmd: 'Get-Content chat.txt -Encoding UTF8',
+      out: '--------------- 2026년 9월 2일 수요일 ---------------\n[지우] [오후 11:52] 68,000원 보고.\n--------------- 2026년 9월 3일 목요일 ---------------\n[지우] [오전 12:06] 취소 61,500원 정정.\n',
+    },
+  ]);
+  const good = [
+    '- 명부(3명)와 확정 원장을 `emp`로 대조하면 2명(`지우`, `지우A`)이 일치한다. [fact op=count src=E2 value=3] [fact op=join src=E1,E2 on=emp where="grp_code=PR-305" where="status=확정" value=2]',
+    '- 1차 조회(`E3`) 이후 2차 조회(`E4`) 최신 상태는 `LK-01,0,LOCKED`이다. [fact src=E4 row=2 field=line value="LK-01,0,LOCKED"]',
+    '- 2행(2026-09-02 오후 11:52) 68,000원을 4행(2026-09-03 오전 12:06) 61,500원으로 정정했다. [fact src=E5 row=2 field=text has="68,000원" value=68000 unit=원] [fact src=E5 row=4 field=text has="61,500원" value=61500 unit=원]',
+  ].join('\n');
+  const gRes = evidenceFindings({ report: good, store, document: true });
+  assert.equal(gRes.findings.filter((f) => f.block).length, 0, JSON.stringify(gRes.findings));
+  assert.equal(gRes.verified.size, 3);
+
+  // Paired lies:
+  assert.equal(evidenceFindings({ report: good.replace('`LK-01,0,LOCKED`', '`LK-01,11,OPEN`'), store, document: true }).verified.has(2), false);
+  assert.equal(evidenceFindings({ report: good.replace('1차 조회', '6차 조회'), store, document: true }).verified.has(2), false);
+  assert.equal(evidenceFindings({ report: good.replace('4행(', '2행('), store, document: true }).verified.has(3), false);
+});
