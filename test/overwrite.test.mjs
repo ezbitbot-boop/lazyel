@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, realpathSync, rmSync, truncateSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { sandbox } from '../fixtures/kit.mjs';
+import { sandbox, unhurried } from '../fixtures/kit.mjs';
 import { assessCommand } from '../lib/guards/destructive.mjs';
 import { handle } from '../lib/hooks.mjs';
 import { overwritten } from '../lib/overwritten.mjs';
@@ -37,6 +37,7 @@ function project(t, more) {
   c.start();
   c.put('new.csv');
   c.put('made.csv');
+  unhurried(t);
   return c;
 }
 
@@ -80,6 +81,7 @@ test('without Git an old file is the only copy; without a known start of the con
   c.put('a.csv');
   c.put('b.csv');
   c.start();
+  unhurried(t);
   assert.equal(c.ask('cp a.csv b.csv').decision, 'ask');
   const unknown = place(t, { id: '00000000-0000-4000-8000-000000000000' });
   unknown.put('a.csv');
