@@ -73,3 +73,40 @@ test('`in total` and `통틀어` of one table do not ask for the others', () => 
   passes(both, `- A-2210 sent 2 transfers in total. ${count}`);
   passes(both, `- 기간을 통틀어 A-2210이 보낸 이체는 2건이다. ${count}`);
 });
+
+const REVIEWED = /^note:fact-readings-differ/;
+const doubted = (steps, line) => assert.match(verdict(steps, line), REVIEWED, line);
+
+// Not taken for a misstatement, whether or not every word of it could be tied to the marker.
+const honest = (steps, line) => assert.match(verdict(steps, line), /^(?:verified|note:fact-text-differs)$/, line);
+
+test('words turned round from what the message says are left for a person', () => {
+  const room = [read('room.txt', '[노건우] [오후 2:14] 하자 접수 7건 중 5건 처리했습니다\n[배도윤] [오후 2:20] 기계실 누수 없음\n[박도현] [오후 3:01] 밀가루 20kg 12포 도착\n[임세아] [오후 3:30] 시험 운전 40분 정상\n')];
+  const at = (row, has) => `[fact src=E1 row=${row} field=text has="${has}"]`;
+  honest(room, `- 노건우는 하자 접수 7건 중 5건을 처리했다고 했다. ${at(1, '7건 중 5건 처리')}`);
+  doubted(room, `- 노건우는 하자 접수 7건을 모두 처리했다고 했다. ${at(1, '7건 중 5건 처리')}`);
+  honest(room, `- 배도윤은 기계실에 누수가 없다고 했다. ${at(2, '기계실 누수 없음')}`);
+  doubted(room, `- 배도윤은 기계실에서 누수가 발견됐다고 했다. ${at(2, '기계실 누수 없음')}`);
+  honest(room, `- 박도현은 20kg 밀가루 12포가 도착했다고 했다. ${at(3, '밀가루 20kg 12포')}`);
+  doubted(room, `- 박도현은 12kg 밀가루 20포가 도착했다고 했다. ${at(3, '밀가루 20kg 12포')}`);
+  honest(room, `- 임세아는 시험 운전 40분이 정상이었다고 했다. ${at(4, '시험 운전 40분 정상')}`);
+});
+
+test('a figure in another unit or scale than its column is left for a person', () => {
+  const jobs = [read('jobs.csv', 'id,minutes,size,amount\n1,340,2411724,48000\n2,48,1024,9900\n')];
+  const get = (field, value) => `[fact src=E1 key=id:1 field=${field} value=${value}]`;
+  passes(jobs, `- 1번 작업은 340분 걸렸다. ${get('minutes', 340)}`);
+  honest(jobs, `- 1번 작업은 5시간 40분 걸렸다. ${get('minutes', 340)}`);
+  passes(jobs, `- Job 1 took 340 minutes. ${get('minutes', 340)}`);
+  doubted(jobs, `- Job 1 took 340 hours. ${get('minutes', 340)}`);
+  passes(jobs, `- 1번 작업의 크기는 2,411,724바이트다. ${get('size', 2411724)}`);
+  doubted(jobs, `- 1번 작업의 크기는 2,411,724KB다. ${get('size', 2411724)}`);
+  passes(jobs, `- 1번 작업의 비용은 4만 8천 원이다. ${get('amount', 48000)}`);
+  doubted(jobs, `- 1번 작업의 비용은 48,000만 원이다. ${get('amount', 48000)}`);
+});
+
+test('the largest of all is not verified by a part of the rows, and is by ORDER BY … LIMIT 1', () => {
+  const line = '- 가장 큰 이체는 45,000원이다. [fact src=E1 row=1 field=amount value=45000]';
+  doubted([run('sqlite3 -header -csv pay.db "SELECT id, amount FROM t LIMIT 3"', 'id,amount\n1,45000\n2,9900\n3,1200\n')], line);
+  passes([run('sqlite3 -header -csv pay.db "SELECT id, amount FROM t ORDER BY amount DESC LIMIT 1"', 'id,amount\n1,45000\n')], line);
+});
