@@ -1,7 +1,7 @@
 // Report lines that name a line of a source file are held against that line (lib/evidence/source-lines.mjs),
 // and values a script of the conversation printed are told apart from values nobody saw (judge.mjs).
 import assert from 'node:assert/strict';
-import { mkdirSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { sandbox } from '../fixtures/kit.mjs';
@@ -73,6 +73,54 @@ test('only a plain file of the workspace that was there before is read, and a CS
   assert.equal(row(2, 'A-1', '1,000'), 'source');
   assert.equal(row(1, 'A-1', '1,000'), 'open', 'a record counted without the heading');
   assert.equal(row(5, 'A-3', '9,000'), 'open', 'past a cell of two lines');
+});
+
+test('a line with a name, a word or a denial its source line does not have is left to a person', (t) => {
+  const { judge } = place(t, { 'Pier.txt': `${CHAT}[여울이] [오후 2:00] 최종신고 LK-705 / 신고액 1,200,000원은 확정이 아닙니다.\n`, 'log.jsonl': '{"uid":"HX-1","sender":"여울칸O","message":"회신 CY-108 193만 원"}\n' });
+  for (const line of ['- 유리솔의 `LK-730` 신고액은 3,275,000원이다(Pier.txt:2)', '- 발신자 유리솔, 시각 2032-10-21 00:09, 금액 3,275,000원 (`Pier.txt:2`)', '| 근거 | 내용 |\n|---|---|\n| Pier.txt:2 | 유리솔: LK-730, 신고액 3,275,000원 |', '- `log.jsonl:1` uid HX-1, 여울칸O, 1,930,000원', '- `Pier.txt:4`(`여울이`, `2032-10-21 14:00`)', '| 근거 | 발신자 | 접수 | 금액 |\n|---|---|---|---|\n| Pier.txt:4 | 여울이 | LK-705 | 1,200,000 |']) assert.equal(kind(judge(line)), 'source', line);
+  for (const line of ['- 박하돛의 `LK-730` 신고액은 3,275,000원이다(Pier.txt:2)', '- 유리솔이 박하돛에게 `LK-730` 3,275,000원을 신고했다(Pier.txt:2)', '- 유리솔에게 `LK-730` 신고액 3,275,000원(Pier.txt:2)', '- `LK-730` 신고액 3,275,000원은 거짓이다(Pier.txt:2)',
+    '- `Pier.txt:2`: 유리솔 `LK-730` 3,275,000원 미신고', '- 여울칸0 CY-108 1,930,000원(log.jsonl:1)', '- 여울 LK-705 신고액 1,200,000원은 확정이 아닙니다(Pier.txt:4)', '- 여울이 LK-705 신고액은 1,200,000원이다(Pier.txt:4)',
+    '| 근거 | 발신자 | 접수 | 상태 |\n|---|---|---|---|\n| Pier.txt:4 | 여울이 | LK-705 | 확정 |', '| 근거 | 내용 |\n|---|---|\n| Pier.txt:2 | 박하돛: LK-730, 신고액 3,275,000원 |', '| 근거 | 내용 |\n|---|---|\n| Pier.txt:2 | LK-730 3,275,000원을 신고하지 않음 |', '| 근거 | 발신자 | 접수 |\n|---|---|---|\n| log.jsonl:1 | 여울칸 | CY-108 |']) assert.equal(kind(judge(line)), 'open', line);
+});
+
+test('a file name with spaces is read whole, and never as the file its end names', (t) => {
+  const other = CHAT.replaceAll('3,275,000', '9,999,000');
+  const both = place(t, { '카톡 대화.txt': CHAT, 'z/대화.txt': other, '내 자료/방 (1).txt': CHAT });
+  for (const line of ['| 파일 | 줄 | 접수 | 금액 |\n|---|---|---|---|\n| `카톡 대화.txt` | 2 | LK-730 | 3,275,000 |', '| 파일:줄 | 접수 | 금액 |\n|---|---|---|\n| `카톡 대화.txt:2` | LK-730 | 3,275,000 |', '- `카톡 대화.txt`:2 `LK-730` 신고액 3,275,000원', '- `LK-730` 신고액 3,275,000원(내 자료/방 (1).txt:2)', '- `LK-730` 신고액 3,275,000원(`내 자료\\방 (1).txt:2`)', '- `LK-730` 신고액 3,275,000원 `방 (1).txt:2`']) assert.equal(kind(both.judge(line)), 'source', line);
+  // Without backticks it may be either file.
+  assert.equal(kind(both.judge('- 카톡 대화.txt:2 `LK-730` 신고액 3,275,000원')), 'open');
+  const alone = place(t, { ['카톡 대화.txt'.normalize('NFD')]: CHAT });
+  for (const line of ['- 카톡 대화.txt:2 `LK-730` 신고액 3,275,000원', '| 근거 | 접수 | 금액 |\n|---|---|---|\n| 카톡 대화.txt:2 | LK-730 | 3,275,000 |']) assert.equal(kind(alone.judge(line)), 'source', line);
+  assert.equal(kind(alone.judge('| 근거 | 접수 | 금액 |\n|---|---|---|\n| 카톡 대화.txt:2 | LK-730 | 3,285,000 |')), 'differs');
+  // The file named is not there; the one its end names is another file.
+  const end = place(t, { '대화.txt': other });
+  for (const name of ['카톡 대화.txt', '`카톡 대화.txt`', 'z/대화.txt', 'C:\\z\\대화.txt', '새대화.txt']) for (const row of [`| 근거 | 접수 | 금액 |\n|---|---|---|\n| ${name}:2 | LK-730 | 3,275,000 |`, `| 파일 | 줄 | 접수 | 금액 |\n|---|---|---|---|\n| ${name} | 2 | LK-730 | 9,999,000 |`]) assert.equal(kind(end.judge(row)), 'open', row);
+});
+
+test('of a name that may be another file too, nothing is said: too many entries, a folder that cannot be read, a link', (t) => {
+  const row = '| 근거 | 접수 | 금액 |\n|---|---|---|\n| Pier.txt:2 | LK-730 | 3,275,000 |';
+  const many = place(t, { 'Pier.txt': CHAT, 'a/x.txt': '' });
+  assert.equal(kind(many.judge(row)), 'source');
+  for (let i = 0; i < 4001; i += 1) writeFileSync(join(many.workspace, 'a', `${i}.dat`), '');
+  mkdirSync(join(many.workspace, 'a', 'b'));
+  assert.equal(kind(many.judge(row)), 'open');
+  const linked = place(t, { 'a/Pier.txt': CHAT, 'other.dat': CHAT });
+  symlinkSync(join(linked.workspace, 'other.dat'), join(linked.workspace, 'Pier.txt'));
+  assert.equal(kind(linked.judge(row)), 'open');
+  if (process.platform === 'win32' || process.getuid() === 0) return;
+  const shut = place(t, { 'Pier.txt': CHAT, 'shut/Pier.txt': CHAT });
+  chmodSync(join(shut.workspace, 'shut'), 0);
+  try { assert.equal(kind(shut.judge(row)), 'open'); } finally { chmodSync(join(shut.workspace, 'shut'), 0o700); }
+});
+
+test('UTF-16 is read where the file says so by its mark; an encoding that would be a guess is not', (t) => {
+  const le = Buffer.from(`\uFEFF${CHAT.replaceAll('\n', '\r\n')}`, 'utf16le');
+  const { judge } = place(t, { 'le.txt': le, 'be.txt': Buffer.from(le).swap16(), 'bare.txt': le.subarray(2), 'odd.txt': le.subarray(0, -1),
+    'cp949.txt': Buffer.concat([Buffer.from([0xc0, 0xaf, 0xb8, 0xae]), Buffer.from(' LK-730 3,275,000\n')]), 'mark.jsonl': '\uFEFF{"id":"LK-730","amount":3275000}\n' });
+  const at = (file, n, amount = '3,275,000') => kind(judge(`| 근거 | 접수 | 금액 |\n|---|---|---|\n| ${file}:${n} | LK-730 | ${amount} |`));
+  for (const file of ['le.txt', 'be.txt']) assert.deepEqual([at(file, 2), at(file, 2, '3,285,000')], ['source', 'differs'], file);
+  assert.equal(at('mark.jsonl', 1), 'source');
+  for (const [file, n] of [['bare.txt', 2], ['odd.txt', 2], ['cp949.txt', 1]]) assert.deepEqual([at(file, n), at(file, n, '3,285,000')], ['open', 'open'], file);
 });
 
 test('values one script printed together are counted apart; typed ones, scattered ones and conclusions stay on the list', () => {
