@@ -46,6 +46,7 @@ test('a database client that changed nothing leaves what was read before it as i
     // These two print no `UPDATE 3`: a file that also selects something looks like one that only does.
     [mysql, 'mysql shop < fix.sql'], [lite, 'sqlite3 case.db < fix.sql'], [lite, 'sqlite3 -init seed.sql case.db "SELECT 1"'], [mysql, "printf '%s\\n' \"UPDATE orders SET n=1\" | mysql shop"],
     [mysql, 'mysql shop <<< "UPDATE orders SET n=1"'], [mysql, 'mysql shop <<< "$SQL"'], [mysql, 'echo "$SQL" | mysql shop'], [psql, 'psql -d shop <<< "DELETE FROM orders"', 'DELETE 3\n'],
+    [psql, 'psql -d shop <<< "BEGIN; $SQL; COMMIT"', 'DELETE 3\n'], [mysql, 'mysql shop <<< "$SQL;"'], [mysql, 'mysql shop <<< "${SQL:-}"'], [mysql, "printf '%s;\\n' \"$SQL\" | mysql shop"],
   ]) assert.match(after(q, line, out), /^block/, line);
   // Each here-document goes to the command that opened it, and one inside `"$(…)"` to none.
   for (const before of ["cat > note.txt <<'EOF'\nSELECT 1;\nEOF\n", "git commit -m \"$(cat <<'EOF'\nSELECT 1;\nEOF\n)\" && "]) {
