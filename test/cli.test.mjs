@@ -364,6 +364,10 @@ test('doctor, stone, pool, addons, budget and scan', async (t) => {
   assert.equal(lintPass.code, 0, lintPass.out);
   assert.equal(lintPass.out, '존재 확인 1개 중 0개 없음, 슬롭 0건\n');
 
+  // The document's own words do not make a name exist.
+  writeFileSync(join(box.workspace, 'guide.md'), 'Call `multiplyAll()` first.\n');
+  assert.equal(cli(box, ['lint', 'guide.md']).code, 1);
+
   const lintJson = await cli(box, ['lint', 'missing-lint.md', '--json']);
   assert.equal(lintJson.code, 1);
   const parsed = JSON.parse(lintJson.out);
