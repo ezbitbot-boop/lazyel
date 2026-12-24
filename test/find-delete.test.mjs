@@ -35,7 +35,7 @@ test('a file only this folder has is asked about when find would take it, and no
   c.put('logs/a.log');
   for (const line of ["find . -name '*.csv' -delete", 'find data -type f -delete', "find data -iname 'RAW.*' -exec rm {} \\;", "find . -name '*.csv' -exec rm -f {} +", 'find data -name deep -exec rm -rf {} +',
     "find . \\( -name '*.csv' -o -name '*.tmp' \\) -type f -delete", "find . -path './data/*' ! -name '*.txt' -type f -delete", "find data -maxdepth 1 -name '*.csv' -delete", 'D=data; find "$D" -name "*.csv" -delete',
-    "find . -path ./node_modules -prune -o -name '*.csv' -exec rm {} +", "cd data && find . -name '*.csv' -delete", "sh -c 'find data -size -5k -name \"*.csv\" -delete'"]) {
+    "find . -path ./node_modules -prune -o -name '*.csv' -exec rm {} +", "cd data && find . -name '*.csv' -delete", "sh -c \"find data -size -5k -name '*.csv' -delete\""]) {
     const got = c.judge(line);
     assert.deepEqual([got.decision, got.rule], ['ask', 'delete-unsaved'], `${line}: ${got.reason}`);
     assert.match(got.reason, /Git에 없는 파일/);
