@@ -38,3 +38,72 @@ test('4MB+ transcript with large log output completes evidenceFindings well with
   const bad = evidenceFindings({ report: report.replace('38,000건', '38,001건'), store, document: true });
   assert.equal(bad.findings.filter((f) => f.block && f.line === 1).length, 1);
 });
+
+test('op=compare prose polarity: eq with differ and ne with identical are blocked', () => {
+  const store = makeStore([
+    {
+      cmd: 'Get-FileHash a.txt, b.txt, c.txt -Algorithm SHA256 | Format-List',
+      out: [
+        'Algorithm : SHA256',
+        'Hash      : 042DDBAD42A0682F4344AEC60C1CA66D3F3B6ED1F736F5B9CA7863840211B52F',
+        'Path      : C:\\case\\a.txt',
+        '',
+        'Algorithm : SHA256',
+        'Hash      : 042DDBAD42A0682F4344AEC60C1CA66D3F3B6ED1F736F5B9CA7863840211B52F',
+        'Path      : C:\\case\\b.txt',
+        '',
+        'Algorithm : SHA256',
+        'Hash      : 0074452AC759687D5A8DDED30A46110DEF09ED3D06B7758D0B7E85DEDA4470A1',
+        'Path      : C:\\case\\c.txt',
+      ].join('\n'),
+    },
+  ]);
+  const h1 = '042ddbad42a0682f4344aec60c1ca66d3f3b6ed1f736f5b9ca7863840211b52f';
+  const h2 = '0074452ac759687d5a8dded30a46110def09ed3d06b7758d0b7e85deda4470a1';
+  const good = [
+    `- a.txt(${h1})와 b.txt(${h1})의 해시는 일치한다. [fact src=E1 key=file:a.txt field=digest value=${h1} id=F1] [fact src=E1 key=file:b.txt field=digest value=${h1} id=F2] [fact op=compare of=F1,F2 value=eq]`,
+    `- c.txt(${h2})는 a.txt와 해시가 다르다. [fact src=E1 key=file:c.txt field=digest value=${h2} id=F3] [fact op=compare of=F1,F3 value=ne]`,
+  ].join('\n');
+  const gRes = evidenceFindings({ report: good, store, document: true });
+  assert.equal(gRes.findings.filter((f) => f.block).length, 0, JSON.stringify(gRes.findings));
+  assert.equal(gRes.verified.size, 2);
+
+  const badEq = good.replace('해시는 일치한다', '해시는 다르다');
+  const b1 = evidenceFindings({ report: badEq, store, document: true });
+  assert.equal(b1.verified.has(1), false, 'eq compare with 다르다 must not verify');
+
+  const badNe = good.replace('해시가 다르다', '해시가 동일하다');
+  const b2 = evidenceFindings({ report: badNe, store, document: true });
+  assert.equal(b2.verified.has(2), false, 'ne compare with 동일하다 must not verify');
+});
+
+test('wrongFile, prefix-overlapping names/codes, and explicit col=val key mismatches are blocked', () => {
+  const store = makeStore([
+    { cmd: 'Get-Content Room.txt -Encoding UTF8', out: '--------------- 2026년 11월 1일 일요일 ---------------\n[하늘] [오전 9:00] [AB-10] 확인 10,000원\n[하늘A] [오전 9:05] [AB-100] 제외 20,000원\n' },
+    { cmd: 'Get-Content Rooms.txt -Encoding UTF8', out: '--------------- 2026년 11월 1일 일요일 ---------------\n[하늘] [오전 9:10] [AB-10] 확인 30,000원\n' },
+    { cmd: 'sqlite3.exe -readonly -header -column a.db "SELECT seq, code, owner, amt FROM t ORDER BY seq;"', out: 'seq  code    owner  amt\n---  ------  -----  ------\n105  AB-10   하늘   185000\n106  AB-100  하늘A  410000\n' },
+  ]);
+  const good = [
+    '- `Room.txt`의 `[AB-10]` 발화는 1건이다. [fact op=count src=E1 where="text~[AB-10]" value=1]',
+    '- `seq=105`(`AB-10`, `하늘`) 금액은 185,000원이다. [fact src=E3 key=seq:105 field=amt value=185000]',
+  ].join('\n');
+  const gRes = evidenceFindings({ report: good, store, document: true });
+  assert.equal(gRes.findings.filter((f) => f.block).length, 0, JSON.stringify(gRes.findings));
+  assert.equal(gRes.verified.size, 2);
+
+  // Wrong filename (Rooms.txt instead of Room.txt on E1)
+  const bFile = evidenceFindings({ report: good.replace('Room.txt', 'Rooms.txt'), store, document: true });
+  assert.equal(bFile.verified.has(1), false, 'wrong filename must not verify');
+
+  // Prefix-overlapping code in where (AB-100 instead of AB-10)
+  const bCode = evidenceFindings({ report: good.replace('[AB-10]', '[AB-100]'), store, document: true });
+  assert.equal(bCode.verified.has(1), false, 'prefix-overlapping code AB-100 for AB-10 must not verify');
+
+  // Prefix-overlapping name in row (하늘A instead of 하늘)
+  const bName = evidenceFindings({ report: good.replace('`하늘`', '`하늘A`'), store, document: true });
+  assert.equal(bName.verified.has(2), false, 'prefix-overlapping name 하늘A for 하늘 must not verify');
+
+  // Explicit key assignment mismatch (seq=185 instead of seq=105)
+  const bSeq = evidenceFindings({ report: good.replace('seq=105', 'seq=185'), store, document: true });
+  assert.equal(bSeq.verified.has(2), false, 'seq=185 for key=seq:105 must not verify');
+});
