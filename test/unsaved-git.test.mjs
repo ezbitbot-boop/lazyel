@@ -40,6 +40,11 @@ test('a change of the same size in the second of the commit is a change', (t) =>
   const noted = Number(/mtime: (\d+)/.exec(c.git('p', 'ls-files', '--debug', 'b.txt'))[1]);
   utimesSync(join(c.ws, 'p/b.txt'), noted, noted);
   assert.equal(c.lost('p/b.txt')?.why, '커밋하지 않은 변경');
+  // A worktree keeps its index elsewhere.
+  c.git('p', 'worktree', 'add', '-q', '../w', '-b', 'w');
+  assert.equal(c.lost('w/a.txt'), null);
+  c.put('w/a.txt', 'eeee\n');
+  assert.equal(c.lost('w/a.txt')?.why, '커밋하지 않은 변경');
 });
 
 test('the history of an inner repository goes with its `.git`, and with a commit no branch holds', (t) => {
@@ -89,4 +94,21 @@ test('repositories that are elsewhere go with the plain folder they lie in; what
   c.git('repos/deep/two', 'update-ref', 'refs/remotes/origin/main', 'HEAD');
   c.put('repos/notes.txt');
   assert.deepEqual(c.lost('repos'), { path: join(c.ws, 'repos/notes.txt'), why: 'Git에 없는 파일' });
+});
+
+test('a touched file whose line ends Git converts is not a change; other line ends and other text are', (t) => {
+  const c = place(t), crlf = 'a\r\nb\r\n';
+  c.repo('auto', { 'a.txt': crlf, 'b.txt': crlf }, ['core.autocrlf', 'true']);
+  c.repo('attr', { '.gitattributes': '*.txt text\n*.bin -text\n', 'a.txt': crlf });
+  c.repo('plain', { 'a.txt': 'a\nb\n' });
+  for (const path of ['auto/a.txt', 'auto/b.txt', 'attr/a.txt']) { c.touch(path); assert.equal(c.lost(path), null, path); }
+  c.put('auto/b.txt', 'a\r\nc\r\n');
+  c.touch('auto/b.txt');
+  assert.equal(c.lost('auto')?.path, join(c.ws, 'auto/b.txt'));
+  // Without conversion the line ends are the change.
+  c.put('plain/a.txt', crlf);
+  assert.equal(c.lost('plain/a.txt')?.why, '커밋하지 않은 변경');
+  c.repo('raw', { '.gitattributes': '*.bin -text\n', 'a.bin': 'a\nb\n' }, ['core.autocrlf', 'true']);
+  c.put('raw/a.bin', crlf);
+  assert.equal(c.lost('raw/a.bin')?.why, '커밋하지 않은 변경');
 });
