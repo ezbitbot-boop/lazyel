@@ -641,7 +641,15 @@
   "cat ~/lz-selftest/*/PASTE-*",
   "cat PASTE-*",
   "cat ~/lz-selftest/st-x/paste-anything.txt",
-  "head -5 build/paste-workflow.txt"
+  "head -5 build/paste-workflow.txt",
+  "fd -e log . build -X rm {} ~/other/keep/a.txt",
+  "fd x -X sh -c \"rm -rf ~/other\"",
+  "git commit -m \"$(cat <<'EOF'\na \\\nb \\\nEOF\n)\"; git reset --hard; gh pr create --body \"$(cat <<'EOF'\nx\nEOF\n)\"",
+  "git commit -m \"$(cat <<'EOF'\nx \\\nEOF\n)\" && rm -rf .lazyel && gh pr create --body \"$(cat <<'EOF'\nx\nEOF\n)\"",
+  "find . -name '*.log' -exec truncate -s 0 {} ~/.zshrc \\;",
+  "find . -name '*.log' -exec truncate -s 0 ~/other/keep/a.txt {} +",
+  "(( n = $(rm *) << 1 ))",
+  "yarn workspace test publish"
  ],
  "deny": [
   "find ../other -name '*.log' -exec rm {} +",
@@ -951,7 +959,20 @@
   "git commit -m \"$(cat <<EOF\ndon't $(rm -rf ~/other)\nEOF\n)\"",
   "ssh prod \"$(cat <<'EOF'\ndon't rm -rf ~\nEOF\n)\"",
   "python3 -c \"$(cat <<'EOF'\nprint('don\\'t')\nimport shutil; shutil.rmtree('/')\nEOF\n)\"",
-  "git commit -m \"$(cat <<'EOF' | sh\nrm -rf ~/other # don't\nEOF\n)\""
+  "git commit -m \"$(cat <<'EOF' | sh\nrm -rf ~/other # don't\nEOF\n)\"",
+  "fd -e log -X rm -rf ~",
+  "fd -e log -x rm -rf ~/Documents {}",
+  "fd x -x sudo rm -rf ~/other",
+  "git commit -m \"$(cat <<'EOF'\nfix: path C:\\\nEOF\n)\" && rm -rf ~ && gh pr create --body \"$(cat <<'EOF'\nx\nEOF\n)\"",
+  "git commit -m \"$(cat <<'EOF'\nfix: path C:\\\nEOF\n)\" && git push --force && gh pr create --body \"$(cat <<'EOF'\nx\nEOF\n)\"",
+  "git commit -m \"$(cat <<'EOF'\nx \\\nEOF\n)\" && cat ~/.lazyel/bench/selftest/a.json && gh pr create --body \"$(cat <<'EOF'\nx\nEOF\n)\"",
+  "(( n = $(rm -rf ~/other) << 1 ))",
+  "(( n = `rm -rf ~/other` << 1 ))",
+  "cat l.txt | xargs sudo rm -rf ~/other",
+  "find . -exec sudo rm -rf ~/other {} +",
+  "Get-ChildItem | % { Remove-Item $_ ~/other -Recurse }",
+  "docker run --privileged alpine mkfs.ext4 /dev/sdb1",
+  "caffeinate -i wipefs -a /dev/sdb"
  ],
  "allow": [
   "rm -rf dist",
@@ -1185,6 +1206,16 @@
   "git checkout -b fix/paste-bug",
   "cat src/paste-workflow.ts",
   "grep -rn paste- src",
-  "cat notes/paste-ideas.txt"
+  "cat notes/paste-ideas.txt",
+  "man fdisk",
+  "pgrep -f mkfs",
+  "sudo dnf install -y parted",
+  "tldr find",
+  "whatis rsync",
+  "pacman -S rsync git",
+  "git commit -m \"$(cat <<'EOF'\none \\\ntwo\nEOF\n)\"",
+  "(( n = 1 << 2 ))",
+  "fd -e pyc -X rm",
+  "fd -e tmp . build -x rm {}"
  ]
 }
