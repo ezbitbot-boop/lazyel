@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # /lz-evidence
 
-Investigate with reads and read-only commands (`cat`, `grep -n`, `sqlite3 … "SELECT …"`, `shasum`, `exiftool`). Count, add up, filter by period and cross-check with a script that reads the original files from start to end (`python3 - <<'PY'`): a file viewer may show only the first part. Print what the script finds; do not write files from it.
+Investigate with reads and read-only commands (`cat`, `grep -n`, `sqlite3 … "SELECT …"`, `shasum`, `exiftool`). Count, add up, filter by period and cross-check with a script that reads the original files from start to end (`python3 - <<'PY'`): a file viewer may show only the first part. Print what the script finds; do not write files from it. Open every photo and scanned page and read what is written on it; tags alone do not show that.
 
 ## 1. Answer everything, without markers
 

@@ -668,7 +668,7 @@ test('a line whose figures hold but which concludes what no evidence shows is co
 test('/lz-evidence: a count left undone because a tool showed only a part is sent back once; what the material lacks is not', (t) => {
   const fact = '- 2번 이체는 120,000원 [fact src=E1 key=id:2 field=amount value=120000]';
   const run = (line, ask = '/lz-evidence transfers.csv를 조사해 줘') => session(t, [{ read: 'transfers.csv', out: TRANSFERS }, { write: 'report.md', content: `${fact}\n${line}\n` }], { ask });
-  for (const line of ['- 대화 파일의 뒷부분은 읽지 못했다.', '- 바이트 제한으로 단어별 발화 수는 확인하지 못했다.', '- 방별 가장 이른 시각은 인라인 스크립트가 차단되어 확인하지 못했다.', '- 기간 필터를 적용한 최종 건수는 확인하지 못했다.']) {
+  for (const line of ['- 대화 파일의 뒷부분은 읽지 못했다.', '- 바이트 제한으로 단어별 발화 수는 확인하지 못했다.', '- 방별 가장 이른 시각은 인라인 스크립트가 차단되어 확인하지 못했다.', '- 기간 필터를 적용한 최종 건수는 확인하지 못했다.', '- 사진에 적힌 번호·금액은 시각 검증 도구 미사용으로 확인하지 못했다.']) {
     const left = run(line);
     const first = left.stop();
     assert.equal(first.decision, 'continue', line);
@@ -677,7 +677,7 @@ test('/lz-evidence: a count left undone because a tool showed only a part is sen
     assert.deepEqual(left.stop(), {}, 'asked once');
     assert.equal(run(line, 'transfers.csv를 조사해 줘').stop().decision, undefined, 'only work asked for as evidence');
   }
-  for (const line of ['- 담당자의 직통 연락처는 자료에 없어 확인하지 못했다.', '- 누가 고쳤는지는 확인하지 못했다.', '- 도구 부재로 확인하지 못한 범위는 없다.', '- 보류 건은 집계에서 제외했고 취소 사유는 확인하지 못했다.']) assert.equal(run(line).stop().decision, undefined, line);
+  for (const line of ['- 담당자의 직통 연락처는 자료에 없어 확인하지 못했다.', '- 누가 고쳤는지는 확인하지 못했다.', '- 사진의 화소를 비교할 도구가 없어 조작 여부는 확인하지 못했다.', '- 사진을 찍은 기기의 일련번호는 태그가 없어 확인하지 못했다.', '- 도구 부재로 확인하지 못한 범위는 없다.', '- 보류 건은 집계에서 제외했고 취소 사유는 확인하지 못했다.']) assert.equal(run(line).stop().decision, undefined, line);
 });
 
 test('the summary counts lines checked against the source as checked, and what a script counted in one line at the end', async (t) => {
