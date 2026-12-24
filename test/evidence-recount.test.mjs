@@ -111,20 +111,33 @@ test('a column that adds up its rows: the one row that does not come out', () =>
   ]);
 });
 
-test('a total right after its list, and one right after items in brackets', () => {
-  assert.deepEqual(found(['- 가방: 1,200원', '- 나방: 1,500원', '- 합계: 2,800원']), [[3, '2,800', 2700]]);
-  assert.deepEqual(found('- 불일치 2건(`CY-1` -1,000원, `CY-2` +300원), 차이 합계 **-900원**'), [[1, '-900', -700]]);
+test('a total after a list or after items in brackets is not worked out: which of them it is of is not known', () => {
   quiet([
-    ['- 가방: 1,200원', '  - 수수료 100원', '- 나방: 1,500원', '- 합계: 2,700원'],
-    ['- 회비: 1,000,000원', '- 간식: 300,000원', '- 합계: 700,000원'],
-    ['주요 항목은 다음과 같다.', '- 가방: 1,200원', '- 나방: 1,500원', '- 합계: 9,700원'],
-    ['- 가방: 12명', '- 나방: 15명', '- 합계: 18명'],
-    '- 불일치 2건(CY-1 -1,000원, CY-2 +300원), 차이 합계 -700원',
-    '- 불일치 3건(CY-1 -1,000원, CY-2 +300원), 차이 합계 -900원',
-    '- 2건(CY-1 1,000원, CY-2 300원), 전체 합계 9,300원',
-    '- 반려 2건(CY-1 1,000원, CY-2 300원), 승인 합계 9,300원',
+    ['- 숙박비: 120,000원', '- 교통비: 45,000원', '  (왕복 기차)', '- 식비: 30,000원', '- 합계: 195,000원'],
+    ['- 상품: 50,000원', '- 쿠폰: 5,000원', '- 포인트: 3,000원', '- 합계: 42,000원'],
+    ['- 사과 3개: 개당 1,000원', '- 배 2개: 개당 2,000원', '- 합계: 7,000원'],
+    '- 고액 2건(CY-1 1,000원, CY-2 300원) 포함 합계 9,300원',
+    '- 고액(CY-1 1,000원, CY-2 300원), 합계 9,300원(나머지 8,000원 포함)',
     [...table('화물 | 순지급 | 인정액', 'CY-1 | 100 | 200', 'CY-2 | 500 | 200'), '', '- 순지급과 인정액 불일치 2건(CY-1, CY-2), 차이 합계 200원'],
   ]);
+});
+
+test('a total no way of reading the rows gives is still asked about: below zero, beside a remark, among rows of another state', () => {
+  assert.deepEqual(found(table('번호 | 차이(원)', 'A | -300', 'B | +50', '합계 | -9,999')), [[5, '-9,999', -250]]);
+  assert.deepEqual(found(table('번호 | 차이(원)', 'A | -700', 'B | +200', 'C | -100', '합계 | -900')), [[6, '-900', -600]]);
+  for (const [head, word] of [['비고', '공제회'], ['비고', '지출결의서 있음'], ['상태', '취소']]) assert.deepEqual(found(table(`번호 | ${head} | 금액(원)`, `A | ${word} | 1,000`, 'B | | 2,500', 'C | | 4,000', '합계 | | 9,999')), [[6, '9,999', 7500]], word);
+  // Who took a row in is no reason to leave it out; its state is.
+  const rows = (head, a, b) => table(`번호 | ${head} | 금액(원)`, `A | ${a} | 1,000`, `B | ${b} | 2,500`, `C | ${a} | 4,000`, `D | ${b} | 3,000`, '합계 | | 5,000');
+  assert.deepEqual(found(rows('담당', '가람', '나루')), [[7, '5,000', 10500]]);
+  assert.deepEqual(found(rows('상태', '확정', '보류')), []);
+});
+
+test('what a row carries over from elsewhere may be in its total', () => {
+  quiet([table('항목 | 1월 | 2월 | 합계', '가 | 100 | 200 | 300', '나 | 100 | 300 | 400', '다 | 200 | 100 | 350', '합계 | 400 | 600 | 1,050')]);
+});
+
+test('the result of an equation in another unit is not read by its first digits', () => {
+  quiet(['- 합계: 8,000,000 + 3,000,000 = 1,100만 원', '8,000,000원 + 3,000,000원 = 1,100만 원', '- 합계: 1,500,000원 + 500,000원 = 2,000천원', '- 합계: 1,500,000 + 500,000 = 200 만 원', '- 합계: 1,500,000 + 500,000 = 2백만 원', '- 합계: 90 + 45 = 2시간 15분', '- 합계: 1,500 + 500 = 2톤', '- 행사 가격: 1+1 = 2,000원', '- 합계: 3개 + 2,000원 = 5,000원']);
 });
 
 test('an equation after a label or a bullet is worked out, and one that goes on from a figure is not', () => {
@@ -136,7 +149,8 @@ test('an equation after a label or a bullet is worked out, and one that goes on 
 test('long lines and long tables of sums take little time', () => {
   const s = store('x');
   for (const text of ['1+', '+1', '4,000 - 1,000 = ', '(A-1 1,000원, ', '차이: 1,'].map((part) => `${part.repeat(Math.floor(1400 / part.length))}= 합계\n`.repeat(90))
-    .concat([...table('번호 | 금액 | 상태', ...Array(4300).fill('A-1 | 1,000 | 확정'), '합계 | 9,300,000 | ')].join('\n'), `${table('번호 | 금액', 'A-1 | 5', 'A-2 | 6').join('\n')}\n\n`.repeat(2000) + '- A-1 A-2 금액 합계: 99원\n'.repeat(300))) {
+    .concat([...table('번호 | 금액 | 상태', ...Array(4300).fill('A-1 | 1,000 | 확정'), '합계 | 9,300,000 | ')].join('\n'),
+      table(['이름', ...Array(1600).fill('열')].join(' | '), ...['가', '나', '다', '라', '마', '바', '사', '합계'].map((name) => [name, ...Array.from({ length: 1600 }, (_, c) => (c % 2 ? 'k' : name === '합계' ? '99999999' : '3000'))].join(' | '))).join('\n'), `${table('번호 | 금액', 'A-1 | 5', 'A-2 | 6').join('\n')}\n\n`.repeat(2000) + '- A-1 A-2 금액 합계: 99원\n'.repeat(300))) {
     const began = Date.now();
     recount(text, s);
     assert.ok(Date.now() - began < 1000, `${Date.now() - began} ms: ${text.slice(0, 40)}`);

@@ -132,5 +132,6 @@ test('columns called by their own words, a sum among its parts and an equation t
   // `2건` is how many the sum adds; three it does not add.
   for (const of of ['총 2건 중', '2건 중']) assert.notEqual(line(`${of} PY-51 150,000원(합계 315,000원, PY-52 165,000원)`), 'block', of);
   assert.equal(line('총 3건 중 PY-51 150,000원(합계 315,000원, PY-52 165,000원)'), 'block');
+  for (const other of ['취소 2건, PY-51 150,000원과 PY-52 165,000원 합계 315,000원', 'PY-51 150,000원, PY-52 165,000원 합계 315,000원이며 전체 거래는 2건이다']) assert.notEqual(line(other), 'pass', other);
   judged(CASE, both, { 'PY-51(150,000원) + PY-52(165,000원) = 315,000원': 'pass', 'PY-51(315,000원) + PY-52(165,000원) = 150,000원': 'block' });
 });
