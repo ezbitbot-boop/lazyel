@@ -23,7 +23,7 @@
 - 비밀값 가리기가 `DB_PASS=`, `;Pwd=`, `비번:`, `curl -u 사용자:암호`, `Cookie:`의 모든 값과 SendGrid·Telegram·Discord·PyPI·Shopify 토큰을 가린다.
 - `lazyel scan`이 긴 파일을 끝까지, CP949 파일도 읽는다. `lazyel cover`가 번호로 시작하는 표를 내용으로 찾고 `--target a.md b.md`를 모두 읽는다. `lazyel doctor`가 쓸 수 없는 라젤 홈을 알린다. `lazyel lint`가 작업 폴더에 있는 `Dockerfile`·`report.pdf`나 `export …`를 없는 것으로 적지 않는다.
 - 삭제 방지가 `find … -delete`·`find … -exec rm`이 고르는 파일을 디스크에서 찾아, 되살릴 수 없는 파일이 있으면 묻는다. 대화 전부터 있던 파일로 되살릴 수 없는 다른 파일을 덮어쓰는 `cp`·`mv`·`Copy-Item`·`Move-Item -Force`와 읽는 파일을 먼저 비우는 `sort a > a`도 묻는다. 빌드 결과·로그·무시 목록·이 대화에서 만들거나 고친 파일은 묻지 않는다.
-- 삭제 방지가 커밋한 그 초에 같은 크기로 고친 파일, 하위 저장소의 `.git`, 브랜치 없는 커밋을 놓치지 않는다. 이미 올린 저장소들을 상위 폴더째 지울 때와 `core.autocrlf` 저장소에서 시각만 바뀐 파일에는 묻지 않는다.
+- 삭제 방지가 커밋한 그 초에 같은 크기로 고친 파일, 하위 저장소의 `.git`, 브랜치 없는 커밋, worktree·서브모듈·stash에만 있는 작업을 놓치지 않는다. 이미 올린 저장소들을 상위 폴더째 지울 때와 `core.autocrlf` 저장소에서 시각만 바뀐 파일에는 묻지 않는다.
 - 삭제 방지가 `path.split('/')`, `'/'.join(…)`처럼 글자를 나누는 `/`를 루트 폴더로 보고 파일을 세는 파이썬 코드를 거절하던 것을 고쳤다. 지우거나 다른 프로그램을 부르는 코드가 있는 줄은 전처럼 거절한다. 거절할 때 다시 실행하는 법도 알려 준다.
 - 커밋·PR 글을 `"$(cat <<'EOF' … EOF)"`로 넘길 때 글에 `don't`나 `1)`이 있어도 묻지 않는다. 이름에 `paste-`가 든 파일(`src/paste-handler.ts`)을 명령에서 묻거나 파일 보기에서 거절하지 않는다.
 - 삭제 방지가 놓치던 것을 묻거나 거절한다: `mkfs -L 이름`, `<<\EOF`나 `\`로 끝나는 주석 다음 줄의 명령, 하위 명령 앞에 옵션이 붙은 `kubectl -n … exec`·`docker --context … run`·`pnpm -r exec`, `ssh`로 다른 컴퓨터에서 지우기, `caffeinate`·`flock` 뒤의 명령, `rm "$DIR"/*`, `npx rimraf@5`, 앞 명령이 실패하면 안 돌아가는 `cd` 뒤의 `rm -rf *`, `rm -rf .g\it`, `chmod -R -w ~`. 완료 확인 명령도 보호 폴더와 링크까지 본다.
