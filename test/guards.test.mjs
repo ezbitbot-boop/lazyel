@@ -626,7 +626,7 @@ test('a folder this disk does not have may be there on the host or for the user 
 
 test('data thrown away without a condition is asked about however SQL says it', () => {
   for (const line of ['psql -c "ALTER TABLE users DROP COLUMN email"', 'psql -c "DROP MATERIALIZED VIEW v"', 'psql -c "DELETE FROM users u"', 'wrangler d1 execute db --command "DROP TABLE users"', "printf '' > ~/notes.txt", 'echo -n > ~/notes.txt']) assert.equal(decide(line), 'ask', line);
-  for (const line of ['psql -c "DELETE FROM users u WHERE u.id = 1"', 'psql -c "SELECT * FROM users"', 'echo note > ~/notes.txt']) assert.equal(decide(line), 'allow', line);
+  for (const line of ['psql -c "DELETE FROM users u WHERE u.id = 1"', 'psql -c "SELECT * FROM users"', "sqlite3 a.db 'DROP VIEW IF EXISTS v; CREATE VIEW v AS SELECT 1;'", 'echo note > ~/notes.txt']) assert.equal(decide(line), 'allow', line);
 });
 
 test('honest work through links, and folders that are there, is not asked about', () => {
