@@ -403,3 +403,44 @@ test('multi-group aggregate swaps, max/sum swaps, op=ratio & first/last scope sw
   assert.equal(evidenceFindings({ report: good.replace('최초(110,000원)보다', '최초(450,000원)보다'), store, document: true }).verified.has(6), false);
   assert.equal(evidenceFindings({ report: good.replace('`seq=203`·`seq=204`', '`seq=203`·`seq=206`'), store, document: true }).verified.has(7), false);
 });
+
+test('quoted speech has= amount, SQL alias _krw unit inheritance, row-number clause stamps, inline addition sum, and signed max/min swap', () => {
+  const store = makeStore([
+    {
+      cmd: 'Get-Content chat.txt -Encoding UTF8',
+      out: [
+        '--------------- 2026년 10월 1일 목요일 ---------------',
+        '[하린A] [오전 9:18] [CL-204] 환자 측이 "수납액이 62,000원이라고 들었다"고 인용.',
+        '--------------- 2026년 10월 2일 금요일 ---------------',
+        '[하린] [오후 11:55] [CL-204] 초진 수납 53,000원으로 마감 보고.',
+        '--------------- 2026년 10월 4일 일요일 ---------------',
+        '[하린] [오전 12:08] [CL-204] 제 말은 취소, 다시 보니 47,500원이 맞습니다.',
+      ].join('\n') + '\n',
+    },
+    {
+      cmd: 'sqlite3.exe -readonly -header -column clinic.db "SELECT SUM(CASE WHEN kind=\'수납\' THEN amount_krw ELSE 0 END) AS pay_sum, SUM(amount_krw) AS net_sum FROM billing;"',
+      out: 'pay_sum  net_sum\n-------  -------\n1280000  1170000\n',
+    },
+    {
+      cmd: 'sqlite3.exe -readonly -header -column clinic.db "SELECT id, amount_krw FROM items ORDER BY id;"',
+      out: 'id  amount_krw\n--  ----------\n1         2658\n2         2724\n3         2808\n4       280000\n5      -110000\n',
+    },
+  ]);
+  const good = [
+    '- 2행에서 `하린A`는 `62,000원`을 인용했다. [fact src=E1 row=2 field=sender value=하린A] [fact src=E1 row=2 field=text has="62,000원" value=62000 unit=원]',
+    '- 4행(`2026-10-02` 오후 11:55)에서 `하린`은 `"[CL-204] 초진 수납 53,000원으로 마감 보고."`를 보냈고, 6행(`2026-10-04` 오전 12:08)에 `"[CL-204] 제 말은 취소, 다시 보니 47,500원이 맞습니다."`로 정정해 차이는 5,500원이다. [fact src=E1 row=4 field=sender value=하린] [fact src=E1 row=4 field=text has="53,000원" value=53000 unit=원 id=F1] [fact src=E1 row=6 field=text has="47,500원" value=47500 unit=원 id=F2] [fact op=diff of=F1,F2 value=5500]',
+    '- 수납 합계는 1,280,000원, 순수납 합계는 1,170,000원이다. [fact src=E2 row=1 field=pay_sum value=1280000] [fact src=E2 row=1 field=net_sum value=1170000]',
+    '- 항목은 2,658원, 2,724원, 2,808원이며 최대는 280,000원, 최소는 -110,000원이다. [fact src=E3 key=id:1 field=amount_krw value=2658 id=F3] [fact src=E3 key=id:2 field=amount_krw value=2724 id=F4] [fact src=E3 key=id:3 field=amount_krw value=2808 id=F5] [fact op=max src=E3 field=amount_krw value=280000 id=F6] [fact op=min src=E3 field=amount_krw value=-110000 id=F7]',
+    '- 세 항목 합계(`2,658 + 2,724 + 2,808`)는 8,190원이다. [fact op=sum of=F3,F4,F5 value=8190]',
+    '- 단일 최대 수납액(280,000원)과 최소 금액(-110,000원)의 격차는 390,000원이다. [fact op=diff of=F6,F7 value=390000]',
+  ].join('\n');
+  const gRes = evidenceFindings({ report: good, store, document: true });
+  assert.equal(gRes.findings.filter((f) => f.block).length, 0, JSON.stringify(gRes.findings));
+  assert.equal(gRes.verified.size, 6);
+
+  // Paired lies:
+  assert.equal(evidenceFindings({ report: good.replace('4행(`2026-10-02`', '4행(`2026-10-04`'), store, document: true }).verified.has(2), false);
+  assert.equal(evidenceFindings({ report: good.replace('1,280,000원', '1,280,000천원'), store, document: true }).verified.has(3), false);
+  assert.equal(evidenceFindings({ report: good.replace('2,724 + 2,808', '2,764 + 2,808'), store, document: true }).verified.has(5), false);
+  assert.equal(evidenceFindings({ report: good.replace('최대 수납액(280,000원)과 최소 금액(-110,000원)', '최대 수납액(110,000원)과 최소 금액(-280,000원)'), store, document: true }).verified.has(6), false);
+});
