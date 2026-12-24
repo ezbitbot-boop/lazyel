@@ -679,3 +679,14 @@ test('/lz-evidence: a count left undone because a tool showed only a part is sen
   }
   for (const line of ['- 담당자의 직통 연락처는 자료에 없어 확인하지 못했다.', '- 누가 고쳤는지는 확인하지 못했다.', '- 도구 부재로 확인하지 못한 범위는 없다.', '- 보류 건은 집계에서 제외했고 취소 사유는 확인하지 못했다.']) assert.equal(run(line).stop().decision, undefined, line);
 });
+
+test('the summary counts lines checked against the source as checked', async (t) => {
+  const chat = '--------------- 2032년 10월 21일 목요일 ---------------\n[유리솔] [오전 12:09] 최종신고 LK-730 / 신고액 3,275,000원.\n[박하돛] [오전 12:19] 최종신고 LK-703 / 신고액 2,710,000원.\n';
+  const row = (n, code, amount) => `| chat.txt | ${n} | 2032-10-21 00:${n === 2 ? '09' : '19'} | ${code} | ${amount} |`;
+  const c = session(t, [{ read: 'transfers.csv', out: TRANSFERS }, { line: 'python3 count.py', out: '유리솔 151\n' },
+    { write: 'report.md', content: ['- 2번 이체는 120,000원 [fact src=E1 key=id:2 field=amount value=120000]', '', '| 파일 | 줄 | 시각 | 접수 | 금액 |', '|---|---|---|---|---|', row(2, 'LK-730', '3,275,000'), row(3, 'LK-703', '2,719,000'), '', '- `유리솔`: 151건', ''].join('\n') }],
+  { box: (() => { const box = sandbox(t); writeFileSync(join(box.workspace, 'chat.txt'), chat); return box; })() });
+  assert.equal(c.stop().decision, undefined);
+  const { out } = await lines(c, '--summary', '--conversation', ID);
+  assert.match(out, /^근거 확인 — 기계 확인 2줄 · 판단 필요 2줄 · 막음 0줄\n- L6 .* — 원본 3번째 줄과 다름\(chat\.txt\): 2,719,000\n/);
+});
