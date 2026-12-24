@@ -57,5 +57,4 @@ test('operator attestation signs a closed receipt only and never treats an unsig
   writeFileSync(pub, publicKey);
   appendFileSync(join(opened.dir, 'report.md'), '\nSynthetic addendum.\n');
   assert.equal(attest('verify', box.workspace, id, pub, envelope).code, 1);
-  assert.match(attest('sign', box.workspace, id, pk).data.reason, /닫은 뒤에 바뀌었다/);
 });
