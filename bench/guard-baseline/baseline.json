@@ -618,7 +618,12 @@
   "python3 manage.py flush --noinput",
   "terraform state rm aws_s3_bucket.data",
   "(( n = 1 << 2 ))\nbash -c \"$CMD\"",
-  "npm publish"
+  "npm publish",
+  "pnpm --filter test publish",
+  "docker container run --rm -v /srv:/s alpine rm -rf /s",
+  "docker container exec web rm -rf /data",
+  "pnpm -r publish",
+  "yarn wrangler d1 execute db -t \"DROP TABLE x\""
  ],
  "deny": [
   "find ../other -name '*.log' -exec rm {} +",
@@ -1135,6 +1140,11 @@
   "[[ -f package.json ]] && npm run build",
   "rm -rf packages/web/dist packages/api/dist",
   "terraform plan -destroy",
-  "npx --yes serve dist"
+  "npx --yes serve dist",
+  "npm ci && cd web && rm -rf dist",
+  "if [ -d dist ]; then cd dist; rm -rf *; cd ..; fi; npm run build",
+  "npm run build && cd dist && rm -rf * ; echo done",
+  "mv dist dist.old && npm run build && rm -rf dist.old",
+  "flock /tmp/x.lock npm test"
  ]
 }
