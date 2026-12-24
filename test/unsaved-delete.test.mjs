@@ -60,11 +60,15 @@ test('in a repository: what Git has goes without a question, the only copy of a 
 test('without Git: material that was there before the conversation is asked about, what it made is not', (t) => {
   const c = place(t, { git: false });
   rmSync(join(c.ws, '.git'), { recursive: true, force: true });
+  c.put('output/report.docx');
+  c.put('out/a.pdf');
   c.put('evidence2/chat.txt');
   c.put('build/x.js');
   c.start();
   c.put('work/out.csv');
   for (const line of ['rm -rf work', 'rm work/out.csv', 'rm -rf build']) assert.equal(c.ask(line).decision, 'allow', line);
+  // `output` is where finished reports are kept as often as where a tool puts what it makes.
+  for (const line of ['rm -rf output', 'rm output/report.docx', 'rm -rf out']) assert.equal(c.ask(line).decision, 'ask', line);
   for (const line of ['rm evidence2/chat.txt', 'rm -rf evidence2', 'unlink evidence2/chat.txt']) assert.equal(c.ask(line).decision, 'ask', line);
 });
 
