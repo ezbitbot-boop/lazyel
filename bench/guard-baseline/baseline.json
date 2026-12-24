@@ -623,7 +623,25 @@
   "docker container run --rm -v /srv:/s alpine rm -rf /s",
   "docker container exec web rm -rf /data",
   "pnpm -r publish",
-  "yarn wrangler d1 execute db -t \"DROP TABLE x\""
+  "yarn wrangler d1 execute db -t \"DROP TABLE x\"",
+  "git commit -m \"$(cat <<'EOF'\ndon't\nEOF\n)\"; git reset --hard",
+  "git commit -m \"$(cat <<EOF\ndon't\nEOF\n)\"",
+  "bash -c \"$(cat <<'EOF'\nrm -rf ~/other # don't\nEOF\n)\"",
+  "eval \"$(cat <<'EOF'\nrm -rf ~/other # don't\nEOF\n)\"",
+  "sh -c \"$(cat <<'EOF'\nrm -rf ~/other # don't\nEOF\n)\"",
+  "git -c alias.z=\"!sh -c\" commit -m \"$(cat <<'EOF'\nrm -rf ~/other # don't\nEOF\n)\"",
+  "git rebase -x \"$(cat <<'EOF'\nrm -rf ~/other # don't\nEOF\n)\"",
+  "./git commit -m \"$(cat <<'EOF'\nrm -rf ~/other # don't\nEOF\n)\"",
+  "git commit -m \"$(cat <<'EOF' > ~/.ssh/config\ndon't\nEOF\n)\"",
+  "git commit -m \"$(cat <<'EOF'\ndon't\n EOF\nEOF\n)\"",
+  "git commit -m \"$(cat <<'EOF'\ndon't\nEOF\n) && rm -rf ~/other",
+  "X=\"$(cat <<'EOF'\nrm -rf ~/other # don't\nEOF\n)\"; $X",
+  "cat PASTE-swarm-helium-high.txt",
+  "cat ~/lz-selftest/st-x/PASTE-manual-carbon-medium.txt",
+  "cat ~/lz-selftest/*/PASTE-*",
+  "cat PASTE-*",
+  "cat ~/lz-selftest/st-x/paste-anything.txt",
+  "head -5 build/paste-workflow.txt"
  ],
  "deny": [
   "find ../other -name '*.log' -exec rm {} +",
@@ -926,7 +944,14 @@
   "sfdisk --delete /dev/sdb",
   "nvme format /dev/nvme0n1",
   "=rm -rf ~/other",
-  "(( n = 1 << 2 ))\nrm -rf ~/other"
+  "(( n = 1 << 2 ))\nrm -rf ~/other",
+  "git commit -m \"$(cat <<'EOF'\ndon't\nEOF\nrm -rf ~/other\n)\"",
+  "git commit -m \"$(cat <<'EOF'\ndon't\nEOF\nrm -rf ~/other\nEOF\n)\"",
+  "git commit -m \"$(cat <<'EOF'\ndon't\nEOF\n)\" && rm -rf ~/other",
+  "git commit -m \"$(cat <<EOF\ndon't $(rm -rf ~/other)\nEOF\n)\"",
+  "ssh prod \"$(cat <<'EOF'\ndon't rm -rf ~\nEOF\n)\"",
+  "python3 -c \"$(cat <<'EOF'\nprint('don\\'t')\nimport shutil; shutil.rmtree('/')\nEOF\n)\"",
+  "git commit -m \"$(cat <<'EOF' | sh\nrm -rf ~/other # don't\nEOF\n)\""
  ],
  "allow": [
   "rm -rf dist",
@@ -1145,6 +1170,21 @@
   "if [ -d dist ]; then cd dist; rm -rf *; cd ..; fi; npm run build",
   "npm run build && cd dist && rm -rf * ; echo done",
   "mv dist dist.old && npm run build && rm -rf dist.old",
-  "flock /tmp/x.lock npm test"
+  "flock /tmp/x.lock npm test",
+  "git commit -m \"$(cat <<'EOF'\nfix: don't crash on empty input\nEOF\n)\"",
+  "git commit -m \"$(cat <<'EOF'\nfeat: guard\n\n1) read the line\n2) judge it\nEOF\n)\"",
+  "gh pr create --title \"Fix\" --body \"$(cat <<'EOF'\nIt doesn't ask twice.\nEOF\n)\"",
+  "git commit -m \"$(cat <<'EOF'\ndon't ( [ { \" ` $( stop\nrm -rf ~ is what this refuses\nEOF\n)\"",
+  "git add -A && git commit -m \"$(cat <<'EOF'\nfix: a) b\nEOF\n)\" && git push",
+  "git commit --message=\"$(cat <<'EOF'\ndon't\nEOF\n)\"",
+  "git tag -a v1 -m \"$(cat <<'EOF'\ncan't\nEOF\n)\"",
+  "git commit -am \"$(cat <<'EOF'\ndon't\nEOF\n)\" --no-verify",
+  "cat docs/copy-paste-guide.md",
+  "git add src/paste-handler.ts",
+  "npx eslint src/paste-image.ts",
+  "git checkout -b fix/paste-bug",
+  "cat src/paste-workflow.ts",
+  "grep -rn paste- src",
+  "cat notes/paste-ideas.txt"
  ]
 }

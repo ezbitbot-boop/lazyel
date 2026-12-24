@@ -287,3 +287,10 @@ test('B4: seat paste files are not read by the session', () => {
   open(`cat ${join(PACK, 'TASK.md')}`);
   open(`ls ${PACK}`);
 });
+
+test('`paste-` in a file name is no seat paste; the names packs give, their folder and a pattern still are', () => {
+  for (const line of ['cat docs/copy-paste-guide.md', 'git add src/paste-handler.ts', 'cat src/paste-workflow.ts', 'cat notes/paste-ideas.txt', 'git checkout -b fix/paste-bug']) open(line);
+  for (const path of ['src/paste-handler.ts', 'docs/copy-paste-guide.md', 'notes/paste-ideas.txt']) assert.equal(call('view_file', { AbsolutePath: join(WS, path) }).decision, 'allow', path);
+  for (const line of ['cat PASTE-swarm-helium-high.txt', 'head -5 build/paste-workflow.txt', 'cat PASTE-*', `cat ${join(PACK, 'paste-anything.txt')}`]) closed(line);
+  for (const path of [join(WS, 'PASTE-swarm-helium-high.txt'), join(PACK, 'paste-anything.txt'), 'PASTE-workflow.txt']) assert.equal(call('view_file', { AbsolutePath: path }).decision, 'deny', path);
+});

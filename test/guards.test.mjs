@@ -659,3 +659,16 @@ test('what stands on the line after a heredoc or a comment is read as the shell 
   for (const line of ['cat <<\\EOF > n.txt\nhello\nEOF\nrm -rf ~/other', '# clean up \\\nrm -rf ~/other', 'echo C:\\\\temp\\\\\nrm -rf ~/other', "cat > run.txt <<'EOF'\ndocker run \\\nEOF\nrm -rf ~/other", 'cat <<-EOF\n\thello\n\tEOF\nrm -rf ~/other']) assert.equal(decide(line), 'deny', line);
   for (const line of ["cat > run.txt <<'EOF'\nrm -rf ~/other \\\nEOF", 'npm run build -- \\\n  --watch=false', "cat <<\\EOF > n.txt\nrm -rf ~/other\nEOF", '# rm -rf ~/other \\\nls']) assert.equal(decide(line), 'allow', line);
 });
+
+test('the words of a commit message in a quoted heredoc open and close nothing; a program that would run them is asked about', () => {
+  const told = (body, head = 'git commit -m "', tail = '"') => `${head}$(cat <<'EOF'\n${body}\nEOF\n)${tail}`;
+  for (const line of [told("fix: don't crash"), told('feat: guard\n\n1) read\n2) judge'), told("it doesn't ( [ { ` $( stop\nrm -rf ~ is refused"), told("don't", 'gh pr create --title x --body "'), told("don't", 'git add -A && git commit -m "', '" && git push')]) assert.equal(decide(line), 'allow', line);
+  for (const line of [
+    // Something else on the line, or behind the first line that is the tag.
+    told("don't", undefined, '" && rm -rf ~/other'), "git commit -m \"$(cat <<'EOF'\ndon't\nEOF\nrm -rf ~/other\nEOF\n)\"", "git commit -m \"$(cat <<'EOF' | sh\nrm -rf ~/other # don't\nEOF\n)\"",
+    // A tag without quotes: the shell expands the body.
+    "git commit -m \"$(cat <<EOF\ndon't $(rm -rf ~/other)\nEOF\n)\"", "git commit -m \"$(cat <<EOF\ndon't\nEOF\n)\"",
+    // The words are run.
+    ...['bash -c "', 'eval "', 'ssh prod "', 'python3 -c "', 'git rebase -x "', 'git -c alias.z="!sh -c" commit -m "', './git commit -m "'].map((head) => told("rm -rf ~/other # don't", head)),
+  ]) assert.notEqual(decide(line), 'allow', line);
+});

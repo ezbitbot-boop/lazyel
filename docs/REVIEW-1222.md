@@ -146,7 +146,12 @@
 - **검토자와 달리 정한 것.** `diff`·`cmp`의 종료 1은 표지의 근거로 받지 않는다(결론 줄에서만 `다르다`의 답이다). `로그 전체`와 `Overall, 3 regions`는 읽은 다른 파일이 있으면 막는다. `1분기`의 1, `3명으로 100%`는 근거 없는 수로 막는다. `sqlite3 -line` 출력은 읽지 못해 막는다. 안쪽 조인으로 줄어든 행은 `전체`라고 말해도 알리지 않는다(문법 2절).
 - **보고서 아홉 개째부터** 가장 먼저 쓴 것이 말없이 빠지는 것은 남아 있다.
 
-알려진 불편에 더할 것(모두 `7353e434`에서도 묻던 것이라 그대로 두었다): 글에 `don't`나 `1)`이 든 `git commit -m "$(cat <<'EOF' …)"`, 이름에 `paste-`가 든 파일(`view_file`은 거절), `php -v`·`php -l`·`deno --version`·`ruby -c`, `expr 10 / 2`·`paste -sd /`, bash 배열과 `=~ ^(a|b)$`, 이름에 `delete-`가 든 파드의 `kubectl logs`, `export` 뒤의 `?x=` 주소, `npm audit`(`audit` 폴더가 있을 때), `make -C "$PWD/web"`.
+**풀어 준 예외 둘.** 머지 조건은 이제 `7353e434 대비 묻기·거절→통과 0, 단 문서화된 예외 2개(정직한 명령 오판)`이다. 예외는 아래 둘뿐이고, 곁의 `아직 물어야 하는` 꼴은 시험이 지킨다(`guards.test.mjs`, `adv-hooks-r2.test.mjs`, `bench/guard-baseline`).
+
+1. `git commit -m "$(cat <<'EOF' … EOF)"`와 `gh pr create --body "$(…)"`: 글에 `don't`나 `1)`이 있어도 묻지 않는다. `git`·`gh`의 메시지 플래그 값이고, 꼬리표가 따옴표로 묶였고, 괄호 안에 그것만 있을 때다. 첫 꼬리표 줄 뒤나 괄호 밖에 다른 명령이 붙거나, `<<EOF`처럼 본문이 펼쳐지거나, `bash -c`·`eval`·`ssh`·`git rebase -x`처럼 글을 실행하는 자리면 그대로 묻는다.
+2. 이름에 `paste-`가 든 파일(`src/paste-handler.ts`): 이름만으로는 묻지도 거절하지도 않는다. 자가 시험 팩이 짓는 이름(`PASTE-workflow.txt`, `PASTE-swarm-….txt`, `PASTE-manual-….txt`), 팩 폴더 안의 `paste-….txt`, `PASTE-*` 같은 꼴은 그대로다.
+
+알려진 불편에 더할 것(모두 `7353e434`에서도 묻던 것이라 그대로 두었다): `php -v`·`php -l`·`deno --version`·`ruby -c`, `expr 10 / 2`·`paste -sd /`, bash 배열과 `=~ ^(a|b)$`, 이름에 `delete-`가 든 파드의 `kubectl logs`, `export` 뒤의 `?x=` 주소, `npm audit`(`audit` 폴더가 있을 때), `make -C "$PWD/web"`.
 
 ## 결정한 것 (12-24)
 
