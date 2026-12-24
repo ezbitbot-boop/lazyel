@@ -142,6 +142,11 @@ test('what the reader cannot follow is asked about, and refused once it also nam
   assert.equal(decide('echo "$(cat ~/notes.txt)"'), 'ask');
   // `/` between operands and `~` as an operator are not paths.
   assert.equal(decide('python3 -c "print(10 / 2)"'), 'ask');
+  // Nor is what text is cut at or joined with, unless the line calls something that deletes.
+  for (const code of [`print(p.split('/')[-1])`, `print('/'.join(names))`, `print([x for x in names if x.startswith('/')])`, `print(d.strftime('%Y').replace('/', '-'), '/' in p)`]) assert.equal(decide(`python3 -c "${code}"`), 'ask', code);
+  for (const code of [`import shutil; shutil.rmtree('/')`, `import shutil; shutil.rmtree(os.path.join('/'))`, `import shutil; shutil.rmtree('/'.join(['', '']))`, `print(os.path.join('/', 'Users'))`, `wipe('/a'.partition('/')[1])`, `import subprocess; subprocess.run(['rm', '-r', 'x'.replace('x', '/')]); p.split('/')`]) {
+    assert.equal(decide(`python3 -c "${code}"`), 'deny', code);
+  }
   assert.equal(decide("git log --oneline | perl -pe 's/^/- /'"), 'ask');
   assert.equal(rule('echo "$(ls ~)"'), 'unread-root');
 });
