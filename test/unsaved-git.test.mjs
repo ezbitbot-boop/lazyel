@@ -73,3 +73,20 @@ test('a checkout of a fetched tag or commit has no branch and is still somewhere
   c.git('empty', 'init', '-q');
   assert.equal(c.lost('empty'), null, 'nothing committed yet');
 });
+
+test('repositories that are elsewhere go with the plain folder they lie in; what lies beside them does not', (t) => {
+  const c = place(t);
+  for (const dir of ['repos/one', 'repos/deep/two']) {
+    c.repo(dir);
+    c.git(dir, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
+  }
+  assert.equal(c.lost('repos'), null);
+  c.put('repos/deep/two/new.js');
+  assert.deepEqual(c.lost('repos'), { path: join(c.ws, 'repos/deep/two/new.js'), why: 'Git에 없는 파일' });
+  c.git('repos/deep/two', 'add', '-A');
+  c.git('repos/deep/two', 'commit', '-qm', 'new');
+  assert.equal(c.lost('repos')?.why, '다른 곳에 없는 커밋');
+  c.git('repos/deep/two', 'update-ref', 'refs/remotes/origin/main', 'HEAD');
+  c.put('repos/notes.txt');
+  assert.deepEqual(c.lost('repos'), { path: join(c.ws, 'repos/notes.txt'), why: 'Git에 없는 파일' });
+});
