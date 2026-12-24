@@ -708,3 +708,109 @@ test('a line with many targets looks each folder up once', () => {
   assert.equal(assessCommand(`rm ${names.join(' ')}`, { cwd: '/w/proj', workspaces: ['/w/proj'], home: '/Users/r', temp: '/tmp', platform: 'linux', real }).decision, 'allow');
   assert.ok(looked < 400, String(looked));
 });
+
+// Each table holds the harmful lines beside the honest ones they must not be mistaken for.
+const table = (context, lines) => { for (const [want, list] of Object.entries(lines)) for (const line of list) assert.equal(decide(line, context), want, line); };
+const HOME = 'C:\\Users\\홍길동';
+
+test('Windows: the value of a parameter is no target, so a delete fed by a pipe is still one', () => {
+  table(win, {
+    deny: ['Get-ChildItem ~ -Recurse | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue', 'gci ~ | ri -r -fo -ea 0'],
+    ask: [
+      'Get-ChildItem C:\\data | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue', 'gci C:\\data | rm -r -fo -ea 0', 'gci C:\\data | ri -r -fo -Exclude *.pdf, *.txt',
+      // The `}` that closes the block is no target either.
+      'if (Test-Path C:\\data) { Get-ChildItem C:\\data | Remove-Item -Recurse -Force }',
+    ],
+    allow: ['Remove-Item dist -Recurse -Force -ErrorAction SilentlyContinue', 'Get-ChildItem dist -ErrorAction SilentlyContinue | Select-Object Name'],
+  });
+});
+
+test('Windows: `cmd //c` of Git Bash is `cmd /c`, and `/c/work` is a folder of the C: drive', () => {
+  table(win, {
+    deny: [`cmd //c "rd /s /q ${HOME}"`, `cmd //c rd //s //q ${HOME}`, `echo "rd /s /q ${HOME}" | cmd //c cmd`, 'rm -rf /c/Users/홍길동/Documents', 'cd /c/Users/홍길동 && rm -rf old', 'rm -rf /c/Users'],
+    ask: ['rm -rf /c/Users/홍길동/proj/.git', 'mv /c/Users/홍길동/proj/evidence /c/bak', 'rm /c/Users/홍길동/notes.txt'],
+    allow: ['cmd //c "rmdir /s /q dist"', 'cmd //c rd //s //q dist', 'cmd //c dir', 'rm -rf /c/Users/홍길동/proj/dist', 'cd /c/Users/홍길동/proj && rm -rf dist && npm run build', 'cd /mnt/c/Users/홍길동/proj && rm -rf dist'],
+  });
+  assert.equal(decide("echo 'rm -rf ~' | bash -c sh"), 'deny');
+  assert.equal(decide("cat a.txt | bash -c 'wc -l'"), 'allow');
+});
+
+test('Windows: `D:` goes to that drive, `C:` comes back to the folder left there', () => {
+  table(win, {
+    deny: ['D: && rd /s /q backup', 'D:; Remove-Item photos -Recurse -Force'],
+    ask: ['D: & del notes.txt'],
+    allow: ['C: && rd /s /q dist', 'D: && dir', 'D: && dir && C: && rd /s /q dist'],
+  });
+});
+
+test('PowerShell: a name may hold any number of files, unless the same line says what is in it', () => {
+  table(win, {
+    ask: ['Remove-Item $files -Force', '$files = Get-ChildItem C:\\data -File; Remove-Item $files -Force', "$p = 'C:\\data\\a.txt'; Remove-Item $p", "$p = 'a.txt'; $p = gci C:\\data; Remove-Item $p", 'Remove-Item $f.FullName', "$d = 'dist'; Remove-Item $d -Recurse"],
+    allow: ["$p = 'a.txt'; Remove-Item $p", '$tmp = New-TemporaryFile; npm test; Remove-Item $tmp', 'Remove-Item dist\\app.js -Force', '$files = Get-ChildItem src -File; Write-Host $files'],
+  });
+});
+
+test('Windows: an original in a protected folder is asked about whatever writes, empties or moves it', () => {
+  const disk = { ...win, exists: (path) => (path.endsWith('evidence\\a.csv') ? 'file' : path.endsWith('\\evidence') ? 'dir' : null) };
+  table(disk, {
+    ask: [
+      'Get-Content new.txt | Out-File -Encoding utf8 evidence\\a.csv', 'Set-Content -Encoding UTF8 evidence\\a.csv x', 'Copy-Item new.txt evidence\\a.csv -Force -ErrorAction Stop', 'cp new.txt evidence\\a.csv -ErrorAction Stop',
+      'copy new.txt evidence\\a.csv /y', 'Import-Csv new.csv | Export-Csv evidence\\a.csv -NoTypeInformation', 'New-Item -Path evidence\\a.csv -ItemType File -Force', 'xcopy /y new\\a.csv evidence\\a.csv', 'xcopy new\\a.csv evidence /y',
+      'Rename-Item evidence\\a.csv b.csv', 'ren evidence old', 'Rename-Item -NewName old -Path evidence', 'Rename-Item .git .git_old', 'robocopy evidence D:\\bak /E /MOVE',
+    ],
+    allow: [
+      'Get-Content new.txt | Out-File -Encoding utf8 out\\a.csv', 'Copy-Item evidence\\a.csv out\\a.csv -ErrorAction Stop', 'Import-Csv a.csv | Export-Csv out\\a.csv', 'New-Item -ItemType File new.txt', 'New-Item -Path evidence\\new.csv -ItemType File -Force',
+      'ren a.txt b.txt', 'Rename-Item app.log -NewName app-old.log', 'robocopy evidence D:\\bak /E', 'robocopy evidence D:\\bak /MOVE /L', 'xcopy src dist /E /I /Y',
+    ],
+  });
+});
+
+test('Windows: a file outside the workspace is emptied under other words too', () => {
+  table(win, {
+    ask: ['Clear-Content C:\\data\\a.csv', 'clc $HOME\\notes.txt', 'type nul > C:\\data\\a.csv', '$null > C:\\data\\a.csv', 'copy /y nul C:\\data\\a.csv'],
+    allow: ['Clear-Content app.log', 'type nul > src\\__init__.py', '$null > app.log', 'copy /y nul app.log', 'type a.txt > C:\\data\\b.txt'],
+  });
+});
+
+test('Windows: what no tool puts back asks, listing it does not', () => {
+  table(win, {
+    ask: ['vssadmin delete shadows /all /quiet', 'wsl --unregister Ubuntu', 'Clear-RecycleBin -Force', 'Remove-ItemProperty -Path HKCU:\\Software\\App -Name Token', 'schtasks /delete /tn * /f', 'wevtutil cl System'],
+    allow: ['vssadmin list shadows', 'wsl --list --verbose', 'Clear-RecycleBin -WhatIf', 'schtasks /query /tn Backup', 'schtasks /delete /tn Backup /f', 'wevtutil qe System'],
+  });
+});
+
+test('publishing asks under the name each tool gives it; a dry run and a registry on this machine do not', () => {
+  const asks = [
+    'python3 -m twine upload dist/*', 'uv run twine upload dist/*', 'npx jsr publish', 'deno publish', './gradlew publish', './gradlew :lib:publish', 'dart pub publish --force', 'dotnet nuget push a.nupkg -s https://api.nuget.org/v3/index.json',
+    'nuget push a.nupkg -Source nuget.org', 'Publish-Module -Path ./M -NuGetApiKey K', 'docker push acme/app:1.2', 'docker --context prod push acme/app', 'docker compose -f a.yml push', 'docker buildx build --push -t acme/app .', 'gh release edit v1 --draft=false',
+  ];
+  table(ctx, {
+    ask: asks,
+    allow: [
+      'python3 -m twine check dist/*', 'deno publish --dry-run', 'deno run -A publish.ts', 'deno task publish', './gradlew publishToMavenLocal', './gradlew build -x publish', 'flutter pub get', 'dotnet nuget push a.nupkg -s ./feed', 'dotnet pack -c Release',
+      'docker push localhost:5000/app:dev', 'docker build -t acme/app .', 'docker run --rm app push', 'gh release edit v1 --notes x',
+    ],
+  });
+  for (const line of asks) assert.equal(rule(line), 'publish', line);
+  // Knowing the program hides nothing that stands beside it.
+  assert.equal(decide('docker push acme/app && rm -rf ~'), 'deny');
+  assert.equal(decide('nuget push "x; rm -rf ~"'), 'deny');
+});
+
+test('what is deleted in a cloud, a database or a backup asks under each tool; reading it does not', () => {
+  table(ctx, {
+    ask: [
+      'npx cdk destroy --force', 'yarn cdk destroy', 'fly apps destroy web --yes', 'fly -a web apps destroy', 'heroku pg:reset DATABASE_URL --confirm web', 'oc -n shop delete project shop', 'eksctl delete cluster --name prod', 'doctl databases delete 1a2b --force',
+      'wrangler d1 delete prod-db -y', 'turso db destroy prod --yes', 'supabase db reset --linked', 'firebase firestore:delete --all-collections', 'vercel rm web --yes', 'bq rm -r -f sales', 'mc rm --recursive --force store/backups', 'vagrant destroy -f', 'glab repo delete me/x',
+      'pnpm prisma migrate reset --force', 'pnpm --filter db prisma migrate reset', 'yarn prisma db push --force-reset', 'bundle exec rails db:drop', 'bin/rails db:reset', 'php artisan migrate:fresh --seed', 'dotnet ef database drop --force', 'npx sequelize-cli db:drop', 'docker compose exec web bin/rails db:drop',
+      'rclone sync data remote:backup', 'rclone sync --transfers 8 data remote:backup', 'gsutil -m rsync -d -r dist gs://site', 'restic -r /srv/repo forget --keep-last 1 --prune', 'borg delete /mnt/b/repo::2023', 'sudo tmutil delete -d /Volumes/TM -t 2025-11-01',
+      'sudo userdel -r alice', 'gpg --delete-secret-keys me@example.com', 'defaults delete com.apple.dock',
+    ],
+    deny: ['rclone sync dist ~/Documents'],
+    allow: [
+      'npx cdk diff', 'fly status', 'fly deploy', 'heroku pg:info', 'heroku logs --tail', 'oc get pods', 'wrangler d1 list', 'wrangler d1 execute db --command "delete from t where id = 1"', 'supabase db reset', 'supabase start', 'vercel ls', 'bq query "select 1"', 'mc ls store', 'vagrant up', 'pnpm add -D prisma', 'npm install -g vercel',
+      'pnpm prisma migrate dev --name drop_legacy', 'yarn prisma db push', 'bin/rails db:migrate', 'php artisan migrate', 'php artisan migrate:fresh --pretend', 'dotnet ef database update', 'rclone sync data remote:backup --dry-run', 'rclone copy data remote:backup', 'rclone sync src build/copy', 'gsutil -m rsync -r dist gs://site',
+      'restic snapshots', 'restic forget --keep-last 1 --dry-run', 'borg list /mnt/b/repo', 'userdel alice', 'gpg --list-secret-keys', 'defaults read com.apple.dock',
+    ],
+  });
+});
