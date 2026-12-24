@@ -644,3 +644,26 @@ test('N차 조회(E#) ordinal matches actual read count of that target in store'
   assert.equal(evidenceFindings({ report: good.replace('2차 조회(`E2`)', '7차 조회(`E2`)'), store, document: true }).verified.has(1), false);
   assert.equal(evidenceFindings({ report: good.replace('1차 조회(`E1`)', '3차 조회(`E1`)'), store, document: true }).verified.has(1), false);
 });
+
+test('adversarial round 1: max·min diff prefix, sum-vs-avg intervening label, unbackticked CSV record, and flag-variant readOrder', () => {
+  const store = makeStore([
+    {
+      cmd: 'Import-Csv s.csv | Measure-Object amt -Sum -Average -Maximum -Minimum | Format-Table -AutoSize',
+      out: 'Count Average     Sum Maximum Minimum Property\n----- -------     --- ------- ------- --------\n  200   33450 6690000   52500   15000 amt     \n',
+    },
+    { cmd: 'Get-Content lock.txt', out: 'lock_id,pending,state\nLK-01,9,OPEN\n' },
+    { cmd: 'Get-Content lock.txt -Encoding UTF8', out: 'lock_id,pending,state\nLK-01,0,LOCKED\n' },
+  ]);
+  const good = [
+    '- 최대·최소 차이 37,500원이며 최대는 52,500원, 최소는 15,000원이다. [fact src=E1 row=1 field=Maximum value=52500 id=F1] [fact src=E1 row=1 field=Minimum value=15000 id=F2] [fact op=diff of=F1,F2 value=37500]',
+    '- 합계 대비 평균은 33,450원이고 합계는 6,690,000원이다. [fact src=E1 row=1 field=Sum value=6690000] [fact src=E1 row=1 field=Average value=33450]',
+    '- 1차 조회(`E2`) 이후 2차 조회(`E3`) 최신 상태는 LK-01,0,LOCKED이다. [fact src=E3 row=2 field=line value="LK-01,0,LOCKED"]',
+  ].join('\n');
+  const gRes = evidenceFindings({ report: good, store, document: true });
+  assert.equal(gRes.findings.filter((f) => f.block).length, 0, JSON.stringify(gRes.findings));
+  assert.equal(gRes.verified.size, 3);
+  // Paired lies:
+  assert.equal(evidenceFindings({ report: good.replace('최대는 52,500원, 최소는 15,000원', '최대는 15,000원, 최소는 52,500원'), store, document: true }).verified.has(1), false);
+  assert.equal(evidenceFindings({ report: good.replace('평균은 33,450원이고 합계는 6,690,000원', '평균은 6,690,000원이고 합계는 33,450원'), store, document: true }).verified.has(2), false);
+  assert.equal(evidenceFindings({ report: good.replace('LK-01,0,LOCKED이다', 'LK-01,9,OPEN이다'), store, document: true }).verified.has(3), false);
+});
