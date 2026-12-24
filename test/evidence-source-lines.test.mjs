@@ -158,7 +158,7 @@ test('a heading or a sign that makes the figure or the name another one is not p
   const cell = (head) => kind(judge(`| 근거 | 접수 | ${head} |\n|---|---|---|\n| P.txt:2 | LK-730 | 3,275,000 |`));
   assert.equal(cell('금액(원)'), 'source');
   for (const head of ['금액(천원)', '금액(USD)', '금액($)', '신고하지 않은 금액']) assert.equal(cell(head), 'open', head);
-  for (const line of ['- LK-730 $3,275,000(P.txt:2)', '- LK-730 ≠ 3,275,000원(P.txt:2)', '- LK-730 3,275,000원 ❌(P.txt:2)', '- 솔☆ LK-708 신고액 1,700,000원(P.txt:4)', '- 솔 LK-708 신고액 1,700,000원(P.txt:4)']) assert.equal(kind(judge(line)), 'open', line);
+  for (const line of ['- LK-730 $3,275,000(P.txt:2)', '- LK-730 ≠ 3,275,000원(P.txt:2)', '- LK-730 3,275,000원 \u274C(P.txt:2)', '- 솔☆ LK-708 신고액 1,700,000원(P.txt:4)', '- 솔 LK-708 신고액 1,700,000원(P.txt:4)']) assert.equal(kind(judge(line)), 'open', line);
   assert.equal(kind(judge('- 솔★ LK-708 신고액 1,700,000원(P.txt:4)')), 'source');
 });
 
