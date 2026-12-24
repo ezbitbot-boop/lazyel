@@ -35,6 +35,7 @@ node "$env:USERPROFILE\.gemini\config\plugins\lazyel\bin\lazyel" doctor
 | | 不用 Lazyel | 用 Lazyel |
 |---|---|---|
 | 模型说“做完了”时 | 相信它的话 | 把完成检查命令的退出码和日志留作收据。有值契约时，从原件重新计算登记的值，错了就把对话退回一次（[值契约](docs/value-contract.md)） |
+| 报告里的合计、差额、件数算错时 | 要靠人重新计算才知道 | `/lz-evidence` 用报告自己的明细重新计算，对不上或没有依据时追问一次（[第 7 节](docs/evidence-markers.md#7-판정)，韩语） |
 
 ## 何时使用 `/lz`
 
