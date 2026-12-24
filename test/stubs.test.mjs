@@ -154,7 +154,7 @@ test('catching the error, prose, a status table and generated code are not stubs
   assert.deepEqual(criticalIn(t, {}, {
     'src/a.py': 'try:\n    run()\nexcept NotImplementedError:\n    other()\n',
     'src/a.js': "// AbortSignal.any is not implemented in Safari 16\nexport const S = {\n  501: 'Not Implemented',\n};\n",
-    'src/b.js': "// The proxy answers 501 Not Implemented for PATCH.\nexport const reply = (res) => res.status(501).json({ error: 'Not Implemented' });\n",
+    'src/b.js': '// The proxy answers 501 Not Implemented for PATCH.\nexport const n = 1;\n',
     'src/x_pb2_grpc.py': "class S(object):\n    def Get(self, request, context):\n        raise NotImplementedError('Method not implemented!')\n",
     'src/b.py': 'import yaml  # type: ignore[import-untyped]\n',
   }), []);
@@ -168,6 +168,7 @@ test('a stub in the words of each language and an empty catch over two lines are
     ['src/a.js', "export function f() { throw new Error('TODO'); }\n", 'stub'],
     ['src/b.js', "export function f() { throw new Error('아직 구현되지 않았습니다'); }\n", 'stub'],
     ['src/c.js', 'try {\n  run();\n} catch (error) {\n}\n', 'suppress'],
+    ['src/e.js', "export const list = (req, res) => res.status(501).json({ error: 'not implemented' });\n", 'stub'],
     ['src/d.js', 'if (process.env.VITEST) fake();\n', 'test-branch'],
   ]) assert.deepEqual(criticalIn(t, {}, { [name]: text }), [[name, kind]], name);
   assert.deepEqual(criticalIn(t, {}, { 'src/c.js': 'try {\n  run();\n} catch {\n  // already gone\n}\n' }), []);
