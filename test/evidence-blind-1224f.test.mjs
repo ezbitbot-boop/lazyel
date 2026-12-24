@@ -39,6 +39,7 @@ test('a database client that changed nothing leaves what was read before it as i
     [mysql, 'mysql -e "USE shop; SELECT 1"'], [mysql, 'mysql --version'], [mysql, "printf '%s\\n' \"SELECT 1\" | mysql shop"], [mysql, 'mysql -B shop <<< "SELECT 1"'],
     [lite, 'sqlite3 -init /dev/null case.db "SELECT 1"'], [lite, 'sqlite3 -cmd ".timer on" case.db "SELECT 1"'], [lite, 'sqlite3 case.db < /dev/null', ''],
     [mysql, 'echo -e "SELECT 1" | mysql shop'], [mysql, 'mysql shop <<< "USE shop\nSELECT 1"'], [mysql, 'mysql shop <<EOF\nSELECT status FROM orders WHERE id=$ID\nEOF'], [psql, 'psql -d shop -c "$SQL"'],
+    [mysql, 'mysql shop <<EOF\nSELECT * FROM orders WHERE id IN (\n  $IDS\n);\nEOF'], [mysql, 'mysql shop <<< "EXPLAIN UPDATE orders SET n=1"'],
   ]) assert.equal(after(q, line, out), 'verified', line);
   for (const [q, line, out] of [
     [psql, 'psql -d shop -c "DELETE FROM orders WHERE id=1"', 'DELETE 1\n'], [psql, 'psql -d shop -f fix.sql', 'UPDATE 3\n'], [psql, 'cat fix.sql | psql -d shop', 'INSERT 0 3\n'], [psql, 'psql -d shop -c "TRUNCATE orders"'],
@@ -50,6 +51,10 @@ test('a database client that changed nothing leaves what was read before it as i
     [psql, 'psql -d shop <<< "BEGIN; $SQL; COMMIT"', 'DELETE 3\n'], [mysql, 'mysql shop <<< "$SQL;"'], [mysql, 'mysql shop <<< "${SQL:-}"'], [mysql, "printf '%s;\\n' \"$SQL\" | mysql shop"],
     [mysql, 'echo -e "$SQL" | mysql shop'], [mysql, "printf -- '%b' \"$SQL\" | mysql shop"], [psql, 'echo -n "$SQL" | psql -d shop', 'DELETE 3\n'], [mysql, 'mysql shop <<< "USE shop\n$SQL"'], [mysql, 'mysql shop <<< "USE shop\nTRUNCATE orders"'],
     [mysql, 'mysql shop <<EOF\n$SQL\nEOF'], [mysql, 'mysql shop -e "$SQL"'], [psql, 'psql -d shop -c "$SQL"', 'DELETE 3\n'],
+    [mysql, 'mysql shop <<< "USE shop -- x\nTRUNCATE orders"'], [mysql, 'mysql shop <<< "USE shop # x\nTRUNCATE orders"'], [mysql, 'mysql <<EOF\n\\u shop\nTRUNCATE orders\nEOF'], [mysql, 'mysql -e "USE shop\nTRUNCATE orders"'],
+    [mysql, "mysql shop <<'EOF'\n# test rows\nDELETE FROM orders WHERE id = 7;\nEOF"], [mysql, 'mysql shop <<EOF\nSELECT id\nFROM orders\n$FILTER;\nEOF'],
+    // To psql `#` is an operator, and nothing behind it is a comment.
+    [psql, 'psql -d shop -c "SELECT 6 # 3; DELETE FROM orders WHERE id=7"', 'DELETE 1\n'], [lite, "sqlite3 case.db <<'EOF'\nSELECT 1; # x; DELETE FROM orders;\nEOF", ''],
   ]) assert.match(after(q, line, out), /^block/, line);
   // Each here-document goes to the command that opened it, and one inside `"$(…)"` to none.
   for (const before of ["cat > note.txt <<'EOF'\nSELECT 1;\nEOF\n", "git commit -m \"$(cat <<'EOF'\nSELECT 1;\nEOF\n)\" && "]) {
