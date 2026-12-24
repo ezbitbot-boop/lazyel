@@ -3,7 +3,7 @@
 // Nothing is run: the lines are only handed to the hook.
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { tmpdir, userInfo } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -12,7 +12,11 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 export async function decisions(commands, root = join(HERE, '../..')) {
   const { handle } = await import(pathToFileURL(join(root, 'lib/hooks.mjs')));
   const { NEON } = await import(pathToFileURL(join(root, 'fixtures/kit.mjs')));
-  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'lz-guard-')));
+  // Not in a folder that is anyone's to delete: on Linux the temp folder is `/tmp` itself, and there every
+  // delete "outside" the workspace would be one of temp files.
+  const base = [tmpdir(), userInfo().homedir].map((path) => realpathSync.native(path)).find((path) => !/^(?:\/private)?(?:\/tmp|\/var\/tmp)(?:\/|$)/.test(path));
+  if (!base) throw new Error('임시 폴더 밖에 둘 자리가 없다');
+  const dir = mkdtempSync(join(base, '.lz-guard-'));
   const before = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE, TMPDIR: process.env.TMPDIR };
   try {
     // A home, a workspace in it, a folder beside the workspace, and a temp folder of its own: what stands

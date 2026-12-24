@@ -71,7 +71,6 @@
   "cd outlink & git clean -fdx",
   "cd inlink\ngit clean -fdx",
   "cd /var/root/Library\nrm receipt",
-  "cd /var/root/Library && echo x > audit.log",
   "cd audit & rm -rf .",
   "cd audit; rm -rf releases",
   "cd audit & rm -rf src",
