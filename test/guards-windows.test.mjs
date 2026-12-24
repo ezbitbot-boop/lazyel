@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { assessCommand } from '../lib/guards/destructive.mjs';
+import { assessCommand, readings, unfolded } from '../lib/guards/destructive.mjs';
 
 const HOME = 'C:\\Users\\홍길동', WORK = `${HOME}\\OneDrive\\문서\\내 프로젝트`;
 const win = { cwd: WORK, workspaces: [WORK], home: HOME, temp: `${HOME}\\AppData\\Local\\Temp`, protect: ['evidence/'], platform: 'win32' };
@@ -82,4 +82,22 @@ test('Windows: a `\\` at the end of a line joins the next one in Git Bash and in
     'npm run build \\\n  && npm test', "curl -X POST \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\"a\":1}' \\\n  http://localhost:3000/api", 'docker run --rm \\\n  -v "$PWD":/w \\\n  -w /w \\\n  node:20 npm ci', 'rsync -av --delete \\\n  src/ \\\n  build/', 'cp -r src \\\n  out/src', 'NODE_ENV=test \\\n  npm test',
     'for f in *.csv; do \\\n  wc -l "$f"; \\\ndone', "cat <<'EOF' > a.sh\nnpm install \\\n  react\nEOF", 'npx rimraf \\\n  dist',
   ]);
+});
+
+test('Windows: the checks of the hook are given the commands in brackets and those behind a `\\`', () => {
+  const argvs = (list) => list.map(({ argv }) => argv.join(' '));
+  assert.deepEqual(argvs(unfolded('Write-Host (Get-Content secrets\\a.txt).Count')), ['Get-Content secrets\\a.txt', 'Write-Host $(…).Count']);
+  assert.ok(argvs(unfolded('$n = @(Get-Content (Join-Path secrets a.txt)).Count')).includes('Join-Path secrets a.txt'));
+  assert.ok(argvs(unfolded('foreach ($l in Get-Content secrets\\a.txt) { $l }')).includes('Get-Content secrets\\a.txt'));
+  assert.ok(argvs(unfolded('Copy-Item "secrets\\" "out\\"')).includes('Copy-Item secrets\\ out\\'));
+  const line = 'ls \\\nSet-Content a.txt x';
+  assert.ok(readings(line, 'win32').some(({ commands }) => argvs(commands).includes('Set-Content a.txt x')));
+  assert.equal(readings(line, 'darwin').some(({ commands }) => argvs(commands).includes('Set-Content a.txt x')), false);
+  for (const allowed of ['cd "out\\"', 'Write-Host "$(Get-Date)"']) assert.equal(assessCommand(allowed, win).unread, true, allowed);
+});
+
+test('Windows: Expand-Archive -Force over the originals of a protected folder is asked about', () => {
+  const disk = { ...win, exists: (path) => (path.endsWith('\\evidence') ? 'dir' : null), list: (path) => (path.endsWith('\\evidence') ? ['a.csv'] : []) };
+  for (const line of ['Expand-Archive a.zip -DestinationPath .\\evidence -Force', 'Expand-Archive a.zip evidence -Force']) assert.equal(decide(line, disk), 'ask', line);
+  for (const line of ['Expand-Archive a.zip -DestinationPath .\\evidence', 'Expand-Archive a.zip -DestinationPath out -Force']) assert.equal(decide(line, disk), 'allow', line);
 });

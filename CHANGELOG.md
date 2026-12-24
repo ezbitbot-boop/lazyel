@@ -18,7 +18,7 @@
 ### Fixed
 
 - 윈도우에서 삭제 방지가 `(Get-Content a.csv).Count`, `if (-not (Test-Path out)) { … }`, `foreach ($f in Get-ChildItem) { … }`, `"$(Get-Date) 완료"`처럼 값을 보여 주거나 담아 두기만 하는 PowerShell 줄, 작은따옴표로 쓴 `sed`·`awk`, `"자료\"`로 끝나는 경로를 묻지 않고, `replace('\\', '/')`가 든 파이썬 코드를 거절하지 않는다(묻기만 한다).
-- 삭제 방지가 놓치던 것을 묻거나 거절한다: `"C:\Program Files\Git\bin\git.exe" reset --hard`처럼 공백이 든 경로로 부른 프로그램, `… | % Delete`, `Select-Object @{E={ rd … }}`, `format /q D:`, `wmic shadowcopy delete`, 윈도우에서 `\`로 끝난 줄 다음에 따로 실행되는 명령.
+- 삭제 방지가 놓치던 것을 묻거나 거절한다: `"C:\Program Files\Git\bin\git.exe" reset --hard`처럼 공백이 든 경로로 부른 프로그램, `… | % Delete`, `Select-Object @{E={ rd … }}`, `format /q D:`, `wmic shadowcopy delete`, 보호 폴더 원본 위에 푸는 `Expand-Archive -Force`, 윈도우에서 `\`로 끝난 줄 다음에 따로 실행되는 명령.
 - 삭제 방지가 윈도우 셸과 새 도구의 삭제·덮어쓰기·게시를 묻거나 거절한다: 파이프로 받는 `Remove-Item … -ErrorAction …`, `cmd //c "rd /s /q …"`, `D: && rd …`, `/c/…` 경로, `Out-File -Encoding utf8 <원본>`, `Rename-Item .git …`, `vssadmin delete shadows`, `docker push`·`twine`·`nuget push`·`gradlew publish`, `rclone sync`, `cdk destroy`·`heroku pg:reset`·`rails db:drop`·`borg delete` 등. `output`·`out` 폴더에 처음부터 있던 파일을 지울 때도 묻는다.
 - `/lz` 실행의 보류·계획 승인·관문 파일 잠금이 상위 폴더나 다른 작업 폴더에서 연 대화에도 걸린다. `Cwd`를 `.lazyel` 안에 두고 기록을 고치는 것, `secrets`·변수에 담은 이름·`grep_search`로 보호 자료를 읽는 것을 막는다. 긴 계획도 승인 창에 모든 단계가 보인다.
 - 실행 전에 커밋하지 않은 시험을 고치거나 지운 것, 느슨해진 경계값, Go 시험의 기대값, RSpec·xUnit·NUnit·PHPUnit·GoogleTest의 건너뛰기를 시험 약화로 본다. 모두 건너뛴 시험은 통과로 치지 않는다. 지운 파일을 커밋해도 영수증이 살아 있고, 이름만 바꾼 함수나 새 스냅숏을 약화라고 하지 않는다.
