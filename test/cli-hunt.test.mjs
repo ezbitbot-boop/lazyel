@@ -45,11 +45,12 @@ const slop = (text) => lintSlop(text).map((hit) => hit.rule);
 
 test('R1: DB_PASS / SMTP_PASS values are masked', () => {
   for (const line of [`DB_PASS=${VALUE}`, `SMTP_PASS="${VALUE}"`, `export MYSQL_PASS='${VALUE}'`]) masked(line);
-  for (const line of ['DB_PASS="hunter2x9"', "MYSQL_PASS='S3cure!pw'", 'APP_PASS="hunter2x9"', 'APP_PASS="QwErTyUiOpAs"', 'DB_PASS="shadow"', 'DB_PASS=123456']) assert.equal(redactSecrets(line).count, 1, line);
+  for (const line of ['DB_PASS="hunter2x9"', "MYSQL_PASS='S3cure!pw'", 'APP_PASS="hunter2x9"', 'APP_PASS="QwErTyUiOpAs"', 'DB_PASS="shadow"', 'DB_PASS=123456',
+    'RABBITMQ_PASS="guest"', 'APP_PASS="correct horse battery staple"', 'WALLET_PASS="shadow"', 'APP_PASS=123456']) assert.equal(redactSecrets(line).count, 1, line);
 });
 test('ok-R1: a pass count, a step of a pipeline and a word ending in pass stay', () => {
   for (const line of ['tests pass=5050 fail=0', 'tests_pass: 1200', 'TESTS_PASS: 1200', 'NUM_PASS=1234', 'MIN_PASS=1000 node --test', 'bypass=enabled', 'first_pass: encoder',
-    'self.render_pass = "shadow"', 'on_pass = "next"', '"tests_pass": "12/12"', "render_pass = 'depth-prepass'", 'render_pass = "depthPrepass"']) untouched(line);
+    'self.render_pass = "shadow"', 'this.on_pass = "next"', '"tests_pass": "12/12"', "node.render_pass = 'depth-prepass'", 'frame.render_pass = "depthPrepass"']) untouched(line);
 });
 
 test('R2: Pwd= of a connection string is masked', () => {

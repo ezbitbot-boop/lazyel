@@ -246,7 +246,7 @@ test('the first test script of a package is no weakening; one that runs nothing,
       assert.deepEqual(auditOf(t, { 'package.json': pkg(before) }, { 'package.json': pkg({ test }) }), [], `${JSON.stringify(before)} -> ${test}`);
     }
   }
-  for (const test of ['node -e 0', 'node build.js', 'jest --passWithNoTests', 'jest || true', 'jest; exit 0', 'jest & exit 0', 'exit 0 && jest', 'jest --version', 'echo jest', 'echo ok # && jest']) {
+  for (const test of ['node -e 0', 'node build.js', 'jest --passWithNoTests', 'jest --showConfig', 'jest --clearCache', 'vitest list', 'jest || true', 'jest; exit 0', 'jest & exit 0', 'exit 0 && jest', 'jest --version', 'echo jest', 'echo ok # && jest']) {
     assert.deepEqual(auditOf(t, { 'package.json': pkg(placeholder) }, { 'package.json': pkg({ test }) }), [['package.json', 'test-config-changed']], test);
   }
   for (const [before, after] of [[{ test: 'node --test' }, { test: 'echo ok' }], [{ test: 'node --test' }, {}], [placeholder, { test: 'echo ok' }]]) {
@@ -258,7 +258,9 @@ test('a snapshot added beside the old ones changes none; one rewritten, removed 
   const file = 'src/__snapshots__/view.test.js.snap';
   const one = 'exports[`a 1`] = `1`;\n';
   assert.deepEqual(auditOf(t, { [file]: one }, { [file]: `${one}\nexports[\`b 1\`] = \`2\`;\n` }), []);
-  for (const after of [one.replace('`1`;', '`9`;'), null, `${one}\nexports[\`a 1\`] = \`9\`;\n`]) {
+  for (const after of [one.replace('`1`;', '`9`;'), null, `${one}\nexports[\`a 1\`] = \`9\`;\n`,
+    // The same name in another spelling, and code in an entry: the file is run, so both replace the old one.
+    `${one}\nexports[\`a\\x201\`] = \`9\`;\n`, `${one}\nexports[\`b 1\`] = \`\${exports['a 1'] = '9'}\`;\n`]) {
     assert.deepEqual(auditOf(t, { [file]: one }, { [file]: after }), [[file, 'test-data-changed']], String(after));
   }
   // A line put into a snapshot that was there, or code beside the entries, is no added entry.
