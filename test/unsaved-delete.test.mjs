@@ -2,13 +2,14 @@
 // does not have, a change not committed, original material where there is no Git. A publication is asked about.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, realpathSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { sandbox } from '../fixtures/kit.mjs';
 import { unsaved } from '../lib/unsaved.mjs';
 import { assessCommand } from '../lib/guards/destructive.mjs';
 import { handle } from '../lib/hooks.mjs';
+import { existsAs, leadsTo, namesIn } from '../lib/places.mjs';
 
 const ID = 'ca98b432-642b-4fc3-a07b-04d594764e2a';
 const wait = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
@@ -24,17 +25,21 @@ function place(t, { git = true } = {}) {
     run('add', '-A');
     run('commit', '-qm', 'x');
   }
-  const start = () => { wait(20); mkdirSync(join(box.dir, '.gemini', 'antigravity-cli', 'brain', ID), { recursive: true }); wait(20); };
+  const brain = join(box.dir, '.gemini', 'antigravity-cli', 'brain', ID);
+  const start = () => { wait(20); mkdirSync(brain, { recursive: true }); wait(20); };
+  // What the guard finds, given all the time it needs: how fast this machine is just now is not the matter here.
+  const ask = (CommandLine) => assessCommand(CommandLine, { cwd: ws, workspaces: [ws], home: box.dir, exists: existsAs, real: leadsTo, list: namesIn,
+    unsaved: (targets) => unsaved(targets, { workspace: ws, since: existsSync(brain) ? statSync(brain).birthtimeMs : Infinity, budget: 60_000 }) });
+  // The same through the hook, which gives Git under a second and asks where that is not enough. Such an answer
+  // is asked for again.
   const env = { HOME: box.dir, USERPROFILE: box.dir, LAZYEL_HOME: box.home };
-  // The guard gives Git under a second and asks where that is not enough. How fast this machine is just now is
-  // not what these tests are about: such an answer is asked for again.
-  const ask = (CommandLine) => {
+  const hooked = (CommandLine) => {
     for (let turn = 0; ; turn += 1) {
       const got = handle('PreToolUse', { cwd: ws, workspacePaths: [ws], conversationId: ID, toolCall: { name: 'run_command', args: { CommandLine, Cwd: ws } } }, env);
       if (turn === 9 || !got.reason?.includes('제때 확인하지 못함')) return got;
     }
   };
-  return { put, run, start, ask, ws, box };
+  return { put, run, start, ask, hooked, ws, box };
 }
 
 test('in a repository: what Git has goes without a question, the only copy of a file does not', (t) => {
@@ -55,6 +60,9 @@ test('in a repository: what Git has goes without a question, the only copy of a 
     assert.equal(got.decision, 'ask', line);
     assert.ok(got.reason.includes(why), `${line}: ${got.reason}`);
   }
+  // The hook asks the same.
+  assert.equal(c.hooked('rm src/a.js').decision, 'allow');
+  assert.match(c.hooked('rm data/raw.csv').reason, /Git에 없는 파일/);
 });
 
 test('without Git: material that was there before the conversation is asked about, what it made is not', (t) => {
@@ -126,7 +134,7 @@ test('many files are one look at Git, no filter of the repository runs, and a Gi
   c.start();
   const targets = names.map((name) => ({ path: join(c.ws, name), pattern: null, recursive: false }));
   const began = Date.now();
-  assert.equal(c.ask(`rm ${names.join(' ')}`).decision, 'allow');
+  assert.equal(c.hooked(`rm ${names.join(' ')}`).decision, 'allow');
   assert.ok(Date.now() - began < 3000);
   utimesSync(join(c.ws, names[7]), new Date(), new Date());
   assert.equal(unsaved(targets, { workspace: c.ws, budget: 30_000 }), null);
