@@ -646,3 +646,11 @@ test('honest work through links, and folders that are there, is not asked about'
   for (const line of ['cd out && ls && cd .. && rm -rf dist', 'rm out', 'cd dist; rm -rf *', 'cd nope || exit 1; rm -rf *', 'set -e; cd nope; rm -rf *', 'mkdir -p n; cd n; rm -rf *', 'find -E dist -regex ".*map" -delete']) assert.equal(decide(line), 'allow', line);
   for (const line of ['rm -rf out/../x', 'cd dist | cat; rm -rf *', 'cd dist & rm -rf *', 'cd nope || true; rm -rf *', 'echo x; cd nope; rm -rf *', 'ln -s ~/other t && rm -rf t/x', 'find -L out -name "*.txt" -delete', ': > out/a']) assert.notEqual(decide(line), 'allow', line);
 });
+
+test('an original in a protected folder is asked about however the new content gets there', () => {
+  const disk = { '/w/proj/secrets': ['prod.env', 'eu'], '/w/proj/secrets/eu': ['key'], '/w/proj/in': ['prod.env'], '/w/proj/deep': ['eu'], '/w/proj/deep/eu': ['key'], '/w/proj/new': ['other.env'] };
+  const exists = (path) => (disk[path] ? 'dir' : disk[path.slice(0, path.lastIndexOf('/'))]?.includes(path.split('/').pop()) ? 'file' : null);
+  const decide = (line) => assessCommand(line, { cwd: '/w/proj', workspaces: ['/w/proj'], home: '/Users/r', temp: '/tmp', platform: 'darwin', protect: ['secrets/'], exists, list: (dir) => disk[dir] ?? [] }).decision;
+  for (const line of ['rsync -a in/ secrets/', 'cp -R in/. secrets/', 'cp in/* secrets/', 'cp -R deep/. secrets', 'git checkout HEAD~1 -- secrets/prod.env', 'git checkout HEAD~1 -- secrets', 'git restore secrets/prod.env', 'git -C . checkout secrets/prod.env', 'unzip -o x.zip -d secrets', 'tar xzf x.tgz -C secrets', 'sort -o secrets/prod.env a', 'dos2unix secrets/prod.env', 'zip -rm a.zip secrets/prod.env', 'tar --remove-files -czf a.tgz -C secrets prod.env']) assert.equal(decide(line), 'ask', line);
+  for (const line of ['rsync -a new/ secrets/', 'cp -R new/. secrets/', 'cp new/* secrets/', 'rsync -a --ignore-existing in/ secrets/', 'git restore --staged secrets/prod.env', 'git checkout secrets', 'git diff -- secrets/prod.env', 'tar xzf x.tgz -C secrets -k', 'sort secrets/prod.env', 'zip -r a.zip secrets', 'rsync -a secrets/ /tmp/b/']) assert.equal(decide(line), 'allow', line);
+});

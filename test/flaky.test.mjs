@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { flipped } from '../lib/guards/flaky.mjs';
-import { checkRun, openRun, writeBrief } from '../lib/run.mjs';
+import { checkRun, openRun, reportRun, writeBrief } from '../lib/run.mjs';
 import { context, sandbox } from '../fixtures/kit.mjs';
 
 const BRIEF = { goal: '테스트가 통과한다', done: [{ cmd: 'node --test', expect: 0 }], scope: 'src/' };
@@ -78,4 +78,16 @@ test('an edit taken back, or the done list in another order, does not hide that 
   assert.equal(flipped([step(0, 'A', 'failed'), step(0, 'A', 'verified')], 0, 'node --test', 'A', 'verified'), false);
   assert.equal(flipped([step(0, 'A', 'failed')], 0, 'node --test', 'B', 'verified'), false);
   assert.equal(flipped([step(0, 'A', 'failed')], 0, 'node --test other', 'A', 'verified'), false);
+});
+
+test('a check mixed on one tree that passes later is let through, and the receipt says to run it again', (t) => {
+  const { ctx, exec } = briefed(t, ['A', 'A']);
+  exec.script = [FAIL];
+  checkRun(ctx);
+  exec.script = [PASS, PASS, FAIL];
+  checkRun(ctx);
+  exec.script = [PASS, PASS, PASS];
+  assert.equal(checkRun(ctx).run.state, 'verified');
+  const { report } = reportRun(ctx);
+  assert.match(report.text, /\n- 다시 돌려야 함: `node --test`은 같은 작업 폴더에서 통과와 실패가 섞였다/);
 });

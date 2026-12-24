@@ -342,7 +342,17 @@
       ".pem",
       ".p12",
       "credentials.json",
-      ".netrc"
+      ".netrc",
+      "name:비밀번호",
+      "name:비번",
+      "name:패스워드",
+      "name:인증 키",
+      "name:api_key",
+      "name:api_keys",
+      "name:password",
+      "name:passwords",
+      "name:secret_key",
+      "name:access_token"
     ]
   },
   "risk": {
