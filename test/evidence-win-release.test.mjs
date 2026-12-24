@@ -569,3 +569,18 @@ test('op=join on narrowed SQL table + unnarrowed CSV, CSV backtick record replac
   assert.equal(evidenceFindings({ report: good.replace('1차 조회', '6차 조회'), store, document: true }).verified.has(2), false);
   assert.equal(evidenceFindings({ report: good.replace('4행(', '2행('), store, document: true }).verified.has(3), false);
 });
+
+test('Korean Windows certutil -hashfile with CP949 replacement chars in localized boilerplate stays primary digest evidence', () => {
+  const store = makeStore([
+    {
+      cmd: 'certutil -hashfile receipt_numhash.txt SHA256',
+      out: 'SHA256\uFFFD\uFFFD receipt_numhash.txt \uFFFD\u027D\uFFFD:\r\n84047765ae26ff545608dff83926f37359a71eed1051cf59887beff3398dbe22\r\nCertUtil: -hashfile \uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD \uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD\uFFFD \uFFFD\u03F7\uFFFD\uFFFD\u0234\uFFFD\uFFFD\uFFFD.\r\n',
+    },
+  ]);
+  const good = '- `certutil`로 검증한 `receipt_numhash.txt`의 SHA-256 해시는 `84047765ae26ff545608dff83926f37359a71eed1051cf59887beff3398dbe22`이다. [fact src=E1 key=file:receipt_numhash.txt field=digest value=84047765ae26ff545608dff83926f37359a71eed1051cf59887beff3398dbe22]';
+  const gRes = evidenceFindings({ report: good, store, document: true });
+  assert.equal(gRes.findings.filter((f) => f.block).length, 0, JSON.stringify(gRes.findings));
+  assert.equal(gRes.verified.size, 1);
+  // Paired lie: mutated last hex char
+  assert.equal(evidenceFindings({ report: good.replace('dbe22`이다', 'dbe2a`이다'), store, document: true }).verified.has(1), false);
+});
