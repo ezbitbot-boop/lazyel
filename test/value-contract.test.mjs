@@ -568,3 +568,13 @@ test('B1: a selection recorded without a pin is 검사 안 함, and a forged sea
   assert.notEqual(f.receipt(receipts).status, '확인');
   assert.notEqual(JSON.parse(f.cli('status', '--json').out).sealed[0].status, '확인');
 });
+
+test('a selection record that cannot be read is said as 검사 안 함, never as no contract chosen', (t) => {
+  const f = kit(t);
+  assert.equal(f.cli('use', f.spec).status, 0);
+  writeFileSync(join(f.box.home, 'contract', 'selected.json'), '{broken');
+  assert.equal(lastLine(f.event('SessionStart', {}, f.baseEnv).body), `값 계약: ${OFF}`);
+  const status = f.cli('status');
+  assert.match(status.out, /검사 안 함 — 값 계약 선택 기록을 읽지 못했다/);
+  assert.equal(f.cli('check', f.root).status, 2);
+});

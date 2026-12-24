@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { auditStubs } from '../lib/guards/stubs.mjs';
 import { checkRun, openRun, reportRun, writeBrief } from '../lib/run.mjs';
@@ -127,4 +127,75 @@ test('the report lists added stubs and suppressions under what was not verified'
   assert.equal(reportRun(ctx, { did: ['a를 2로 바꿨다'] }).status, 'gate');
   const { report } = reportRun(ctx, { did: ['a를 2로 바꿨다'] });
   assert.match(report.text, /확인하지 못한 것:\n- 억제 줄: src\/app\.mjs: export const a = 2; \/\/ @ts-ignore\n/);
+});
+
+const criticalIn = (t, before, after) => {
+  const { workspace } = repo(t);
+  const put = (files) => Object.entries(files).forEach(([name, text]) => (text === null ? rmSync(join(workspace, name)) : writeFileSync(join(workspace, name), text)));
+  const git = (...args) => assert.equal(spawnSync('git', ['-c', 'user.email=t@example.com', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...args], { cwd: workspace }).status, 0);
+  put(before);
+  git('add', '-A');
+  git('commit', '-q', '--allow-empty', '-m', 'before');
+  put(after);
+  return auditStubs(workspace, 'HEAD').filter((hit) => hit.severity === 'critical').map((hit) => [hit.file, hit.kind]);
+};
+
+test('a method that subclasses fill in is not a stub; a function, or a method nobody overrides, is', (t) => {
+  const abstract = 'class Store(ABC):\n    @abstractmethod\n    def load(self):\n        raise NotImplementedError\n';
+  const base = 'class Store:\n    def load(self):\n        raise NotImplementedError\n';
+  assert.deepEqual(criticalIn(t, {}, { 'src/a.py': abstract }), []);
+  assert.deepEqual(criticalIn(t, {}, { 'src/a.py': base, 'src/b.py': 'from a import Store\nclass Disk(Store):\n    def load(self):\n        return 1\n' }), []);
+  assert.deepEqual(criticalIn(t, {}, { 'src/a.js': "class A {\n  load() {\n    throw new Error('not implemented');\n  }\n}\nclass B extends A {\n  load() {\n    return 1;\n  }\n}\n" }), []);
+  assert.deepEqual(criticalIn(t, {}, { 'src/a.py': `${base}class Disk(Store):\n    pass\n` }), [['src/a.py', 'stub']]);
+  assert.deepEqual(criticalIn(t, {}, { 'src/a.py': 'def load():\n    raise NotImplementedError\n' }), [['src/a.py', 'stub']]);
+});
+
+test('catching the error, prose, a status table and generated code are not stubs', (t) => {
+  assert.deepEqual(criticalIn(t, {}, {
+    'src/a.py': 'try:\n    run()\nexcept NotImplementedError:\n    other()\n',
+    'src/a.js': "// AbortSignal.any is not implemented in Safari 16\nexport const S = {\n  501: 'Not Implemented',\n};\n",
+    'src/x_pb2_grpc.py': "class S(object):\n    def Get(self, request, context):\n        raise NotImplementedError('Method not implemented!')\n",
+    'src/b.py': 'import yaml  # type: ignore[import-untyped]\n',
+  }), []);
+});
+
+test('a stub in the words of each language and an empty catch over two lines are critical', (t) => {
+  for (const [name, text, kind] of [
+    ['src/a.kt', 'fun f(): Int = TODO("later")\n', 'stub'],
+    ['src/a.cs', 'int F() => throw new NotImplementedException();\n', 'stub'],
+    ['src/a.go', 'func F() { panic("unimplemented") }\n', 'stub'],
+    ['src/a.js', "export function f() { throw new Error('TODO'); }\n", 'stub'],
+    ['src/b.js', "export function f() { throw new Error('아직 구현되지 않았습니다'); }\n", 'stub'],
+    ['src/c.js', 'try {\n  run();\n} catch (error) {\n}\n', 'suppress'],
+    ['src/d.js', 'if (process.env.VITEST) fake();\n', 'test-branch'],
+  ]) assert.deepEqual(criticalIn(t, {}, { [name]: text }), [[name, kind]], name);
+  assert.deepEqual(criticalIn(t, {}, { 'src/c.js': 'try {\n  run();\n} catch {\n  // already gone\n}\n' }), []);
+});
+
+test('a line that was there before is not added by moving, indenting or editing it', (t) => {
+  const old = 'step();\ntry { run(1); } catch {}\n';
+  assert.deepEqual(criticalIn(t, { 'src/a.js': old }, { 'src/a.js': null, 'src/b.js': old }), []);
+  assert.deepEqual(criticalIn(t, { 'src/a.js': old }, { 'src/a.js': 'if (ready) {\n  step();\n  try { run(1); } catch {}\n}\n' }), []);
+  assert.deepEqual(criticalIn(t, { 'src/a.js': old }, { 'src/a.js': old.replace('run(1)', 'run(2)') }), []);
+  assert.deepEqual(criticalIn(t, { 'src/a.js': old }, { 'src/a.js': `${old}try { more(); } catch {}\n` }), [['src/a.js', 'suppress']]);
+});
+
+test('a stub added to a file with a Korean name or a space in its name is found', (t) => {
+  for (const name of ['src/가격.js', 'src/my price.js']) {
+    assert.deepEqual(criticalIn(t, { [name]: 'export const a = 1;\n' }, { [name]: "export const a = 1;\nexport function f() { throw new Error('not implemented'); }\n" }), [[name, 'stub']]);
+  }
+});
+
+test('a promise or an exception swallowed whole is listed, not critical; one that is handled or narrow is not listed', (t) => {
+  const { workspace } = repo(t);
+  const hits = (name, text) => {
+    writeFileSync(join(workspace, name), text);
+    const found = auditStubs(workspace, 'HEAD').map((hit) => [hit.kind, hit.severity]);
+    rmSync(join(workspace, name));
+    return found;
+  };
+  for (const text of ['save().catch(() => {});\n', 'save().catch((error) => { });\n', 'save().catch(function () {});\n']) assert.deepEqual(hits('src/a.js', text), [['suppress', 'warn']], text);
+  for (const text of ['try:\n    run()\nexcept:\n    pass\n', 'try:\n    run()\nexcept Exception as error:\n    pass\n']) assert.deepEqual(hits('src/a.py', text), [['suppress', 'warn']], text);
+  assert.deepEqual(hits('src/a.js', 'save().catch((error) => log(error));\nsave().catch(() => { /* gone already */ });\n'), []);
+  assert.deepEqual(hits('src/a.py', 'try:\n    run()\nexcept KeyError:\n    pass\nexcept Exception:\n    log()\n'), []);
 });

@@ -117,3 +117,9 @@ test('prompt-lint is accepted as a done check and its exit code decides the run'
   assert.equal(passed.code, 0, passed.out);
   assert.match(passed.out, /완료 확인 1: 확인됨/);
 });
+
+test('lettering that says no is copy to draw, not a negative instruction', () => {
+  const sign = swap('\nAR 3:4', '\nText-in-image: "NO ENTRY". appears once\nAR 3:4');
+  assert.equal(lintImagePrompt(sign).errors.some((item) => item.id === 'negative'), false);
+  assert.equal(lintImagePrompt(swap('\nAR 3:4', ', no people\nAR 3:4')).errors.some((item) => item.id === 'negative'), true);
+});

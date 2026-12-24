@@ -43,3 +43,9 @@ test('literal reads and commits remain available; opaque writes do not', () => {
     assert.equal(check(line,argv).decision,'deny');
   }
 });
+
+test('reading the history, one file\'s diff or a range of lines is a read; writing through the same tools is not', () => {
+  const decide = (line) => refactorShell(line, [{ argv: line.split(' '), redirs: [] }], null)?.decision ?? 'allow';
+  for (const line of ['git log --oneline -5', 'git diff HEAD -- src/a.js', 'git show HEAD~1', 'sed -n 10,40p src/a.js']) assert.equal(decide(line), 'allow', line);
+  for (const line of ['git log --output=x', 'git diff --ext-diff', 'sed -n 1,5w src/a.js', 'sed -n 1,5p src/a.js -i', 'sed -i 1,5p src/a.js']) assert.equal(decide(line), 'deny', line);
+});

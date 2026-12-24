@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { impactGap, namedTests } from '../lib/guards/impact-gap.mjs';
+import { impactGap, namedTests, unbackedPasses } from '../lib/guards/impact-gap.mjs';
 import { checkRun, openRun, reportRun, writeBrief } from '../lib/run.mjs';
 import { main } from '../lib/cli.mjs';
 import { context, mark, sandbox } from '../fixtures/kit.mjs';
@@ -146,4 +146,12 @@ test('finish stops once at the gap with exit 4 and closes on the second call', (
   const second = cli(['finish', '--did', '`src/util.mjs`의 곱을 고쳤다']);
   assert.equal(second.code, 0, second.out);
   assert.match(second.out, /결과: 확인됨/);
+});
+
+test('each command of a passed `&&` chain has its receipt; a line that denies a pass claims none', (t) => {
+  const { workspace } = sandbox(t);
+  const missing = (line, cmd) => [...unbackedPasses(workspace, [line], [{ cmd, verdict: 'verified', exit: 0 }])];
+  assert.deepEqual(missing('`npm run lint` 통과', 'npm test && npm run lint'), []);
+  assert.deepEqual(missing('`npm run lint` 통과', 'npm test'), ['npm run lint']);
+  for (const line of ['`npm run lint` 통과 못 함', '`npm run lint` 통과 여부는 확인하지 못했다', '`npm run lint` 통과 기준을 적었다']) assert.deepEqual(missing(line, 'npm test'), [], line);
 });

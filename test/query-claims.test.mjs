@@ -70,3 +70,18 @@ test('no assertions from failures, unsupported output, expired checks or unrelat
   assert.deepEqual(queryFindings({ commands: [scan], lines, deadline: 0 }), []);
   assert.deepEqual(queryFindings({ commands: [scan], lines: ['ticket id=22 price: 99', '32 seats in stock'] }), []);
 });
+
+test('a decoded time is checked in ISO form, with a Korean zone or date, to the millisecond, and in both zones', () => {
+  const filter = '.events[] | [.id, .unix_ms]';
+  const jq = { command: `jq '${filter}' rows.json`, exit: 0, parsed: [{ argv: ['jq', filter, 'rows.json'], redirs: [] }], stdout: '[7, 86400250]\n' };
+  const rows = query('select id, unix_ms from trail', 'id\tunix_ms\n7\t86400250');
+  const bad = (line, command) => clockFindings({ commands: [command], lines: [line] }).length;
+  for (const command of [jq, rows]) {
+    for (const [right, wrong] of [['1970-01-02T00:00:00Z', '1970-01-02T01:00:00Z'], ['1970-01-02T09:00:00+09:00', '1970-01-02T00:00:00+09:00'], ['한국 시간 1970년 1월 2일 오전 9시 00분', '한국 시간 1970년 1월 2일 오전 8시 00분'],
+      ['UTC 1970-01-02 00:00:00, KST 1970-01-02 09:00:00', 'UTC 1970-01-02 00:00:00, KST 1970-01-02 08:00:00']]) {
+      const key = command === jq ? 'Event 7' : 'id=7';
+      assert.deepEqual([bad(`${key} ${right}`, command), bad(`${key} ${wrong}`, command)], [0, 1], `${key} ${wrong}`);
+    }
+  }
+  assert.deepEqual([bad('Event 7 UTC 1970-01-02 00:00:00.250', jq), bad('Event 7 UTC 1970-01-02 00:00:00.750', jq), bad('Event 9 UTC 1971-01-01 00:00:00', jq)], [0, 1, 0]);
+});

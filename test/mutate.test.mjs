@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { context, sandbox } from '../fixtures/kit.mjs';
 import { mutate } from '../lib/mutate.mjs';
@@ -68,4 +68,25 @@ test('refuses an ambiguous edit, a no-op, an unknown required check or a path ou
     { checks: [{ name: 'keep', cmd: 'node --test keep.test.mjs' }, { name: 'keep', cmd: 'node --test weak.test.mjs' }] }, { expect: '' }]) {
     assert.throws(() => mutate(ctx, { ...base, ...bad }), /mutate/);
   }
+});
+
+test('links inside the workspace join the copy, and a file outside is never changed through one', { skip: process.platform === 'win32' && 'links need a privilege on Windows' }, t => {
+  const { ctx, put } = project(t);
+  const at = (...parts) => join(ctx.workspace, ...parts);
+  mkdirSync(at('packages'));
+  mkdirSync(at('node_modules'));
+  renameSync(at('add.mjs'), at('packages', 'add.mjs'));
+  symlinkSync('../packages', at('node_modules', 'pkg'));
+  put('keep.test.mjs', (unit('sum') + 'assert.equal(add(2,3),5);});\n').replace('./add.mjs', './node_modules/pkg/add.mjs'));
+  const only = { ...base, checks: [checks[0]] };
+  // Named by its own path or through the link, the check runs the changed copy.
+  for (const file of ['packages/add.mjs', 'node_modules/pkg/add.mjs']) {
+    const out = mutate(ctx, { ...only, file });
+    assert.deepEqual([out.status, out.file], ['verified', join('packages', 'add.mjs')]);
+  }
+  const outside = join(ctx.workspace, '..', 'outside');
+  mkdirSync(outside);
+  writeFileSync(join(outside, 'add.mjs'), 'export const add=(a,b)=>a+b;\n');
+  symlinkSync(outside, at('ext'));
+  assert.throws(() => mutate(ctx, { ...only, file: 'ext/add.mjs' }), /작업 폴더 안/);
 });

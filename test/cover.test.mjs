@@ -68,3 +68,17 @@ test('every source item is looked for in the targets; the CLI refuses to run wit
   assert.equal(noSource.status, 2);
   assert.match(noSource.stdout, /원본이 있어야 한다/);
 });
+
+test('an item is found as a word of its own, not inside another or in a comment', () => {
+  const missing = (source, text) => coverAudit(source, [{ file: 'out.md', text }]).filter((item) => !item.found).map((item) => item.key);
+  assert.deepEqual(missing('- H1\n- H10\n', 'H10만 했다'), ['H1']);
+  assert.deepEqual(missing('| 번호 |\n| --- |\n| 3 |\n', '2013년'), ['3']);
+  assert.deepEqual(missing('- H1\n', '<!-- H1 -->'), ['H1']);
+  assert.deepEqual(missing('- H1\n- 재시도\n- 가격\n', `(H1), 재시도를 한다. ${'가격'.normalize('NFD')}`), []);
+});
+
+test('a table with short dashes or without outer bars has a header and rows; a row of dashes further down is a row', () => {
+  assert.deepEqual(sourceItems('| ID |\n|:--|\n| H1 |\n').map((i) => i.key), ['H1']);
+  assert.deepEqual(sourceItems('ID | 기능\n--- | ---\nH1 | 훅\n').map((i) => i.key), ['H1']);
+  assert.deepEqual(sourceItems('| ID | n |\n| --- | --- |\n| H1 | 1 |\n| - | - |\n| H2 | 2 |\n').map((i) => i.key), ['H1', 'H2']);
+});

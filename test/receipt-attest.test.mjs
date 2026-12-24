@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { generateKeyPairSync } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
-import { writeFileSync, appendFileSync } from 'node:fs';
+import { writeFileSync, appendFileSync, symlinkSync } from 'node:fs';
 import { context, NEON, sandbox, ROOT } from '../fixtures/kit.mjs';
 import { checkRun, openRun, writeBrief, reportRun } from '../lib/run.mjs';
 
@@ -35,16 +35,23 @@ test('operator attestation signs a closed receipt only and never treats an unsig
   assert.equal(attest('verify', box.workspace, id, pub, envelope).code, 1);
   const misplaced = join(box.workspace, 'fixture-key.pem');
   writeFileSync(misplaced, privateKey, { mode: 0o600 });
-  assert.equal(attest('sign', box.workspace, id, misplaced).code, 1);
+  assert.deepEqual(attest('sign', box.workspace, id, misplaced), { code: 1, data: { status: 'not-verified', reason: '키는 작업 폴더 밖에 있어야 한다' } });
 
   const attested = attest('sign', box.workspace, id, pk);
   if (process.platform === 'win32') {
-    assert.deepEqual(attested, { code: 1, data: { status: 'not-verified' } });
+    assert.equal(attested.code, 1);
+    assert.match(attested.data.reason, /POSIX/);
     return;
   }
   assert.equal(attested.data.status, 'signed');
   writeFileSync(envelope, JSON.stringify(attested.data));
   assert.deepEqual(attest('verify', box.workspace, id, pub, envelope), { code: 0, data: { status: 'signature-verified', runId: id } });
+  // macOS names its temp folder through root's own link (/var → /private/var); a link anyone else made is refused.
+  const usual = path => path.replace(/^\/private(?=\/(?:var|tmp)\/)/, '');
+  assert.equal(attest('verify', box.workspace, id, usual(pub), usual(envelope)).data.status, 'signature-verified');
+  const linked = join(box.dir, 'linked.pem');
+  symlinkSync(pub, linked);
+  assert.match(attest('verify', box.workspace, id, linked, envelope).data.reason, /링크를 거치는 경로/);
   writeFileSync(pub, pem('pem').publicKey);
   assert.equal(attest('verify', box.workspace, id, pub, envelope).code, 1);
   writeFileSync(pub, publicKey);

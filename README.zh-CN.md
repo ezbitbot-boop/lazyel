@@ -244,10 +244,10 @@ V 的批准输入从工作文件夹之外的 `$LAZYEL_HOME/auto-evidence.json` �
 | 升级最多 2 次，只在失败后 | 否 |
 | cron、定时器、自动重试、自动更新、`agy` 包装器 | 没有代码。基准分配的 `schedule` 适用（可选）也没有守护进程，只是在设定时刻之后第一次运行的 `lazyel` 命令应用待定批次 |
 | 每周池低于停止标准时停止。不转到更低的模型 | 标准为 `quota.thresholds.stopBelowPercent` |
-| 防删除。只放行读到末尾的命令。拒绝删除驱动器、主目录、工作文件夹之外的内容。读不到末尾的东西（命令替换、进程替换、`$'…'`、用变量调用的命令、`eval`、解释器单行代码、PowerShell 表达式与 .NET 调用、编码后的命令）询问人，若该行指向主目录、根目录或受保护文件夹则拒绝 | 否。在 `/lz` 之外也运行 |
+| 防删除。只放行读到末尾的命令。拒绝删除驱动器、主目录、工作文件夹之外的内容。读不到末尾的东西（`$(pwd)`、`$(mktemp …)` 之外的命令替换、进程替换、`$'…'`、用变量调用的命令、`eval`、解释器单行代码、PowerShell 表达式与 .NET 调用、编码后的命令）询问人，若该行指向主目录、根目录或受保护文件夹则拒绝。无法撤销的操作也询问人：整体丢弃未提交更改的 git 命令（`reset --hard`、`checkout -- .`、`restore .`、`stash clear`），不带条件的 `DELETE`、`DROP`、`TRUNCATE`，运行刚下载的脚本，清空工作文件夹之外的文件，覆盖受保护文件夹中已有的原件，在 `~/.ssh` 下写入，系统命令（`crontab -r`、`shutdown`、磁盘与卷工具） | 否。在 `/lz` 之外也运行 |
 | 运行记录（`.lazyel/runs`）和 Lazyel 主目录只由 `lazyel` 命令写入 | 否 |
-| 询问人的常见形式：解释器单行代码（`node -e`、`python3 -c`）、命令替换 `$(…)`、进程替换 `<(…)`、`$'…'`、用变量调用的命令、无目标的删除。被拒绝的形式：这类行同时指向主目录、根目录或受保护文件夹时。提交、PR 文字若用 `git commit -F -`（标准输入）或 `$(cat <<'EOF' … EOF)` 传递，就不会被文字检查拦下 | 否。在 `/lz` 之外也运行 |
-| 禁止 custom agent。查看四个入口：`define_subagent`、`manage_subagents` 工具，`agy --agent`（即使在 `xargs`、`find -exec` 之后或 `bash -c` 之内），以及向 `.agents/agents/` 和插件 `agents/` 文件夹写入定义文件。/lz 期间拒绝，之外询问人（antigravity-cli #1890 4 倍配额，#1597 疑似封号）。doctor 的 `agents.custom` 在本副本搭载 agent 或技能、规则写出其名称时为 FAIL；`hooks.routes` 在守卫所看的工具从 `hooks.json` 的 matcher 中缺失时为 FAIL。看不到 `invoke_subagent` 所选的 agent 名称 [未确认：参数名] | 否 |
+| 询问人的常见形式：解释器单行代码（`node -e`、`python3 -c`）、命令替换 `$(…)`（`$(pwd)`、`$(mktemp …)` 可读取）、进程替换 `<(…)`、`$'…'`、用变量调用的命令、无目标的删除。被拒绝的形式：这类行同时指向主目录、根目录或受保护文件夹时。提交、PR 文字若用 `git commit -F -`（标准输入）或 `$(cat <<'EOF' … EOF)` 传递，就不会被文字检查拦下 | 否。在 `/lz` 之外也运行 |
+| 禁止 custom agent。查看四个入口：`define_subagent`、`manage_subagents` 工具，`agy --agent`（即使在 `xargs`、`find -exec` 之后或 `bash -c` 之内），以及向 `.agents/agents/` 和插件 `agents/` 文件夹写入定义文件。/lz 期间拒绝，之外询问人（antigravity-cli #1890 4 倍配额，#1597 疑似封号）。doctor 的 `agents.custom` 在本副本搭载 agent 或技能、规则写出其名称时为 FAIL；`hooks.routes` 在守卫所看的工具从 `hooks.json` 的 matcher 中缺失、缺少 SessionStart 或 Stop 事件、或钩子组被关闭时为 FAIL。看不到 `invoke_subagent` 所选的 agent 名称 [未确认：参数名] | 否 |
 | 重复守卫。/lz 期间要在文件无变化的情况下第三次运行同一命令时，询问人 | 否 |
 
 设置文件是 `~/.lazyel/config.json`。文件损坏或有未知键时整体忽略，以严格的默认值运行，并关闭保护关卡。`doctor` 会提示。可读取记事本添加 BOM 的 UTF-8 和 UTF-16（带 BOM）。

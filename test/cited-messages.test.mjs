@@ -75,3 +75,25 @@ test('room scope is counted from distinct full exports, not duplicated reference
   const scope = report[33].replace('세 개', '네 개') + ' [source:운영방.jsonl:1-14]';
   assert.ok(review([report[0], scope]).some(([line, rule]) => line === 2 && rule === 'lookup-count'));
 });
+
+test('a count in bold, in a table row, in words or in a numbered list is a count', () => {
+  const cite = '[source:자재팀.csv:4] [source:자재팀.csv:12]';
+  const count = (line) => review([report[0], line]).filter(([, rule]) => rule === 'lookup-count').length;
+  for (const line of [`- **자재팀**: N건 ${cite}`, `| 자재팀 | N건 | ${cite} |`, `1. 자재팀: N건 ${cite}`]) {
+    assert.equal(count(line.replace('N', '2')), 0, line);
+    assert.equal(count(line.replace('N', '3')), 1, line);
+  }
+  assert.equal(count(`- 자재팀: 두 건 ${cite}`), 0);
+  assert.equal(count(`- 자재팀: 세 건 ${cite}`), 1);
+  assert.deepEqual(review([report[0], '## 보낸 사람별', '- 강하린 님: 1건 [source:자재팀.csv:12]']), []);
+});
+
+test('every message cited is the whole export: its header need not be, and a second line belongs to its message', () => {
+  assert.deepEqual(review([report[0], '- `운영방`: 0건 `[source:운영방.jsonl:1-14]`']), []);
+  const csv = { 'source/영업팀.csv': 'id,sent_at,sender,text\n1,2026-11-04 09:13,강하린,안녕하세요\n' };
+  assert.deepEqual(review([report[0], '- 영업팀: 0건 [source:영업팀.csv:2]'], csv), []);
+  const chat = { 'source/현장.txt': '--- 2026년 11월 3일 화요일 ---\n[강하린] [오후 1:01] 첫 줄\n둘째 줄에 선급금\n[윤가은] [오후 1:02] 네\n' };
+  assert.deepEqual(review([report[0], '- 현장: 1건 [source:현장.txt:1-4]'], chat), []);
+  assert.ok(review([report[0], '- 현장: 0건 [source:현장.txt:1-4]'], chat).some(([line, rule]) => line === 2 && rule === 'lookup-count'));
+  assert.ok(review([report[0], '현장에는 \'선급금\' 언급이 없다. [source:현장.txt:1-4]'], chat).some(([, rule]) => rule === 'search-positive'));
+});
