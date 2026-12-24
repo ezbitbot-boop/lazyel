@@ -100,3 +100,19 @@ test('a JSON number longer than a double holds keeps its digits', () => {
     });
   }
 });
+
+test('천·만·억 after a verified figure multiplies it', () => {
+  const store = conversation(read('t.csv', TRANSFERS)), won = conversation(read('t.csv', 'id,amount(만원)\n1,96\n2,120\n'));
+  const amount = (text) => `- 2번 이체는 ${text}이다 [fact src=E1 key=id:2 field=amount value=120000]`;
+  judged(store, {
+    [amount('120,000원')]: 'pass', [amount('12만 원')]: 'pass', [amount('12만 원(120,000원)')]: 'pass',
+    [amount('120,000만 원')]: 'note', [amount('120,000천 원')]: 'note', [amount('120,000억 원')]: 'note',
+    '- 이체는 2건이다 [fact op=count src=E1 value=2]': 'pass',
+    '- 이체는 2만 건이다 [fact op=count src=E1 value=2]': 'block',
+    '- 이체는 2건, 한도는 2만 건이다 [fact op=count src=E1 value=2]': 'note',
+  });
+  judged(won, { '- 2번 이체는 120만 원이다 [fact src=E1 key=id:2 field=amount(만원) value=120]': 'pass' });
+  const table = (cell) => `[fact-table src=E1 cols=id,amount]\n| 번호 | 금액 |\n|---|---|\n| 1 | 96,000원 |\n| 2 | ${cell} |`;
+  assert.deepEqual([...evidenceFindings({ store, report: table('120,000원') }).verified], [4, 5]);
+  assert.deepEqual([...evidenceFindings({ store, report: table('120,000만원') }).verified], [4]);
+});
