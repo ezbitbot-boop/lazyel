@@ -53,6 +53,8 @@ test('a database client that changed nothing leaves what was read before it as i
     [mysql, 'mysql shop <<EOF\n$SQL\nEOF'], [mysql, 'mysql shop -e "$SQL"'], [psql, 'psql -d shop -c "$SQL"', 'DELETE 3\n'],
     [mysql, 'mysql shop <<< "USE shop -- x\nTRUNCATE orders"'], [mysql, 'mysql shop <<< "USE shop # x\nTRUNCATE orders"'], [mysql, 'mysql <<EOF\n\\u shop\nTRUNCATE orders\nEOF'], [mysql, 'mysql -e "USE shop\nTRUNCATE orders"'],
     [mysql, "mysql shop <<'EOF'\n# test rows\nDELETE FROM orders WHERE id = 7;\nEOF"], [mysql, 'mysql shop <<EOF\nSELECT id\nFROM orders\n$FILTER;\nEOF'],
+    // To psql `#` is an operator, and nothing behind it is a comment.
+    [psql, 'psql -d shop -c "SELECT 6 # 3; DELETE FROM orders WHERE id=7"', 'DELETE 1\n'], [lite, "sqlite3 case.db <<'EOF'\nSELECT 1; # x; DELETE FROM orders;\nEOF", ''],
   ]) assert.match(after(q, line, out), /^block/, line);
   // Each here-document goes to the command that opened it, and one inside `"$(…)"` to none.
   for (const before of ["cat > note.txt <<'EOF'\nSELECT 1;\nEOF\n", "git commit -m \"$(cat <<'EOF'\nSELECT 1;\nEOF\n)\" && "]) {
