@@ -587,3 +587,11 @@ test('PowerShell compares and reads values without running a program', () => {
   for (const command of ['& $cmd', '$x -Recurse', 'if ($x -eq 1) { Remove-Item $y -Recurse }']) assert.equal(decide(command, win), 'ask', command);
   assert.equal(decide('$TOOL -eq 1'), 'ask');
 });
+
+test('on Windows a line only a POSIX shell can run is read with the names it sets, any other is not', () => {
+  const context = { cwd: 'C:\\w\\proj', workspaces: ['C:\\w\\proj'], home: 'C:\\Users\\r', temp: 'C:\\Users\\r\\AppData\\Local\\Temp', platform: 'win32' };
+  const decide = (line) => assessCommand(line, context).decision;
+  for (const line of ['D=dist; rm -rf "$D"', 'T=$(mktemp -d); trap \'rm -rf "$T"\' EXIT; echo a > "$T/a"', 'T=$(mktemp -d); rm -rf "$T"', 'D=$(pwd)/dist; rm -rf "$D"']) assert.equal(decide(line), 'allow', line);
+  // PowerShell's own `rm` and Remove-Item run, and `$D` there is what an earlier line left in it.
+  for (const line of ['D=dist; rm -r "$D/*"', 'D=dist; Remove-Item -Recurse $D', 'D=dist; rm -rf "$D"; ri $D', 'D=C:\\Users; rm -rf "$D"', 'D=..; rm -rf "$D"', 'rm -rf "$(pwd)"', 'D=1 & echo \'x & rm -rf C:\\Users\'']) assert.notEqual(decide(line), 'allow', line);
+});
