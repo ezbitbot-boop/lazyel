@@ -174,3 +174,17 @@ test('codes that differ by their leading zeros are not one value', () => {
   });
   judged(conversation(read('t.csv', 'id,n\n1,1.50\n2,1.5\n3,00\n')), { '- 서로 다른 값은 2가지다 [fact op=distinct src=E1 field=n value=2]': 'pass', '- 1번은 1.5다 [fact src=E1 key=id:1 field=n value=1.5]': 'pass' });
 });
+
+test('a wrong weekday, the lines a search left out and a bracketed loss are left to a person', () => {
+  const store = conversation(read('t.csv', 'id,amount,day\n1,-500,2026-11-03\n2,700,2026-11-04\n'), run('grep -vc 선급금 chat.txt', '120\n'), run('grep -c 선급금 chat.txt', '3\n'));
+  judged(store, {
+    '- 1번은 2026-11-03(화)이다 [fact src=E1 key=id:1 field=day value=2026-11-03]': 'pass',
+    '- 1번은 2026년 11월 3일 화요일이다 [fact src=E1 key=id:1 field=day value=2026-11-03]': 'pass',
+    '- 1번은 2026-11-03(월요일)이다 [fact src=E1 key=id:1 field=day value=2026-11-03]': 'note',
+    '- 1번은 (500)원이다 [fact src=E1 key=id:1 field=amount value=-500]': 'note',
+    '- 1번은 500원이다 [fact src=E1 key=id:1 field=amount value=-500]': 'block',
+    "- '선급금'이 나온 줄은 120건이다 [fact src=E2 row=1 field=count value=120]": 'note',
+    "- '선급금'이 없는 줄은 120건이다 [fact src=E2 row=1 field=count value=120]": 'pass',
+    "- '선급금'이 나온 줄은 3건이다 [fact src=E3 row=1 field=count value=3]": 'pass',
+  });
+});

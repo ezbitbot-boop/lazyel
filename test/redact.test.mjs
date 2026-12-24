@@ -11,6 +11,12 @@ import { context, fakeExec, sandbox } from '../fixtures/kit.mjs';
 const GH = `ghp_${'A1b2C3d4E5'.repeat(4)}`;
 const JWT = `eyJ${'hbGciOiJIUzI1'}.${'eyJzdWIiOiIxMjM0'}.${'SflKxwRJSMeKKF2Q'}`;
 
+test('a token under its own authorization scheme is masked', () => {
+  const secret = `abcdef01${'23456789'}`;
+  assert.equal(redactSecrets(`Authorization: token ${secret}`).text, 'Authorization: token [가림]');
+  assert.equal(redactSecrets('Authorization: token is required').count, 0);
+});
+
 test('only the secret value is masked; the key and ordinary numbers stay', () => {
   const { text, count } = redactSecrets(`auth ${GH}\nAuthorization: Bearer ${'x'.repeat(24)}\npassword="hunter22" tokens=118823\njwt ${JWT}`);
   assert.equal(count, 4);
