@@ -77,6 +77,17 @@ test('a name in another case or another composition is the file on the disk, and
   assert.equal(at('RAW.*', 'linux'), undefined);
 });
 
+test('a name with brackets in it is a file as well as a pattern', (t) => {
+  const c = place(t);
+  c.put('app/[slug]/page.tsx');
+  c.put('app/about/page.tsx');
+  c.start();
+  for (const line of ['rm "app/[slug]/page.tsx"', 'rm -rf "app/[slug]"', "rm -rf 'app/[slug]/'", 'rm app/about/page.tsx']) assert.equal(c.ask(line).decision, 'ask', line);
+  c.run('add', '-A');
+  c.run('commit', '-qm', 'app');
+  assert.equal(c.ask('rm -rf "app/[slug]"').decision, 'allow');
+});
+
 test('a repository inside the folder: its own files and the commits nobody else has', (t) => {
   const c = place(t);
   const inner = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args], { cwd: join(c.ws, 'lib2/proj'), stdio: 'pipe' });
