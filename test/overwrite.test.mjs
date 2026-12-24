@@ -2,12 +2,13 @@
 // writes: asked about only where what was in the file is nowhere else and nobody made it in this conversation.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, realpathSync, rmSync, truncateSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { sandbox } from '../fixtures/kit.mjs';
 import { assessCommand } from '../lib/guards/destructive.mjs';
 import { handle } from '../lib/hooks.mjs';
+import { overwritten } from '../lib/overwritten.mjs';
 
 const ID = 'ca98b432-642b-4fc3-a07b-04d594764e2a';
 const wait = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
@@ -29,7 +30,7 @@ function project(t, more) {
   c.run('add', '-A');
   c.run('commit', '-qm', 'x');
   c.put('src/b.js', 'changed by a person\n');
-  for (const path of ['data/raw.csv', 'data/other.csv', 'data/same.csv', 'data/kept.csv', 'data/kept.csv.old', 'data/raw.csv.bak', '.env', '.env.example', 'local/x.json', 'dist/app.js', 'public/app.js', 'in/raw.csv', 'app/[id].tsx']) c.put(path);
+  for (const path of ['data/raw.csv', 'data/other.csv', 'data/same.csv', 'data/kept.csv', 'data/kept.csv.old', 'data/raw.csv.bak', '.env', '.env.example', 'local/x.json', 'dist/app.js', 'public/app.js', 'in/raw.csv', 'app/[id].tsx', 'raw.csv', 'notes.md']) c.put(path);
   c.put('data/same.csv', 'template.csv\n');
   c.put('data/kept.csv.old', 'data/kept.csv\n');
   c.put('data/empty.csv', '');
@@ -45,7 +46,7 @@ test('one old file over another that is nowhere else is asked about', (t) => {
     ['cp src/a.js src/b.js', '커밋하지 않은 변경'], ['mkdir -p data && cp template.csv data/raw.csv', 'Git에 없는 파일'], ['cd data && mv other.csv raw.csv', 'Git에 없는 파일'], ['sh -c "cp template.csv data/raw.csv"', 'Git에 없는 파일'],
     ['Copy-Item template.csv data/raw.csv', 'Git에 없는 파일'], ['Copy-Item -Path template.csv -Destination data/raw.csv -Force', 'Git에 없는 파일'], ['Move-Item -Force template.csv data/raw.csv', 'Git에 없는 파일'],
     ['cp template.csv "app/[id].tsx"', 'Git에 없는 파일'],
-    ['sort data/raw.csv > data/raw.csv', 'Git에 없는 파일'], ['cat src/b.js | grep -v x > src/b.js', '커밋하지 않은 변경'], ['tr a b < data/raw.csv > ./data/raw.csv', 'Git에 없는 파일']]) {
+    ['sort data/raw.csv > data/raw.csv', 'Git에 없는 파일'], ['grep -v x notes.md > notes.md', 'Git에 없는 파일'], ['grep -f notes.md package.json > notes.md', 'Git에 없는 파일'], ['cp -u in/raw.csv data/raw.csv', 'Git에 없는 파일'], ['cp --update=all src/a.js data/raw.csv', 'Git에 없는 파일'], ['cat src/b.js | grep -v x > src/b.js', '커밋하지 않은 변경'], ['tr a b < data/raw.csv > ./data/raw.csv', 'Git에 없는 파일']]) {
     const got = c.ask(line);
     assert.equal(got.decision, 'ask', line);
     assert.ok(got.reason.includes(why) && got.reason.includes('덮어'), `${line}: ${got.reason}`);
@@ -67,6 +68,8 @@ test('what is written over in ordinary work is not', (t) => {
     'cp -n template.csv data/raw.csv', 'mv -i template.csv data/raw.csv', 'cp -b template.csv data/raw.csv', 'Move-Item template.csv data/raw.csv', 'Copy-Item template.csv data/raw.csv -WhatIf',
     // Program output: not told apart from a result made again.
     'node gen.js > data/raw.csv', 'echo x > data/raw.csv', 'echo x >> data/raw.csv', 'sort data/raw.csv > data/other.csv', 'sort data/raw.csv -o data/raw.csv', 'Get-Date | Out-File data/raw.csv', 'Set-Content data/raw.csv x', 'sort src/a.js > src/a.js', 'cat data/raw.csv >> data/raw.csv',
+    // An older file does not take the place under `-u`, and a word searched for is not a file read.
+    'cp -u src/a.js data/raw.csv', 'mv --update src/a.js data/raw.csv', 'cp --update=older src/a.js data/raw.csv', 'grep raw.csv package.json > raw.csv', 'grep -e notes.md package.json > notes.md', 'rg -n "notes.md" src > notes.md', 'tr notes.md x < package.json > notes.md',
     'cp -r in/. data/', 'cp in/*.csv data/', 'echo "cp template.csv data/raw.csv"', 'git commit -m "cp template.csv data/raw.csv"',
   ]) assert.equal(c.ask(line).decision, 'allow', `${line}: ${c.ask(line).reason}`);
 });
@@ -93,4 +96,15 @@ test('Windows: the paths a question is asked about, in each shell', () => {
   for (const line of ['copy new\\a.csv data\\raw.csv', 'copy /Y new\\a.csv data\\raw.csv', 'move /y new\\a.csv data\\raw.csv', 'Copy-Item .\\new\\a.csv .\\Data\\raw.csv', 'Copy-Item -LiteralPath new\\a.csv -Destination data\\raw.csv -ErrorAction Stop',
     'Move-Item new\\a.csv data\\raw.csv -Force', 'cmd /c copy new\\a.csv data\\raw.csv']) assert.ok(asked(line).includes('c:\\w\\p\\new\\a.csv > c:\\w\\p\\data\\raw.csv'), `${line}: ${asked(line)}`);
   for (const line of ['move new\\a.csv data\\raw.csv', 'copy /-Y new\\a.csv data\\raw.csv', 'copy a.csv+b.csv c.csv', 'xcopy /s new data']) assert.deepEqual(asked(line), [], line);
+});
+
+test('looking for a copy of the file stops when the time is up', (t) => {
+  const c = place(t, { git: false });
+  // Sparse files: 8 MB to read, next to nothing on the disk.
+  for (const name of ['part', ...Array.from({ length: 400 }, (_, i) => `part${i}`)]) { c.put(`frames/${name}`, name); truncateSync(join(c.ws, 'frames', name), 8 * 1024 * 1024); }
+  c.put('src.bin');
+  wait(20);
+  const began = Date.now();
+  assert.equal(overwritten([{ path: join(c.ws, 'frames/part'), by: [join(c.ws, 'src.bin')] }], { workspace: c.ws, since: began, budget: 100 }), null);
+  assert.ok(Date.now() - began < 700, `${Date.now() - began}ms`);
 });
