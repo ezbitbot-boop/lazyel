@@ -161,3 +161,16 @@ test('wc with several flags prints lines before bytes', () => {
     '- a.csv 크기는 4 bytes다 [fact src=E4 row=1 field=count value=4]': 'block',
   });
 });
+
+test('codes that differ by their leading zeros are not one value', () => {
+  const store = conversation(read('t.csv', 'id,code\n1,0012\n2,12\n3,7\n'));
+  judged(store, {
+    '- 1번 코드는 0012이다 [fact src=E1 key=id:1 field=code value=0012]': 'pass',
+    '- 1번 코드는 12이다 [fact src=E1 key=id:1 field=code value=12]': 'note',
+    '- 1번 코드는 13이다 [fact src=E1 key=id:1 field=code value=13]': 'block',
+    '- 서로 다른 코드는 3가지다 [fact op=distinct src=E1 field=code value=3]': 'pass',
+    '- 서로 다른 코드는 2가지다 [fact op=distinct src=E1 field=code value=2]': 'note',
+    '- 코드 0012인 행의 번호는 1이다 [fact src=E1 key=code:0012 field=id value=1]': 'pass',
+  });
+  judged(conversation(read('t.csv', 'id,n\n1,1.50\n2,1.5\n3,00\n')), { '- 서로 다른 값은 2가지다 [fact op=distinct src=E1 field=n value=2]': 'pass', '- 1번은 1.5다 [fact src=E1 key=id:1 field=n value=1.5]': 'pass' });
+});
