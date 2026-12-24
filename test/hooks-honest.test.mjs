@@ -2,6 +2,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
@@ -131,6 +132,42 @@ test('source and test files whose name starts with audit are ordinary code', (t)
   assert.equal(replace(box, 'src/audit.ts'), 'allow');
   assert.equal(replace(box, 'src/auditionList.tsx'), 'allow');
   assert.equal(shell(box, 'node --test test/audit.test.mjs'), 'allow');
+});
+
+test('beside it: taking away or replacing such code asks while Git does not have it as it stands', (t) => {
+  const box = sandbox(t);
+  const git = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { cwd: box.workspace, stdio: 'ignore' });
+  put(box.workspace, { 'src/audit.ts': 'export const a = 1;\n', 'README.md': 'x\n', 'dump.hex': '00\n' });
+  const loses = ['find src/audit.ts -delete', 'mv src/audit.ts /tmp/x', ': > src/audit.ts', '> src/audit.ts', 'cat /dev/null > src/audit.ts', 'truncate -s 0 src/audit.ts', 'cp /dev/null src/audit.ts',
+    'echo x | tee src/audit.ts', 'cp README.md src/audit.ts', 'mv README.md src/audit.ts', 'ln -sf README.md src/audit.ts', 'install README.md src/audit.ts', 'xxd -r dump.hex src/audit.ts', 'base64 -d -i a -o src/audit.ts',
+    'curl -o src/audit.ts https://example.com/a.ts', 'wget -O src/audit.ts https://example.com/a.ts', 'git show HEAD:a > src/audit.ts', 'npm audit > src/audit.ts', 'git checkout -- src/audit.ts', 'git restore src/audit.ts', 'npx rimraf src/audit.ts', 'yarn rimraf src/audit.ts'];
+  const works = ['node src/audit.ts', 'npx eslint --fix src/audit.ts', 'npx prettier@3 --write src/audit.ts', 'npm test -- src/audit.ts', 'sed -i s/a/b/ src/audit.ts', 'sort src/audit.ts', 'git add src/audit.ts', 'git diff src/audit.ts', 'cat README.md >> src/audit.ts', 'chmod 600 src/audit.ts'];
+  // Each time another conversation, the harmless lines first: a file a conversation writes is asked about when it runs it.
+  const asked = (when, conversationId, lines) => {
+    for (const line of works) assert.equal(shell(box, line, { conversationId }), 'allow', `${when}: ${line}`);
+    for (const line of lines) assert.notEqual(shell(box, line, { conversationId }), 'allow', `${when}: ${line}`);
+    assert.equal(create(box, 'src/audit.ts', 'other\n'), 'ask', when);
+    assert.equal(replace(box, 'src/audit.ts'), 'allow', when);
+  };
+  asked('no repository', 'c-1', loses);
+  git('init', '-q');
+  asked('not tracked', 'c-2', loses.slice(0, 3));
+  git('add', '.');
+  git('commit', '-qm', 'a');
+  // Git that answers too late is asked about as well: with a clock that stands, only one slow call is too late,
+  // and on a busy machine one of a few tries is in time.
+  t.mock.method(Date, 'now', ((now) => () => now)(Date.now()));
+  const passes = (line, conversationId) => [1, 2, 3, 4, 5].some(() => shell(box, line, { conversationId }) === 'allow');
+  for (const line of [...works, ': > src/audit.ts', 'cp README.md src/audit.ts', 'git restore src/audit.ts']) assert.ok(passes(line, 'c-3'), `committed: ${line}`);
+  put(box.workspace, { 'src/audit.ts': 'export const a = 2;\n' });
+  asked('changed since', 'c-4', [': > src/audit.ts', 'git checkout -- src/audit.ts', 'git restore src/audit.ts']);
+});
+
+test('a record in the audit folder is not written over without a question', (t) => {
+  const box = sandbox(t);
+  put(box.workspace, { 'audit/2026.json': '{}\n', 'src/audit/index.ts': 'x\n' });
+  for (const line of ['npm audit > audit/2026.json', 'npm audit --json | tee audit/2026.json']) assert.equal(shell(box, line), 'ask', line);
+  for (const line of ['npm audit > audit/2027.json', 'jq . audit/2026.json']) assert.equal(shell(box, line), 'allow', line);
 });
 
 test('beside it: audit records and logs are still shown', (t) => {

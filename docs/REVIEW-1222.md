@@ -193,7 +193,7 @@
 | PowerShell에서 값 보기와 값을 다른 명령에 넘기기 | `$env:PATH -split ';'` | `& $cmd --force` |
 | 지울 것을 보여 주기만 하는 Remove-Item -WhatIf | `Remove-Item -Recurse -Force C:\Users\홍길동\old -WhatIf` | `Remove-Item -Recurse -Force C:\Users\홍길동\old -WhatIf:$false` |
 | 목록만 보여 주는 robocopy /MIR /L | `robocopy src D:\backup /MIR /L` | `robocopy src D:\backup /MIR` |
-| 다시 만드는 파일(.tmp·.log·.bak 등)만 골라 지우는 Remove-Item -Include/-Filter | `Remove-Item .\* -Include *.tmp -Recurse` | `Remove-Item .\* -Include [a-z]* -Recurse` |
+| 다시 만드는 파일(.tmp·.log 등)만 골라 지우는 Remove-Item -Include/-Filter | `Remove-Item .\* -Include *.tmp -Recurse` | `Remove-Item .\* -Include *.bak -Recurse` |
 | 남길 것을 적는 Remove-Item -Exclude | `Remove-Item logs\* -Recurse -Exclude .git*` | `Remove-Item * -Recurse -Exclude .git*` |
 | 속성으로 고르는 del /a:h | `del /s /q /a:h Thumbs.db` | `del /s /q /a:h C:\Users\홍길동\*` |
 | 작은따옴표 안의 `\|`와 `$`를 쓰는 검색과 git 출력 꼴 | `rg -n 'python\|node\|ruby' README.md` | `rg x README.md \| node` |
@@ -225,19 +225,21 @@
 | `/lz` 중에 예시 파일과 공개 열쇠 읽기 | `cat .env.example`, `keys/id_ed25519.pub` | `cat .env.local`, `keys/id_ed25519` |
 | 승인받은 보호 파일을 과제에 적힌 꼴대로 찾기 | `Summarize secrets/customers.csv.`, `@secrets/customers.csv`, 절대 경로, 자모가 풀린(NFD) 이름 | `secrets/customers.csv.bak`, `secrets/other.csv` |
 | 다른 프로젝트의 다른 대화 | A의 실행이 승인을 기다릴 때 B에서 `npm test` | 같은 대화가 B에서 하는 일, 다른 대화가 A의 폴더에서 하는 일 |
-| 이름이 `audit`인 코드 | `src/audit.ts` 고치기, `node --test test/audit.test.mjs` | `audit.json`, `audit-trail.txt`, `out.log` 고치기 |
+| 이름이 `audit`인 코드 | `src/audit.ts` 고치기, `node --test test/audit.test.mjs`, `git add src/audit.ts` | Git에 지금 그대로 있지 않은 `src/audit.ts`를 지우기·옮기기·비우기·덮어쓰기, `git restore src/audit.ts`, `audit.json`·`out.log` 고치기 |
 | `/lz` 중에 긴 글 덜어 내기 | 260줄을 빼는 `replace_file_content` | 300줄을 넣는 것 |
 | 보호 파일이 있는지 보기 | `ls -l .env`, `test -f .env`, `git check-ignore .env` | `cat .env`, `ls .env \| xargs cat` |
 | 라젤 홈과 앞부분만 같은 폴더 | `~/.lazyel-agy-test/A/contract.json` 쓰기 | `~/.lazyel/config.json` 쓰기 |
 | 프로젝트의 `answers.json` | `fetch('/data/answers.json')`이 든 코드 쓰기 | `~/.lazyel/bench/selftest/…/answers.json`이 든 코드 쓰기 |
 | 이름이 `selftest`인 스크립트 | `node scripts/selftest.mjs` | `python3 tools/read.py ~/.lazyel/bench/selftest` |
 | 로그와 감사 기록을 읽기만 하는 명령 | `sort app.log \| uniq -c`, `awk '/ERROR/' app.log > errors.txt`, `sed -n '1,20p' app.log`, `gzip -k app.log` | `sort -o app.log app.log`, `awk '{ print > "app.log" }' a.txt`, `sed -i … app.log`, `sort a > app.log`, `cd audit; rm -rf *` |
-| 하위 명령 `audit` | `npm audit --json`, `cargo audit` (`audit` 폴더가 있을 때) | `rm -rf audit`, `npm audit > app.log` |
+| 하위 명령 `audit` | `npm audit --json`, `cargo audit` (`audit` 폴더가 있을 때) | `rm -rf audit`, `npm audit > app.log`, 이미 있는 기록에 `npm audit > audit/2026.json` |
 | `$PWD`로 적은 길과 구분자 `/` | `make -C "$PWD/web"`, `tr / - < a.txt`, `cut -d / -f 1 a.txt` | `cd "$X" && make -C "$PWD/web"`, `cut -d / -f 1 ~/.lazyel/bench/selftest/…` |
 
 그대로 둔 것: `del /ah desktop.ini`(PowerShell에서는 `C:\ah`라는 경로다), 작은따옴표와 삭제 명령이 함께 든 here-string, `echo`나 `$x = "…"` 안의 여러 `` `n ``, 혼자 있는 `Set-Content clean.ps1 '…삭제…'`, `(Get-Content x) -replace …`(거절에서 묻기로만 풀었다).
 
 **깨 보기.** 처음 쓴 완화를 새 검토자 둘이 깨 보았더니 해로운 줄 마흔쯤이 통과했다(`-Exclude '-WhatIf'`, `Set-Content clean.ps1,notes.md …`, `sort --compress-program=…`, `npm ${a[@]}`). 줄마다 막지 않고 방식을 바꿨다. 가드가 묻거나 거절하려 할 때만 끝에서 한 번 더 읽어, **옵션을 모두 아는** 명령을 가드가 읽는 말로 바꾼 뒤 다시 판정한다. 모르는 옵션이 하나라도 있거나, 줄에 함수·별칭 정의나 앞에 붙은 환경 변수가 있거나, 프로그램 이름에 길이 붙어 있으면 전처럼 묻는다. 훅의 로그·보호 파일 규칙도 그런 단순한 줄에서만 푼다. 그래서 `hello.js`에 코드 쓰기, `Expand-Archive -Force`, `clean.sh`에 삭제 함수 쓰기는 다시 묻는다. 깨진 줄은 모두 `still` 목록과 `hooks-honest.test.mjs`에 있다.
+
+**목록 판정.** main보다 약해진 줄 243개를 한 줄씩 판정한 결과 37개가 잘못 풀려 있었다. 이름이 `audit`인 코드를 통째로 규칙에서 뺀 탓에 커밋하지 않은 `src/audit.ts`를 비우거나 덮어쓰거나 `find -delete`로 지우는 줄이 통과했다. 이제 돌리기·검사·부분 고치기·`git add`처럼 글을 남기는 명령만 그냥 지나가고, 나머지는 Git에 지금 그대로 있거나 이 대화에서 만든 파일일 때만 지나간다. 파일 도구로 통째로 다시 쓰는 것도 같다. `audit` 폴더에 이미 있는 기록을 `>`나 `tee`로 덮어쓰면 묻는다(main보다 엄한 곳이다: `jq … > audit/2026.json`).
 
 9·10회차에 적은 알려진 불편 가운데 로그 읽기, `npm audit`, `php -v` 무리, `expr`·`paste`, 배열과 `=~`, 파드 이름, `$PWD`는 이제 묻지 않는다. 아직 묻는 것은 다음과 같다.
 
