@@ -8,6 +8,7 @@ import {parseStatus} from '../lib/handoff.mjs';
 import {main} from '../lib/cli.mjs';
 import {context, sandbox} from '../fixtures/kit.mjs';
 import {openRun, writeBrief, checkRun, reportRun, readReport} from '../lib/run.mjs';
+import {missingGoals, newInputs, outsideScope, scopePaths, taskScopeIssue} from '../lib/work-scope.mjs';
 
 const invoke = async (b,...argv) => {
   let text=''; const code=await main(argv,{cwd:b.workspace,env:{LAZYEL_HOME:b.home,LAZYEL_ADDONS_DIR:b.dir},stdout:{write:s=>{text+=s;}}});
@@ -150,4 +151,45 @@ test('a broad brief cannot erase an explicit path limit or exclusion in the orig
     assert.equal(report.outcome.verdict, 'inconclusive', task);
     assert.match(report.text, /원문 범위 밖 변경: .*test\/data\.txt/, task);
   }
+});
+
+test('one named thing whose word ends like a list particle is not two, and a real list still is', () => {
+  const brief = { goal: 'summary', done: [{ cmd: 'node --test' }] };
+  for (const task of ['다음과 같이 수정해 줘', '결과 페이지를 고쳐 줘', '효과 버튼을 추가해 줘', 'README와 함께 수정해 줘']) assert.deepEqual(missingGoals(task, brief), [], task);
+  assert.deepEqual(missingGoals('로그인과 결제를 고쳐 줘', brief), ['로그인', '결제']);
+  assert.deepEqual(missingGoals('지도와 `a.js`를 고쳐 줘', brief), ['지도', 'a.js']);
+});
+
+test('a path scope matches a file under either Unicode form and ends at the sentence', () => {
+  const stored = '문서/보고.md'.normalize('NFD');
+  assert.equal(outsideScope(['문서'], [stored]), null);
+  assert.match(outsideScope(['문서'], ['문서2/a.md']), /1개/);
+  assert.match(taskScopeIssue('문서/보고.md는 수정하지 마세요', [stored]), /1개/);
+  assert.deepEqual(scopePaths('only README.md.'), ['README.md']);
+});
+
+test('a test the task asks for is inside `only this file`, any other file is not', () => {
+  for (const task of ['src/a.js만 고쳐 줘. 회귀 시험도 추가해 줘', 'Fix only src/a.js. Add a regression test.']) {
+    assert.equal(taskScopeIssue(task, ['src/a.js', 'test/a.test.js']), null, task);
+    assert.match(taskScopeIssue(task, ['src/a.js', 'src/b.js']), /src\/b\.js/, task);
+  }
+  assert.match(taskScopeIssue('src/a.js만 고쳐 줘. 테스트는 추가하지 마', ['test/a.test.js']), /test\/a/);
+  assert.match(taskScopeIssue('Fix only src/a.js. Add a test. Do not modify test/old.test.js.', ['test/old.test.js']), /old/);
+});
+
+test('a file the run was told to write and read back is not a missing input', () => {
+  const after = { 'out.json': '1' };
+  assert.deepEqual(newInputs('결과를 out.json에 저장하고 out.json을 읽고 검증해 줘', {}, after), []);
+  assert.deepEqual(newInputs('out.json에 저장된 값을 요약해 줘. out.json을 읽고 보고해 줘', {}, after), ['out.json']);
+});
+
+test('a document whose stored name is decomposed is audited like any other', t => {
+  const box = sandbox(t), ctx = context(box, { realTree: true });
+  openRun(ctx, { task: '설명 문서를 고쳐 줘' });
+  writeBrief(ctx, { goal: '문서', done: [{ cmd: 'test -s ok' }], scope: '문서' });
+  writeFileSync(join(box.workspace, '문서.md'.normalize('NFD')), 'Call `madeUpFunctionName()` first.\n');
+  checkRun(ctx);
+  const result = reportRun(ctx);
+  assert.equal(result.status, 'doc-symbols');
+  assert.equal(result.missing[0].span, 'madeUpFunctionName()');
 });

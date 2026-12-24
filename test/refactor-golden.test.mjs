@@ -81,3 +81,21 @@ test('incomplete observations do not revive stale pins or publish partial snapsh
   assert.deepEqual(compareGolden(ctx,found,initial),{verdict:'fail',reason:'골든 관찰을 쓸 수 없거나 안전하지 않다'});
   assert.throws(() => updateGolden(ctx,found,initial,pin));
 });
+test('output that differs by itself is refused at the start and never offered for approval', t => {
+  const {ctx,found,source} = fixture(t), commands = ['node probe.cjs'];
+  source('console.log(process.hrtime.bigint().toString())');
+  assert.throws(() => captureGolden(ctx,found,commands),/실행마다 다르다/);
+  source("console.log('same')");
+  const initial = captureGolden(ctx,found,commands);
+  source('console.log(Math.random())');
+  const changed = compareGolden(ctx,found,initial);
+  assert.equal(changed.verdict,'fail'); assert.match(changed.reason,/실행마다 다르다/); assert.equal(changed.pin,undefined);
+});
+test('a Korean argument is accepted; a missing input file is named as the reason', t => {
+  const {ctx,found,source} = fixture(t);
+  source('console.log(process.argv[2])');
+  const initial = captureGolden(ctx,found,['node probe.cjs 가격']);
+  writeFileSync(join(ctx.workspace,'fn.cjs'),'module.exports = 1');
+  source("console.log(require('./fn.cjs'))");
+  assert.match(compareGolden(ctx,found,initial).reason,/Node 권한 오류/);
+});

@@ -42,3 +42,11 @@ test('the report marks a commit claim when HEAD has not moved since the run open
   const { report } = reportRun(ctx, { did });
   assert.match(report.text, /\n- app\.mjs를 고치고 커밋했다 \[영수증 없음\]\n- 원격에 푸시했다\n/);
 });
+
+test('naming a commit, a push event or two merged helpers claims no commit and no push', () => {
+  const at = { openHead: 'a', head: 'a' };
+  for (const line of ['커밋을 만들지 않았다', '커밋했는지 확인하는 검사를 넣었다', 'Updated the commit message template', 'Compared the output with commit 4637692',
+    'push 이벤트 처리를 고쳤다', '`list.push(x)`를 반복문으로 바꿨다', 'Merged the two helpers into one', 'Nothing was pushed', 'Not yet deployed']) assert.equal(effectClaim(line, at), null, line);
+  for (const line of ['`git commit`을 실행했다', 'Made a commit with the fix', '커밋 완료']) assert.equal(effectClaim(line, at), 'commit', line);
+  for (const line of ['`git push`를 실행했다', 'Merged feature/login into main', 'Pushed to origin/main', '배포 완료']) assert.equal(effectClaim(line, at), 'outward', line);
+});

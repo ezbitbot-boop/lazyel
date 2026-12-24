@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { writeFileSync } from 'node:fs';
+import { symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadConfig, loadCore } from '../lib/config.mjs';
 import { sandbox } from '../fixtures/kit.mjs';
@@ -110,4 +110,17 @@ test('a config saved as UTF-16 with its byte-order mark is read; UTF-16 without 
   const box = sandbox(t);
   writeFileSync(join(box.home, 'config.json'), Buffer.from(text, 'utf16le'));
   assert.equal(loadConfig({ home: box.home }).ok, false);
+});
+
+test('a config link whose target is gone is a broken config, not an absent one', (t) => {
+  const box = sandbox(t);
+  symlinkSync(join(box.dir, 'moved.json'), join(box.home, 'config.json'));
+  const config = loadConfig({ home: box.home });
+  assert.deepEqual([config.ok, config.lz.ask], [false, 'always']);
+});
+
+test('a relative update.pluginDir is one place, under the Lazyel home, whatever folder the command runs in', (t) => {
+  const box = sandbox(t, { userConfig: { update: { pluginDir: 'copies/lazyel' } } });
+  assert.equal(loadConfig({ home: box.home }).update.pluginDir, join(box.home, 'copies', 'lazyel'));
+  for (const pluginDir of ['~/copies/lazyel', join(box.dir, 'lazyel')]) assert.equal(load(t, { update: { pluginDir } }).update.pluginDir, pluginDir);
 });

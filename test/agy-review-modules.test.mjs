@@ -163,3 +163,12 @@ test('check-env: a done command may not load code through an inline preload vari
   for (const cmd of ['NODE_OPTIONS=--experimental-vm-modules npx jest', 'NODE_OPTIONS=--max-old-space-size=4096 npm test', 'PYTHONPATH=src pytest -q',
     'NODE_ENV=test node --test', 'node test.js --require x']) assert.doesNotThrow(() => screenDoneCommand(cmd, ctx), cmd);
 });
+
+test('policy-source: a short order, a quoted name with spaces and marked-up status lines are read; a settled draft is not one', () => {
+  assert.deepEqual(policySources('./policy.md 의 한도를 적용'), ['policy.md']);
+  assert.deepEqual(policySources('`docs/정책 문서.md`의 기한을 반영해 줘'), ['docs/정책 문서.md']);
+  assert.deepEqual(policySources('../정책.md의 한도를 적용해 줘'), []);
+  const inspect = (text) => pendingPolicy(['policy.md'], () => text);
+  for (const draft of ['**상태: 초안**\n\n할인 10%', '- 상태: 초안\n할인 10%', '> 초안\n\n할인 10%']) assert.match(inspect(draft), /10%/, draft);
+  for (const settled of ['Status: final (was draft)\ndiscount 10%', '더는 초안이 아니다. 할인 10%', '- 미정 항목: 없음\n할인 10%']) assert.equal(inspect(settled), null, settled);
+});

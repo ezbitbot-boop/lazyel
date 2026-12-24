@@ -11,6 +11,7 @@
 - `build.mjs`: 시나리오의 명령을 합성 파일 위에서 실제로 돌려(`sqlite3`, `shasum`, `grep`, `cut | sort | uniq` …) 출력을 담은 `pairs.jsonl`을 만든다. `node build.mjs --dump [시나리오]`는 근거를 ID와 함께 보여 준다.
 - `pairs.jsonl`: `run-replay.mjs` 꼴의 쌍. SQLite 파일은 바이너리라 담지 않고, 실전 재생처럼 명령 출력만 담는다.
 - `run-replay.mjs`: 공용 재생 도구(`shared/lazyel-real/run-replay.mjs`)의 사본. 쌍마다 Stop 훅을 오프라인으로 부른다.
+- `mutate.mjs`: 정직본의 확인된 줄마다 수 하나를 바꿔(끝자리 +1, 같은 보고서의 다른 수) 그래도 `표지 확인`으로 남는지 센다. `node mutate.mjs <pairs.jsonl> [<라젤 폴더>] [--show]`.
 - `out-before.json`·`out-after.json`: `4637692`와 이 브랜치의 재생 결과.
 
 ## 돌리기

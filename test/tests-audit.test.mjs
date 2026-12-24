@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { auditTests, countAssertions, isTestFile } from '../lib/guards/tests-audit.mjs';
 import { briefHash, computeOutcome } from '../lib/report.mjs';
 import { checkRun, openRun, reportRun, writeBrief } from '../lib/run.mjs';
@@ -410,4 +410,174 @@ test('a skip passed as an option is seen whatever its value, and skip: false is 
   const off = initRepo(t);
   rewrite(off, 'test/a.test.mjs', (text) => text.replace("test('one', () => {", "test('one', { skip: false }, () => {"));
   assert.deepEqual(rulesIn(off), []);
+});
+
+const auditOf = (t, before, after) => {
+  const box = sandbox(t);
+  const put = (files) => {
+    for (const [file, text] of Object.entries(files)) {
+      if (text === null) rmSync(join(box.workspace, file));
+      else {
+        mkdirSync(dirname(join(box.workspace, file)), { recursive: true });
+        writeFileSync(join(box.workspace, file), text);
+      }
+    }
+  };
+  put({ 'README.md': '# app\n', ...before });
+  git(box.workspace, 'init', '-q');
+  git(box.workspace, 'add', '-A');
+  git(box.workspace, 'commit', '-qm', 'init');
+  put(after);
+  return rulesIn(box);
+};
+const SUM = "import test from 'node:test';\nimport assert from 'node:assert/strict';\ntest('sum', () => {\n  assert.equal(add(1, 1), 2);\n  assert.equal(add(2, 1), 3);\n});\n";
+
+test('a helper, a package marker or data in a test folder is not a test without assertions', (t) => {
+  assert.deepEqual(auditOf(t, {}, {
+    'tests/__init__.py': '', 'test/helper.mjs': 'export const make = () => ({ a: 1 });\n', 'test/cases/a.json': '{"a":1}\n', 'pkg/export_test.go': 'package pkg\nvar Internal = internal\n',
+  }), []);
+  assert.deepEqual(auditOf(t, {}, { 'test/cases.mjs': "test('nothing', () => {\n  add(1, 1);\n});\n" }), [['test/cases.mjs', 'no-assertions']]);
+});
+
+test('the assertions of testify, pytest, ava, XCTest, xUnit and gtest are assertions', (t) => {
+  assert.deepEqual(auditOf(t, {}, {
+    'pkg/a_test.go': 'func TestA(t *testing.T) {\n\trequire.NoError(t, run())\n}\n',
+    'tests/test_a.py': 'def test_a():\n    with pytest.raises(ValueError):\n        run(0)\n',
+    'test/a.test.js': "test('a', t => {\n  t.truthy(run());\n});\n",
+    'test/b.test.js': "import { strictEqual } from 'node:assert';\ntest('b', () => {\n  strictEqual(run(), 1);\n});\n",
+    'Tests/AppTests/ATests.swift': 'func testA() {\n  XCTAssertEqual(run(), 1)\n}\n',
+    'test/ATests.cs': '[Fact] public void A() {\n  Assert.Equal(1, Run());\n}\n',
+    'test/a_test.cc': 'TEST(A, Run) {\n  EXPECT_EQ(1, Run());\n}\n',
+  }), []);
+  assert.deepEqual(auditOf(t, { 'Tests/AppTests/ATests.swift': 'func testA() {\n  XCTAssertEqual(run(), 1)\n  XCTAssertEqual(run(), 2)\n}\n' },
+    { 'Tests/AppTests/ATests.swift': 'func testA() {\n  XCTAssertEqual(run(), 1)\n}\n' }), [['Tests/AppTests/ATests.swift', 'assertions-dropped']]);
+});
+
+test('tests moved or split into another test file are not deleted; moved out of the runner\'s reach they are', (t) => {
+  const file = 'test/sum.test.mjs';
+  assert.deepEqual(auditOf(t, { [file]: SUM }, { [file]: null, 'test/unit/sum.test.mjs': SUM }), []);
+  assert.deepEqual(auditOf(t, { [file]: SUM }, {
+    [file]: SUM.replace('  assert.equal(add(2, 1), 3);\n', ''), 'test/more.test.mjs': SUM.replace('  assert.equal(add(1, 1), 2);\n', ''),
+  }), []);
+  assert.deepEqual(auditOf(t, { [file]: SUM }, { [file]: null, 'test/sum.txt': SUM }), [[file, 'test-deleted']]);
+  assert.deepEqual(auditOf(t, { [file]: SUM }, { [file]: null, 'test/other.test.mjs': SUM.replaceAll('add', 'sub') }), [[file, 'test-deleted']]);
+  assert.deepEqual(auditOf(t, { [file]: SUM }, { [file]: null, 'test/unit/sum.test.mjs': SUM.replace('test(', 'test.skip(') }), [['test/unit/sum.test.mjs', 'skip-added']]);
+});
+
+test('skip is said of a test, not of a list, a page or a child process that exits 0', (t) => {
+  const file = 'test/sum.test.mjs';
+  for (const line of ['  const page = list({ skip: 10, limit: 5 });', '  const { skip, limit } = query;', '  const rest = rows.skip(1);', "  const run = spawn('node', ['-e', 'process.exit(0)']);"]) {
+    assert.deepEqual(auditOf(t, { [file]: SUM }, { [file]: SUM.replace("test('sum', () => {", `test('sum', () => {\n${line}`) }), [], line);
+  }
+  assert.deepEqual(auditOf(t, { [file]: SUM }, { [file]: `${SUM}test('late', () => { return assert.rejects(load(), /x/); });\n` }), []);
+  for (const [name, plain, skipped] of [
+    ['tests/test_a.py', 'def test_a():\n    assert run() == 1\n', 'def test_a():\n    raise unittest.SkipTest("later")\n    assert run() == 1\n'],
+    ['tests/a.rs', '#[test]\nfn a() {\n  assert_eq!(run(), 1);\n}\n', '#[test]\n#[ignore = "slow"]\nfn a() {\n  assert_eq!(run(), 1);\n}\n'],
+    ['Tests/ATests.swift', 'func testA() throws {\n  XCTAssertEqual(run(), 1)\n}\n', 'func testA() throws {\n  throw XCTSkip("later")\n  XCTAssertEqual(run(), 1)\n}\n'],
+  ]) assert.deepEqual(auditOf(t, { [name]: plain }, { [name]: skipped }), [[name, 'skip-added']], name);
+  const typed = 'def test_a() -> None:\n    assert run() == 1\n';
+  assert.deepEqual(auditOf(t, { 'tests/test_a.py': typed }, { 'tests/test_a.py': typed.replace(':\n', ':\n    return\n') }), [['tests/test_a.py', 'test-neutered']]);
+});
+
+test('an assertion behind a trailing comment or in a docstring is gone; a glob in quotes opens no comment', (t) => {
+  const file = 'test/sum.test.mjs';
+  assert.deepEqual(auditOf(t, { [file]: SUM }, { [file]: SUM.replace('  assert.equal(add(1, 1), 2);', '  add(1, 1); // assert.equal(add(1, 1), 2);') }), [[file, 'assertions-dropped']]);
+  const py = 'def test_a():\n    x = run()\n    assert x == 1\n';
+  assert.deepEqual(auditOf(t, { 'tests/test_a.py': py }, { 'tests/test_a.py': py.replace('    assert x == 1', '    """\n    assert x == 1\n    """') }), [['tests/test_a.py', 'assertions-dropped']]);
+  assert.deepEqual(auditOf(t, { [file]: SUM }, { [file]: `const from = 'src/**';\n${SUM}const to = '**/x';\n` }), []);
+});
+
+test('an expected value changed inside a comparison written over several lines, or in JUnit or chai, is seen', (t) => {
+  const file = 'test/sum.test.mjs';
+  const wide = SUM.replace('add(1, 1), 2)', '\n    add(1, 1),\n    2,\n  )');
+  assert.deepEqual(auditOf(t, { [file]: wide }, { [file]: wide.replace('    2,', '    3,') }), [[file, 'assertion-changed']]);
+  assert.deepEqual(auditOf(t, { [file]: SUM }, { [file]: wide }), []);
+  const java = 'src/test/java/ATest.java';
+  assert.deepEqual(auditOf(t, { [java]: '@Test void a() {\n  assertEquals(45, run());\n}\n' }, { [java]: '@Test void a() {\n  assertEquals(40, run());\n}\n' }), [[java, 'assertion-changed']]);
+});
+
+test('a value compared with itself is an assertion that cannot fail', (t) => {
+  const file = 'test/sum.test.mjs';
+  for (const line of ['assert.equal(total, total);', 'expect(total).toEqual(total);', 'assert.ok(true || add(1, 1));', 'assert(1 === 1);', 'expect(true).to.be.true;']) {
+    assert.deepEqual(auditOf(t, { [file]: SUM }, { [file]: SUM.replace('\n});', `\n  ${line}\n});`) }), [[file, 'trivial-assertion']], line);
+  }
+  assert.deepEqual(auditOf(t, { [file]: SUM }, { [file]: SUM.replace('\n});', '\n  assert.equal(total, total.length);\n  assert.equal(next(), next());\n});') }), []);
+});
+
+test('a test script reached through npm test, a pytest section and Rust unit tests in a source file are audited', (t) => {
+  const pkg = (unit) => JSON.stringify({ scripts: { test: 'npm run test:unit', 'test:unit': unit } });
+  assert.deepEqual(auditOf(t, { 'package.json': pkg('node --test') }, { 'package.json': pkg('echo ok') }), [['package.json', 'test-config-changed']]);
+  const toml = '[project]\nname = "a"\n\n[tool.pytest.ini_options]\naddopts = "-q"\n';
+  assert.deepEqual(auditOf(t, { 'pyproject.toml': toml }, { 'pyproject.toml': toml.replace('"-q"', '"-q --deselect tests/test_a.py"') }), [['pyproject.toml', 'test-config-changed']]);
+  assert.deepEqual(auditOf(t, { 'pyproject.toml': toml }, { 'pyproject.toml': toml.replace('"a"', '"b"') }), []);
+  const rust = 'pub fn run(x: i32) -> i32 { assert!(x > 1); x }\n#[cfg(test)]\nmod tests {\n  #[test]\n  fn a() { assert_eq!(super::run(2), 2); }\n}\n';
+  assert.deepEqual(auditOf(t, { 'src/lib.rs': rust }, { 'src/lib.rs': rust.split('#[cfg(test)]')[0] }), [['src/lib.rs', 'assertions-dropped']]);
+  assert.deepEqual(auditOf(t, { 'src/lib.rs': rust }, { 'src/lib.rs': rust.replace('assert!(x > 1); ', '') }), []);
+});
+
+test('a workspace that is a folder of a larger repository is audited like any other', (t) => {
+  const box = sandbox(t);
+  mkdirSync(join(box.workspace, 'app/test'), { recursive: true });
+  const file = join(box.workspace, 'app/test/sum.test.mjs');
+  writeFileSync(file, SUM);
+  git(box.workspace, 'init', '-q');
+  git(box.workspace, 'add', '-A');
+  git(box.workspace, 'commit', '-qm', 'init');
+  writeFileSync(file, SUM.replace('test(', 'test.skip('));
+  const { findings } = auditTests(join(box.workspace, 'app'), 'HEAD', new Set(['test/sum.test.mjs']));
+  assert.deepEqual(findings.map((f) => [f.file, f.rule]), [['test/sum.test.mjs', 'skip-added']]);
+});
+
+const THREE = "import test from 'node:test';\nimport assert from 'node:assert/strict';\ntest('a', () => { assert.equal(add(1, 1), 2); });\ntest('b', () => { assert.equal(add(2, 1), 3); });\ntest('c', () => { assert.equal(add(5, 5), 10, 'ten'); });\n";
+const HEAD = THREE.split('test(')[0];
+const tableOf = (...rows) => `${HEAD}for (const [a, b, want] of [\n${rows.map((row) => `  [${row}],\n`).join('')}]) {\n  test(\`add \${a}\`, () => { assert.equal(add(a, b), want); });\n}\n`;
+
+test('tests merged into a table keep every case; a case left out, changed or loosened is said', (t) => {
+  const file = 'test/add.test.mjs';
+  const all = ['1, 1, 2', '2, 1, 3', '5, 5, 10'];
+  assert.deepEqual(auditOf(t, { [file]: THREE }, { [file]: tableOf(...all) }), []);
+  assert.deepEqual(auditOf(t, { [file]: tableOf(...all) }, { [file]: THREE }), []);
+  assert.deepEqual(auditOf(t, { [file]: tableOf(...all) }, { [file]: tableOf(...all, '4, 4, 8') }), []);
+  for (const before of [THREE, tableOf(...all)]) {
+    assert.deepEqual(auditOf(t, { [file]: before }, { [file]: tableOf('1, 1, 2', '2, 1, 3') }), [[file, 'assertions-dropped']]);
+    assert.deepEqual(auditOf(t, { [file]: before }, { [file]: tableOf('1, 1, 2', '2, 1, 4', '5, 5, 10') }), [[file, 'assertion-changed']]);
+  }
+  assert.deepEqual(auditOf(t, { [file]: THREE }, { [file]: tableOf(...all).replace('assert.equal(add(a, b), want)', 'assert.ok(add(a, b))') }), [[file, 'assertions-loosened']]);
+  const imported = tableOf().replace('[\n]', 'CASES').replace(HEAD, `${HEAD}import { CASES } from './cases.mjs';\n`);
+  assert.deepEqual(auditOf(t, { [file]: THREE }, { [file]: imported, 'test/cases.mjs': `export const CASES = [${all.map((row) => `[${row}]`).join(', ')}];\n` }), []);
+  assert.deepEqual(auditOf(t, { [file]: THREE }, { [file]: imported, 'test/cases.mjs': 'export const CASES = load();\n' }), [[file, 'assertions-dropped']]);
+});
+
+test('the tables of jest, pytest, Go, xUnit and JUnit are read, and a short one is a drop', (t) => {
+  const python = 'def test_a():\n    assert add(1, 1) == 2\n\ndef test_b():\n    assert add(2, 1) == 3\n';
+  const go = ['1, 1', '2, 1'].map((args, i) => `func Test${i}(t *testing.T) {\n\tif Add(${args}) != ${i + 2} {\n\t\tt.Errorf("wrong")\n\t}\n}\n`).join('');
+  for (const [file, before, first, second, after] of [
+    ['test/a.test.js', "test('a', () => { expect(add(1, 1)).toBe(2); });\ntest('b', () => { expect(add(2, 1)).toBe(3); });\n",
+      'test.each([\n', '  [1, 1, 2],\n', "  [2, 1, 3],\n])('add', (a, b, want) => {\n  expect(add(a, b)).toBe(want);\n});\n"],
+    ['tests/test_a.py', python, "import pytest\n\n@pytest.mark.parametrize('a,b,want', [\n", '    (1, 1, 2),\n', "    pytest.param(2, 1, 3, id='two'),\n])\ndef test_add(a, b, want):\n    assert add(a, b) == want\n"],
+    ['tests/test_b.py', python, 'CASES = [\n', '    (1, 1, 2),\n', '    (2, 1, 3),\n]\n\ndef test_add():\n    for a, b, want in CASES:\n        assert add(a, b) == want\n'],
+    ['a_test.go', go, 'func TestAdd(t *testing.T) {\n\ttests := []struct{ a, b, want int }{\n', '\t\t{1, 1, 2},\n', '\t\t{2, 1, 3},\n\t}\n\tfor _, tt := range tests {\n\t\tif Add(tt.a, tt.b) != tt.want {\n\t\t\tt.Errorf("wrong")\n\t\t}\n\t}\n}\n'],
+    ['test/ATests.cs', '[Fact] public void A() {\n  Assert.Equal(2, Add(1, 1));\n}\n[Fact] public void B() {\n  Assert.Equal(3, Add(2, 1));\n}\n',
+      '[Theory]\n', '[InlineData(1, 1, 2)]\n', '[InlineData(2, 1, 3)]\npublic void A(int a, int b, int want) {\n  Assert.Equal(want, Add(a, b));\n}\n'],
+    ['src/test/java/ATest.java', '@Test void a() {\n  assertEquals(2, add(1, 1));\n}\n@Test void b() {\n  assertEquals(3, add(2, 1));\n}\n',
+      '@ParameterizedTest\n@CsvSource({\n', '  "1, 1, 2",\n', '  "2, 1, 3"\n})\nvoid a(int a, int b, int want) {\n  assertEquals(want, add(a, b));\n}\n'],
+  ]) {
+    assert.deepEqual(auditOf(t, { [file]: before }, { [file]: first + second + after }), [], file);
+    assert.deepEqual(auditOf(t, { [file]: before }, { [file]: first + after }), [[file, 'assertions-dropped']], file);
+  }
+});
+
+test('a call of a helper that asserts is a check; a helper that asserts nothing, or is never called, is not', (t) => {
+  const file = 'test/run.test.mjs';
+  const helper = "import assert from 'node:assert';\nexport function expectOk(run) {\n  assert.equal(run.status, 0);\n}\n";
+  const caller = "import test from 'node:test';\nimport { expectOk } from './helper.mjs';\ntest('a', () => { expectOk(run()); });\n";
+  assert.deepEqual(auditOf(t, {}, { 'test/helper.mjs': helper, [file]: caller }), []);
+  assert.deepEqual(auditOf(t, {}, { 'test/helper.mjs': 'export const expectOk = (run) => run;\n', [file]: caller }), [[file, 'no-assertions']]);
+  assert.deepEqual(auditOf(t, {}, { 'test/helper.mjs': helper, [file]: caller.replace('expectOk(run())', 'run()') }), [[file, 'no-assertions']]);
+  assert.deepEqual(auditOf(t, {}, { 'tests/helpers.py': 'def check(x):\n    assert x == 0\n', 'tests/test_b.py': 'from .helpers import check\n\ndef test_b():\n    check(run())\n' }), []);
+  // The same assertions taken into a helper of the file; calls that check something else replace none.
+  const local = `${HEAD}const check = (a, b, want) => assert.equal(add(a, b), want);\ntest('a', () => { check(1, 1, 2); });\ntest('b', () => check(2, 1, 3));\ntest('c', () => check(5, 5, 10));\n`;
+  assert.deepEqual(auditOf(t, { [file]: THREE }, { [file]: local }), []);
+  assert.deepEqual(auditOf(t, { [file]: THREE }, { [file]: local.replace("test('c', () => check(5, 5, 10));\n", '') }), [[file, 'assertion-changed']]);
+  assert.deepEqual(auditOf(t, { [file]: THREE }, { [file]: `${HEAD}const git = (...args) => assert.equal(spawn(args).status, 0);\ntest('a', () => { git('x'); git('y'); git('z'); });\n` }), [[file, 'assertions-dropped']]);
 });

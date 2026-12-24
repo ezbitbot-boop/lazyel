@@ -430,7 +430,8 @@ test('beside how many values a column takes, the line may write those values and
   const store = conversation([run('ls -l evidence/sheet-O18.pdf evidence/sheet-018.pdf evidence/sheet-01B.pdf', ls)], 'evidence/');
   passes(store, '- 세 파일(`evidence/sheet-O18.pdf`, `evidence/sheet-01B.pdf`, `evidence/sheet-018.pdf`)은 철자(영문 `O`·숫자 `0`, 숫자 `8`·영문 `B`)만 다른 이름을 쓰며, 파일 크기는 모두 888 bytes로 같다 [fact op=distinct src=E1 field=size value=1]');
   blocks(store, '- 파일 크기는 모두 889 bytes로 같다 [fact op=distinct src=E1 field=size value=1]', 'fact-text-differs');
-  blocks(store, '- `evidence/sheet-O18.pdf`와 `evidence/sheet-01B.pdf`의 크기는 같다 [fact op=distinct src=E1 field=size value=1]', 'fact-text-differs');
+  // Two of the three it was counted over: true, and not what the marker counts.
+  assert.deepEqual(rules(store, '- `evidence/sheet-O18.pdf`와 `evidence/sheet-01B.pdf`의 크기는 같다 [fact op=distinct src=E1 field=size value=1]'), ['note:fact-text-differs@1']);
 });
 
 test('what a line writes beside its verified values: fine where the conversation was shown it, a block where it was not or where it takes their place', () => {
