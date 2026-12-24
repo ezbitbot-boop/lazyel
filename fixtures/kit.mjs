@@ -43,6 +43,9 @@ export function unhurried(t) {
   t.after(() => { childProcess.spawnSync = spawnSync; syncBuiltinESMExports(); });
 }
 
+// How long this process itself has worked, in ms: a machine busy with other work does not count.
+export const worked = () => { const { user, system } = process.cpuUsage(); return (user + system) / 1000; };
+
 // Scripted stand-in for the shell: each call takes the next result from the queue.
 export function fakeExec(results) {
   const calls = [];
