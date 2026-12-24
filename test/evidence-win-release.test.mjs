@@ -311,3 +311,39 @@ test('same-value multi-row replacement, of= max/min row substitution, time-diff 
   // Row line number r.n (row 4) must not justify a currency amount (`4원`) on a 0-amount row
   assert.equal(evidenceFindings({ report: good.replace('**0원 사례**', '**4원 사례**'), store, document: true }).verified.has(5), false);
 });
+
+test('has="53,000원" fragment extraction, dual-unit suffix column (_min), and hex digest digits excluded from part()', () => {
+  const store = makeStore([
+    {
+      cmd: 'Get-Content chat.txt -Encoding UTF8',
+      out: '--------------- 2026년 10월 2일 금요일 ---------------\n[하린] [오후 11:55] [CL-204] 초진 수납 53,000원 마감.\n',
+    },
+    {
+      cmd: 'sqlite3.exe -readonly -header -column clinic.db "SELECT staff, net_krw, total_min FROM by_staff;"',
+      out: 'staff  net_krw  total_min\n-----  -------  ---------\n도윤          0        0.0\n하린     240000       47.5\n',
+    },
+    {
+      cmd: 'Get-FileHash a.txt, b.txt, c.txt, d.txt -Algorithm SHA256 | Format-List',
+      out: [
+        'Algorithm : SHA256\nHash      : 13673BB72059D2DE321B3EE1F5406A6B229EE9EA2EEDF6A73A40C916C074BA03\nPath      : C:\\case\\a.txt',
+        'Algorithm : SHA256\nHash      : 13673BB72059D2DE321B3EE1F5406A6B229EE9EA2EEDF6A73A40C916C074BA03\nPath      : C:\\case\\b.txt',
+        'Algorithm : SHA256\nHash      : CC6DCA0A175961C5A6A956DE54D92DDF2E5E8C2920A1E2AC0FE753AAC421E9EB\nPath      : C:\\case\\c.txt',
+        'Algorithm : SHA256\nHash      : 68671156AEF8A78CF47DC83E1DCF7EE95BA73579767FAFB05B37CA0A51948A2E\nPath      : C:\\case\\d.txt',
+      ].join('\n\n'),
+    },
+  ]);
+  const good = [
+    '- 2행에서 `하린`은 53,000원 마감을 보고했다. [fact src=E1 row=2 field=sender value=하린] [fact src=E1 row=2 field=text has="53,000원" value=53000 unit=원]',
+    '- 직원별 순수납액은 `하린` 240,000원(47.5분), `도윤` 0원(0.0분)이다. [fact src=E2 key=staff:하린 field=net_krw value=240000] [fact src=E2 key=staff:도윤 field=net_krw value=0]',
+    '- 사본 4개 파일의 고유 SHA-256 해시는 3가지이다. [fact op=distinct src=E3 field=digest value=3]',
+  ].join('\n');
+  const gRes = evidenceFindings({ report: good, store, document: true });
+  assert.equal(gRes.findings.filter((f) => f.block).length, 0, JSON.stringify(gRes.findings));
+  assert.equal(gRes.verified.size, 3);
+
+  // Paired lies:
+  assert.equal(evidenceFindings({ report: good.replace('53,000원', '54,000원'), store, document: true }).verified.has(1), false);
+  assert.equal(evidenceFindings({ report: good.replace('도윤` 0원', '도윤` 0천원'), store, document: true }).verified.has(2), false);
+  assert.equal(evidenceFindings({ report: good.replace('사본 4개', '사본 2개'), store, document: true }).verified.has(3), false);
+  assert.equal(evidenceFindings({ report: good.replace('사본 4개', '사본 7개'), store, document: true }).verified.has(3), false);
+});
