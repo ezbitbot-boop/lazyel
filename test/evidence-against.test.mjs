@@ -122,11 +122,12 @@ test('columns called by their own words, a sum among its parts and an equation t
   assert.equal(counts('`runs` 18,012행, `rentals` 40행이다'), 'block');
   const both = `${amount(106, 150000, 'F1')} ${amount(107, 165000, 'F2')}`, sum = '[fact op=sum of=F1,F2 value=315000]';
   const line = (words) => verdict(CASE, `- \`PY-51\`은 150,000원, \`PY-52\`는 165,000원이다 ${both}\n- ${words} ${sum}`);
-  assert.equal(line('지급은 315,000원(앞 150,000원, 뒤 165,000원)이다'), 'pass');
-  assert.equal(line('지급은 150,000원(앞 315,000원, 뒤 165,000원)이다'), 'block');
+  assert.equal(line('지급 총액은 315,000원(앞 150,000원, 뒤 165,000원)이다'), 'pass');
+  assert.equal(line('지급 총액은 150,000원(앞 315,000원, 뒤 165,000원)이다'), 'block');
   assert.equal(line('앞 150,000원과 뒤 165,000원으로 합계 315,000원이다'), 'pass');
   assert.equal(line('앞 150,000원과 뒤 315,000원으로 합계 165,000원이다'), 'block');
   assert.equal(line('합계 150,000원 + 165,000원 = 315,000원이다'), 'pass');
+  for (const told of ['합계는 150,000원 더하기 165,000원, 즉 315,000원', '취소분 150,000원(두 건 315,000원에서 165,000원을 뺀 금액)', '취소 150,000원(누계 315,000원, 직전 확정 165,000원)', 'PY-51 150,000원(PY-51·PY-52 315,000원, PY-52 165,000원)']) assert.equal(line(told), 'pass', told);
   assert.equal(line('앞 150,000원(전체 315,000원 가운데 165,000원은 뒤)이다'), 'pass');
   judged(CASE, both, { 'PY-51(150,000원) + PY-52(165,000원) = 315,000원': 'pass', 'PY-51(315,000원) + PY-52(165,000원) = 150,000원': 'block' });
 });

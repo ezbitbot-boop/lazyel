@@ -2,10 +2,11 @@
 // does not have, a change not committed, original material where there is no Git. A publication is asked about.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { sandbox } from '../fixtures/kit.mjs';
+import { unsaved } from '../lib/unsaved.mjs';
 import { assessCommand } from '../lib/guards/destructive.mjs';
 import { handle } from '../lib/hooks.mjs';
 
@@ -26,7 +27,7 @@ function place(t, { git = true } = {}) {
   const start = () => { wait(20); mkdirSync(join(box.dir, '.gemini', 'antigravity-cli', 'brain', ID), { recursive: true }); wait(20); };
   const env = { HOME: box.dir, USERPROFILE: box.dir, LAZYEL_HOME: box.home };
   const ask = (CommandLine) => handle('PreToolUse', { cwd: ws, workspacePaths: [ws], conversationId: ID, toolCall: { name: 'run_command', args: { CommandLine, Cwd: ws } } }, env);
-  return { put, run, start, ask, ws };
+  return { put, run, start, ask, ws, box };
 }
 
 test('in a repository: what Git has goes without a question, the only copy of a file does not', (t) => {
@@ -58,6 +59,60 @@ test('without Git: material that was there before the conversation is asked abou
   c.put('work/out.csv');
   for (const line of ['rm -rf work', 'rm work/out.csv', 'rm -rf build']) assert.equal(c.ask(line).decision, 'allow', line);
   for (const line of ['rm evidence2/chat.txt', 'rm -rf evidence2', 'unlink evidence2/chat.txt']) assert.equal(c.ask(line).decision, 'ask', line);
+});
+
+test('a name in another case or another composition is the file on the disk, and a touched file is not a change', (t) => {
+  const c = place(t);
+  c.put('data/Raw.csv');
+  c.put(`data/${'자료'.normalize('NFD')}.csv`);
+  utimesSync(join(c.ws, 'src/a.js'), new Date(), new Date(Date.now() + 9000));
+  c.start();
+  assert.equal(c.ask('rm src/a.js').decision, 'allow', 'same bytes, newer time');
+  assert.equal(c.ask('rm data/Raw.csv').decision, 'ask');
+  assert.equal(c.ask(`rm data/${'자료'.normalize('NFD')}.csv`).decision, 'ask');
+  // Where the disk takes the two for one file, the delete takes it too.
+  assert.equal(c.ask('rm data/raw.csv').decision, existsSync(join(c.ws, 'data/raw.csv')) ? 'ask' : 'allow');
+  const at = (pattern, platform) => unsaved([{ path: join(c.ws, 'data'), pattern, recursive: false }], { workspace: c.ws, platform })?.path;
+  assert.equal(at('RAW.*', 'win32'), join(realpathSync.native(c.ws), 'data', 'Raw.csv'));
+  assert.equal(at('RAW.*', 'linux'), undefined);
+});
+
+test('a repository inside the folder: its own files and the commits nobody else has', (t) => {
+  const c = place(t);
+  const inner = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args], { cwd: join(c.ws, 'lib2/proj'), stdio: 'pipe' });
+  c.put('lib2/proj/x.js');
+  inner('init', '-q');
+  inner('add', '-A');
+  inner('commit', '-qm', 'x');
+  c.start();
+  for (const line of ['rm -rf lib2/proj', 'rm -rf lib2']) assert.match(c.ask(line).reason ?? '', /다른 곳에 없는 커밋/, line);
+  inner('update-ref', 'refs/remotes/origin/main', 'HEAD');
+  assert.equal(c.ask('rm -rf lib2').decision, 'allow', 'the commit is on a remote');
+  c.put('lib2/proj/new.js');
+  assert.equal(c.ask('rm -rf lib2').decision, 'allow', 'made in this conversation');
+  c.put('lib2/proj/x.js', 'changed\n');
+  assert.match(c.ask('rm -rf lib2').reason, /커밋하지 않은 변경/);
+});
+
+test('many files are one look at Git, no filter of the repository runs, and a Git that does not answer is said to be that', (t) => {
+  const c = place(t), names = Array.from({ length: 300 }, (_, i) => `gen/f${i}.js`);
+  for (const name of names) c.put(name);
+  c.put('.gitattributes', '*.js filter=mark\n');
+  c.run('add', '-A');
+  c.run('commit', '-qm', 'gen');
+  c.run('config', 'filter.mark.clean', `touch ${join(c.box.dir, 'ran')}; cat`);
+  c.start();
+  const targets = names.map((name) => ({ path: join(c.ws, name), pattern: null, recursive: false }));
+  const began = Date.now();
+  assert.equal(c.ask(`rm ${names.join(' ')}`).decision, 'allow');
+  assert.ok(Date.now() - began < 3000);
+  utimesSync(join(c.ws, names[7]), new Date(), new Date());
+  assert.equal(unsaved(targets, { workspace: c.ws }), null);
+  assert.equal(existsSync(join(c.box.dir, 'ran')), false);
+  // The index cannot be read: that is said, not that the files are missing from Git.
+  writeFileSync(join(c.ws, '.git/index'), 'broken');
+  assert.match(unsaved(targets, { workspace: c.ws }).why, /확인하지 못함/);
+  assert.match(unsaved(targets, { workspace: c.ws, budget: 0 }).why, /확인하지 못함/);
 });
 
 test('putting a version, a release or a repository before the public asks; a push, a dry run and a script do not', () => {
