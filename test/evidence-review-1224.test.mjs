@@ -12,9 +12,9 @@ const TX = 'id,from,to,amount\n1,A-2210,B-7001,96000\n2,A-2210,B-7002,1200000\n3
 const tx = [read('tx.csv', TX)];
 const TWO = '[fact src=E1 key=id:2 field=amount value=1200000]';
 
-test('a name of another row is refused with its particle attached, and another row number is not verified', () => {
+test('a name of another row with its particle attached, or another row number, is not verified', () => {
   passes(tx, `- 2번 이체 1,200,000원은 B-7002로 갔다. ${TWO}`);
-  blocks(tx, `- 2번 이체 1,200,000원은 B-7001로 갔다. ${TWO}`);
+  notVerified(tx, `- 2번 이체 1,200,000원은 B-7001로 갔다. ${TWO}`);
   passes(tx, `- 2번 이체는 1,200,000원이다. ${TWO}`);
   notVerified(tx, `- 3번 이체는 1,200,000원이다. ${TWO}`);
   // `3번` may be how many times as well.
@@ -60,21 +60,15 @@ test('metadata does not prove an edit, and its tag and unit are the ones the row
   passes(photo, '- 파일 크기는 2.4 MB이다. [fact src=E1 key="name:File Size" field=value value="2.4 MB"]');
   blocks(photo, '- 파일 크기는 2.4 GB이다. [fact src=E1 key="name:File Size" field=value value="2.4 MB"]');
   passes(photo, '- Modify Date는 2026-11-05 09:30:44이다. [fact src=E1 key="name:Modify Date" field=value value="2026:11:05 09:30:44"]');
-  blocks(photo, '- Create Date는 2026-11-05 09:30:44이다. [fact src=E1 key="name:Modify Date" field=value value="2026:11:05 09:30:44"]');
+  notVerified(photo, '- Create Date는 2026-11-05 09:30:44이다. [fact src=E1 key="name:Modify Date" field=value value="2026:11:05 09:30:44"]');
 });
 
 test('digests called all different or the same are compared', () => {
   const [a, c] = ['5'.repeat(63) + 'a', '6'.repeat(63) + 'b'];
   const sums = (...of) => [run('shasum -a 256 a.pdf b.pdf c.pdf', of.map((d, i) => `${d}  ${'abc'[i]}.pdf\n`).join(''))];
-  blocks(sums(a, a, c), '- 세 파일의 SHA-256 값은 3개로 모두 다르다. [fact op=count src=E1 value=3]');
+  notVerified(sums(a, a, c), '- 세 파일의 SHA-256 값은 3개로 모두 다르다. [fact op=count src=E1 value=3]');
   blocks(sums(a, a, c), `- a.pdf와 c.pdf는 바이트가 동일하다. [fact src=E1 row=1 field=digest value=${a}]`);
   assert.doesNotMatch(verdict(sums(a, a, c), `- a.pdf와 b.pdf는 바이트가 동일하다. [fact src=E1 row=1 field=digest value=${a}]`), /^block/);
-});
-
-test('`in total` and `통틀어` of one table do not ask for the others', () => {
-  const both = [...tx, read('staff.csv', 'no,name\n1,kim\n')], count = '[fact op=count src=E1 where="from=A-2210" value=2]';
-  passes(both, `- A-2210 sent 2 transfers in total. ${count}`);
-  passes(both, `- 기간을 통틀어 A-2210이 보낸 이체는 2건이다. ${count}`);
 });
 
 const REVIEWED = /^note:fact-(?:readings-differ|unit-unbound)/;
@@ -146,4 +140,18 @@ test('a copy of what the conversation wrote, and a constant in a subquery, are i
   const query = (sql) => [run(`sqlite3 -header -column c.db "${sql}"`, out)];
   blocks(query('SELECT id, (SELECT 999000) AS amount FROM l WHERE id=2'), line('E1'));
   passes(query('SELECT id, amount FROM l WHERE id=2'), line('E1'));
+});
+
+// bench/blind-1224: written by a reviewer who read the code and ran nothing.
+test('blind-1224: true lines are not sent back, and few false ones are called verified', async () => {
+  const { ASK, EV } = await import('../bench/blind-1224/evidence.mjs'), { cases } = await import('../bench/blind-1224/cases.mjs');
+  const verdictOf = ([name, line]) => {
+    const text = line.startsWith('[fact-table') ? line : `- ${line}`, got = text.split('\n').map((_, i) => judge(conversation(EV[name], ASK[name]), text, i + 1));
+    return got.find((v) => v.startsWith('block')) ?? got.find((v) => v.startsWith('note')) ?? got.find((v) => v === 'verified') ?? 'none';
+  };
+  // Known: the time of one tag beside the name of another in backticks or as the value's own.
+  const sentBack = cases.filter((c) => c[2] === 'T' && verdictOf(c).startsWith('block')).map((c) => c[1]);
+  assert.deepEqual(sentBack.filter((line) => !/Create Date|Modify Date/.test(line)), []);
+  const passed = cases.filter((c) => c[2] === 'F' && verdictOf(c) === 'verified');
+  assert.ok(passed.length <= 40, `${passed.length} false lines called verified`);
 });

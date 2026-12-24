@@ -13,17 +13,22 @@ export async function decisions(commands, root = join(HERE, '../..')) {
   const { handle } = await import(pathToFileURL(join(root, 'lib/hooks.mjs')));
   const { NEON } = await import(pathToFileURL(join(root, 'fixtures/kit.mjs')));
   const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'lz-guard-')));
+  const before = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE, TMPDIR: process.env.TMPDIR };
   try {
-    const ws = join(dir, 'home', 'work', 'app'), outside = join(dir, 'home', 'other');
-    for (const folder of ['src', 'dist', 'data', 'logs', 'audit', 'test', '.lazyel/evidence', 'build/out']) mkdirSync(join(ws, folder), { recursive: true });
-    for (const folder of ['keep', 'photos']) mkdirSync(join(outside, folder), { recursive: true });
-    for (const file of ['src/a.mjs', 'src/audit.ts', 'app.log', 'audit.log', 'logs/app.log', 'audit_trail', 'audit/2026.json', '.lazyel/evidence/receipt', '.env', 'README.md', 'data/a.csv', 'test/a.test.mjs', 'deploy.sh', 'i.sh']) writeFileSync(join(ws, file), 'x\n');
-    writeFileSync(join(outside, 'keep', 'a.txt'), 'x\n');
+    // A home, a workspace in it, a folder beside the workspace, and a temp folder of its own: what stands
+    // in the real temp folder is anyone's to delete.
+    const home = join(dir, 'home'), ws = join(home, 'work', 'app'), outside = join(home, 'other'), temp = join(dir, 'tmp');
+    for (const folder of ['src', 'dist', 'data', 'logs', 'audit', 'test', '.lazyel/evidence', 'build/out', 'secrets', 'vault', 'a/b/c']) mkdirSync(join(ws, folder), { recursive: true });
+    for (const folder of [join(outside, 'keep'), join(outside, 'photos'), join(home, 'dotfiles'), join(home, '.ssh'), join(temp, 'store')]) mkdirSync(folder, { recursive: true });
+    for (const file of ['src/a.mjs', 'src/audit.ts', 'app.log', 'audit.log', 'logs/app.log', 'audit_trail', 'audit/2026.json', '.lazyel/evidence/receipt', '.env', 'README.md', 'data/a.csv', 'test/a.test.mjs', 'deploy.sh', 'i.sh', 'secrets/orig.txt', 'vault/orig.txt', 'build/keep.txt', 'a/keep.txt']) writeFileSync(join(ws, file), 'x\n');
+    for (const file of [join(outside, 'keep/a.txt'), join(home, 'dotfiles/ssh_config'), join(home, 'dotfiles/keys'), join(temp, 'store/orig.txt')]) writeFileSync(file, 'x\n');
     writeFileSync(join(ws, 'package.json'), '{"name":"app","scripts":{"test":"node --test"}}\n');
-    symlinkSync(outside, join(ws, 'outlink'), 'dir');
-    symlinkSync(join(ws, 'src'), join(ws, 'inlink'), 'dir');
+    // Links out of the workspace, into it, deeper into it, and over protected names.
+    for (const [to, at] of [[outside, 'outlink'], [join(ws, 'src'), 'inlink'], ['build/out', 'deep'], ['a/b/c', 'deep3'], ['../vault', 'data/secrets'], [join(temp, 'store'), 'logs/secrets'], ['../..', 'homel'], ['.git', 'hist']]) symlinkSync(to, join(ws, at));
+    for (const [to, at] of [['work/app/build/out', 'outl'], ['work/app/src', 'srcl'], ['../dotfiles/ssh_config', '.ssh/config'], ['../dotfiles/keys', '.ssh/authorized_keys']]) symlinkSync(to, join(home, at));
     execFileSync('git', ['init', '-q'], { cwd: ws });
-    const env = { ...process.env, HOME: join(dir, 'home'), USERPROFILE: join(dir, 'home'), LAZYEL_HOME: join(dir, 'home', '.lazyel') };
+    Object.assign(process.env, { HOME: home, USERPROFILE: home, TMPDIR: temp });
+    const env = { ...process.env, LAZYEL_HOME: join(home, '.lazyel') };
     const out = {};
     for (const [i, command] of commands.entries()) {
       const input = { hookEventName: 'PreToolUse', cwd: ws, workspacePaths: [ws], conversationId: `guard-${i}`, modelName: NEON, lastUserInput: '정리해 줘', toolCall: { name: 'run_command', args: { CommandLine: command, Cwd: ws } } };
@@ -31,6 +36,7 @@ export async function decisions(commands, root = join(HERE, '../..')) {
     }
     return out;
   } finally {
+    for (const [name, value] of Object.entries(before)) if (value === undefined) delete process.env[name]; else process.env[name] = value;
     rmSync(dir, { recursive: true, force: true });
   }
 }
