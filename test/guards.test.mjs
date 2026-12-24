@@ -845,3 +845,8 @@ test('what is deleted in a cloud, a database or a backup asks under each tool; r
     ],
   });
 });
+
+test('a backtick inside a word leaves the line unread, on Windows as well', () => {
+  for (const line of ['cp x ~/.lazy`el/config.json', 'Get-Content secr`ets/a', 'echo `rm -rf ~', 'git commit -m "x`y"']) for (const at of [win, ctx]) assert.notEqual(assessCommand(line, at).decision, 'allow', line);
+  for (const line of ['dotnet publish `\n  -c Release', 'Write-Host "Build done`n"']) assert.equal(assessCommand(line, win).decision, 'allow', line);
+});
