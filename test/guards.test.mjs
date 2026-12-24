@@ -654,3 +654,8 @@ test('an original in a protected folder is asked about however the new content g
   for (const line of ['rsync -a in/ secrets/', 'cp -R in/. secrets/', 'cp in/* secrets/', 'cp -R deep/. secrets', 'git checkout HEAD~1 -- secrets/prod.env', 'git checkout HEAD~1 -- secrets', 'git restore secrets/prod.env', 'git -C . checkout secrets/prod.env', 'unzip -o x.zip -d secrets', 'tar xzf x.tgz -C secrets', 'sort -o secrets/prod.env a', 'dos2unix secrets/prod.env', 'zip -rm a.zip secrets/prod.env', 'tar --remove-files -czf a.tgz -C secrets prod.env']) assert.equal(decide(line), 'ask', line);
   for (const line of ['rsync -a new/ secrets/', 'cp -R new/. secrets/', 'cp new/* secrets/', 'rsync -a --ignore-existing in/ secrets/', 'git restore --staged secrets/prod.env', 'git checkout secrets', 'git diff -- secrets/prod.env', 'tar xzf x.tgz -C secrets -k', 'sort secrets/prod.env', 'zip -r a.zip secrets', 'rsync -a secrets/ /tmp/b/']) assert.equal(decide(line), 'allow', line);
 });
+
+test('what stands on the line after a heredoc or a comment is read as the shell reads it', () => {
+  for (const line of ['cat <<\\EOF > n.txt\nhello\nEOF\nrm -rf ~/other', '# clean up \\\nrm -rf ~/other', 'echo C:\\\\temp\\\\\nrm -rf ~/other', "cat > run.txt <<'EOF'\ndocker run \\\nEOF\nrm -rf ~/other", 'cat <<-EOF\n\thello\n\tEOF\nrm -rf ~/other']) assert.equal(decide(line), 'deny', line);
+  for (const line of ["cat > run.txt <<'EOF'\nrm -rf ~/other \\\nEOF", 'npm run build -- \\\n  --watch=false', "cat <<\\EOF > n.txt\nrm -rf ~/other\nEOF", '# rm -rf ~/other \\\nls']) assert.equal(decide(line), 'allow', line);
+});
