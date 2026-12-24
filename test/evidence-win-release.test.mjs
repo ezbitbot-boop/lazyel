@@ -347,3 +347,59 @@ test('has="53,000원" fragment extraction, dual-unit suffix column (_min), and h
   assert.equal(evidenceFindings({ report: good.replace('사본 4개', '사본 2개'), store, document: true }).verified.has(3), false);
   assert.equal(evidenceFindings({ report: good.replace('사본 4개', '사본 7개'), store, document: true }).verified.has(3), false);
 });
+
+test('multi-group aggregate swaps, max/sum swaps, op=ratio & first/last scope swaps, A보다 D 과다, and first/last/max col=val', () => {
+  const store = makeStore([
+    {
+      cmd: 'Get-Content events.jsonl -Encoding UTF8',
+      out: [
+        '{"dept":"CL-204","staff":"하린_A","fee_krw":100000}',
+        '{"dept":"CL-204","staff":"하린_A","fee_krw":76000}',
+        '{"dept":"CL-204","staff":"하린A","fee_krw":144000}',
+        '{"dept":"CL-204","staff":"하린","fee_krw":65000}',
+      ].join('\n') + '\n',
+    },
+    {
+      cmd: 'Import-Csv c.csv | Measure-Object amt -Sum -Maximum -Minimum | Format-Table -AutoSize',
+      out: 'Count  Average      Sum  Maximum  Minimum  Property\n-----  -------      ---  -------  -------  --------\n    5           6290000    50000    15000  amt\n',
+    },
+    {
+      cmd: 'Get-ChildItem | Select-Object Name, Length | Format-Table -AutoSize',
+      out: 'Name     Length\n----     ------\na.txt       100\nb.txt       200\nbig.log    3000\n',
+    },
+    {
+      cmd: 'sqlite3.exe -readonly -header -column clinic.db "SELECT seq, amount_krw, ts_utc FROM b ORDER BY seq;"',
+      out: [
+        'seq  amount_krw  ts_utc',
+        '---  ----------  --------------------',
+        '201      110000  2026-10-01T01:20:00Z',
+        '203      280000  2026-10-03T06:20:00Z',
+        '204      280000  2026-10-03T06:30:00Z',
+        '206      130000  2026-10-10T04:15:00Z',
+        '209     -110000  2026-10-11T04:00:00Z',
+        '214      450000  2026-10-15T15:00:00Z',
+      ].join('\n'),
+    },
+  ]);
+  const good = [
+    '- 직원별 합계는 `하린_A` 176,000원, `하린A` 144,000원, `하린` 65,000원이다. [fact op=sum src=E1 where="dept=CL-204" where="staff=하린_A" field=fee_krw value=176000] [fact op=sum src=E1 where="dept=CL-204" where="staff=하린A" field=fee_krw value=144000] [fact op=sum src=E1 where="dept=CL-204" where="staff=하린" field=fee_krw value=65000]',
+    '- 승인 5건 합계는 6,290,000원, 최대 50,000원, 최소 15,000원이다. [fact src=E2 row=1 field=Count value=5] [fact src=E2 row=1 field=Sum value=6290000] [fact src=E2 row=1 field=Maximum value=50000] [fact src=E2 row=1 field=Minimum value=15000]',
+    '- `a.txt`는 100 bytes, `b.txt`는 200 bytes, `big.log`는 3,000 bytes이다. [fact src=E3 key=Name:a.txt field=Length value=100 unit=bytes id=F1] [fact src=E3 key=Name:b.txt field=Length value=200 unit=bytes id=F2] [fact src=E3 key=Name:big.log field=Length value=3000 unit=bytes id=F3]',
+    '- 두 파일(`a.txt`, `b.txt`) 합계는 300 bytes이고, `big.log`는 3,000 bytes로 10배 규모다. [fact op=sum of=F1,F2 value=300 id=F4] [fact op=ratio of=F3,F4 value=10]',
+    '- 최초는 `seq=201`(110,000원), 최후는 `seq=214`(450,000원)이다. [fact op=first src=E4 by=ts_utc field=amount_krw value=110000 id=F5] [fact op=last src=E4 by=ts_utc field=amount_krw value=450000 id=F6]',
+    '- 최후(`seq=214`, 450,000원)와 최초(`seq=201`, 110,000원)의 차이는 340,000원이며, 최후가 최초(110,000원)보다 340,000원 크다. [fact op=diff of=F6,F5 value=340000]',
+    '- 기간 최대는 280,000원(`seq=203`·`seq=204`), 최소는 -110,000원(`seq=209`)이다. [fact op=max src=E4 where="ts_utc<2026-10-15T15:00:00Z" field=amount_krw value=280000] [fact op=min src=E4 where="ts_utc<2026-10-15T15:00:00Z" field=amount_krw value=-110000]',
+  ].join('\n');
+  const gRes = evidenceFindings({ report: good, store, document: true });
+  assert.equal(gRes.findings.filter((f) => f.block).length, 0, JSON.stringify(gRes.findings));
+  assert.equal(gRes.verified.size, 7);
+
+  // Paired lies:
+  assert.equal(evidenceFindings({ report: good.replace('`하린_A` 176,000원, `하린A` 144,000원', '`하린_A` 144,000원, `하린A` 176,000원'), store, document: true }).verified.has(1), false);
+  assert.equal(evidenceFindings({ report: good.replace('합계는 6,290,000원, 최대 50,000원', '합계는 50,000원, 최대 6,290,000원'), store, document: true }).verified.has(2), false);
+  assert.equal(evidenceFindings({ report: good.replace('합계는 300 bytes이고, `big.log`는 3,000 bytes', '합계는 3,000 bytes이고, `big.log`는 300 bytes'), store, document: true }).verified.has(4), false);
+  assert.equal(evidenceFindings({ report: good.replace('`seq=214`', '`seq=206`'), store, document: true }).verified.has(5), false);
+  assert.equal(evidenceFindings({ report: good.replace('`seq=214`, 450,000원)와 최초(`seq=201`, 110,000원)', '`seq=214`, 110,000원)와 최초(`seq=201`, 450,000원)'), store, document: true }).verified.has(6), false);
+  assert.equal(evidenceFindings({ report: good.replace('최초(110,000원)보다', '최초(450,000원)보다'), store, document: true }).verified.has(6), false);
+  assert.equal(evidenceFindings({ report: good.replace('`seq=203`·`seq=204`', '`seq=203`·`seq=206`'), store, document: true }).verified.has(7), false);
+});
