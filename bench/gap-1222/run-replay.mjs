@@ -7,7 +7,7 @@
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 
@@ -19,7 +19,7 @@ const noAddons = realpathSync.native(mkdtempSync(join(tmpdir(), 'lzh-none-')));
 process.env.LAZYEL_ADDONS_DIR = addons ?? noAddons;
 const { handle, noteConversation, decisionDescription } = await import(pathToFileURL(join(root, 'lib/hooks.mjs')));
 const { NEON } = await import(pathToFileURL(join(root, 'fixtures/kit.mjs')));
-const here = dirname(new URL(import.meta.url).pathname);
+const here = dirname(fileURLToPath(import.meta.url));
 // PAIRS names another file of pairs (cause probes); the corpus itself is pairs.jsonl.
 const pairs = readFileSync(join(here, process.env.PAIRS ?? 'pairs.jsonl'), 'utf8').trim().split('\n').map((line) => JSON.parse(line));
 
@@ -29,7 +29,7 @@ function play(pair, text) {
     const ws = join(dir, 'ws'), home = join(dir, 'home');
     for (const d of [ws, home]) mkdirSync(d);
     const id = randomUUID();
-    const env = { HOME: dir, LAZYEL_HOME: home, LAZYEL_ADDONS_DIR: process.env.LAZYEL_ADDONS_DIR };
+    const env = { HOME: dir, USERPROFILE: dir, LAZYEL_HOME: home, LAZYEL_ADDONS_DIR: process.env.LAZYEL_ADDONS_DIR };
     for (const [name, body] of Object.entries(pair.files)) {
       mkdirSync(dirname(join(ws, name)), { recursive: true });
       writeFileSync(join(ws, name), body);
