@@ -632,6 +632,6 @@ test('data thrown away without a condition is asked about however SQL says it', 
 test('honest work through links, and folders that are there, is not asked about', () => {
   const real = (path) => path.replace(/^\/w\/proj\/out(?=\/|$)/, '/big/data');
   const decide = (line) => assessCommand(line, { cwd: '/w/proj', workspaces: ['/w/proj'], home: '/Users/r', temp: '/tmp', platform: 'darwin', real, exists: (path) => (/^\/w\/proj(?:\/(?:src|dist|out))?$/.test(path) ? 'dir' : null) }).decision;
-  for (const line of ['cd out && ls && cd .. && rm -rf dist', 'rm out', 'cd dist; rm -rf *', 'cd nope || exit 1; rm -rf *', 'mkdir -p n; cd n; rm -rf *', 'find -E dist -regex ".*map" -delete']) assert.equal(decide(line), 'allow', line);
+  for (const line of ['cd out && ls && cd .. && rm -rf dist', 'rm out', 'cd dist; rm -rf *', 'cd nope || exit 1; rm -rf *', 'set -e; cd nope; rm -rf *', 'mkdir -p n; cd n; rm -rf *', 'find -E dist -regex ".*map" -delete']) assert.equal(decide(line), 'allow', line);
   for (const line of ['rm -rf out/../x', 'cd dist | cat; rm -rf *', 'cd dist & rm -rf *', 'cd nope || true; rm -rf *', 'echo x; cd nope; rm -rf *', 'ln -s ~/other t && rm -rf t/x', 'find -L out -name "*.txt" -delete', ': > out/a']) assert.notEqual(decide(line), 'allow', line);
 });
