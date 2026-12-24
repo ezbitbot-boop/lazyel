@@ -688,6 +688,7 @@ test('a done check only looks: commands that leave a mark outside are refused', 
     'git push origin main', 'git commit -am done', 'npm publish', 'npm run deploy', 'vercel deploy --prod',
     'curl -X POST https://example.com/hook', 'curl -d @body.json https://example.com/api', 'gh pr create --fill',
     'npm test && git push origin main', 'npm run release:publish', 'git tag v1', 'git stash',
+    'bash deploy.sh', './scripts/deploy.sh', 'node deploy.mjs --prod', 'python release.py', 'make deploy-prod', 'npm run deploy:testnet', 'npm run deploy:verify-and-push', 'yarn release-it',
   ]) {
     assert.throws(() => writeBrief(ctx, { ...BRIEF, done: [{ cmd, expect: 0 }] }), /밖에 흔적을 남기는 명령/, cmd);
   }

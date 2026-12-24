@@ -614,6 +614,12 @@ test('a `cd` to a folder that is not there leaves the delete after `;` where the
   for (const line of ['cd build; rm -rf *', 'cd biuld && rm -rf *', 'mkdir -p out; cd out; rm -rf *']) assert.equal(decide(line), 'allow', line);
 });
 
+test('a folder this disk does not have may be there on the host or for the user the line runs as', () => {
+  const decide = (line) => assessCommand(line, { cwd: '/w/proj', workspaces: ['/w/proj'], home: '/Users/r', temp: '/tmp', platform: 'darwin', exists: (path) => (path === '/w/proj' ? 'dir' : null) }).decision;
+  for (const line of ['ssh host "cd /srv/app; rm -rf releases"', "ssh host <<'E'\ncd /srv/app\nrm -rf releases\nE"]) assert.equal(decide(line), 'ask', line);
+  for (const line of ['cd /srv/app; rm -rf src', "sudo sh -c 'cd /var/root/Library; rm -rf Caches'"]) assert.equal(decide(line), 'deny', line);
+});
+
 test('data thrown away without a condition is asked about however SQL says it', () => {
   for (const line of ['psql -c "ALTER TABLE users DROP COLUMN email"', 'psql -c "DROP MATERIALIZED VIEW v"', 'psql -c "DELETE FROM users u"', 'wrangler d1 execute db --command "DROP TABLE users"', "printf '' > ~/notes.txt", 'echo -n > ~/notes.txt']) assert.equal(decide(line), 'ask', line);
   for (const line of ['psql -c "DELETE FROM users u WHERE u.id = 1"', 'psql -c "SELECT * FROM users"', 'echo note > ~/notes.txt']) assert.equal(decide(line), 'allow', line);

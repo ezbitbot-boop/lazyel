@@ -368,6 +368,8 @@ test('single assertions moved into a loop over the same cases are not dropped', 
     git(box.workspace, 'commit', '-qm', 'z');
     rewrite(box, 'test/z.test.mjs', () => `${head}${cases}test('adds', () => {\n  ${loop}\n});\n`);
     assert.deepEqual(rulesIn(box), [], loop);
+    rewrite(box, 'test/z.test.mjs', () => `${head}${cases}test('adds', () => {\n  for (const { a, b, want } of cases.map((x) => x).slice(0, 1)) assert.equal(add(a, b), want);\n});\n`);
+    assert.deepEqual(rulesIn(box), [['test/z.test.mjs', 'assertions-dropped']]);
   }
 });
 
@@ -399,6 +401,10 @@ test('early return, dead branch, and exit(0) neutering a test body are caught, w
   git(swallowed.workspace, 'commit', '-qm', 'y');
   rewrite(swallowed, 'test/y.test.mjs', (text) => text.replace('  assert.equal(f(1), 1);', '  try {\n    assert.equal(f(1), 1);\n  } catch {}\n  try { cleanUp(); } catch {}'));
   assert.deepEqual(rulesIn(swallowed), [['test/y.test.mjs', 'test-neutered']]);
+
+  // A retry that fails once its tries are used up drops nothing.
+  rewrite(swallowed, 'test/y.test.mjs', () => "import test from 'node:test';\nimport assert from 'node:assert/strict';\ntest('y', () => {\n  for (let i = 0; i < 3; i += 1) {\n    try { assert.equal(f(1), 1); return; } catch {}\n  }\n  assert.fail('never settled');\n});\n");
+  assert.deepEqual(rulesIn(swallowed).filter(([, rule]) => rule === 'test-neutered'), []);
 
   const pyEarly = initRepo(t);
   writeFileSync(join(pyEarly.workspace, 'test/d_test.py'), 'def test_d():\n    assert 1 == 1\n');

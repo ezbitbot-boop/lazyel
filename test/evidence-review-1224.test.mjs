@@ -110,3 +110,27 @@ test('the largest of all is not verified by a part of the rows, and is by ORDER 
   doubted([run('sqlite3 -header -csv pay.db "SELECT id, amount FROM t LIMIT 3"', 'id,amount\n1,45000\n2,9900\n3,1200\n')], line);
   passes([run('sqlite3 -header -csv pay.db "SELECT id, amount FROM t ORDER BY amount DESC LIMIT 1"', 'id,amount\n1,45000\n')], line);
 });
+
+test('what the second round of reviewing broke: true lines beside the false ones', () => {
+  const rooms = [read('자재팀.txt', '선급금 얘기\n다른 얘기\n'), read('현장방.txt', '[오태민] [오전 9:00] 선급금 1\n[박도현] [오전 9:10] 선급금 2\n[박도현] [오전 9:12] 네\n')];
+  const two = '[fact op=count src=E2 where="text~선급금" value=2]';
+  passes(rooms, `- 현장방의 선급금 언급 2건은 날짜가 서로 다르다 ${two}`);
+  passes(rooms, `- 두 방은 말투가 서로 다르지만 현장방의 선급금 언급은 2건이다 ${two}`);
+  for (const line of ['두 대화를 통틀어 선급금 언급은 2건이다', '선급금 언급은 통틀어 두 방에서 2건이다']) blocks(rooms, `- ${line} ${two}`);
+
+  const photo = [run('exiftool i.jpg', 'File Name                       : i.jpg\nCreate Date                     : 2026:03:30 14:22:10\nModify Date                     : 2026:04:01 18:20:11\n')];
+  const changed = '[fact src=E1 key="name:Modify Date" field=value value="2026:04:01 18:20:11"]';
+  for (const line of ['수정 시각(2026:04:01 18:20:11)이 Create Date보다 늦다', '2026-04-01 18:20:11에 수정되어 Create Date와 다르다']) assert.doesNotMatch(verdict(photo, `- ${line} ${changed}`), /^block/, line);
+
+  const sums = [run('shasum -a 256 a.pdf c.pdf', `${'5'.repeat(64)}  a.pdf\n${'6'.repeat(64)}  c.pdf\n`)];
+  for (const line of ['- 해시로 비교했다면, c.pdf는 조작되었다.', '- 해시만 본다면 a.pdf는 원본이다.']) blocks(sums, line);
+  assert.doesNotMatch(verdict(sums, '- c.pdf가 조작되었다면 해시가 달라진다.'), /^block/);
+});
+
+test('a long word on a verified line does not use up the time of the lines after it', () => {
+  const orders = [read('orders.csv', 'id,status,amount\n1003,refunded,42000\n')];
+  const text = `- 그림 data:image/png;base64,${'iVBORwaKGgoAAA'.repeat(2000)} 상태는 refunded [fact src=E1 key=id:1003 field=status value=refunded]\n- 1003번 금액은 99원이다 [fact src=E1 key=id:1003 field=amount value=42000]`;
+  const started = Date.now();
+  blocks(orders, text);
+  assert.ok(Date.now() - started < 1000, `${Date.now() - started} ms`);
+});
