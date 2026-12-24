@@ -672,3 +672,11 @@ test('the words of a commit message in a quoted heredoc open and close nothing; 
     ...['bash -c "', 'eval "', 'ssh prod "', 'python3 -c "', 'git rebase -x "', 'git -c alias.z="!sh -c" commit -m "', './git commit -m "'].map((head) => told("rm -rf ~/other # don't", head)),
   ]) assert.notEqual(decide(line), 'allow', line);
 });
+
+test('a line of the message that ends in a backslash hides nothing behind it, and what stands beside the found files is judged', () => {
+  const pr = "gh pr create --body \"$(cat <<'EOF'\nx\nEOF\n)\"", told = (tail) => `git commit -m "$(cat <<'EOF'\nfix: path C:\\\nEOF\n)"${tail} && ${pr}`;
+  for (const line of [told(' && rm -rf ~/other'), told(' && git push --force'), told('; git reset --hard'),
+    'fd -e log -X rm -rf ~', 'fd -e log -x rm -rf ~/other {}', 'fd x -x sudo rm -rf ~/other', "find . -name '*.log' -exec truncate -s 0 {} ~/.zshrc \\;", 'cat l.txt | xargs rm -rf ~/other',
+    '(( n = $(rm *) << 1 ))', '(( n = `rm -rf ~/other` << 1 ))', 'yarn workspace test publish', 'caffeinate -i wipefs -a /dev/sdb']) assert.notEqual(decide(line), 'allow', line);
+  for (const line of ['man fdisk', 'pgrep -f mkfs', 'sudo dnf install -y parted', '(( n = 1 << 2 ))', 'fd -e pyc -X rm', 'fd -e tmp . build -x rm {}']) assert.equal(decide(line), 'allow', line);
+});
