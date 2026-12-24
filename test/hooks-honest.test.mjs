@@ -209,3 +209,20 @@ test('beside it: a script handed the hidden answers or the Lazyel home is never 
   for (const line of [`python3 tools/read.py ${homedir()}/.lazyel/bench/selftest`, 'bash run.sh ~/.lazyel/contract']) assert.notEqual(shell(box, line), 'allow', line);
 });
 
+
+test('a log or an audit record that is only read, and `npm audit`, go without a question; whatever writes one does not', (t) => {
+  const box = sandbox(t);
+  put(box.workspace, { 'app.log': 'x\n', 'audit/2026.json': '{}\n', 'audit.json': '{}\n', 'a.txt': 'x\n' });
+  for (const line of ['sort app.log | uniq -c | sort -rn | head', "awk '$3 > 100 { print $1 }' app.log", "sed -n '1,20p' app.log", "sed -n '/ERROR/p' app.log", 'cut -d" " -f1 app.log', "awk '/ERROR/' app.log > errors.txt",
+    'gzip -k app.log', 'jq . audit.json', 'npm audit', 'npm audit --json', 'cargo audit', 'yarn npm audit']) assert.equal(shell(box, line), 'allow', line);
+  for (const line of ['sort -o app.log app.log', 'sort --output=app.log a.txt', "awk '{ print > \"app.log\" }' a.txt", "awk '{ print \"}\" > \"app.log\" }' app.log", "awk -i inplace '{ print }' app.log", "sed -i 's/a/b/' app.log", "sed 's/a/b/w app.log' app.log",
+    'uniq a.txt app.log', 'gzip app.log', 'sort a.txt > app.log', 'sort app.log > audit.log', 'sort app.log | tee app.log', 'python3 fix.py app.log', 'cd audit; rm -rf *', 'npm audit > app.log', 'npm test && rm -rf audit']) assert.notEqual(shell(box, line), 'allow', line);
+});
+
+test('`$PWD` is the folder the line stands in, and `/` between characters is no folder', (t) => {
+  const box = sandbox(t);
+  const ws = join(box.dir, 'home/work/app'), home = join(box.dir, 'home/.lazyel'), at = { cwd: ws, workspacePaths: [ws], home };
+  put(ws, { 'web/Makefile': 'all:\n', 'a.txt': 'x\n' });
+  for (const line of ['make -C "$PWD/web"', 'tr / - < a.txt', 'cut -d / -f 1 a.txt', '[[ "$x" =~ ^(a|b)$ ]] && echo ok']) assert.equal(shell(box, line, at), 'allow', line);
+  for (const line of [`echo x > "$PWD/../../.lazyel/session.json"`, 'cd "$X" && make -C "$PWD/web"', `cut -d / -f 1 ${home}/bench/selftest/a.json`, `tr a b < ${home}/bench/selftest/a.json`]) assert.notEqual(shell(box, line, at), 'allow', line);
+});
