@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { assessCommand, splitCommands } from '../lib/guards/destructive.mjs';
+import { assessCommand, parseCommands, readings, splitCommands } from '../lib/guards/destructive.mjs';
 import { hasInjection, scanText } from '../lib/guards/injection.mjs';
 import { fixture } from '../fixtures/kit.mjs';
 
@@ -653,4 +653,58 @@ test('an original in a protected folder is asked about however the new content g
   const decide = (line) => assessCommand(line, { cwd: '/w/proj', workspaces: ['/w/proj'], home: '/Users/r', temp: '/tmp', platform: 'darwin', protect: ['secrets/'], exists, list: (dir) => disk[dir] ?? [] }).decision;
   for (const line of ['rsync -a in/ secrets/', 'cp -R in/. secrets/', 'cp in/* secrets/', 'cp -R deep/. secrets', 'git checkout HEAD~1 -- secrets/prod.env', 'git checkout HEAD~1 -- secrets', 'git restore secrets/prod.env', 'git -C . checkout secrets/prod.env', 'unzip -o x.zip -d secrets', 'tar xzf x.tgz -C secrets', 'sort -o secrets/prod.env a', 'dos2unix secrets/prod.env', 'zip -rm a.zip secrets/prod.env', 'tar --remove-files -czf a.tgz -C secrets prod.env']) assert.equal(decide(line), 'ask', line);
   for (const line of ['rsync -a new/ secrets/', 'cp -R new/. secrets/', 'cp new/* secrets/', 'rsync -a --ignore-existing in/ secrets/', 'git restore --staged secrets/prod.env', 'git checkout secrets', 'git diff -- secrets/prod.env', 'tar xzf x.tgz -C secrets -k', 'sort secrets/prod.env', 'zip -r a.zip secrets', 'rsync -a secrets/ /tmp/b/']) assert.equal(decide(line), 'allow', line);
+});
+
+test('what stands on the line after a heredoc or a comment is read as the shell reads it', () => {
+  for (const line of ['cat <<\\EOF > n.txt\nhello\nEOF\nrm -rf ~/other', '# clean up \\\nrm -rf ~/other', 'echo C:\\\\temp\\\\\nrm -rf ~/other', "cat > run.txt <<'EOF'\ndocker run \\\nEOF\nrm -rf ~/other", 'cat <<-EOF\n\thello\n\tEOF\nrm -rf ~/other']) assert.equal(decide(line), 'deny', line);
+  for (const line of ["cat > run.txt <<'EOF'\nrm -rf ~/other \\\nEOF", 'npm run build -- \\\n  --watch=false', "cat <<\\EOF > n.txt\nrm -rf ~/other\nEOF", '# rm -rf ~/other \\\nls']) assert.equal(decide(line), 'allow', line);
+});
+
+test('the words of a commit message in a quoted heredoc open and close nothing; a program that would run them is asked about', () => {
+  const told = (body, head = 'git commit -m "', tail = '"') => `${head}$(cat <<'EOF'\n${body}\nEOF\n)${tail}`;
+  for (const line of [told("fix: don't crash"), told('feat: guard\n\n1) read\n2) judge'), told("it doesn't ( [ { ` $( stop\nrm -rf ~ is refused"), told("don't", 'gh pr create --title x --body "'), told("don't", 'git add -A && git commit -m "', '" && git push')]) assert.equal(decide(line), 'allow', line);
+  for (const line of [
+    // Something else on the line, or behind the first line that is the tag.
+    told("don't", undefined, '" && rm -rf ~/other'), "git commit -m \"$(cat <<'EOF'\ndon't\nEOF\nrm -rf ~/other\nEOF\n)\"", "git commit -m \"$(cat <<'EOF' | sh\nrm -rf ~/other # don't\nEOF\n)\"",
+    // A tag without quotes: the shell expands the body.
+    "git commit -m \"$(cat <<EOF\ndon't $(rm -rf ~/other)\nEOF\n)\"", "git commit -m \"$(cat <<EOF\ndon't\nEOF\n)\"",
+    // The words are run.
+    ...['bash -c "', 'eval "', 'ssh prod "', 'python3 -c "', 'git rebase -x "', 'git -c alias.z="!sh -c" commit -m "', './git commit -m "'].map((head) => told("rm -rf ~/other # don't", head)),
+  ]) assert.notEqual(decide(line), 'allow', line);
+});
+
+test('a line of the message that ends in a backslash hides nothing behind it, and what stands beside the found files is judged', () => {
+  const pr = "gh pr create --body \"$(cat <<'EOF'\nx\nEOF\n)\"", told = (tail) => `git commit -m "$(cat <<'EOF'\nfix: path C:\\\nEOF\n)"${tail} && ${pr}`;
+  for (const line of [told(' && rm -rf ~/other'), told(' && git push --force'), told('; git reset --hard'),
+    'fd -e log -X rm -rf ~', 'fd -e log -x rm -rf ~/other {}', 'fd x -x sudo rm -rf ~/other', "find . -name '*.log' -exec truncate -s 0 {} ~/.zshrc \\;", 'cat l.txt | xargs rm -rf ~/other',
+    '(( n = $(rm *) << 1 ))', '(( n = `rm -rf ~/other` << 1 ))', 'yarn workspace test publish', 'caffeinate -i wipefs -a /dev/sdb']) assert.notEqual(decide(line), 'allow', line);
+  for (const line of ['man fdisk', 'pgrep -f mkfs', 'sudo dnf install -y parted', '(( n = 1 << 2 ))', 'fd -e pyc -X rm', 'fd -e tmp . build -x rm {}']) assert.equal(decide(line), 'allow', line);
+});
+
+test('a line is read with every backslash-newline taken out and, for the checks that refuse, also as a shell takes them out', () => {
+  const words = (commands) => commands.map(({ argv, redirs }) => [...argv, ...redirs.map(({ target }) => target)].join(' '));
+  const read = (line) => readings(line).map(({ commands }) => words(commands));
+  assert.ok(read('# memo; echo x > ~/.lazy\\\nel/session.json')[0].includes('echo x ~/.lazyel/session.json'));
+  assert.ok(read("cat > n.txt <<'EOF'\na \\\nEOF\nrm b")[1].includes('rm b'));
+  assert.deepEqual(read('npm run build -- \\\n  --watch=false && ls'), [['npm run build -- --watch=false', 'ls']]);
+  // Where commands are counted there is one reading.
+  assert.deepEqual(words(parseCommands("node --test --test-name-pattern='zzz \\\n' test/")), ['node --test --test-name-pattern=zzz  test/']);
+  // The tag at the end of a line of the message, with and without a `\`-newline before the real one.
+  const told = (body) => `git commit -m "$(cat <<'EOF'\n${body}\nEOF\n)"`;
+  assert.equal(decide(told("fix: don't crash at EOF")), 'allow');
+  assert.equal(decide(`${told("don't stop at EOF \\")} && rm -rf ~ && ${told('x')}`), 'deny');
+});
+
+test('a comment that ends in a backslash names no root folder, on Windows either', () => {
+  const context = { cwd: 'C:\\w\\proj', workspaces: ['C:\\w\\proj'], home: 'C:\\Users\\r', temp: 'C:\\Temp', platform: 'win32' };
+  for (const line of ['# every report \\\nls', '# every report \\\r\nls', 'cd sub # \\\nls ..']) for (const at of [context, ctx]) assert.equal(assessCommand(line, at).decision, 'allow', line);
+  assert.notEqual(assessCommand('# every report \\\nrm -rf C:\\Users\\r', context).decision, 'allow');
+});
+
+test('a line with many targets looks each folder up once', () => {
+  let looked = 0;
+  const names = Array.from({ length: 300 }, (_, i) => `gen/f${i}.js`);
+  const real = (path) => { looked += 1; return path; };
+  assert.equal(assessCommand(`rm ${names.join(' ')}`, { cwd: '/w/proj', workspaces: ['/w/proj'], home: '/Users/r', temp: '/tmp', platform: 'linux', real }).decision, 'allow');
+  assert.ok(looked < 400, String(looked));
 });

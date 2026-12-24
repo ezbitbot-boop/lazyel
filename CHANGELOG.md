@@ -18,6 +18,9 @@
 ### Fixed
 
 - 삭제 방지가 `path.split('/')`, `'/'.join(…)`처럼 글자를 나누는 `/`를 루트 폴더로 보고 파일을 세는 파이썬 코드를 거절하던 것을 고쳤다. 지우거나 다른 프로그램을 부르는 코드가 있는 줄은 전처럼 거절한다. 거절할 때 다시 실행하는 법도 알려 준다.
+- 커밋·PR 글을 `"$(cat <<'EOF' … EOF)"`로 넘길 때 글에 `don't`나 `1)`이 있어도 묻지 않는다. 이름에 `paste-`가 든 파일(`src/paste-handler.ts`)을 명령에서 묻거나 파일 보기에서 거절하지 않는다.
+- 삭제 방지가 놓치던 것을 묻거나 거절한다: `mkfs -L 이름`, `<<\EOF`나 `\`로 끝나는 주석 다음 줄의 명령, 하위 명령 앞에 옵션이 붙은 `kubectl -n … exec`·`docker --context … run`·`pnpm -r exec`, `ssh`로 다른 컴퓨터에서 지우기, `caffeinate`·`flock` 뒤의 명령, `rm "$DIR"/*`, `npx rimraf@5`, 앞 명령이 실패하면 안 돌아가는 `cd` 뒤의 `rm -rf *`, `rm -rf .g\it`, `chmod -R -w ~`. 완료 확인 명령도 보호 폴더와 링크까지 본다.
+- 근거 검사가 틀린 줄을 `기계 확인`으로 부르던 것을 고쳤다: 이 대화가 here-doc·표준 입력·`mysql -e`·파이썬으로 고친 DB, 폴더 검색에 걸린 자기 글, `grep -q`·`-l`·`-A`의 출력, `2>/dev/null`로 가려진 없는 파일의 0건, 다른 사진의 태그, `미승인`·`unpaid`처럼 값의 반대말. 막히던 참인 줄도 푼다: `COUNT(*) cnt`, `SUM(amount)`의 `unit=원`, `'금액' 열`, `read-only`, 시각으로 시작하는 줄의 `grep -n`, 마지막 검색이 0건인 명령.
 - 삭제 방지가 묻지 않던 것을 묻거나 거절한다: 데이터베이스 클라이언트가 부르는 셸(`psql -c '\! …'`, `.shell`, `system`), 골라내지 않는 `find … -delete`(`! -name`), 길을 붙인 `kubectl`·`terraform`, `gcloud storage rm -r`, git이 부르는 명령(`difftool -x`, `--upload-pack`), 담고 지우는 압축(`tar --remove-files`, `zip -m`), 보호 폴더의 원본을 덮어쓰는 `rsync 폴더/`·`git checkout --`·`unzip -o`.
 - 근거 검사가 대조하지 않은 것을 `기계 확인`으로 세지 않는다: 표의 `cols=-` 열, SQL을 옮긴 구역의 수 없는 줄, 시간이 모자라 끝까지 읽지 못한 줄. 0건인 `grep -c`와 `전체 1,000건 중 1위는 …` 같은 참인 줄은 막지 않는다.
 - `lazyel lint`와 보고서 검사가 백틱 안의 조건·질의(`ok = 0`, `COUNT(*)`, `WHERE memo = '선급금'`)를 없는 명령이나 기호로 보지 않는다. SQLite 파일의 표·열 이름은 그 파일의 스키마에서 찾는다.
