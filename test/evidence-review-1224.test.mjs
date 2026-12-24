@@ -143,8 +143,15 @@ test('a copy of what the conversation wrote, and a constant in a subquery, are i
   passes(query('SELECT id, amount FROM l WHERE id=2'), line('E1'));
 });
 
+test('the largest is not told by a part of the rows, however the figure is written', () => {
+  const orders = [run('head -3 orders.csv', 'id,name,amount\n1001,한가람,48000\n1005,Northwind,310000\n')];
+  for (const line of ['가장 큰 주문은 Northwind로, 금액은 310,000원이다', '가장 큰 주문은 Northwind의 31만 원이다', '310,000원으로 Northwind가 가장 크다', '최고액 주문은 1005번, 310,000원이다']) notVerified(orders, `- ${line} [fact src=E1 key=id:1005 field=amount value=310000]`);
+  const lots = [run('sqlite3 -header -csv a.db "SELECT lot, valid, top FROM temps WHERE valid > 1"', 'lot,valid,top\nQA-19,5,82\nQA-81,2,80\n')];
+  passes(lots, '- QA-19: 유효 5건, 최고 82 [fact src=E1 key=lot:QA-19 field=valid value=5]');
+});
+
 // bench/blind-1224: written by a reviewer who read the code and ran nothing.
-for (const [part, most] of [['', 40], ['-b', 10]]) test(`blind-1224${part}: true lines are not sent back, and few false ones are called verified`, async () => {
+for (const [part, most] of [['', 38], ['-b', 8]]) test(`blind-1224${part}: true lines are not sent back, and few false ones are called verified`, async () => {
   const { ASK, EV } = await import(`../bench/blind-1224/evidence${part}.mjs`), { cases } = await import(`../bench/blind-1224/cases${part}.mjs`);
   const verdictOf = ([name, line]) => {
     const text = line.startsWith('[fact-table') ? line : `- ${line}`, got = text.split('\n').map((_, i) => judge(conversation(EV[name], ASK[name]), text, i + 1));
@@ -206,6 +213,7 @@ test('true lines that were sent back: a whole beside a top row, a search that fo
   const top = [run('sqlite3 -header -column t.db "SELECT COUNT(*) AS n FROM tx"', 'n   \n----\n1000\n'), run('sqlite3 -header -column t.db "SELECT id,amount FROM tx ORDER BY amount DESC LIMIT 3"', 'id    amount\n----  ------\nA-77  900   \nA-12  800   \n')];
   assert.equal(verdict(top, '- 전체 1,000건 중 금액 1위는 A-77이다 [fact src=E1 row=1 field=n value=1000] [fact src=E2 row=1 field=id value=A-77]'), 'note:fact-scope-unclear');
   blocks(top, '- 전체 거래의 금액은 900원이다 [fact src=E2 row=1 field=amount value=900]');
+  for (const line of ['전체 1,000건이 모두 A-77 계좌에서 나갔다', '전체 1,000건 중 A-77이 전부를 냈다', '전체 거래의 1위는 A-77이고 1,000건이다']) blocks(top, `- ${line} [fact src=E1 row=1 field=n value=1000] [fact src=E2 row=1 field=id value=A-77]`);
   const none = (out, code) => [run('grep -c 선급금 room.txt', out, code)];
   passes(none('0\n', 1), '- 선급금이라는 말은 0건이다 [fact src=E1 row=1 field=count value=0]');
   blocks(none('grep: room.txt: No such file\n', 2), '- 선급금이라는 말은 0건이다 [fact src=E1 row=1 field=count value=0]');
@@ -213,6 +221,9 @@ test('true lines that were sent back: a whole beside a top row, a search that fo
   const edited = [{ name: 'replace_file_content', args: { TargetFile: '/case/l.csv', TargetContent: '5,5500', ReplacementContent: '5,5000' }, out: '' }, read('l.csv', csv)];
   assert.equal(verdict(edited, '- 9행 금액은 9,000원이다 [fact src=E1 key=row:9 field=amount value=9000]'), 'note:evidence-processed');
   blocks(edited, '- 5행 금액은 5,000원이다 [fact src=E1 key=row:5 field=amount value=5000]');
+  // The line gives another figure than its marker, or the marker adds up rows the edit may have changed.
+  blocks(edited, '- 9행 금액은 7,000원이다 [fact src=E1 key=row:9 field=amount value=9000]');
+  blocks(edited, '- 금액 합계는 14,000원이다 [fact op=sum src=E1 field=amount value=14000]');
   blocks([write('l.csv', csv), read('l.csv', csv)], '- 9행 금액은 9,000원이다 [fact src=E1 key=row:9 field=amount value=9000]');
   const pair = [read('s.csv', 'branch,cnt\n강남,100\n서초,200\n')], both = '[fact src=E1 key=branch:강남 field=cnt value=100] [fact src=E1 key=branch:서초 field=cnt value=200]';
   assert.match(verdict(pair, `- 강남은 서초의 절반인 100건이다 ${both}`), /^note/);
