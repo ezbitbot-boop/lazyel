@@ -12,7 +12,7 @@ import { main } from '../lib/cli.mjs';
 import { checkExists } from '../lib/guards/exists.mjs';
 import { decisionDescription, handle, noteConversation, noteDescription } from '../lib/hooks.mjs';
 import { REPORT_FILE, stopFindings } from '../lib/claim-report.mjs';
-import { commandTranscript } from '../lib/command-transcript.mjs';
+import { MAX_FILE, commandTranscript, hostHome } from '../lib/command-transcript.mjs';
 import { ClaimBudgetError, compileClaimRules } from '../lib/guards/claim-checks.mjs';
 import { evidenceCommand } from '../lib/evidence/list.mjs';
 import { readActivity } from '../lib/hook-activity.mjs';
@@ -79,13 +79,15 @@ test('full host files must still be single-link, bounded regular files', async (
       { write: 'report.md', content: '- 2번 이체는 210,000원이다 [fact src=E1 key=id:2 field=amount value=210000]' }], { full: true });
     const file = join(c.dir, 'transcript_full.jsonl');
     if (linked) linkSync(file, join(c.dir, 'other.jsonl'));
-    else truncateSync(file, 16 * 1024 * 1024 + 1);
+    else truncateSync(file, MAX_FILE + 1);
     const summary = await lines(c, '--conversation', ID, '--summary');
     assert.equal(summary.code, 0);
-    assert.match(summary.out, /^근거 확인 — 이 대화의 기록을 찾지 못해 검사하지 못했다\n보고서를 고치지 말고, 바로 위 문장을 최종 답에 그대로 전한다\.\n$/u);
+    const why = linked ? '대화 기록이 링크된 파일임' : '대화 기록이 48MB를 넘음';
+    assert.equal(summary.out, `근거 확인 — 표지 검사 못 함: ${why}\n보고서를 고치지 말고, 바로 위 문장을 최종 답에 그대로 전한다.\n`);
     const reply = c.stop();
     assert.equal(reply.decision, undefined);
     assert.equal(decisionDescription(reply, 'Stop').guard, 'claimNote', 'the trusted activity still permits sentence checks, not a marker block');
+    assert.ok(noteDescription(reply).reason.endsWith(`표지 검사 못 함: ${why}`));
   }
 });
 
@@ -575,4 +577,43 @@ test('open says in one line that the Lazyel home cannot be written, and leaves n
   let status = '';
   await main(['status'], { cwd: box.workspace, env: { HOME: box.dir, LAZYEL_HOME: box.home }, stdout: { write: (s) => { status += s; } } });
   assert.doesNotMatch(status, /마지막 실행/);
+});
+
+test('a garbled call leaves the rest of the conversation checked, and a check that could not run says why', async (t) => {
+  const wrong = { write: 'report.md', content: '- 2번 이체는 210,000원이다 [fact src=E1 key=id:2 field=amount value=210000]' };
+  for (const call of [{ name: 'run_command', args: { CommandLine: '' } }, { name: 'run_command', args: {} }, { name: 'run_command', args: '{"CommandLine": "ls' }]) {
+    const c = session(t, [{ read: 'transfers.csv', out: TRANSFERS }, { call, status: 'ERROR', out: 'CommandLine is required' }, wrong]);
+    assert.deepEqual(rulesOf(c.stop()), ['1:fact-mismatch'], JSON.stringify(call));
+  }
+  const reasonOf = (c) => { const reply = c.stop(); assert.equal(reply.decision, undefined); return noteDescription(reply)?.reason ?? null; };
+  const named = session(t, [{ read: 'transfers.csv', out: TRANSFERS }, { ...wrong, write: 'token-usage.md' }]);
+  assert.equal(reasonOf(named), '라젤 주장 검사: 표지 검사 못 함: 보호된 경로이거나 작업 폴더 밖의 근거 경로다.');
+  const big = (kb) => session(t, [{ read: 'transfers.csv', out: TRANSFERS }, { ...wrong, content: `${wrong.content}\n${'설명 줄\n'.repeat(kb * 1024 / 11)}` }]);
+  assert.equal(big(300).stop().decision, 'continue');
+  assert.match(reasonOf(big(600)), /표지 검사 못 함: 보고서가 크기 한도를 넘어/);
+  // The app data folder behind a link, with and without a marker that wanted checking.
+  for (const marked of [true, false]) {
+    const c = session(t, [{ read: 'transfers.csv', out: TRANSFERS }, marked ? wrong : { ...wrong, content: '설명만 있는 보고서' }]);
+    fs.renameSync(join(c.box.dir, '.gemini'), join(c.box.dir, 'moved'));
+    symlinkSync(join(c.box.dir, 'moved'), join(c.box.dir, '.gemini'), 'junction');
+    if (marked) assert.match(reasonOf(c), /표지 검사 못 함: 대화 기록 폴더가 링크임$/); else assert.equal(reasonOf(c), null);
+  }
+});
+
+test('a long conversation is still checked for its markers, and evidence past the kept room is not called failed', (t) => {
+  const page = `${'2026-11-03 x 12 y\n'.repeat(28000)}`;
+  const wrong = { write: 'report.md', content: '- 2번 이체는 210,000원이다 [fact src=E1 key=id:2 field=amount value=210000]' };
+  const c = session(t, [{ read: 'transfers.csv', out: TRANSFERS }, ...Array.from({ length: 36 }, (_, i) => ({ call: { name: 'run_command', args: { CommandLine: `cat part${i}.log` } }, out: page, code: 0 })), wrong]);
+  const reply = c.stop();
+  if (reply.decision) assert.deepEqual(rulesOf(reply), ['1:fact-mismatch']);
+  else assert.equal(decisionDescription(reply, 'Stop').guard, 'claimTimeout', 'a loaded machine may run out of time, and then says so');
+});
+
+test('the host keeps its conversations under USERPROFILE on Windows, whatever HOME says', (t) => {
+  const c = session(t, [{ read: 'transfers.csv', out: TRANSFERS }]);
+  const other = join(c.box.dir, 'other');
+  mkdirSync(other);
+  for (const platform of ['win32', 'darwin']) assert.equal(hostHome({ HOME: other, USERPROFILE: c.box.dir }, ID, platform), c.box.dir);
+  assert.equal(hostHome({ HOME: 'H:\\', USERPROFILE: 'C:\\Users\\k' }, 'none', 'win32'), 'C:\\Users\\k');
+  assert.equal(hostHome({ HOME: '/home/k' }, 'none', 'linux'), '/home/k');
 });
