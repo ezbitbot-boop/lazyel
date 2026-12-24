@@ -142,6 +142,14 @@ test('what the reader cannot follow is asked about, and refused once it also nam
   assert.equal(decide('echo "$(cat ~/notes.txt)"'), 'ask');
   // `/` between operands and `~` as an operator are not paths.
   assert.equal(decide('python3 -c "print(10 / 2)"'), 'ask');
+  // Nor is what text is cut at or joined with, unless the line calls something that deletes.
+  for (const code of [`print(p.split('/')[-1])`, `print('/'.join(names))`, `print([x for x in names if x.startswith('/')])`, `print(d.strftime('%Y').replace('/', '-'), '/' in p)`, `print(r+'/'+x)`, `print(names[0] + '/' + x)`]) assert.equal(decide(`python3 -c "${code}"`), 'ask', code);
+  for (const code of [`import shutil; shutil.rmtree('/')`, `import shutil; shutil.rmtree(os.path.join('/'))`, `import shutil; shutil.rmtree('/'.join(['', '']))`, `print(os.path.join('/', 'Users'))`, `wipe('/a'.partition('/')[1])`, `import subprocess; subprocess.run(['rm', '-r', 'x'.replace('x', '/')]); p.split('/')`]) {
+    assert.equal(decide(`python3 -c "${code}"`), 'deny', code);
+  }
+  assert.equal(decide(`python3 - <<'PY'\nimport os\nfor r, d, f in os.walk('source'):\n  for x in f: print(r+'/'+x)\nPY`), 'ask');
+  // Only inside code for an interpreter, and only where nothing runs or deletes.
+  for (const line of [`$RM -rf '/' in x`, `python3 -c "import os; os.execvp('rm', ['rm','-rf','/'.join(['',''])])"`, `python3 -c "print(''+'/'+'')"`, `python3 -c "print('/'+x)"`, `python3 -c "from os import remove as r; [r(f) for f in x.split('/')]"`, `node -e "const {rmSync:z}=require('fs'); z(x.split('/')[0])"`, `python3 -c "exec(open('x').read()); '/'.join([])"`, `$X '/' in y; python3 -c "print(p.split('/'))"`]) assert.equal(decide(line), 'deny', line);
   assert.equal(decide("git log --oneline | perl -pe 's/^/- /'"), 'ask');
   assert.equal(rule('echo "$(ls ~)"'), 'unread-root');
 });
@@ -385,6 +393,9 @@ test('folders declared as protected: the folder itself is refused, its contents 
   assert.equal(decide('rm evidence/a.pdf'), 'ask');
   assert.equal(decide('rm -rf evidence-notes'), 'allow');
   assert.equal(decide('rm -rf evidence', { ...ctx, protect: [] }), 'allow');
+  // Code that looks through it is shown to a person, code that deletes there is refused.
+  assert.equal(decide(`python3 -c "import os; print(os.listdir('evidence'))"`), 'ask');
+  assert.equal(decide(`python3 -c "import shutil, os; os.listdir('evidence'); shutil.rmtree('evidence')"`), 'deny');
 });
 
 test('git: what throws work away asks under every name and behind global options; a subfolder or one file does not', () => {

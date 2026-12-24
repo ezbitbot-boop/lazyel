@@ -33,6 +33,8 @@ node "$env:USERPROFILE\.gemini\config\plugins\lazyel\bin\lazyel" doctor
 | | 라젤 없이 | 라젤 |
 |---|---|---|
 | 모델이 "다 됐어요"라고 할 때 | 그 말을 믿는다 | 완료 검사 명령의 종료 코드와 로그를 영수증으로 남긴다. 값 계약이 있으면 등록한 값을 원본에서 다시 계산해, 틀리면 대화를 한 번 되돌린다([값 계약](docs/value-contract.md)) |
+| 보고서의 합계·차이·개수가 틀렸을 때 | 사람이 다시 셈해야 안다 | `/lz-evidence`에서는 보고서의 항목으로 다시 셈해, 항목과 안 맞으면 한 번 되묻는다([7절](docs/evidence-markers.md#7-판정)) |
+| "파일이 길어서 다 못 셌다"고 적었을 때 | 빠진 답을 사람이 찾아 다시 시켜야 한다 | `/lz-evidence`에서는 도구 한계로 세거나 읽지 못했다고 적은 줄을 한 번 되돌려, 스크립트로 처음부터 끝까지 세게 한다([7절](docs/evidence-markers.md#7-판정)) |
 
 ## 언제 `/lz`를 쓰나
 
@@ -254,7 +256,7 @@ agy를 다시 열었을 때 이전 대화의 실행이 남아 있으면, `Sessio
 | 승급 최대 2번, 실패 뒤에만 | 없음 |
 | 크론, 타이머, 자동 재시도, 자동 업데이트, `agy` 래퍼 | 코드가 없다. 벤치 배정의 `schedule` 적용(옵트인)도 데몬 없이, 정한 시각 뒤 처음 실행된 `lazyel` 명령이 대기 묶음을 반영할 뿐이다 |
 | 주간 풀이 멈춤 기준 아래면 멈춘다. 낮은 모델로 넘기지 않는다 | 기준은 `quota.thresholds.stopBelowPercent` |
-| 삭제 방지. 끝까지 읽은 명령만 통과시킨다. 드라이브, 홈, 작업 폴더 밖 삭제는 거절한다. 끝까지 읽지 못하는 것(`$(pwd)`·`$(mktemp …)` 밖의 명령 치환, 프로세스 치환, `$'…'`, 변수로 부른 명령, `eval`, 인터프리터 한 줄 코드, PowerShell 식과 .NET 호출, 인코딩된 명령)은 사람에게 묻고, 그 줄이 홈·루트·보호 폴더를 가리키면 거절한다. 되돌릴 수 없는 일도 묻는다: 커밋하지 않은 변경을 통째로 버리는 git 명령(`reset --hard`, `checkout -- .`, `restore .`, `stash clear`), 조건 없는 `DELETE`·`DROP`·`TRUNCATE`, 내려받은 스크립트의 실행, 작업 폴더 밖 파일 비우기, 보호 폴더에 이미 있는 원본 덮어쓰기, `~/.ssh` 아래 쓰기, 시스템 명령(`crontab -r`, `shutdown`, 디스크·볼륨 도구) | 없음. `/lz` 밖에서도 돈다 |
+| 삭제 방지. 끝까지 읽은 명령만 통과시킨다. 드라이브, 홈, 작업 폴더 밖 삭제는 거절한다. 끝까지 읽지 못하는 것(`$(pwd)`·`$(mktemp …)` 밖의 명령 치환, 프로세스 치환, `$'…'`, 변수로 부른 명령, `eval`, 인터프리터 한 줄 코드, PowerShell 식과 .NET 호출, 인코딩된 명령)은 사람에게 묻고, 그 줄이 홈·루트·보호 폴더를 가리키면 거절한다. 되돌릴 수 없는 일도 묻는다: 커밋하지 않은 변경을 통째로 버리는 git 명령(`reset --hard`, `checkout -- .`, `restore .`, `stash clear`), 조건 없는 `DELETE`·`DROP`·`TRUNCATE`, 내려받은 스크립트의 실행, 작업 폴더 밖 파일 비우기, 보호 폴더에 이미 있는 원본 덮어쓰기, `~/.ssh` 아래 쓰기, 시스템 명령(`crontab -r`, `shutdown`, 디스크·볼륨 도구), 작업 폴더 안이라도 되살릴 수 없는 삭제(Git에 없는 파일, 커밋하지 않은 변경, Git이 아닌 폴더에 처음부터 있던 자료. `node_modules`·`dist`·캐시와 이 대화 중에 생긴 파일은 묻지 않는다. `find -delete`, `git rm -f`, `mv`·`cp`·`>` 덮어쓰기, Git이 무시하는 파일은 놓친다), 밖으로 공개하는 명령(`npm publish` 같은 레지스트리 배포, `gh release create`, 공개 저장소 만들기. 보통 `git push`는 묻지 않는다) | 없음. `/lz` 밖에서도 돈다 |
 | 실행 기록(`.lazyel/runs`)과 Lazyel 홈은 `lazyel` 명령만 쓴다 | 없음 |
 | 사람에게 묻는 평범한 꼴: 인터프리터 한 줄 코드(`node -e`, `python3 -c`), 명령 치환 `$(…)`(`$(pwd)`·`$(mktemp …)`는 읽는다), 프로세스 치환 `<(…)`, `$'…'`, 변수로 부른 명령, 대상 없는 삭제. 거절되는 꼴: 그런 줄이 홈·루트·보호 폴더를 함께 가리킬 때. 커밋·PR 글은 `git commit -F -`(표준 입력)이나 `$(cat <<'EOF' … EOF)`로 넘기면 글자 검사에 걸리지 않는다 | 없음. `/lz` 밖에서도 돈다 |
 | custom agent 금지. 네 문을 본다: `define_subagent`·`manage_subagents` 도구, `agy --agent`(`xargs`·`find -exec` 뒤나 `bash -c` 안에 있어도), `.agents/agents/`와 플러그인 `agents/` 폴더에 정의 파일 쓰기. /lz 중에는 거절, 밖에서는 사람에게 묻는다 (antigravity-cli #1890 4배 쿼터, #1597 정지 의심). doctor의 `agents.custom`은 이 사본이 agent를 싣거나 스킬·규칙이 그 이름을 적으면 FAIL이고, `hooks.routes`는 가드가 보는 도구가 `hooks.json`의 matcher에서 빠지거나 SessionStart·Stop 이벤트가 없거나 훅 그룹이 꺼져 있으면 FAIL이다. `invoke_subagent`가 고르는 agent 이름은 보지 못한다 [미확인: 인자 이름] | 없음 |
