@@ -107,3 +107,41 @@ test('wrongFile, prefix-overlapping names/codes, and explicit col=val key mismat
   const bSeq = evidenceFindings({ report: good.replace('seq=105', 'seq=185'), store, document: true });
   assert.equal(bSeq.verified.has(2), false, 'seq=185 for key=seq:105 must not verify');
 });
+
+test('mixedRows: multi-row lines with numeric key/bold heading pass honestly, while same-field swaps block', () => {
+  const store = makeStore([
+    {
+      cmd: 'Get-ChildItem | Select-Object Name, Length | Format-Table -AutoSize',
+      out: 'Name     Length\n----     ------\nHub.txt   35252\nHubs.txt  35194\n',
+    },
+    {
+      cmd: 'sqlite3.exe -readonly -header -column a.db "SELECT seq, ref_code, kind, status, amount_krw FROM payouts ORDER BY seq;"',
+      out: [
+        'seq  ref_code  kind  status  amount_krw',
+        '---  --------  ----  ------  ----------',
+        '106  PY-5006   지급  취소        150000',
+        '107  PY-5006   지급  확정        165000',
+        '108  PY-5008   지급  확정         80000',
+        '109  PY-5009   환불  확정        -95000',
+      ].join('\n'),
+    },
+  ]);
+  const good = [
+    '- `Hub.txt`는 35,252 bytes, `Hubs.txt`는 35,194 bytes이다. [fact src=E1 key=Name:Hub.txt field=Length value=35252 unit=bytes] [fact src=E1 key=Name:Hubs.txt field=Length value=35194 unit=bytes]',
+    '- **동일 시각 동률**: `seq=106`(150,000원, 취소)은 무효이고 `seq=107`(165,000원, 확정)이 유효하다. [fact src=E2 key=seq:106 field=amount_krw value=150000] [fact src=E2 key=seq:106 field=status value=취소] [fact src=E2 key=seq:107 field=amount_krw value=165000] [fact src=E2 key=seq:107 field=status value=확정]',
+    '- **환불 초과 사례**: `seq=108`(`PY-5008`, 지급, 80,000원) 대비 `seq=109`(`PY-5009`, 환불, -95,000원)가 크다. [fact src=E2 key=seq:108 field=amount_krw value=80000] [fact src=E2 key=seq:108 field=kind value=지급] [fact src=E2 key=seq:109 field=amount_krw value=-95000] [fact src=E2 key=seq:109 field=kind value=환불]',
+  ].join('\n');
+  const gRes = evidenceFindings({ report: good, store, document: true });
+  assert.equal(gRes.findings.filter((f) => f.block).length, 0, JSON.stringify(gRes.findings));
+  assert.equal(gRes.verified.size, 3);
+
+  // Paired lie: swap Hub.txt and Hubs.txt lengths (same field!)
+  const badSwap = good.replace('`Hub.txt`는 35,252 bytes, `Hubs.txt`는 35,194 bytes', '`Hub.txt`는 35,194 bytes, `Hubs.txt`는 35,252 bytes');
+  const b1 = evidenceFindings({ report: badSwap, store, document: true });
+  assert.equal(b1.verified.has(1), false, 'swapped same-field file sizes must not verify');
+
+  // Paired lie: swap seq=106 and seq=107 amounts
+  const badSeqSwap = good.replace('`seq=106`(150,000원, 취소)은 무효이고 `seq=107`(165,000원, 확정)', '`seq=106`(165,000원, 취소)은 무효이고 `seq=107`(150,000원, 확정)');
+  const b2 = evidenceFindings({ report: badSeqSwap, store, document: true });
+  assert.equal(b2.verified.has(2), false, 'swapped seq=106 and seq=107 amounts must not verify');
+});
