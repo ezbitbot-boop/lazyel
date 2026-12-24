@@ -36,7 +36,7 @@ test('a database client that changed nothing leaves what was read before it as i
   const after = ([asked, field], line, out = 'x\n') => judge(conversation([asked, run(line, out)]), `- 주문은 1,234건이다 [fact src=E1 row=1 field=${field} value=1234]`, 1);
   for (const [q, line, out] of [
     [psql, 'psql --version'], [psql, 'psql -l'], [psql, 'psql -d shop -c "EXPLAIN SELECT 1"'], [psql, 'psql -d shop -c "SET search_path TO a; SELECT 1"'], [psql, 'psql -d shop -c "BEGIN; SELECT 1; COMMIT"'], [psql, 'psql -d shop -f report.sql'],
-    [mysql, 'mysql -e "USE shop; SELECT 1"'], [mysql, 'mysql --version'], [mysql, "printf '%s\\n' \"SELECT 1\" | mysql shop"],
+    [mysql, 'mysql -e "USE shop; SELECT 1"'], [mysql, 'mysql --version'], [mysql, "printf '%s\\n' \"SELECT 1\" | mysql shop"], [mysql, 'mysql -B shop <<< "SELECT 1"'],
     [lite, 'sqlite3 -init /dev/null case.db "SELECT 1"'], [lite, 'sqlite3 -cmd ".timer on" case.db "SELECT 1"'], [lite, 'sqlite3 case.db < /dev/null', ''],
   ]) assert.equal(after(q, line, out), 'verified', line);
   for (const [q, line, out] of [
@@ -45,6 +45,7 @@ test('a database client that changed nothing leaves what was read before it as i
     [lite, 'sqlite3 -cmd "DELETE FROM orders" case.db ".quit"', ''], [lite, 'sqlite3 case.db < fix.sql', ''], [psql, "cat > n.txt <<'EOF'\nhi\nEOF\npsql -d shop <<'EOF'\nDELETE FROM orders;\nEOF"],
     // These two print no `UPDATE 3`: a file that also selects something looks like one that only does.
     [mysql, 'mysql shop < fix.sql'], [lite, 'sqlite3 case.db < fix.sql'], [lite, 'sqlite3 -init seed.sql case.db "SELECT 1"'], [mysql, "printf '%s\\n' \"UPDATE orders SET n=1\" | mysql shop"],
+    [mysql, 'mysql shop <<< "UPDATE orders SET n=1"'], [mysql, 'mysql shop <<< "$SQL"'], [mysql, 'echo "$SQL" | mysql shop'], [psql, 'psql -d shop <<< "DELETE FROM orders"', 'DELETE 3\n'],
   ]) assert.match(after(q, line, out), /^block/, line);
   // Each here-document goes to the command that opened it, and one inside `"$(…)"` to none.
   for (const before of ["cat > note.txt <<'EOF'\nSELECT 1;\nEOF\n", "git commit -m \"$(cat <<'EOF'\nSELECT 1;\nEOF\n)\" && "]) {

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { assessCommand, parseCommands, splitCommands } from '../lib/guards/destructive.mjs';
+import { assessCommand, parseCommands, readings, splitCommands } from '../lib/guards/destructive.mjs';
 import { hasInjection, scanText } from '../lib/guards/injection.mjs';
 import { fixture } from '../fixtures/kit.mjs';
 
@@ -681,13 +681,14 @@ test('a line of the message that ends in a backslash hides nothing behind it, an
   for (const line of ['man fdisk', 'pgrep -f mkfs', 'sudo dnf install -y parted', '(( n = 1 << 2 ))', 'fd -e pyc -X rm', 'fd -e tmp . build -x rm {}']) assert.equal(decide(line), 'allow', line);
 });
 
-test('commands are read both with every backslash-newline taken out and as a shell takes them out', () => {
-  const read = (line) => parseCommands(line).map(({ argv, redirs }) => [...argv, ...redirs.map(({ target }) => target)].join(' '));
-  assert.ok(read('# memo; echo x > ~/.lazy\\\nel/session.json').includes('echo x ~/.lazyel/session.json'));
-  assert.ok(read("cat > n.txt <<'EOF'\na \\\nEOF\nrm b").includes('rm b'));
-  assert.deepEqual(read('npm run build -- \\\n  --watch=false && ls'), ['npm run build -- --watch=false', 'ls']);
-  // A `cd` cut in two moves nothing that the whole one moved.
-  assert.deepEqual(read('# memo; cd .lazy\\\nel; rm a').slice(0, 2), ['cd .lazyel', 'rm a']);
+test('a line is read with every backslash-newline taken out and, for the checks that refuse, also as a shell takes them out', () => {
+  const words = (commands) => commands.map(({ argv, redirs }) => [...argv, ...redirs.map(({ target }) => target)].join(' '));
+  const read = (line) => readings(line).map(({ commands }) => words(commands));
+  assert.ok(read('# memo; echo x > ~/.lazy\\\nel/session.json')[0].includes('echo x ~/.lazyel/session.json'));
+  assert.ok(read("cat > n.txt <<'EOF'\na \\\nEOF\nrm b")[1].includes('rm b'));
+  assert.deepEqual(read('npm run build -- \\\n  --watch=false && ls'), [['npm run build -- --watch=false', 'ls']]);
+  // Where commands are counted there is one reading.
+  assert.deepEqual(words(parseCommands("node --test --test-name-pattern='zzz \\\n' test/")), ['node --test --test-name-pattern=zzz  test/']);
   // The tag at the end of a line of the message, with and without a `\`-newline before the real one.
   const told = (body) => `git commit -m "$(cat <<'EOF'\n${body}\nEOF\n)"`;
   assert.equal(decide(told("fix: don't crash at EOF")), 'allow');
