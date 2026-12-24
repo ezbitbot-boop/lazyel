@@ -444,3 +444,24 @@ test('quoted speech has= amount, SQL alias _krw unit inheritance, row-number cla
   assert.equal(evidenceFindings({ report: good.replace('2,724 + 2,808', '2,764 + 2,808'), store, document: true }).verified.has(5), false);
   assert.equal(evidenceFindings({ report: good.replace('최대 수납액(280,000원)과 최소 금액(-110,000원)', '최대 수납액(110,000원)과 최소 금액(-280,000원)'), store, document: true }).verified.has(6), false);
 });
+
+test('PowerShell Measure-Object with right-aligned Count and overflowing Average splits columns cleanly', () => {
+  const store = makeStore([
+    {
+      cmd: 'Import-Csv ot.csv | Measure-Object 수당액 -Sum -Average -Maximum -Minimum | Format-Table -AutoSize',
+      out: [
+        '',
+        'Count          Average     Sum Maximum Minimum Property',
+        '-----          -------     --- ------- ------- --------',
+        '  191 33832.4607329843 6462000   50000   18000 수당액     ',
+        '',
+      ].join('\n'),
+    },
+  ]);
+  const good = '- 승인 191건 합계 6,462,000원(평균 33,832.46원), 최대 50,000원, 최소 18,000원이다. [fact src=E1 row=1 field=Count value=191 id=F1] [fact src=E1 row=1 field=Sum value=6462000 id=F2] [fact op=ratio of=F2,F1 value=33832.46] [fact src=E1 row=1 field=Maximum value=50000] [fact src=E1 row=1 field=Minimum value=18000]';
+  const gRes = evidenceFindings({ report: good, store, document: true });
+  assert.equal(gRes.findings.filter((f) => f.block).length, 0, JSON.stringify(gRes.findings));
+  assert.equal(gRes.verified.size, 1);
+  // Paired lie: wrong Count
+  assert.equal(evidenceFindings({ report: good.replace('승인 191건', '승인 192건'), store, document: true }).verified.has(1), false);
+});
