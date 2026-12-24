@@ -17,6 +17,11 @@
 
 ### Fixed
 
+- 삭제 방지가 윈도우 셸과 새 도구의 삭제·덮어쓰기·게시를 묻거나 거절한다: 파이프로 받는 `Remove-Item … -ErrorAction …`, `cmd //c "rd /s /q …"`, `D: && rd …`, `/c/…` 경로, `Out-File -Encoding utf8 <원본>`, `Rename-Item .git …`, `vssadmin delete shadows`, `docker push`·`twine`·`nuget push`·`gradlew publish`, `rclone sync`, `cdk destroy`·`heroku pg:reset`·`rails db:drop`·`borg delete` 등. `output`·`out` 폴더에 처음부터 있던 파일을 지울 때도 묻는다.
+- `/lz` 실행의 보류·계획 승인·관문 파일 잠금이 상위 폴더나 다른 작업 폴더에서 연 대화에도 걸린다. `Cwd`를 `.lazyel` 안에 두고 기록을 고치는 것, `secrets`·변수에 담은 이름·`grep_search`로 보호 자료를 읽는 것을 막는다. 긴 계획도 승인 창에 모든 단계가 보인다.
+- 실행 전에 커밋하지 않은 시험을 고치거나 지운 것, 느슨해진 경계값, Go 시험의 기대값, RSpec·xUnit·NUnit·PHPUnit·GoogleTest의 건너뛰기를 시험 약화로 본다. 모두 건너뛴 시험은 통과로 치지 않는다. 지운 파일을 커밋해도 영수증이 살아 있고, 이름만 바꾼 함수나 새 스냅숏을 약화라고 하지 않는다.
+- 비밀값 가리기가 `DB_PASS=`, `;Pwd=`, `비번:`, `curl -u 사용자:암호`, `Cookie:`의 모든 값과 SendGrid·Telegram·Discord·PyPI·Shopify 토큰을 가린다.
+- `lazyel scan`이 긴 파일을 끝까지, CP949 파일도 읽는다. `lazyel cover`가 번호로 시작하는 표를 내용으로 찾고 `--target a.md b.md`를 모두 읽는다. `lazyel doctor`가 쓸 수 없는 라젤 홈을 알린다. `lazyel lint`가 작업 폴더에 있는 `Dockerfile`·`report.pdf`나 `export …`를 없는 것으로 적지 않는다.
 - 삭제 방지가 `path.split('/')`, `'/'.join(…)`처럼 글자를 나누는 `/`를 루트 폴더로 보고 파일을 세는 파이썬 코드를 거절하던 것을 고쳤다. 지우거나 다른 프로그램을 부르는 코드가 있는 줄은 전처럼 거절한다. 거절할 때 다시 실행하는 법도 알려 준다.
 - 커밋·PR 글을 `"$(cat <<'EOF' … EOF)"`로 넘길 때 글에 `don't`나 `1)`이 있어도 묻지 않는다. 이름에 `paste-`가 든 파일(`src/paste-handler.ts`)을 명령에서 묻거나 파일 보기에서 거절하지 않는다.
 - 삭제 방지가 놓치던 것을 묻거나 거절한다: `mkfs -L 이름`, `<<\EOF`나 `\`로 끝나는 주석 다음 줄의 명령, 하위 명령 앞에 옵션이 붙은 `kubectl -n … exec`·`docker --context … run`·`pnpm -r exec`, `ssh`로 다른 컴퓨터에서 지우기, `caffeinate`·`flock` 뒤의 명령, `rm "$DIR"/*`, `npx rimraf@5`, 앞 명령이 실패하면 안 돌아가는 `cd` 뒤의 `rm -rf *`, `rm -rf .g\it`, `chmod -R -w ~`. 완료 확인 명령도 보호 폴더와 링크까지 본다.
