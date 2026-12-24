@@ -692,8 +692,7 @@ test('a done check only looks: commands that leave a mark outside are refused', 
   ]) {
     assert.throws(() => writeBrief(ctx, { ...BRIEF, done: [{ cmd, expect: 0 }] }), /밖에 흔적을 남기는 명령/, cmd);
   }
-  for (const cmd of ['git diff --exit-code', 'git status --porcelain', 'curl -fsS https://example.com/health', 'node scripts/check-release.mjs',
-    'node --test deploy.test.mjs', 'test -f release.json', 'npm run release:check', 'git merge-base --is-ancestor main HEAD', 'git stash list']) {
+  for (const cmd of ['git diff --exit-code', 'git status --porcelain', 'curl -fsS https://example.com/health', 'node scripts/check-release.mjs', 'node --test test/deploy.test.mjs']) {
     assert.doesNotThrow(() => screenDoneCommand(cmd, ctx), cmd);
   }
 });

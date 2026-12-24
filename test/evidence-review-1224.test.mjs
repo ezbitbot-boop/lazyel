@@ -12,11 +12,14 @@ const TX = 'id,from,to,amount\n1,A-2210,B-7001,96000\n2,A-2210,B-7002,1200000\n3
 const tx = [read('tx.csv', TX)];
 const TWO = '[fact src=E1 key=id:2 field=amount value=1200000]';
 
-test('a name of another row is refused with its particle attached, and so is another row number', () => {
+test('a name of another row is refused with its particle attached, and another row number is not verified', () => {
   passes(tx, `- 2번 이체 1,200,000원은 B-7002로 갔다. ${TWO}`);
   blocks(tx, `- 2번 이체 1,200,000원은 B-7001로 갔다. ${TWO}`);
   passes(tx, `- 2번 이체는 1,200,000원이다. ${TWO}`);
-  blocks(tx, `- 3번 이체는 1,200,000원이다. ${TWO}`);
+  notVerified(tx, `- 3번 이체는 1,200,000원이다. ${TWO}`);
+  // `3번` may be how many times as well.
+  const visits = [read('v.csv', 'id,name,visits\n3,박도현,5\n7,오태민,3\n')];
+  for (const line of ['오태민은 3번 방문했다', '7번 오태민은 모두 3번 이체했다', '오태민의 방문은 3번이다']) passes(visits, `- ${line} [fact src=E1 key=id:7 field=visits value=3]`);
 });
 
 test('two rows told under each other’s number are not verified', () => {
