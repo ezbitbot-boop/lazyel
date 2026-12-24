@@ -1,7 +1,7 @@
 // What two blind reviewers got past the check, each beside the true line it must still pass.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { conversation, judge, read, run } from '../bench/blind-1222/lib.mjs';
+import { conversation, judge, read, run, write } from '../bench/blind-1222/lib.mjs';
 
 const verdict = (steps, line) => judge(conversation(steps, '정리해 줘'), line, line.split('\n').length);
 const passes = (steps, line) => assert.equal(verdict(steps, line), 'verified', line);
@@ -74,7 +74,7 @@ test('`in total` and `통틀어` of one table do not ask for the others', () => 
   passes(both, `- 기간을 통틀어 A-2210이 보낸 이체는 2건이다. ${count}`);
 });
 
-const REVIEWED = /^note:fact-readings-differ/;
+const REVIEWED = /^note:fact-(?:readings-differ|unit-unbound)/;
 const doubted = (steps, line) => assert.match(verdict(steps, line), REVIEWED, line);
 
 // Not taken for a misstatement, whether or not every word of it could be tied to the marker.
@@ -133,4 +133,14 @@ test('a long word on a verified line does not use up the time of the lines after
   const started = Date.now();
   blocks(orders, text);
   assert.ok(Date.now() - started < 1000, `${Date.now() - started} ms`);
+});
+
+test('a copy of what the conversation wrote, and a constant in a subquery, are its own input', () => {
+  const line = (e) => `- 2번 이체는 999,000원이다. [fact src=${e} key=id:2 field=amount value=999000]`;
+  const own = 'id,amount\n2,999000\n', out = 'id  amount\n--  ------\n2   999000\n';
+  blocks([write('a.csv', own), run('cp a.csv d/', ''), run('cat d/a.csv', own)], line('E2'));
+  blocks([write('w/a.csv', own), run('cp -R w v', ''), read('v/a.csv', own)], line('E2'));
+  const query = (sql) => [run(`sqlite3 -header -column c.db "${sql}"`, out)];
+  blocks(query('SELECT id, (SELECT 999000) AS amount FROM l WHERE id=2'), line('E1'));
+  passes(query('SELECT id, amount FROM l WHERE id=2'), line('E1'));
 });
