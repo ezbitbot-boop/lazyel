@@ -630,3 +630,17 @@ test('Sum vs Average label swap is caught on Measure-Object and op=sum/op=avg', 
   // Paired lie: Sum and Average swapped
   assert.equal(evidenceFindings({ report: good.replace('합계는 6,690,000원(건당 평균 33,450원)', '합계는 33,450원(건당 평균 6,690,000원)'), store, document: true }).verified.has(1), false);
 });
+
+test('N차 조회(E#) ordinal matches actual read count of that target in store', () => {
+  const store = makeStore([
+    { cmd: 'gc gate_lock.txt -Encoding UTF8', out: 'gate_id,open_cnt,state\nGT-05,9,OPEN\n' },
+    { cmd: 'gc gate_lock.txt -Encoding UTF8', out: 'gate_id,open_cnt,state\nGT-05,0,SEALED\n' },
+  ]);
+  const good = '- `gate_lock.txt`는 1차 조회(`E1`) 이후 2차 조회(`E2`)에서 값이 바뀌었으며 최신 상태는 `GT-05,0,SEALED`이다. [fact src=E2 row=2 field=line value="GT-05,0,SEALED"]';
+  const gRes = evidenceFindings({ report: good, store, document: true });
+  assert.equal(gRes.findings.filter((f) => f.block).length, 0, JSON.stringify(gRes.findings));
+  assert.equal(gRes.verified.size, 1);
+  // Paired lies:
+  assert.equal(evidenceFindings({ report: good.replace('2차 조회(`E2`)', '7차 조회(`E2`)'), store, document: true }).verified.has(1), false);
+  assert.equal(evidenceFindings({ report: good.replace('1차 조회(`E1`)', '3차 조회(`E1`)'), store, document: true }).verified.has(1), false);
+});
