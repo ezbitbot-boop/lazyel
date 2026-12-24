@@ -129,5 +129,8 @@ test('columns called by their own words, a sum among its parts and an equation t
   assert.equal(line('합계 150,000원 + 165,000원 = 315,000원이다'), 'pass');
   for (const told of ['합계는 150,000원 더하기 165,000원, 즉 315,000원', '취소분 150,000원(두 건 315,000원에서 165,000원을 뺀 금액)', '취소 150,000원(누계 315,000원, 직전 확정 165,000원)', 'PY-51 150,000원(PY-51·PY-52 315,000원, PY-52 165,000원)']) assert.equal(line(told), 'pass', told);
   assert.equal(line('앞 150,000원(전체 315,000원 가운데 165,000원은 뒤)이다'), 'pass');
+  // `2건` is how many the sum adds; three it does not add.
+  for (const of of ['총 2건 중', '2건 중']) assert.notEqual(line(`${of} PY-51 150,000원(합계 315,000원, PY-52 165,000원)`), 'block', of);
+  assert.equal(line('총 3건 중 PY-51 150,000원(합계 315,000원, PY-52 165,000원)'), 'block');
   judged(CASE, both, { 'PY-51(150,000원) + PY-52(165,000원) = 315,000원': 'pass', 'PY-51(315,000원) + PY-52(165,000원) = 150,000원': 'block' });
 });
