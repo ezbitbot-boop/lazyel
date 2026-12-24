@@ -116,3 +116,48 @@ test('천·만·억 after a verified figure multiplies it', () => {
   assert.deepEqual([...evidenceFindings({ store, report: table('120,000원') }).verified], [4, 5]);
   assert.deepEqual([...evidenceFindings({ store, report: table('120,000만원') }).verified], [4]);
 });
+
+test('a column the query moved by a chosen figure is not read from the data; a converted unit is', () => {
+  const sql = (column, value) => conversation(run(`sqlite3 -csv -header c.db "SELECT id, ${column} AS v FROM t"`, `id,v\n1,${value}\n`));
+  const line = (value) => `- 1번 값은 ${value}이다 [fact src=E1 key=id:1 field=v value=${value}]`;
+  for (const column of ['amount + 1000', 'amount - 500', '1000 + amount', 'amount * 2', 'amount * 1.1', 'max(amount, 97000)', 'round(amount * 1.1, 0)']) {
+    judged(sql(column, 97000), { [line(97000)]: 'note', [line(98000)]: 'block' });
+  }
+  for (const column of ['amount', 'amount / 1000.0', 'round(MAX(v) / 10.0, 1)', 'amount * 100.0 / total', 'seq + 1', '100 - pct', 'size / 1024', 'ts + 978307200', 'count(*) - 1',
+    'substr(memo, 1, 5)', "strftime('%s', ts, '+9 hours')", "datetime(ts + 978307200, 'unixepoch')", 'a - b', 'max(amount, 0)', 'max(a, b)', "CASE WHEN amount > 5000 THEN amount ELSE 0 END", '[col-2]']) {
+    judged(sql(column, 97000), { [line(97000)]: 'pass', [line(98000)]: 'block' });
+  }
+});
+
+test('sqlite3 cells that hold a line break or a bar do not change how many records there are', () => {
+  const line = { count: (n) => `- 이체는 ${n}건이다 [fact op=count src=E1 value=${n}]`, sum: (n) => `- 합계는 ${n}원이다 [fact op=sum src=E1 field=amount value=${n}]`, third: (n) => `- 3번은 ${n}원이다 [fact src=E1 key=id:3 field=amount value=${n}]` };
+  const sql = (flags, out) => conversation(run(`sqlite3 ${flags} x.db "SELECT * FROM t"`, out));
+  // The plain list falls apart: nothing that depends on all of it is confirmed or sent back.
+  for (const out of ['id|memo|amount\n1|a|1000\n2|x\ny|2000\n3|c|3000\n', 'id|memo|amount\n1|a|1000\n2|x|y|2000\n3|c|3000\n']) {
+    judged(sql('-header', out), { [line.count(3)]: 'note', [line.count(2)]: 'note', [line.sum(6000)]: 'note', [line.sum(1000)]: 'note', [line.third(3000)]: 'note' });
+  }
+  const ruled = '╭────┬──────┬────────╮\n│ id │ memo │ amount │\n╞════╪══════╪════════╡\n│  1 │ a    │   1000 │\n├────┼──────┼────────┤\n│  2 │ x    │   2000 │\n│    │ y    │        │\n├────┼──────┼────────┤\n│  3 │ c    │   3000 │\n╰────┴──────┴────────╯\n';
+  const bar = '╭────┬──────┬────────╮\n│ id │ memo │ amount │\n╞════╪══════╪════════╡\n│  1 │ a    │   1000 │\n│  2 │ x|y  │   2000 │\n│  3 │ c    │   3000 │\n╰────┴──────┴────────╯\n';
+  for (const out of [ruled, bar]) {
+    judged(sql('-header -box', out), { [line.count(3)]: 'pass', [line.count(4)]: 'block', [line.sum(6000)]: 'pass', [line.sum(5000)]: 'block', [line.third(3000)]: 'pass', [line.third(2000)]: 'block' });
+  }
+  judged(sql('-box', ruled), { '- 2번 메모는 "x y"다 [fact src=E1 key=id:2 field=memo value="x y"]': 'note' });
+  // No rules between the records: the second line of a cell looks like a record of its own.
+  judged(sql('-markdown', '| id | memo | amount |\n|----|------|--------|\n|  1 | a    |   1000 |\n|  2 | x    |   2000 |\n|    | y    |        |\n|  3 | c    |   3000 |\n'),
+    { [line.count(3)]: 'note', [line.count(4)]: 'note', [line.third(3000)]: 'pass' });
+});
+
+test('wc with several flags prints lines before bytes', () => {
+  const store = conversation(run('wc -lc a.csv', '       4      96 a.csv\n'), run('wc -c -l a.csv b.csv', '  4  96 a.csv\n  2  30 b.csv\n  6 126 total\n'), run('wc a.csv', '  4  9  96 a.csv\n'), run('wc -l a.csv', '4 a.csv\n'));
+  judged(store, {
+    '- a.csv는 96 bytes다 [fact src=E1 row=1 field=count value=96 unit=bytes]': 'pass',
+    '- a.csv는 4 bytes다 [fact src=E1 row=1 field=count value=4 unit=bytes]': 'block',
+    '- a.csv는 4 bytes다 [fact src=E1 row=1 field=count value=4]': 'block',
+    '- a.csv는 4줄이다 [fact src=E1 row=1 field=count value=4]': 'pass',
+    '- b.csv는 30 bytes다 [fact src=E2 key=file:b.csv field=bytes value=30]': 'pass',
+    '- a.csv는 4줄이다 [fact src=E3 row=1 field=count value=4]': 'pass',
+    '- a.csv는 96 bytes다 [fact src=E3 row=1 field=count value=96]': 'pass',
+    '- a.csv는 4줄이다 [fact src=E4 row=1 field=count value=4 unit=lines]': 'pass',
+    '- a.csv 크기는 4 bytes다 [fact src=E4 row=1 field=count value=4]': 'block',
+  });
+});
