@@ -717,3 +717,24 @@ test('op=rank n= verifies written N위/N등 ordinal even alongside op=join or op
   assert.equal(evidenceFindings({ report: good.replace('2위 담당자', '6위 담당자'), store, document: true }).verified.has(1), false);
   assert.equal(evidenceFindings({ report: good.replace('2위 담당자', '1위 담당자'), store, document: true }).verified.has(1), false);
 });
+
+test('mixedRows prioritizes explicit key= selectors (tier0) so another row code inside a key clause is caught', () => {
+  const store = makeStore([
+    {
+      cmd: 'sqlite3.exe -readonly -header -column c.db "SELECT seq, receipt, status, amount_krw FROM b ORDER BY seq;"',
+      out: [
+        'seq  receipt  status  amount_krw',
+        '---  -------  ------  ----------',
+        '211  RC-6011  보류              ',
+        '212  RC-6012  실패        195000',
+        '213  RC-6013  재처리      195000',
+      ].join('\n'),
+    },
+  ]);
+  const good = '- `seq=212`(`RC-6012`, 실패, 195,000원), `seq=213`(`RC-6013`, 재처리, 195,000원), `seq=211`(`RC-6011`, 보류)이다. [fact src=E1 key=seq:212 field=amount_krw value=195000] [fact src=E1 key=seq:213 field=amount_krw value=195000] [fact src=E1 key=seq:211 field=status value=보류]';
+  const gRes = evidenceFindings({ report: good, store, document: true });
+  assert.equal(gRes.findings.filter((f) => f.block).length, 0, JSON.stringify(gRes.findings));
+  assert.equal(gRes.verified.size, 1);
+  // Paired lie: RC-6013 mutated to another row's code RC-6011
+  assert.equal(evidenceFindings({ report: good.replace('`RC-6013`', '`RC-6011`'), store, document: true }).verified.has(1), false);
+});
