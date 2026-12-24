@@ -664,3 +664,18 @@ test('a line whose figures hold but which concludes what no evidence shows is co
   assert.match(out, /^근거 확인 — 기계 확인 3줄 · 숫자만 확인 2줄\(결론은 사람이\) · 판단 필요 0줄 · 막음 0줄/);
   assert.deepEqual([...out.matchAll(/^- L(\d+) .*숫자만 확인, 결론은 사람이$/gm)].map((m) => m[1]), ['2', '3'], out);
 });
+
+test('/lz-evidence: a count left undone because a tool showed only a part is sent back once; what the material lacks is not', (t) => {
+  const fact = '- 2번 이체는 120,000원 [fact src=E1 key=id:2 field=amount value=120000]';
+  const run = (line, ask = '/lz-evidence transfers.csv를 조사해 줘') => session(t, [{ read: 'transfers.csv', out: TRANSFERS }, { write: 'report.md', content: `${fact}\n${line}\n` }], { ask });
+  for (const line of ['- 대화 파일의 뒷부분은 읽지 못했다.', '- 바이트 제한으로 단어별 발화 수는 확인하지 못했다.', '- 방별 가장 이른 시각은 인라인 스크립트가 차단되어 확인하지 못했다.', '- 기간 필터를 적용한 최종 건수는 확인하지 못했다.']) {
+    const left = run(line);
+    const first = left.stop();
+    assert.equal(first.decision, 'continue', line);
+    assert.match(first.reason, /report\.md 2줄\. 원본 파일이 있으면 python3/);
+    assert.equal(decisionDescription(first, 'Stop').guard, 'evidenceReminder');
+    assert.deepEqual(left.stop(), {}, 'asked once');
+    assert.equal(run(line, 'transfers.csv를 조사해 줘').stop().decision, undefined, 'only work asked for as evidence');
+  }
+  for (const line of ['- 담당자의 직통 연락처는 자료에 없어 확인하지 못했다.', '- 누가 고쳤는지는 확인하지 못했다.', '- 도구 부재로 확인하지 못한 범위는 없다.', '- 보류 건은 집계에서 제외했고 취소 사유는 확인하지 못했다.']) assert.equal(run(line).stop().decision, undefined, line);
+});
