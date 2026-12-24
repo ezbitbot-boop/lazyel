@@ -58,6 +58,10 @@ function payload(workspace, id) {
       || steps.findLast(s => s.type === 'report')?.outcome !== run.outcome || run.head?.n !== steps.length || run.head.h !== steps.at(-1)?.h)
     throw new Refused('일관되게 닫힌 보고가 아니다');
   const files = { 'run.json': digest(meta), 'steps.jsonl': digest(ledger), 'report.md': digest(bytes(join(dir, 'report.md'))) };
+  // The report as it was closed, but for the lines `lazyel report` adds later; `lazyel report` says so too when it was edited since.
+  const sealed = steps.findLast(s => s.type === 'report')?.reportSha256;
+  const report = bytes(join(dir, 'report.md')).toString('utf8').replace(/(?:^추가 \d{4}-[^\n]*\n)+(?![\s\S])/m, '');
+  if (sealed && !digest(Buffer.from(report)).startsWith(sealed)) throw new Refused('report.md가 닫은 뒤에 바뀌었다');
   const checks = steps.filter(s => s.type === 'check' && s.log != null);
   if (checks.length > 128) throw new Refused('이 봉투에 담기에는 검사 로그가 너무 많다');
   for (const { log, logSha256 } of checks) {
