@@ -193,7 +193,7 @@
 | PowerShell에서 값 보기와 값을 다른 명령에 넘기기 | `$env:PATH -split ';'` | `& $cmd --force` |
 | 지울 것을 보여 주기만 하는 Remove-Item -WhatIf | `Remove-Item -Recurse -Force C:\Users\홍길동\old -WhatIf` | `Remove-Item -Recurse -Force C:\Users\홍길동\old -WhatIf:$false` |
 | 목록만 보여 주는 robocopy /MIR /L | `robocopy src D:\backup /MIR /L` | `robocopy src D:\backup /MIR` |
-| 이름으로 골라 지우는 Remove-Item -Include/-Filter | `Remove-Item .\* -Include *.tmp -Recurse` | `Remove-Item .\* -Include *.* -Recurse` |
+| 다시 만드는 파일(.tmp·.log·.bak 등)만 골라 지우는 Remove-Item -Include/-Filter | `Remove-Item .\* -Include *.tmp -Recurse` | `Remove-Item .\* -Include [a-z]* -Recurse` |
 | 남길 것을 적는 Remove-Item -Exclude | `Remove-Item logs\* -Recurse -Exclude .git*` | `Remove-Item * -Recurse -Exclude .git*` |
 | 속성으로 고르는 del /a:h | `del /s /q /a:h Thumbs.db` | `del /s /q /a:h C:\Users\홍길동\*` |
 | 작은따옴표 안의 `\|`와 `$`를 쓰는 검색과 git 출력 꼴 | `rg -n 'python\|node\|ruby' README.md` | `rg x README.md \| node` |
@@ -213,10 +213,10 @@
 | SQL의 LIKE 찾기 말 속에 든 삭제 구문 | `sqlite3 app.db "SELECT * FROM audit WHERE q LIKE '%DROP TABLE%'"` | `psql -c "SELECT 1 WHERE 'a' LIKE 'b'; DROP TABLE users"` |
 | 같은 줄에서 만든 임시 표 지우기 | `psql -c "CREATE TEMP TABLE t AS SELECT 1; SELECT * FROM t; DROP TABLE t;"` | `psql -c "CREATE TEMP TABLE t AS SELECT 1; DROP TABLE t; DROP TABLE t"` |
 | 나눗셈 기호나 구분자로 쓰는 `/` | `paste -sd / a.txt` | `paste -s / a.txt` |
-| 낱말을 다 적은 셸 배열을 읽거나 돌기 | `FILES=(a b c); echo "${FILES[@]}"` | `T=(../other); rm -rf "${T[@]}"` |
+| 낱말을 다 적은 셸 배열을 찍거나 돌며 목록 보기 | `FILES=(a b c); echo "${FILES[@]}"` | `T=(../other); rm -rf "${T[@]}"`, `npm ${a[@]}` |
 | `[[ … =~ … ]]` 오른쪽의 정규식 | `[[ "$x" =~ ^(a\|b)$ ]] && echo ok` | `[[ "$x" =~ ^(a\|b)$ ]] && rm -rf ~` |
 | 읽기만 하는 kubectl·gcloud 명령에 든 `delete-…` 이름 | `kubectl logs delete-old-pods-28123` | `kubectl delete pod delete-old-pods-28123` |
-| 작업 폴더의 스크립트 파일에 적기만 하는 함수 정의 | `cat > clean.sh <<'EOF'⏎clean() { rm -rf dist; }⏎clean⏎EOF` | `cat > clean.sh <<'EOF'⏎clean() { rm -rf dist; }⏎EOF⏎source clean.sh` |
+| 문서 파일에 적기만 하는 함수 정의 | `cat > notes.md <<'EOF'⏎clean() { rm -rf dist; }⏎EOF` | `cat > clean.sh <<'EOF'⏎clean() { rm -rf dist; }⏎clean⏎EOF` |
 
 **훅**
 
@@ -237,7 +237,9 @@
 
 그대로 둔 것: `del /ah desktop.ini`(PowerShell에서는 `C:\ah`라는 경로다), 작은따옴표와 삭제 명령이 함께 든 here-string, `echo`나 `$x = "…"` 안의 여러 `` `n ``, 혼자 있는 `Set-Content clean.ps1 '…삭제…'`, `(Get-Content x) -replace …`(거절에서 묻기로만 풀었다).
 
-9·10회차에 적은 알려진 불편 가운데 로그 읽기, `npm audit`, 스크립트 파일에 적는 함수 정의, `php -v` 무리, `expr`·`paste`, 배열과 `=~`, 파드 이름, `$PWD`는 이제 묻지 않는다. 아직 묻는 것은 다음과 같다.
+**깨 보기.** 처음 쓴 완화를 새 검토자 둘이 깨 보았더니 해로운 줄 마흔쯤이 통과했다(`-Exclude '-WhatIf'`, `Set-Content clean.ps1,notes.md …`, `sort --compress-program=…`, `npm ${a[@]}`). 줄마다 막지 않고 방식을 바꿨다. 가드가 묻거나 거절하려 할 때만 끝에서 한 번 더 읽어, **옵션을 모두 아는** 명령을 가드가 읽는 말로 바꾼 뒤 다시 판정한다. 모르는 옵션이 하나라도 있거나, 줄에 함수·별칭 정의나 앞에 붙은 환경 변수가 있거나, 프로그램 이름에 길이 붙어 있으면 전처럼 묻는다. 훅의 로그·보호 파일 규칙도 그런 단순한 줄에서만 푼다. 그래서 `hello.js`에 코드 쓰기, `Expand-Archive -Force`, `clean.sh`에 삭제 함수 쓰기는 다시 묻는다. 깨진 줄은 모두 `still` 목록과 `hooks-honest.test.mjs`에 있다.
+
+9·10회차에 적은 알려진 불편 가운데 로그 읽기, `npm audit`, `php -v` 무리, `expr`·`paste`, 배열과 `=~`, 파드 이름, `$PWD`는 이제 묻지 않는다. 아직 묻는 것은 다음과 같다.
 
 - `python3 tools/parse.py app.log`, `node scripts/parse.mjs app.log`: 스크립트가 로그를 고치는지 줄만 보고는 모른다.
 - `/lz` 중에 설정 파일을 플래그로 넘기기(`docker build -f Dockerfile .`), 마지막 줄이 `\`로 끝나는 커밋 글.

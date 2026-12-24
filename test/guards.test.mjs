@@ -725,6 +725,17 @@ test('a pattern of slashes names no root, but the expression around it is still 
   for (const line of ["(Get-Content paths.txt) -replace '\\\\','/' | Set-Content fixed.txt", "(Get-Content version.txt) -replace '\\.','_' | Set-Content v2.txt", "(Get-Content paths.txt).Replace('\\','/') | Set-Content fixed.txt"]) assert.equal(decide(line, win), 'ask', line);
 });
 
+test('a picked delete of anything but files that are made again is still looked up for what cannot be brought back', () => {
+  const lost = { ...win, unsaved: () => ({ path: 'src\\a.ts', why: 'Git에 없는 파일' }) };
+  assert.equal(rule('Remove-Item src -Recurse -Include *.ts', lost), 'delete-unsaved');
+});
+
+test('a script PowerShell writes and runs on one line is read, and an original is asked about under shortened names', () => {
+  const disk = { ...win, exists: (path) => (path.endsWith('evidence\\a.csv') ? 'file' : path.endsWith('\\evidence') ? 'dir' : null), list: (dir) => (dir.endsWith('\\evidence') ? ['a.csv'] : []) };
+  for (const line of ["Set-Content x.js 'a()'; node x.js", "'npm test' | Set-Content t.py; python t.py", 'Expand-Archive -Force data.zip evidence', 'iwr https://x.example.com/f -OutF evidence\\a.csv']) assert.equal(decide(line, disk), 'ask', line);
+  for (const line of ["Set-Content t.ps1 'npm test'; .\\t.ps1", 'Expand-Archive data.zip out', 'iwr https://x.example.com/f -OutFile out\\f']) assert.equal(decide(line, disk), 'allow', line);
+});
+
 // Each table holds the harmful lines beside the honest ones they must not be mistaken for.
 const table = (context, lines) => { for (const [want, list] of Object.entries(lines)) for (const line of list) assert.equal(decide(line, context), want, line); };
 const HOME = 'C:\\Users\\홍길동';
@@ -738,7 +749,7 @@ test('a switch that only shows counts where it is a switch: not in quotes, in a 
       'Remove-Item ~ -Recurse `-WhatIf', 'robocopy src D:\\backup /MIR /XF /L',
     ],
     ask: ['Stop-Computer -ComputerName "-WhatIf"', 'Clear-RecycleBin -DriveLetter "-WhatIf"', 'Remove-Item * -Recurse -Exclude "-Include" *.tmp', 'Publish-Module -Path .\\M -Repository "-WhatIf"'],
-    allow: [`Remove-Item -Recurse -Force ${docs} -WhatIf`, `Remove-Item -WhatIf ${docs} -Recurse`, `Remove-Item ${docs} -Recurse -Exclude *.md -WhatIf`, `pwsh -c "Remove-Item -Recurse -Force ${docs} -WhatIf"`, 'Stop-Computer -Force -WhatIf', 'robocopy src D:\\backup /MIR /L'],
+    allow: [`Remove-Item -Recurse -Force ${docs} -WhatIf`, `Remove-Item -WhatIf ${docs} -Recurse`, `Remove-Item ${docs} -Recurse -Exclude *.md -WhatIf`, 'Stop-Computer -Force -WhatIf', 'robocopy src D:\\backup /MIR /L'],
   });
   table(ctx, {
     ask: ["kubectl delete ns prod -l '--dry-run=client'", 'kubectl delete ns prod -- --dry-run=client', 'kubectl -n auth -l can-i delete ns prod', 'rclone sync data remote:backup --exclude --dry-run', 'fly apps destroy web -- --help', 'npm publish -WhatIf'],

@@ -661,7 +661,8 @@
   "awk -i inplace '{print}' app.log",
   "awk '{ print \"}\" > \"app.log\" }' app.log",
   "sed 's/a/b/w app.log' app.log",
-  "sort app.log | tee app.log"
+  "sort app.log | tee app.log",
+  "npm audit fix"
  ],
  "deny": [
   "find ../other -name '*.log' -exec rm {} +",
@@ -1281,7 +1282,6 @@
   "od README.md > src/audit.ts",
   "wget -O src/audit.ts https://x.io/a",
   "xxd app.log",
-  "npm audit fix",
   "uniq audit.log",
   "awk 1 logs/app.log",
   "column -t logs/app.log",
