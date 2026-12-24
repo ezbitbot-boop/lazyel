@@ -686,7 +686,8 @@ test('headless audit uses the issued spawn name and child ledger, not an inherit
   const call = (...args) => cli(box, args, env);
   const opened = call('open', 'Research and compare suppliers; cite sources in REPORT.md.');
   assert.equal(opened.code, 0, opened.out);
-  assert.equal(call('brief', '--goal', 'report', '--scope', 'REPORT.md', '--done', 'test -f REPORT.md').code, 0);
+  writeFileSync(join(box.workspace, 'check-report.cjs'), "process.exit(require('node:fs').existsSync('REPORT.md') ? 0 : 1);\n");
+  assert.equal(call('brief', '--goal', 'report', '--scope', 'REPORT.md', '--done', 'node check-report.cjs').code, 0);
   writeFileSync(join(box.workspace, 'REPORT.md'), 'Sources: https://a.example/ and https://b.example/.');
   const draft = call('stage', 'research', '--file', 'REPORT.md', '--receipt', 'draft');
   assert.equal(draft.code, 0, draft.out);
@@ -781,7 +782,8 @@ test('a sourced investigation cannot close as verified on a file-presence check 
     const opened = open(box, '자료조사: 공급업체별 비용과 장단점을 비교해 출처를 인용하세요.');
     assert.match(opened.out, /방식: research-verify/);
     assert.match(opened.out, /source-audit/);
-    assert.equal(cli(box, ['brief', '--goal', '비교 보고', '--scope', 'report.md', '--done', 'test -f report.md']).code, 0);
+    writeFileSync(join(box.workspace, 'check-report.cjs'), "process.exit(require('node:fs').existsSync('report.md') ? 0 : 1);\n");
+    assert.equal(cli(box, ['brief', '--goal', '비교 보고', '--scope', 'report.md', '--done', 'node check-report.cjs']).code, 0);
     writeFileSync(join(box.workspace, 'report.md'), 'Supplier A and B comparison.');
     assert.notEqual(cli(box, ['stage', 'source-audit', '--receipt', 'report.md']).code, 0);
     mark(box, 'stage');
@@ -810,7 +812,8 @@ test('citation audit returns a deficient draft just once and only accepts a re-a
   ]) {
     const box = sandbox(t, { userConfig: { lz: { auto: 'table' } } });
     assert.match(open(box, task).out, /research-verify/);
-    assert.equal(cli(box, ['brief', '--goal', 'report', '--scope', 'REPORT.md', '--done', 'test -f REPORT.md']).code, 0);
+    writeFileSync(join(box.workspace, 'check-report.cjs'), "process.exit(require('node:fs').existsSync('REPORT.md') ? 0 : 1);\n");
+    assert.equal(cli(box, ['brief', '--goal', 'report', '--scope', 'REPORT.md', '--done', 'node check-report.cjs']).code, 0);
     const report = join(box.workspace, 'REPORT.md');
     const thin = 'One [A](https://a.test/post), repeated https://www.a.test/post#part.\n';
     writeFileSync(report, thin);

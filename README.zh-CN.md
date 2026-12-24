@@ -20,6 +20,14 @@ node bin/lazyel update --from .
 node ~/.gemini/config/plugins/lazyel/bin/lazyel doctor
 ```
 
+Windows PowerShell（5.1 和 7 通用）：
+
+```powershell
+git clone https://github.com/ezbitbot-boop/lazyel.git; Set-Location lazyel
+node bin/lazyel update --from .
+node "$env:USERPROFILE\.gemini\config\plugins\lazyel\bin\lazyel" doctor
+```
+
 `update --from .` 会安装到 `~/.gemini/config/plugins/lazyel`（Windows 为 `%USERPROFILE%\.gemini\config\plugins\lazyel`）。doctor 的 FAIL 为 0 时，重启 Antigravity。最初 `hooks.fired` 为 WARN（钩子还没有被调用过）。详见下文[安装详情](#安装详情)。
 
 ## 与不用 Lazyel 对比
@@ -65,6 +73,8 @@ agy 提示：工作中的旁支问题用 `/btw <问题>`（不留在主对话记
 常驻上下文按字节计量（`lazyel budget`）：`rules/` 中的所有文件、每个技能的名称和描述、会话块。会话块最长时（表中没有的模型名、损坏的设置、打开的运行）的合计超过 2,500 B，doctor 的 `budget.always-on` 即为 FAIL。宿主发来的模型名截断到 60 B 并合为一行。钩子在被允许的工具调用上附加文字（超过 20 B）或 Stop 通知超过 300 B 时 `budget.hooks` 为 FAIL；任何技能的正文超过 8,000 B 时 `skills` 为 FAIL。
 
 更新由人通过命令进行：`node bin/lazyel update check`（只比较）、`node bin/lazyel update`（获取最新稳定版标签，经 doctor 确认后替换，失败则自动回滚）、`node bin/lazyel update rollback`。首次安装是在仓库副本中运行 `node bin/lazyel update --from .`。没有自动检查和自动安装。详见 [docs/bench-router.md](docs/bench-router.md)。
+
+卸载时请删除插件文件夹（`~/.gemini/config/plugins/lazyel`，Windows 为 `%USERPROFILE%\.gemini\config\plugins\lazyel`）。如需一并删除保留的旧版（`versions/`）、配置与钩子日志，请同时删除 `~/.lazyel`（Windows 为 `%USERPROFILE%\.lazyel`）及各工作文件夹中的 `.lazyel`。
 
 `plugin.json` 只使用官方 schema（https://antigravity.google/docs/build-plugins）。尚未在本仓库运行过 `agy plugin validate` [未确认]。
 
