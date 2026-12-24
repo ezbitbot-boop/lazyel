@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, realpathSync, rmSync, truncateSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { sandbox, unhurried } from '../fixtures/kit.mjs';
+import { sandbox, unhurried, worked } from '../fixtures/kit.mjs';
 import { assessCommand } from '../lib/guards/destructive.mjs';
 import { handle } from '../lib/hooks.mjs';
 import { overwritten } from '../lib/overwritten.mjs';
@@ -106,7 +106,7 @@ test('looking for a copy of the file stops when the time is up', (t) => {
   for (const name of ['part', ...Array.from({ length: 400 }, (_, i) => `part${i}`)]) { c.put(`frames/${name}`, name); truncateSync(join(c.ws, 'frames', name), 8 * 1024 * 1024); }
   c.put('src.bin');
   wait(20);
-  const began = Date.now();
+  const began = Date.now(), start = worked();
   assert.equal(overwritten([{ path: join(c.ws, 'frames/part'), by: [join(c.ws, 'src.bin')] }], { workspace: c.ws, since: began, budget: 100 }), null);
-  assert.ok(Date.now() - began < 700, `${Date.now() - began}ms`);
+  assert.ok(worked() - start < 700, `${worked() - start}ms`);
 });

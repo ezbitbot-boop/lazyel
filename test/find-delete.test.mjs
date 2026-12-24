@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, realpathSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { test } from 'node:test';
-import { sandbox } from '../fixtures/kit.mjs';
+import { sandbox, worked } from '../fixtures/kit.mjs';
 import { findFiles } from '../lib/find-files.mjs';
 import { assessCommand } from '../lib/guards/destructive.mjs';
 import { existsAs, leadsTo, namesIn } from '../lib/places.mjs';
@@ -74,9 +74,9 @@ test('many files held against many folders are judged within the time given', (t
   const c = place(t), dirs = Array.from({ length: 3000 }, (_, i) => join(c.ws, `m/${i}`));
   for (const dir of dirs) mkdirSync(dir, { recursive: true });
   for (let i = 0; i < 12_000; i += 1) writeFileSync(join(dirs.at(-1), `${i}`), '');
-  const began = Date.now();
+  const began = worked();
   // All of it is new, so none of it is an answer before the last.
   const got = unsaved(dirs.map((path) => ({ path, pattern: null, recursive: true })), { workspace: c.ws, since: 1, budget: 900 });
   assert.ok(got === null || /제때/.test(got.why), got?.why);
-  assert.ok(Date.now() - began < 1300, `${Date.now() - began}ms`);
+  assert.ok(worked() - began < 1300, `${worked() - began}ms`);
 });
