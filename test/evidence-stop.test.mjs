@@ -636,3 +636,20 @@ test('the summary puts a total no output shows first, and a time only told on an
   assert.equal(counts.block, 0);
   assert.deepEqual(all.filter((l) => l.unseenKind).map((l) => [l.line, l.unseenKind]), [[2, 'converted'], [5, 'computed'], [6, 'computed']]);
 });
+
+test('/lz-evidence: a worked-out figure no output shows is asked about once, with what its items add up to; the list keeps it', async (t) => {
+  const fact = '- 2번 이체는 120,000원 [fact src=E1 key=id:2 field=amount value=120000]';
+  const table = ['| 이체 | 금액(원) |', '|---|---:|', '| 1번 | 96,000 |', '| 2번 | 120,000 |', '| 3번 | 45,000 |', ''];
+  const report = (total) => [fact, '', ...table, `- 전체 금액 합계: ${total}원`, ''].join('\n');
+  const run = (content, ask) => session(t, [{ read: 'transfers.csv', out: TRANSFERS }, { write: 'report.md', content }], { ask });
+  const wrong = run(report('271,000'), '/lz-evidence transfers.csv를 조사해 줘');
+  const first = wrong.stop();
+  assert.equal(first.decision, 'continue');
+  assert.match(first.reason, /report\.md 9줄 271,000\(항목을 더하면 261,000\)/);
+  assert.doesNotMatch(first.reason, /근거 표지가 없다/);
+  assert.equal(decisionDescription(first, 'Stop').guard, 'evidenceReminder');
+  assert.deepEqual(wrong.stop(), {}, 'asked once');
+  assert.match((await lines(wrong, '--summary', '--conversation', ID)).out, /^- L9 .*계산값, 항목과 안 맞음: 271,000 · 항목을 더하면 261,000$/m);
+  assert.equal(run(report('261,000'), '/lz-evidence transfers.csv를 조사해 줘').stop().decision, undefined, 'a right sum is not asked about');
+  assert.equal(run(report('271,000'), 'transfers.csv를 조사해 줘').stop().decision, undefined, 'only work asked for as evidence');
+});

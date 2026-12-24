@@ -31,4 +31,4 @@ Other operations (`sum`, `min`, `max`, `first`, `rank`, `group`, `join`, `ratio`
 
 ## 3. Finish
 
-Go through the request's questions one by one, by number, and add what is missing. Then run `node "<...>/bin/lazyel" evidence lines --summary` the same way. Paste the `근거 확인 — …` summary unchanged as the last lines of your final answer. If the conversation record cannot be read, paste only that status line and leave the report unchanged. If Stop asks for markers, add them where supported, rerun the summary, and say `표지 없음, 확인 안 됨` if still without markers.
+Go through the request's questions one by one, by number, and add what is missing. Then run `node "<...>/bin/lazyel" evidence lines --summary` the same way. Paste the `근거 확인 — …` summary unchanged as the last lines of your final answer. If the conversation record cannot be read, paste only that status line and leave the report unchanged. If Stop lists computed values, recompute each from the source with a command and fix it, mark it, or write `확인하지 못했다`. If Stop asks for markers, add them where supported, rerun the summary, and say `표지 없음, 확인 안 됨` if still without markers.

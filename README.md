@@ -33,6 +33,7 @@ node "$env:USERPROFILE\.gemini\config\plugins\lazyel\bin\lazyel" doctor
 | | 라젤 없이 | 라젤 |
 |---|---|---|
 | 모델이 "다 됐어요"라고 할 때 | 그 말을 믿는다 | 완료 검사 명령의 종료 코드와 로그를 영수증으로 남긴다. 값 계약이 있으면 등록한 값을 원본에서 다시 계산해, 틀리면 대화를 한 번 되돌린다([값 계약](docs/value-contract.md)) |
+| 보고서의 합계·차이·개수가 틀렸을 때 | 사람이 다시 셈해야 안다 | `/lz-evidence`에서는 보고서의 항목으로 다시 셈해, 안 맞거나 근거가 없으면 한 번 되묻는다([7절](docs/evidence-markers.md#7-판정)) |
 
 ## 언제 `/lz`를 쓰나
 
