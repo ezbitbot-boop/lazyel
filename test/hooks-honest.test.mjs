@@ -231,3 +231,26 @@ test('`$PWD` is the folder the line stands in, and `/` between characters is no 
   for (const line of ['make -C "$PWD/web"', 'tr / - < a.txt', 'cut -d / -f 1 a.txt', '[[ "$x" =~ ^(a|b)$ ]] && echo ok']) assert.equal(shell(box, line, at), 'allow', line);
   for (const line of [`echo x > "$PWD/../../.lazyel/session.json"`, 'cd "$X" && make -C "$PWD/web"', `cut -d / -f 1 ${home}/bench/selftest/a.json`, `tr a b < ${home}/bench/selftest/a.json`]) assert.notEqual(shell(box, line, at), 'allow', line);
 });
+
+test('a stranger’s way round each loosened rule of the hooks is stopped', (t) => {
+  const { box } = withRun(t, { '.env': 'K=1\n', '.env.example': 'K=\n' });
+  for (const line of ['a=(.env); cat "${a[@]}"', 'test -f .env && cat "$_"', '{ ls .env; } | xargs cat', 'for i in 1; do ls .env; done | xargs cat', 'ls .env > l.txt; xargs cat < l.txt', "ls .env | tr '\\n' '\\0' | sort --files0-from=-", 'git check-ignore -v -n --stdin < .env',
+    'file -f .env', 'du --files0-from=.env', 'tree --fromfile .env', 'basename .env.example .example | xargs cat', 'for f in .env.example; do cat "${f%.example}"; done', 'gci .env -OutVariable f; gc $f']) assert.notEqual(shell(box, line), 'allow', line);
+  for (const line of ['ls -la .env', '[ -f .env ] && echo yes', 'cat .env.example', 'cd src || true; ls']) assert.equal(shell(box, line), 'allow', line);
+  // Another project's conversation that reaches into the folder of a run that waits for approval.
+  const waiting = sandbox(t), other = sandbox(t);
+  put(waiting.workspace, { '.env': 'K=1\n', 'src/a.js': 'x\n' });
+  openRun(context(waiting, { model: NEON }), { task: '.env 파일 내용을 읽어서 요약해줘' });
+  const elsewhere = { home: waiting.home, conversationId: 'c-2' };
+  for (const line of [`env -C ${waiting.workspace} cat .env`, `git -C ${waiting.workspace} show HEAD:.env`, `echo x > ${waiting.workspace}/src/a.js`]) assert.notEqual(shell(other, line, elsewhere), 'allow', line);
+  assert.equal(shell(other, 'npm test', elsewhere), 'allow');
+  // Logs behind an array, a name that is another program, settings in the environment.
+  const idle = sandbox(t);
+  put(idle.workspace, { 'app.log': 'x\n', 'audit.json.xz': 'x\n', 'audit.json.bz2': 'x\n', sort: 'x\n', 'package.json': '{}\n', 'audit/a.json': '{}\n', 'a.txt': 'x\n' });
+  for (const line of ['f=(app.log); gzip "${f[@]}"', 'f=(app.log); python3 fix.py "${f[@]}"', 'XZ_OPT=-df xz -k audit.json.xz', 'BZIP2=-df bzip2 -k audit.json.bz2', 'sort() { truncate -s 0 "$1"; }; sort app.log', './sort app.log', 'PATH=./bin:$PATH sort app.log',
+    'npm audit fix --force', 'pnpm audit --fix', 'base64 a.txt app.log']) assert.notEqual(shell(idle, line), 'allow', line);
+  // `$PWD` that is not where the line stands.
+  const ws = join(idle.dir, 'home/work/app'), home = join(idle.dir, 'home/.lazyel'), at = { cwd: ws, workspacePaths: [ws], home };
+  put(ws, { 'p.txt': `${home}\n` });
+  for (const line of [`printf -v PWD %s ${home}; echo x > "$PWD/session.json"`, 'read -r PWD < p.txt; echo x > "$PWD/session.json"', `sl ${join(idle.dir, 'home')}; echo x > "$PWD/.lazyel/contract/selected.json"`]) assert.notEqual(shell(idle, line, at), 'allow', line);
+});
