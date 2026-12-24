@@ -60,7 +60,7 @@
 
 SQL 클라이언트는 `sqlite3`, `mysql`·`mariadb`(`-e`·`--execute`), `psql`(`-c`·`--command`)이고 규칙은 같다. 명령 줄에 직접 적은 SQL만 읽는다(파일이나 표준 입력으로 넘긴 SQL은 가공). 모든 문장이 `SELECT`·`WITH`이거나 구조를 보는 문장(`PRAGMA table_info`, `.tables`, `.schema`, `SHOW`, `DESCRIBE`, `\d`)이거나 출력 꼴 설정(`.headers`, `.mode`)이어야 한다. 그 밖의 문장이 하나라도 있으면 가공이고, 그 DB는 이 대화가 고친 파일이 된다.
 
-**자기 입력값.** 명령 글에 직접 적어 넣은 값은 그 출력에 나와도 근거가 아니다: `echo`·`printf`의 인자, SQL `SELECT` 목록의 상수(`SELECT 96000 AS paid …`), 상수로 셈한 열(`amount + 1000`), `FROM` 없는 `SELECT`의 결과. 조건(`WHERE from_acct = 'A-2210'`), 열을 다듬는 인자(`substr(ts, 1, 10)`, `round(x, 2)`), 세는 꼴(`THEN 1 ELSE 0`)에 적은 값은 해당하지 않는다.
+**자기 입력값.** 명령 글에 직접 적어 넣은 값은 그 출력에 나와도 근거가 아니다: `echo`·`printf`의 인자, SQL `SELECT` 목록의 상수(`SELECT 96000 AS paid …`), `FROM` 없는 `SELECT`의 결과. 조건(`WHERE from_acct = 'A-2210'`), 열을 다듬는 인자(`substr(ts, 1, 10)`, `round(x, 2)`), 세는 꼴(`THEN 1 ELSE 0`)에 적은 값은 해당하지 않는다. 열에 상수를 더하거나 곱한 값(`amount + 1000`, `amount * 2`, `max(amount, 5000)`)은 가공으로 보아 `판정불가`다. 단위·시각 환산과 백분율(`/ 1000.0`, `* 100`, `+ 978307200`), `+ 1`은 그대로 대조한다.
 
 **무효.** 앞선 근거가 `옛 판`이 되는 경우는 셋이다.
 
@@ -115,6 +115,7 @@ SQL 클라이언트는 `sqlite3`, `mysql`·`mariadb`(`-e`·`--execute`), `psql`(
 
 `sqlite3`의 기본 꼴(`a|b`), `-header`, `-column`(오른쪽 정렬 포함), `-box`·`-table`·`-markdown`(모서리 글자 종류 무관), `-json`, `-csv`와 `psql`·`mysql`의 상자 꼴을 읽는다. `row`는 자료 행을 1부터 센 번호이고 열은 머리글 이름이다. 머리글이 없으면 `c1`, `c2`…다. `sqlite3 -header -csv`는 머리글을 찍지 않으므로 `SELECT *`이면 첫 행의 칸을 보고 머리글인지 정하고, 정할 수 없으면 `판정불가`다. 출력의 `\r\n`은 `\n`으로 읽는다. 어느 꼴로도 읽히지 않는 출력은 줄마다 한 행, 열은 `line` 하나다.
 
+- 상자 꼴에서 행마다 가로줄이 있으면 두 가로줄 사이를 한 행으로 읽는다. 칸 안의 줄바꿈이나 `|` 때문에 행을 확실히 나눌 수 없으면(`-list`, `-markdown`) 온전한 행의 값만 확인하고 집계와 없는 행은 `판정불가`다.
 - `sqlite3 -column`에서 빈 줄로 나뉜 출력 행의 접힌 날짜·시각은 한 칸으로 잇는다. 접힌 행이나 칸을 확실하게 복원할 수 없으면 그 표는 판정불가다.
 - 실행은 있었지만 읽을 수 있는 결과 표가 없으면 판정불가다. `grep … || echo "0 matches"`의 직접 적은 문구는 0건의 증거가 아니다. 없는 근거 번호는 여전히 막는다.
 
@@ -125,7 +126,7 @@ SQL 클라이언트는 `sqlite3`, `mysql`·`mariadb`(`-e`·`--execute`), `psql`(
 | `exiftool`, `pdfinfo`, `stat`의 `이름 : 값` 줄 | 줄 하나 | `name`, `value` |
 | 해시 줄(`<16진수>  파일`, `SHA256 (파일) = <16진수>`, `SHA2-256(파일)= <16진수>`) | 줄 하나 | `digest`, `file`, `algo` |
 | `ls -l` | 파일 하나 | `mode`, `links`, `owner`, `group`, `size`, `date`, `name` |
-| `wc`·`grep -c` | 줄 하나 | `count`, `file` |
+| `wc`·`grep -c` | 줄 하나 | `count`, `file`. `wc -lc`처럼 수가 여럿이면 `lines`·`words`·`chars`·`bytes`도 있고, `count`는 표지의 단위나 값이 가리키는 수다 |
 
 ### 3.4 한 출력에 표가 여럿일 때
 
