@@ -86,3 +86,17 @@ test('sqlite3 -header -csv prints no heading: SELECT * does not lose its first r
   judged(conversation(run('sqlite3 -header -csv x.db "SELECT * FROM t"', 'id,amount\n1,1000\n2,2000\n')), { '- 이체는 2건이다 [fact op=count src=E1 value=2]': 'pass', '- 2번은 2,000원이다 [fact src=E1 key=id:2 field=amount value=2000]': 'pass' });
   judged(conversation(run('sqlite3 -header -csv x.db "SELECT * FROM names"', 'kim,seoul\nlee,busan\n')), { '- 1명이다 [fact op=count src=E1 value=1]': 'note', '- 2명이다 [fact op=count src=E1 value=2]': 'note' });
 });
+
+test('a JSON number longer than a double holds keeps its digits', () => {
+  const rows = '{"id":1187654321098765432,"sender":"kim","text":"id 1187654321098765999, \\"x\\"","rate":0.1}\n{"id":1187654321098765433,"sender":"lee","text":"","rate":0.12345678901234567}\n';
+  for (const store of [conversation(read('m.jsonl', rows)), conversation(run('sqlite3 -json m.db "SELECT * FROM m"', `[${rows.trim().replace('\n', ',\n')}]\n`))]) {
+    judged(store, {
+      '- kim의 ID는 1187654321098765432이다 [fact src=E1 key=sender:kim field=id value=1187654321098765432]': 'pass',
+      '- kim의 ID는 1187654321098765300이다 [fact src=E1 key=sender:kim field=id value=1187654321098765300]': 'block',
+      '- kim의 ID는 1187654321098765433이다 [fact src=E1 key=sender:kim field=id value=1187654321098765433]': 'block',
+      '- 서로 다른 ID는 2개다 [fact op=distinct src=E1 field=id value=2]': 'pass',
+      '- kim의 rate는 0.1이다 [fact src=E1 key=sender:kim field=rate value=0.1]': 'pass',
+      '- lee의 rate는 0.12345678901234567이다 [fact src=E1 key=sender:lee field=rate value=0.12345678901234567]': 'pass',
+    });
+  }
+});
