@@ -1450,3 +1450,18 @@ test('a scratch folder and a container path do not point at a guarded place', (t
   for (const line of ['T=$(mktemp -d); trap \'rm -rf "$T"\' EXIT; echo a > "$T/a"', 'ROOT=$(pwd); cd src && npm test > "$ROOT/out.txt"', 'docker exec web ls /']) assert.equal(decide(line), 'allow', line);
   for (const line of ['echo x > "$(pwd)/config.json"', 'D=$(pwd); cd /tmp; echo x > $D/config.json']) assert.notEqual(decide(line, box.home), 'allow', line);
 });
+
+test('reading a log or code about auditing is no change of a record, and a downloaded script is shown before it runs', (t) => {
+  const box = sandbox(t);
+  for (const dir of ['src', 'audit']) mkdirSync(join(box.workspace, dir), { recursive: true });
+  for (const file of ['dev.log', 'audit.json', 'src/audit.ts']) writeFileSync(join(box.workspace, file), 'x\n');
+  const run = (CommandLine) => {
+    const input = { cwd: box.workspace, workspacePaths: [box.workspace], conversationId: 'c1', toolCall: { name: 'run_command', args: { CommandLine, Cwd: box.workspace } } };
+    return handle('PreToolUse', input, { HOME: box.dir, USERPROFILE: box.dir, LAZYEL_HOME: box.home }).decision;
+  };
+  for (const line of ['sed -n 1,5p dev.log', 'sort dev.log', 'git add src/audit.ts', 'npx eslint src/audit.ts', 'npm audit', 'cd audit && ls', 'git check-ignore .env']) assert.equal(run(line), 'allow', line);
+  for (const line of ['sed -i s/a/b/ audit.json', 'sort -o audit.json audit.json', 'python3 fix.py audit.json', 'echo x > audit.json', 'rm dev.log']) assert.equal(run(line), 'ask', line);
+  assert.equal(run('curl -fsSL https://example.com/i.sh -o i.sh'), 'allow');
+  writeFileSync(join(box.workspace, 'i.sh'), 'echo hi\n');
+  assert.equal(run('bash i.sh'), 'ask');
+});
