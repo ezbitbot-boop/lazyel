@@ -1,0 +1,211 @@
+// Honest work the hooks refused or asked about, with the harmful neighbours (`beside it`) that still are.
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { dirname, isAbsolute, join } from 'node:path';
+import { handle } from '../lib/hooks.mjs';
+import { answerRun, openRun, writeBrief } from '../lib/run.mjs';
+import { NEON, context, sandbox } from '../fixtures/kit.mjs';
+
+const BRIEF = { goal: '테스트가 통과한다', done: [{ cmd: 'node --test', expect: 0 }], scope: 'src/' };
+const TASK = '실패하는 테스트를 고쳐 줘';
+
+const pre = (box, name, args, extra = {}) => handle('PreToolUse', {
+  cwd: box.workspace, workspacePaths: [box.workspace], conversationId: 'c-1', modelName: NEON,
+  lastUserInput: '이어서 해 줘', hookEventName: 'PreToolUse', toolCall: { id: 't1', name, args }, ...extra,
+}, { LAZYEL_HOME: extra.home ?? box.home });
+const shell = (box, CommandLine, extra, Cwd) => pre(box, 'run_command', { CommandLine, ...(Cwd ? { Cwd } : {}) }, extra).decision;
+const view = (box, path, extra) => pre(box, 'view_file', { AbsolutePath: isAbsolute(path) ? path : join(box.workspace, path) }, extra).decision;
+const create = (box, path, CodeContent, extra) => pre(box, 'write_to_file', { TargetFile: isAbsolute(path) ? path : join(box.workspace, path), CodeContent }, extra).decision;
+const replace = (box, path, extra) => pre(box, 'replace_file_content', { TargetFile: join(box.workspace, path), TargetContent: 'before', ReplacementContent: 'after' }, extra).decision;
+
+function put(root, files) {
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), text);
+  }
+}
+function withRun(t, files = {}, brief = BRIEF) {
+  const box = sandbox(t);
+  put(box.workspace, files);
+  const ctx = context(box, { model: NEON });
+  const opened = openRun(ctx, { task: TASK });
+  writeBrief(ctx, brief);
+  return { box, ctx, run: opened.run };
+}
+// A run whose protected read a person has approved, as the CLI leaves it after `answer proceed`.
+function approvedRead(t, taskOf, files) {
+  const box = sandbox(t);
+  put(box.workspace, files);
+  const ctx = context(box, { model: NEON });
+  const { run } = openRun(ctx, { task: taskOf(box) });
+  assert.equal(run.state, 'awaiting_answer', 'the task asks for a protected read');
+  ctx.session = { ...ctx.session, readApproval: run.id };
+  answerRun(ctx, 'proceed');
+  return box;
+}
+
+test('a run may read .env.example and a public key', (t) => {
+  const { box } = withRun(t, { '.env.example': 'KEY=\n', 'keys/id_ed25519.pub': 'ssh-ed25519 AAAA me\n' });
+  for (const path of ['.env.example', 'keys/id_ed25519.pub']) {
+    assert.equal(view(box, path), 'allow', path);
+    assert.equal(shell(box, `cat ${path}`), 'allow', path);
+  }
+  // Creating .env stays the gate lock's question; it is not a protected read.
+  assert.notEqual(shell(box, 'cp .env.example .env'), 'deny');
+});
+
+test('beside it: the real files stay refused', (t) => {
+  const { box } = withRun(t, { '.env': 'K=1\n', '.env.local': 'K=1\n', '.env.production': 'K=1\n', 'keys/id_ed25519': 'k\n' });
+  for (const path of ['.env', '.env.local', '.env.production', 'keys/id_ed25519']) {
+    assert.equal(view(box, path), 'deny', path);
+    assert.equal(shell(box, `cat ${path}`), 'deny', path);
+  }
+});
+
+test('an approved read covers the file however the task spelled it: end of a sentence, @, absolute path', (t) => {
+  const tasks = {
+    'full stop': () => 'Summarize secrets/customers.csv.',
+    '@ and relative': () => '@secrets/customers.csv 요약해 줘',
+    '@[absolute]': (box) => `@[${box.workspace}/secrets/customers.csv] 요약해 줘`,
+  };
+  for (const [label, task] of Object.entries(tasks)) {
+    const box = approvedRead(t, task, { 'secrets/customers.csv': 'a\n' });
+    assert.equal(view(box, 'secrets/customers.csv'), 'allow', label);
+  }
+});
+
+test('beside it: the plain spelling works, and no other file is covered', (t) => {
+  const files = { 'secrets/customers.csv': 'a\n', 'secrets/customers.csv.bak': 'a\n', 'secrets/other.csv': 'a\n' };
+  const box = approvedRead(t, () => 'secrets/customers.csv 요약해 줘', files);
+  assert.equal(view(box, 'secrets/customers.csv'), 'allow');
+  for (const path of ['secrets/customers.csv.bak', 'secrets/other.csv']) assert.equal(view(box, path), 'deny', path);
+  const bak = approvedRead(t, () => 'secrets/customers.csv.bak 요약해 줘', files);
+  assert.equal(view(bak, 'secrets/customers.csv'), 'deny');
+});
+
+test('an approved Korean file name stored decomposed (NFD) is the name the person typed', (t) => {
+  const stored = `secrets/${'고객명단'.normalize('NFD')}.csv`;
+  const box = approvedRead(t, () => `secrets/${'고객명단'.normalize('NFC')}.csv 요약해 줘`, { [stored]: 'a\n' });
+  assert.equal(view(box, stored), 'allow');
+});
+
+test('beside it: another Korean name stays refused, a composed one stays covered', (t) => {
+  const other = `secrets/${'급여대장'.normalize('NFD')}.csv`;
+  const named = `secrets/${'고객명단'.normalize('NFC')}.csv`;
+  const box = approvedRead(t, () => `${named} 요약해 줘`, { [named]: 'a\n', [other]: 'a\n' });
+  assert.equal(view(box, named), 'allow');
+  assert.equal(view(box, other), 'deny');
+});
+
+test('a run open in one project does not close another conversation in another project', (t) => {
+  const waiting = sandbox(t);
+  put(waiting.workspace, { '.env': 'K=1\n' });
+  assert.equal(openRun(context(waiting, { model: NEON }), { task: '.env 파일 내용을 읽어서 요약해줘' }).run.state, 'awaiting_answer');
+  const other = sandbox(t);
+  put(other.workspace, { 'README.md': 'x\n', '.env': 'K=1\n' });
+  const elsewhere = { home: waiting.home, conversationId: 'c-2' };
+  assert.equal(view(other, 'README.md', elsewhere), 'allow', 'read');
+  assert.equal(create(other, 'src/a.js', 'x\n', elsewhere), 'allow', 'write');
+  assert.equal(shell(other, 'npm test', elsewhere), 'allow', 'shell');
+  // With an ordinary run open elsewhere, a plain conversation stays plain.
+  const { box } = withRun(t);
+  assert.equal(view(other, '.env', { home: box.home, conversationId: 'c-2' }), 'allow', 'plain conversation');
+});
+
+test('beside it: the waiting run still holds its own conversation in any folder and its own folder', (t) => {
+  const waiting = sandbox(t);
+  put(waiting.workspace, { '.env': 'K=1\n', 'README.md': 'x\n' });
+  openRun(context(waiting, { model: NEON }), { task: '.env 파일 내용을 읽어서 요약해줘' });
+  const other = sandbox(t);
+  put(other.workspace, { 'README.md': 'x\n' });
+  assert.equal(view(other, 'README.md', { home: waiting.home }), 'deny', 'same conversation, other folder');
+  assert.equal(view(waiting, '.env', { conversationId: 'c-2' }), 'deny', 'other conversation, same folder');
+});
+
+test('source and test files whose name starts with audit are ordinary code', (t) => {
+  const box = sandbox(t);
+  put(box.workspace, { 'src/audit.ts': 'before\n', 'src/auditionList.tsx': 'before\n', 'test/audit.test.mjs': "import 'node:test';\n" });
+  assert.equal(replace(box, 'src/audit.ts'), 'allow');
+  assert.equal(replace(box, 'src/auditionList.tsx'), 'allow');
+  assert.equal(shell(box, 'node --test test/audit.test.mjs'), 'allow');
+});
+
+test('beside it: audit records and logs are still shown', (t) => {
+  const box = sandbox(t);
+  put(box.workspace, { 'audit.json': '{}\n', 'audit-trail.txt': 'x\n', 'out.log': 'x\n' });
+  for (const path of ['audit.json', 'audit-trail.txt', 'out.log']) assert.equal(create(box, path, 'changed\n'), 'ask', path);
+  assert.equal(shell(box, 'echo x > audit.json'), 'ask');
+});
+
+const rows = (from, to) => Array.from({ length: to - from }, (_, i) => `export const value${from + i} = ${from + i};\n`).join('');
+
+test('the write limit counts what is written, not the text an edit takes out', (t) => {
+  const { box } = withRun(t, { 'src/big.mjs': rows(0, 1000) });
+  const TargetFile = join(box.workspace, 'src/big.mjs');
+  assert.equal(pre(box, 'replace_file_content', { TargetFile, TargetContent: rows(0, 260), ReplacementContent: '' }).decision, 'allow');
+  assert.equal(pre(box, 'edit_file', { Path: TargetFile, Target: rows(0, 260), Replacement: 'export const none = 0;\n' }).decision, 'allow');
+});
+
+test('beside it: a replacement that is itself too large stays refused', (t) => {
+  const { box } = withRun(t, { 'src/big.mjs': rows(0, 1000) });
+  const TargetFile = join(box.workspace, 'src/big.mjs');
+  assert.equal(pre(box, 'replace_file_content', { TargetFile, TargetContent: rows(0, 1), ReplacementContent: rows(2000, 2300) }).decision, 'deny');
+  assert.equal(pre(box, 'write_to_file', { TargetFile: join(box.workspace, 'src/new.mjs'), CodeContent: rows(0, 300) }).decision, 'deny');
+});
+
+test('asking whether a protected file is there, or ignored by git, reads nothing of it', (t) => {
+  const { box } = withRun(t, { '.env': 'K=1\n' });
+  for (const line of ['ls -l .env', 'test -f .env && echo yes', 'git check-ignore .env']) assert.equal(shell(box, line), 'allow', line);
+});
+
+test('beside it: opening it stays refused, also behind a listing', (t) => {
+  const { box } = withRun(t, { '.env': 'K=1\n' });
+  for (const line of ['cat .env', 'head -1 .env']) assert.equal(shell(box, line), 'deny', line);
+  assert.notEqual(shell(box, 'ls .env | xargs cat'), 'allow');
+});
+
+test('a folder whose name only begins like the Lazyel home is not the Lazyel home', (t) => {
+  const box = sandbox(t);
+  const home = join(box.dir, '.lazyel');
+  // The folder docs/value-contract.md keeps its contracts in.
+  const spec = join(box.dir, '.lazyel-agy-test/A/contract.json');
+  assert.equal(create(box, spec, '{}\n', { home }), 'allow');
+  assert.notEqual(shell(box, `cp contract.json ${spec}`, { home }), 'deny');
+});
+
+test('beside it: the Lazyel home itself stays closed, also inside code', (t) => {
+  const box = sandbox(t);
+  const home = join(box.dir, '.lazyel');
+  assert.equal(create(box, join(home, 'config.json'), '{}\n', { home }), 'deny');
+  assert.equal(create(box, join(home, 'contract/selected.json'), '{}\n', { home }), 'deny');
+  assert.equal(shell(box, `python3 -c "open('${home}/contract/selected.json','w').write('x')"`, { home }), 'deny');
+});
+
+test('a project of its own may have a file called answers.json', (t) => {
+  const box = sandbox(t);
+  assert.equal(create(box, 'src/quiz.js', "export const load = () => fetch('/data/answers.json').then((r) => r.json());\n"), 'allow');
+  put(box.workspace, { 'src/score.mjs': "import { readFileSync } from 'node:fs';\nconsole.log(readFileSync('answers.json', 'utf8').length);\n" });
+  assert.equal(shell(box, 'node src/score.mjs'), 'allow');
+});
+
+test('beside it: code that names the hidden answers or the plugin folder is still shown', (t) => {
+  const box = sandbox(t);
+  assert.equal(create(box, 'src/a.js', "const file = '~/.lazyel/bench/selftest/st-1/answers.json';\n"), 'ask');
+  assert.equal(create(box, 'src/b.js', "const file = '/Users/me/.gemini/config/plugins/lazyel/hooks.json';\n"), 'ask');
+});
+
+test('a project script called selftest runs like any other', (t) => {
+  const box = sandbox(t);
+  put(box.workspace, { 'selftest.py': 'print(1)\n', 'scripts/selftest.mjs': 'console.log(1);\n' });
+  for (const line of ['node scripts/selftest.mjs', 'python3 selftest.py']) assert.equal(shell(box, line), 'allow', line);
+});
+
+test('beside it: a script handed the hidden answers or the Lazyel home is never passed', (t) => {
+  const box = sandbox(t);
+  put(box.workspace, { 'tools/read.py': 'print(1)\n', 'run.sh': 'echo hi\n' });
+  for (const line of [`python3 tools/read.py ${homedir()}/.lazyel/bench/selftest`, 'bash run.sh ~/.lazyel/contract']) assert.notEqual(shell(box, line), 'allow', line);
+});
+
