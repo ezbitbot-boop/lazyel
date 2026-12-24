@@ -162,6 +162,25 @@ test('a heading or a sign that makes the figure or the name another one is not p
   assert.equal(kind(judge('- 솔★ LK-708 신고액 1,700,000원(P.txt:4)')), 'source');
 });
 
+test('a day and a clock written apart are one moment of the source', (t) => {
+  const { judge } = place(t, { 'P.txt': `${CHAT}[김서준] [오후 2:00] LK-709 1,800,000원 11월 5일까지\n`, 'log.jsonl': '{"sent":"2034-02-20T15:06:00Z","message":"회신 CY-108 193만 원"}\n', 'c.csv': 'day,at,code\n2034-02-20,15:06,CY-108\n' });
+  for (const line of ['- 2월 21일 00:06 CY-108(log.jsonl:1)', '- 2월 20일 15:06 UTC CY-108(log.jsonl:1)', '- 00:06, 2월 21일 CY-108(log.jsonl:1)', '- 10월 21일 오후 2:00 김서준 LK-709 11월 5일까지(P.txt:4)', '- \u2705 김서준 LK-709 1,800,000원(P.txt:4)',
+    '| 근거 | 날짜 | 시각 | 접수 |\n|---|---|---|---|\n| log.jsonl:1 | 2034-02-21 | 00:06 | CY-108 |', '| 근거 | 날짜 | 시각 | 접수 |\n|---|---|---|---|\n| c.csv:2 | 2034-02-20 | 15:06 | CY-108 |']) assert.equal(kind(judge(line)), 'source', line);
+  for (const line of ['- 2월 21일 15:06 CY-108(log.jsonl:1)', '- 2월 21일 15:06 UTC CY-108(log.jsonl:1)', '- 2월 20일 00:06 KST CY-108(log.jsonl:1)', '- 15:06, 2월 21일 CY-108(log.jsonl:1)', '- 11월 5일 오후 2:00 김서준 LK-709(P.txt:4)', '- 10월 21일까지 김서준 LK-709(P.txt:4)', '- \u274c 김서준 LK-709 1,800,000원(P.txt:4)',
+    '| 근거 | 날짜 | 시각 | 접수 |\n|---|---|---|---|\n| log.jsonl:1 | 2034-02-21 | 15:06 | CY-108 |', '| 근거 | 날짜 | 시각(UTC) | 접수 |\n|---|---|---|---|\n| log.jsonl:1 | 2034-02-21 | 15:06 | CY-108 |']) assert.ok(['open', 'times'].includes(kind(judge(line))), line);
+});
+
+test('a source line with one long run of letters, or thousands of names with signs, is held against at once', (t) => {
+  const names = Array.from({ length: 8000 }, (_, i) => `n${i}\u2605`).join(' ');
+  const { judge } = place(t, { 'run.txt': `LK-730 3,275,000원 ${'a1'.repeat(40000)}\n`, 'names.txt': `LK-730 3,275,000원 ${names}\n` });
+  for (const file of ['run.txt', 'names.txt']) {
+    const start = performance.now();
+    assert.equal(kind(judge(`- LK-730 3,275,000원(${file}:1)`)), 'source', file);
+    // It takes some hundredths of a second; the run took two minutes when each letter was a start.
+    assert.ok(performance.now() - start < 2000, file);
+  }
+});
+
 test('the time limit is looked at within a line', (t) => {
   const { judge } = place(t, { 'P.txt': CHAT });
   assert.equal(kind(judge('- LK-730 3,275,000원 P.txt:2')), 'source');
