@@ -277,3 +277,16 @@ test('frontmatter reader handles folded descriptions', () => {
   assert.deepEqual(fields, { name: 'lz', description: 'first line second line', 'disable-model-invocation': 'true' });
   assert.equal(body, '\n# Body\n');
 });
+
+test('budget.always-on does not fail solely because the user install path is long or Korean', (t) => {
+  const base = mkdtempSync(join(tmpdir(), 'lazyel-long-'));
+  t.after(() => rmSync(base, { recursive: true, force: true }));
+  const root = join(base, '폴더 이름 공백 한글 테스트', 'a'.repeat(50), '.gemini', 'config', 'plugins', 'lazyel');
+  mkdirSync(root, { recursive: true });
+  for (const name of ['package.json', 'plugin.json', 'hooks.json', 'README.md', 'CHANGELOG.md', 'bin', 'lib', 'scripts', 'config', 'skills', 'rules', 'docs', 'contract', 'playbooks', 'assets']) {
+    cpSync(join(ROOT, name), join(root, name), { recursive: true });
+  }
+  const result = runDoctor({ root, home: join(base, 'home'), workspace: base });
+  assert.equal(result.ok, true, renderDoctor(result));
+  assert.notEqual(levelOf(result, 'budget.always-on'), 'FAIL');
+});
