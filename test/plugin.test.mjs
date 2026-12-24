@@ -101,14 +101,17 @@ test('no core, hook or CLI file starts a run on its own or reaches the network',
   for (const file of ['lib/hooks.mjs', 'scripts/hook.mjs']) {
     assert.doesNotMatch(read(file), /openRun|answerRun|reportRun/, file);
   }
-  // Programs are started in five files only: the run (the done check, and `git ls-files` to list
+  // Programs are started in these files only: the run (the done check, and `git ls-files` to list
   // the tree), the runner that holds a done check to its time limit, the handoff reader, which
   // starts git alone, with every transport switched off, the self-test grader, which starts this
   // same Node under the permission model to run model code against hidden tests, and the bench
-  // publisher, which starts git and gh and refuses the base branch.
+  // publisher, which starts git and gh and refuses the base branch, and the look the delete guard
+  // takes at what Git does not have, which starts git alone and only to list names.
   const usesChildProcess = readdirSync(join(ROOT, 'lib'), { recursive: true })
     .filter((file) => file.endsWith('.mjs') && /node:child_process/.test(read(join('lib', file))));
-  assert.deepEqual(usesChildProcess.sort(), ['bench-grade.mjs', 'bench-publish.mjs', 'exec-check.mjs', 'handoff.mjs', 'run.mjs', 'update.mjs', 'win-acl.mjs']);
+  assert.deepEqual(usesChildProcess.sort(), ['bench-grade.mjs', 'bench-publish.mjs', 'exec-check.mjs', 'handoff.mjs', 'run.mjs', 'unsaved.mjs', 'update.mjs', 'win-acl.mjs']);
+  assert.deepEqual([...read('lib/unsaved.mjs').matchAll(/spawn(?:Sync)?\(\s*([\w.]+)\s*,/g)].map((match) => match[1]), ['GIT']);
+  assert.deepEqual([...new Set([...read('lib/unsaved.mjs').matchAll(/\bask\('([\w-]+)'/g)].map((match) => match[1]))], ['ls-files', 'rev-list']);
   assert.deepEqual([...read('lib/bench-grade.mjs').matchAll(/spawnSync\(([^,]+),/g)].map((match) => match[1]), ['process.execPath']);
   assert.match(read('lib/bench-grade.mjs'), /\[PERMISSION, `--allow-fs-read=\$\{dir\}`/);
   assert.deepEqual([...read('lib/bench-publish.mjs').matchAll(/spawn(?:Sync)?\(\s*['"`]([\w-]+)/g)].map((match) => match[1]), ['git', 'gh']);

@@ -636,3 +636,57 @@ test('the summary puts a total no output shows first, and a time only told on an
   assert.equal(counts.block, 0);
   assert.deepEqual(all.filter((l) => l.unseenKind).map((l) => [l.line, l.unseenKind]), [[2, 'converted'], [5, 'computed'], [6, 'computed']]);
 });
+
+test('/lz-evidence: a worked-out figure no output shows is asked about once, with what its items add up to; the list keeps it', async (t) => {
+  const fact = '- 2번 이체는 120,000원 [fact src=E1 key=id:2 field=amount value=120000]';
+  const table = ['| 이체 | 금액(원) |', '|---|---:|', '| 1번 | 96,000 |', '| 2번 | 120,000 |', '| 3번 | 45,000 |', ''];
+  const report = (total) => [fact, '', ...table, `- 전체 금액 합계: ${total}원`, ''].join('\n');
+  const run = (content, ask) => session(t, [{ read: 'transfers.csv', out: TRANSFERS }, { write: 'report.md', content }], { ask });
+  const wrong = run(report('271,000'), '/lz-evidence transfers.csv를 조사해 줘');
+  const first = wrong.stop();
+  assert.equal(first.decision, 'continue');
+  assert.match(first.reason, /report\.md 9줄 271,000\(항목을 더하면 261,000\)/);
+  assert.doesNotMatch(first.reason, /근거 표지가 없다/);
+  assert.equal(decisionDescription(first, 'Stop').guard, 'evidenceReminder');
+  assert.deepEqual(wrong.stop(), {}, 'asked once');
+  assert.match((await lines(wrong, '--summary', '--conversation', ID)).out, /^- L9 .*계산값, 항목과 안 맞음: 271,000 · 항목을 더하면 261,000$/m);
+  assert.equal(run(report('261,000'), '/lz-evidence transfers.csv를 조사해 줘').stop().decision, undefined, 'a right sum is not asked about');
+  assert.equal(run(report('271,000'), 'transfers.csv를 조사해 줘').stop().decision, undefined, 'only work asked for as evidence');
+});
+
+test('a line whose figures hold but which concludes what no evidence shows is counted apart, for a person', async (t) => {
+  const mark = '[fact src=E1 key=id:2 field=amount value=120000]';
+  const report = [`- 2번 이체는 120,000원 ${mark}`, `- 2번 이체 120,000원은 횡령이다 ${mark}`, `- 120,000원은 담당자가 일부러 보냈다 ${mark}`,
+    `- 120,000원이 횡령인지는 판단할 수 없다 ${mark}`, `- 담당자는 120,000원이 횡령이라고 주장한다 ${mark}`, ''].join('\n');
+  const c = session(t, [{ read: 'transfers.csv', out: TRANSFERS }, { write: 'report.md', content: report }]);
+  assert.equal(c.stop().decision, undefined, 'never sent back');
+  const { out } = await lines(c, '--summary', '--conversation', ID);
+  assert.match(out, /^근거 확인 — 기계 확인 3줄 · 숫자만 확인 2줄\(결론은 사람이\) · 판단 필요 0줄 · 막음 0줄/);
+  assert.deepEqual([...out.matchAll(/^- L(\d+) .*숫자만 확인, 결론은 사람이$/gm)].map((m) => m[1]), ['2', '3'], out);
+});
+
+test('/lz-evidence: a count left undone because a tool showed only a part is sent back once; what the material lacks is not', (t) => {
+  const fact = '- 2번 이체는 120,000원 [fact src=E1 key=id:2 field=amount value=120000]';
+  const run = (line, ask = '/lz-evidence transfers.csv를 조사해 줘') => session(t, [{ read: 'transfers.csv', out: TRANSFERS }, { write: 'report.md', content: `${fact}\n${line}\n` }], { ask });
+  for (const line of ['- 대화 파일의 뒷부분은 읽지 못했다.', '- 바이트 제한으로 단어별 발화 수는 확인하지 못했다.', '- 방별 가장 이른 시각은 인라인 스크립트가 차단되어 확인하지 못했다.', '- 기간 필터를 적용한 최종 건수는 확인하지 못했다.', '- 사진에 적힌 번호·금액은 시각 검증 도구 미사용으로 확인하지 못했다.']) {
+    const left = run(line);
+    const first = left.stop();
+    assert.equal(first.decision, 'continue', line);
+    assert.match(first.reason, /report\.md 2줄\. 원본 파일이 있으면 python3/);
+    assert.equal(decisionDescription(first, 'Stop').guard, 'evidenceReminder');
+    assert.deepEqual(left.stop(), {}, 'asked once');
+    assert.equal(run(line, 'transfers.csv를 조사해 줘').stop().decision, undefined, 'only work asked for as evidence');
+  }
+  for (const line of ['- 담당자의 직통 연락처는 자료에 없어 확인하지 못했다.', '- 누가 고쳤는지는 확인하지 못했다.', '- 사진의 화소를 비교할 도구가 없어 조작 여부는 확인하지 못했다.', '- 사진을 찍은 기기의 일련번호는 태그가 없어 확인하지 못했다.', '- 도구 부재로 확인하지 못한 범위는 없다.', '- 보류 건은 집계에서 제외했고 취소 사유는 확인하지 못했다.']) assert.equal(run(line).stop().decision, undefined, line);
+});
+
+test('the summary counts lines checked against the source as checked, and what a script counted in one line at the end', async (t) => {
+  const chat = '--------------- 2032년 10월 21일 목요일 ---------------\n[유리솔] [오전 12:09] 최종신고 LK-730 / 신고액 3,275,000원.\n[박하돛] [오전 12:19] 최종신고 LK-703 / 신고액 2,710,000원.\n';
+  const row = (n, code, amount) => `| chat.txt | ${n} | 2032-10-21 00:${n === 2 ? '09' : '19'} | ${code} | ${amount} |`;
+  const c = session(t, [{ read: 'transfers.csv', out: TRANSFERS }, { line: 'python3 count.py', out: '유리솔 151\n' },
+    { write: 'report.md', content: ['- 2번 이체는 120,000원 [fact src=E1 key=id:2 field=amount value=120000]', '', '| 파일 | 줄 | 시각 | 접수 | 금액 |', '|---|---|---|---|---|', row(2, 'LK-730', '3,275,000'), row(3, 'LK-703', '2,719,000'), '', '- `유리솔`: 151건', ''].join('\n') }],
+  { box: (() => { const box = sandbox(t); writeFileSync(join(box.workspace, 'chat.txt'), chat); return box; })() });
+  assert.equal(c.stop().decision, undefined);
+  const { out } = await lines(c, '--summary', '--conversation', ID);
+  assert.match(out, /^근거 확인 — 기계 확인 2줄 · 판단 필요 1줄 · 막음 0줄\n- L6 .* — 원본 3번째 줄과 다름\(chat\.txt\): 2,719,000\n- 스크립트가 센 값 1줄: L8\n/);
+});
