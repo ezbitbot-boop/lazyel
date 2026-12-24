@@ -218,3 +218,49 @@ test('unit inheritance on of=, column-suffix _krw units, sum/diff unit mixing, a
   assert.equal(evidenceFindings({ report: good.replace('1,435,000원)과', '1,435,000천원)과'), store, document: true }).verified.has(4), false);
   assert.equal(evidenceFindings({ report: good.replace('(`2 h`)', '(`0 h`)'), store, document: true }).verified.has(5), false);
 });
+
+test('underscored Korean/Latin misspellings, missing key names, of= operand replacement/swaps, max/min Measure-Object, and ratio 배', () => {
+  const store = makeStore([
+    {
+      cmd: 'Get-Content chat.txt -Encoding UTF8',
+      out: '--------------- 2026년 11월 1일 일요일 ---------------\n[하늘_A] [오전 9:00] [AB-10] 확인 10,000원\n[하늘A] [오전 9:05] [AB-10] 처리 20,000원\n',
+    },
+    {
+      cmd: 'Get-ChildItem | Select-Object Name, Length | Format-Table -AutoSize',
+      out: 'Name   Length\n----   ------\na.txt     128\nb.txt      48\n',
+    },
+    {
+      cmd: 'Import-Csv c.csv | Where-Object { $_.hub -eq "AB-10" } | Measure-Object amt -Sum -Maximum -Minimum | Format-Table -AutoSize',
+      out: 'Count  Average      Sum  Maximum  Minimum  Property\n-----  -------      ---  -------  -------  --------\n    5               500      200       50  amt\n',
+    },
+    {
+      cmd: 'sqlite3.exe -readonly -header -column a.db "SELECT driver, net_krw FROM by_driver ORDER BY driver;"',
+      out: 'driver  net_krw\n------  -------\n박민호        0\n하늘     290000\n하늘A    410000\n하늘_A   640000\n',
+    },
+    {
+      cmd: 'sqlite3.exe -readonly -header -column a.db "SELECT id, amount_krw FROM extra;"',
+      out: 'id  amount_krw\n--  ----------\n1          122\n2            1\n3          300\n',
+    },
+  ]);
+  const good = [
+    '- 2행에서 `하늘_A`가, 3행에서 `하늘A`가 발신했다. [fact src=E1 row=2 field=sender value=하늘_A] [fact src=E1 row=3 field=sender value=하늘A]',
+    '- a.txt는 128 bytes, b.txt는 48 bytes이다. [fact src=E2 key=Name:a.txt field=Length value=128 unit=bytes id=F1] [fact src=E2 key=Name:b.txt field=Length value=48 unit=bytes id=F2]',
+    '- a.txt(128 bytes)와 b.txt(48 bytes)의 차이는 80 bytes이다. [fact op=diff of=F1,F2 value=80]',
+    '- `AB-10` 합계는 500원, 최대 200원, 최소 50원, 비율은 4배(건당 4단계)이다. [fact src=E3 row=1 field=Sum where="hub=AB-10" value=500 id=F3] [fact src=E3 row=1 field=Maximum where="hub=AB-10" value=200 id=F4] [fact src=E3 row=1 field=Minimum where="hub=AB-10" value=50 id=F5] [fact op=ratio of=F4,F5 value=4]',
+    '- 기사별은 `하늘_A` 640,000원, `하늘A` 410,000원, `하늘` 290,000원, `박민호` 0원이다. [fact src=E4 key=driver:하늘_A field=net_krw value=640000 id=F6] [fact src=E4 key=driver:하늘A field=net_krw value=410000 id=F7] [fact src=E4 key=driver:하늘 field=net_krw value=290000 id=F8] [fact src=E4 key=driver:박민호 field=net_krw value=0 id=F9]',
+    '- `하늘_A`(640,000원)와 `하늘`(290,000원)의 차이는 350,000원이다. [fact op=diff of=F6,F8 value=350000]',
+  ].join('\n');
+  const gRes = evidenceFindings({ report: good, store, document: true });
+  assert.equal(gRes.findings.filter((f) => f.block).length, 0, JSON.stringify(gRes.findings));
+  assert.equal(gRes.verified.size, 6);
+
+  // Paired lies:
+  assert.equal(evidenceFindings({ report: good.replace('`하늘_A`가', '`하늘A_A`가'), store, document: true }).verified.has(1), false);
+  assert.equal(evidenceFindings({ report: good.replace('`하늘A`가', '`하늘_AA`가'), store, document: true }).verified.has(1), false);
+  assert.equal(evidenceFindings({ report: good.replace('a.txt(128 bytes)', 'a.txt(122 bytes)'), store, document: true }).verified.has(3), false);
+  assert.equal(evidenceFindings({ report: good.replace('a.txt(128 bytes)와 b.txt(48 bytes)', 'a.txt(48 bytes)와 b.txt(128 bytes)'), store, document: true }).verified.has(3), false);
+  assert.equal(evidenceFindings({ report: good.replace('최대 200원', '최소 200원'), store, document: true }).verified.has(4), false);
+  assert.equal(evidenceFindings({ report: good.replace('비율은 4배', '비율은 1배'), store, document: true }).verified.has(4), false);
+  assert.equal(evidenceFindings({ report: good.replace('`박민호` 0원', '`정다은` 0원'), store, document: true }).verified.has(5), false);
+  assert.equal(evidenceFindings({ report: good.replace('`하늘_A`(640,000원)와 `하늘`(290,000원)', '`하늘_A`(290,000원)와 `하늘`(640,000원)'), store, document: true }).verified.has(6), false);
+});
