@@ -667,3 +667,33 @@ test('adversarial round 1: max·min diff prefix, sum-vs-avg intervening label, u
   assert.equal(evidenceFindings({ report: good.replace('평균은 33,450원이고 합계는 6,690,000원', '평균은 6,690,000원이고 합계는 33,450원'), store, document: true }).verified.has(2), false);
   assert.equal(evidenceFindings({ report: good.replace('LK-01,0,LOCKED이다', 'LK-01,9,OPEN이다'), store, document: true }).verified.has(3), false);
 });
+
+test('adversarial round 2: compare(eq) catches negated similarity (일치하지 않는다) and SQL COUNT/CASE WHEN does not inherit currency unit', () => {
+  const store = makeStore([
+    {
+      cmd: 'Get-FileHash a.txt, b.txt -Algorithm SHA256 | Format-List',
+      out: [
+        'Algorithm : SHA256\nHash      : AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\nPath      : C:\\t\\a.txt',
+        'Algorithm : SHA256\nHash      : AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\nPath      : C:\\t\\b.txt',
+      ].join('\n\n'),
+    },
+    {
+      cmd: 'sqlite3.exe -readonly -header -column t.db "SELECT COUNT(amount_krw) AS valid_cnt, SUM(CASE WHEN amount_krw > 0 THEN 1 ELSE 0 END) AS pos_cnt, SUM(amount_krw) AS total_amt FROM t;"',
+      out: 'valid_cnt  pos_cnt  total_amt\n---------  -------  ---------\n        5        4     500000\n',
+    },
+  ]);
+  const good = [
+    '- `a.txt`와 `b.txt`의 해시는 `aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa`로 일치한다. [fact src=E1 key=file:a.txt field=digest value=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa id=F1] [fact src=E1 key=file:b.txt field=digest value=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa id=F2] [fact op=compare of=F1,F2 value=eq]',
+    '- 유효 건수는 5건, 양수 건수는 4건이며 총액은 500,000원이다. [fact src=E2 row=1 field=valid_cnt value=5] [fact src=E2 row=1 field=pos_cnt value=4] [fact src=E2 row=1 field=total_amt value=500000]',
+  ].join('\n');
+  const gRes = evidenceFindings({ report: good, store, document: true });
+  assert.equal(gRes.findings.filter((f) => f.block).length, 0, JSON.stringify(gRes.findings));
+  assert.equal(gRes.verified.size, 2);
+
+  // Paired lies:
+  assert.equal(evidenceFindings({ report: good.replace('로 일치한다.', '로 일치하지 않는다.'), store, document: true }).verified.has(1), false);
+  assert.equal(evidenceFindings({ report: good.replace('로 일치한다.', '로 같지 않다.'), store, document: true }).verified.has(1), false);
+  // SQL COUNT/CASE WHEN count alias must NOT pass unit=원 (since it has no currency unit) while total_amt MUST block wrong unit 천원:
+  assert.equal(evidenceFindings({ report: good.replace('총액은 500,000원', '총액은 500,000천원'), store, document: true }).verified.has(2), false);
+  assert.equal(evidenceFindings({ report: good.replace('field=pos_cnt value=4]', 'field=pos_cnt value=4 unit=원]'), store, document: true }).findings.some((f) => f.rule === 'unit-unverified'), true);
+});
