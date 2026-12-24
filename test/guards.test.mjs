@@ -606,3 +606,43 @@ test('on Windows a line only a POSIX shell can run is read with the names it set
   // PowerShell's own `rm` and Remove-Item run, and `$D` there is what an earlier line left in it.
   for (const line of ['D=dist; rm -r "$D/*"', 'D=dist; Remove-Item -Recurse $D', 'D=dist; rm -rf "$D"; ri $D', 'D=C:\\Users; rm -rf "$D"', 'D=..; rm -rf "$D"', 'rm -rf "$(pwd)"', 'D=1 & echo \'x & rm -rf C:\\Users\'']) assert.notEqual(decide(line), 'allow', line);
 });
+
+test('a path is judged by where its links lead and however its name is spelled', () => {
+  const real = (path) => path.replace(/^\/w\/proj\/data(?=\/|$)/, '/big/data').replace(/^\/link(?=\/|$)/, '/w/proj');
+  const decide = (line, more = {}) => assessCommand(line, { cwd: '/w/proj', workspaces: ['/w/proj'], home: '/Users/r', temp: '/tmp', platform: 'darwin', real, ...more }).decision;
+  for (const line of ['rm -rf data/*', 'rm -rf data/old', 'rm -rf data/', 'cd data && rm -rf *', 'find data/ -type f -delete']) assert.equal(decide(line), 'deny', line);
+  // The link itself goes, not what it leads to.
+  for (const line of ['rm data', 'rm -rf data', 'cd src && rm -rf dist']) assert.equal(decide(line), 'allow', line);
+  // A shell's `cd ..` goes back by the name it came in by, not by where the link leads.
+  const deep = (path) => path.replace(/^\/w\/proj\/deep(?=\/|$)/, '/w/proj/build/out').replace(/^\/Users\/r\/in(?=\/|$)/, '/w/proj/build/out');
+  assert.equal(decide('cd deep && cd .. && rm -rf .git', { real: deep }), 'ask');
+  assert.equal(decide('cd ~/in && cd .. && rm -rf *', { real: deep }), 'deny');
+  assert.equal(decide('rm -rf /link/.git'), 'deny');
+  const typed = '/Users/r/프로젝트'.normalize('NFC'), stored = typed.normalize('NFD');
+  assert.equal(decide(`cd "${typed}" && rm -rf dist`, { cwd: stored, workspaces: [stored] }), 'allow');
+  assert.equal(decide(`rm -rf "${typed}/.git"`, { cwd: stored, workspaces: [stored] }), 'ask');
+});
+
+test('a `cd` to a folder that is not there leaves the delete after `;` where the line stood', () => {
+  const decide = (line) => assessCommand(line, { cwd: '/w/proj', workspaces: ['/w/proj'], home: '/Users/r', temp: '/tmp', platform: 'darwin', exists: (path) => (['/w/proj', '/w/proj/build'].includes(path) ? 'dir' : null) }).decision;
+  assert.equal(decide('cd biuld; rm -rf *'), 'ask');
+  for (const line of ['cd build; rm -rf *', 'cd biuld && rm -rf *', 'mkdir -p out; cd out; rm -rf *']) assert.equal(decide(line), 'allow', line);
+});
+
+test('a folder this disk does not have may be there on the host or for the user the line runs as', () => {
+  const decide = (line) => assessCommand(line, { cwd: '/w/proj', workspaces: ['/w/proj'], home: '/Users/r', temp: '/tmp', platform: 'darwin', exists: (path) => (path === '/w/proj' ? 'dir' : null) }).decision;
+  for (const line of ['ssh host "cd /srv/app; rm -rf releases"', "ssh host <<'E'\ncd /srv/app\nrm -rf releases\nE"]) assert.equal(decide(line), 'ask', line);
+  for (const line of ['cd /srv/app; rm -rf src', "sudo sh -c 'cd /var/root/Library; rm -rf Caches'"]) assert.equal(decide(line), 'deny', line);
+});
+
+test('data thrown away without a condition is asked about however SQL says it', () => {
+  for (const line of ['psql -c "ALTER TABLE users DROP COLUMN email"', 'psql -c "DROP MATERIALIZED VIEW v"', 'psql -c "DELETE FROM users u"', 'wrangler d1 execute db --command "DROP TABLE users"', "printf '' > ~/notes.txt", 'echo -n > ~/notes.txt']) assert.equal(decide(line), 'ask', line);
+  for (const line of ['psql -c "DELETE FROM users u WHERE u.id = 1"', 'psql -c "SELECT * FROM users"', "sqlite3 a.db 'DROP VIEW IF EXISTS v; CREATE VIEW v AS SELECT 1;'", 'echo note > ~/notes.txt']) assert.equal(decide(line), 'allow', line);
+});
+
+test('honest work through links, and folders that are there, is not asked about', () => {
+  const real = (path) => path.replace(/^\/w\/proj\/out(?=\/|$)/, '/big/data');
+  const decide = (line) => assessCommand(line, { cwd: '/w/proj', workspaces: ['/w/proj'], home: '/Users/r', temp: '/tmp', platform: 'darwin', real, exists: (path) => (/^\/w\/proj(?:\/(?:src|dist|out))?$/.test(path) ? 'dir' : null) }).decision;
+  for (const line of ['cd out && ls && cd .. && rm -rf dist', 'rm out', 'cd dist; rm -rf *', 'cd nope || exit 1; rm -rf *', 'set -e; cd nope; rm -rf *', 'mkdir -p n; cd n; rm -rf *', 'find -E dist -regex ".*map" -delete']) assert.equal(decide(line), 'allow', line);
+  for (const line of ['rm -rf out/../x', 'cd dist | cat; rm -rf *', 'cd dist & rm -rf *', 'cd nope || true; rm -rf *', 'echo x; cd nope; rm -rf *', 'ln -s ~/other t && rm -rf t/x', 'find -L out -name "*.txt" -delete', ': > out/a']) assert.notEqual(decide(line), 'allow', line);
+});
