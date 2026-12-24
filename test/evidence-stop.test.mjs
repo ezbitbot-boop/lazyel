@@ -653,3 +653,14 @@ test('/lz-evidence: a worked-out figure no output shows is asked about once, wit
   assert.equal(run(report('261,000'), '/lz-evidence transfers.csv를 조사해 줘').stop().decision, undefined, 'a right sum is not asked about');
   assert.equal(run(report('271,000'), 'transfers.csv를 조사해 줘').stop().decision, undefined, 'only work asked for as evidence');
 });
+
+test('a line whose figures hold but which concludes what no evidence shows is counted apart, for a person', async (t) => {
+  const mark = '[fact src=E1 key=id:2 field=amount value=120000]';
+  const report = [`- 2번 이체는 120,000원 ${mark}`, `- 2번 이체 120,000원은 횡령이다 ${mark}`, `- 120,000원은 담당자가 일부러 보냈다 ${mark}`,
+    `- 120,000원이 횡령인지는 판단할 수 없다 ${mark}`, `- 담당자는 120,000원이 횡령이라고 주장한다 ${mark}`, ''].join('\n');
+  const c = session(t, [{ read: 'transfers.csv', out: TRANSFERS }, { write: 'report.md', content: report }]);
+  assert.equal(c.stop().decision, undefined, 'never sent back');
+  const { out } = await lines(c, '--summary', '--conversation', ID);
+  assert.match(out, /^근거 확인 — 기계 확인 3줄 · 숫자만 확인 2줄\(결론은 사람이\) · 판단 필요 0줄 · 막음 0줄/);
+  assert.deepEqual([...out.matchAll(/^- L(\d+) .*숫자만 확인, 결론은 사람이$/gm)].map((m) => m[1]), ['2', '3'], out);
+});
