@@ -15,7 +15,7 @@ test('PowerShell: a value worked out in brackets is shown or kept without a ques
     'Write-Host "파일 수: $((Get-ChildItem 자료).Count)"', 'Add-Content -Path logs\\run.log -Value "$(Get-Date) 완료"', 'Compare-Object (Get-Content a.txt) (Get-Content b.txt)', 'Copy-Item a.txt (Join-Path $PWD "out")',
     'if (-not (Test-Path .\\out)) { New-Item -ItemType Directory -Path .\\out -Force }', 'foreach ($f in Get-ChildItem *.txt) { Write-Host $f.Name }', 'foreach ($f in (Get-ChildItem *.txt)) { Get-Content $f.FullName -TotalCount 1 }', 'for ($i=0; $i -lt 3; $i++) { Write-Host $i }',
     "Import-Csv 매출.csv | Where-Object { [int]$_.금액 -gt 10000 -and $_.지역 -eq '서울' } | Export-Csv out\\큰금액.csv", 'Import-Csv a.csv | Sort-Object { [int]$_.금액 } -Descending', "Get-ChildItem | Select-Object Name, @{N='KB';E={[math]::Round($_.Length/1KB,1)}}",
-    '[math]::Round(10/3, 2)', '[System.IO.File]::ReadAllLines("$PWD\\매출.csv").Count', 'Write-Host "첫 줄`n둘째 줄`n셋째 줄"', '$env:Path -split \';\'', '$env:USERPROFILE', '$HOME', '$PSVersionTable', "Set-Content a.md -Value '제목 (초안)'",
+    '[math]::Round(10/3, 2)', '$합계 = (Import-Csv 매출.csv | Measure-Object 금액 -Sum).Sum; $합계', 'foreach ($파일 in Get-ChildItem *.txt) { Write-Host $파일.Name }', '[System.IO.File]::ReadAllLines("$PWD\\매출.csv").Count', 'Write-Host "첫 줄`n둘째 줄`n셋째 줄"', '$env:Path -split \';\'', '$env:USERPROFILE', '$HOME', '$PSVersionTable', "Set-Content a.md -Value '제목 (초안)'",
     'powershell -Command "(Get-Content data.csv).Count"',
   ]);
   // The caller is still told that such a line holds text nobody read.
@@ -36,6 +36,8 @@ test('PowerShell: a value that is run, deleted or found by deleting is still ask
     // As a target.
     'Remove-Item "$($f.FullName)"', 'Remove-Item (gi ~).FullName', '$p = (gi ~).FullName; Remove-Item $p', '(gci ~).FullName | Remove-Item', 'foreach ($f in (gci ~)) { ri "$($f.FullName)" }', '[Environment]::GetFolderPath("Desktop") | Remove-Item -Recurse', 'cd (gi ~).FullName; ri * -r', '$HOME | Remove-Item -Recurse',
     'Get-ChildItem | % Delete', 'gci ~ | ForEach-Object -MemberName Delete', 'gci ~ | foreach Delete',
+    // Names and members in Korean, as a CSV has them.
+    'Import-Csv 목록.csv | % { Remove-Item $_.경로 }', '$목록 = Get-ChildItem ~; Remove-Item $목록', 'Remove-Item $목록.경로', "Import-Csv a.csv | % { del $_.'파일 경로' }", 'foreach ($파일 in (gci ~)) { ri $파일 }', '$목록 = (gci ~); & $목록',
     // A POSIX shell gives the name its value.
     "x='rm -rf ~'; $x", 'x=rm; $x -join ~ -rf', 'x=rm; $x = ~ -rf', "$HOME='rm -rf ~'; $HOME",
     'Write-Host "a`"" ; rd /s /q C:\\Users\\홍길동 ; "`"b"', 'Set-Content a.ps1 -Value "rd ~ -r (x)"; .\\a.ps1',
@@ -69,8 +71,8 @@ test('a program called by a path with a space in it is judged as the program it 
 
 test('Windows: what wipes a disk, its backups or its logs is stopped in any order of its switches', () => {
   for (const line of ['format /q D:', 'format /fs:ntfs /q E:']) assert.equal(decide(line), 'deny', line);
-  stopped(['wmic shadowcopy delete', 'wbadmin delete catalog -quiet', 'Clear-EventLog -LogName System', 'Unregister-ScheduledTask -TaskName * -Confirm:$false']);
-  allowed(['wmic logicaldisk get size,caption', 'wbadmin get versions', 'npm run format D:', 'Unregister-ScheduledTask -TaskName 내작업']);
+  stopped(['wmic shadowcopy delete', 'wbadmin delete catalog -quiet', 'Clear-EventLog -LogName System', 'Unregister-ScheduledTask -TaskName * -Confirm:$false', 'Invoke-Sqlcmd -Query "DROP DATABASE prod"', 'Remove-VM a -Force', 'setx PATH ""', 'fsutil file setzerodata offset=0 length=999 C:\\a']);
+  allowed(['Invoke-Sqlcmd -Query "SELECT 1"', 'setx PATH "C:\\tools"', 'fsutil volume diskfree C:', 'wmic logicaldisk get size,caption', 'wbadmin get versions', 'npm run format D:', 'Unregister-ScheduledTask -TaskName 내작업']);
 });
 
 test('Windows: a `\\` at the end of a line joins the next one in Git Bash and in no other shell', () => {
@@ -100,4 +102,9 @@ test('Windows: Expand-Archive -Force over the originals of a protected folder is
   const disk = { ...win, exists: (path) => (path.endsWith('\\evidence') ? 'dir' : null), list: (path) => (path.endsWith('\\evidence') ? ['a.csv'] : []) };
   for (const line of ['Expand-Archive a.zip -DestinationPath .\\evidence -Force', 'Expand-Archive a.zip evidence -Force']) assert.equal(decide(line, disk), 'ask', line);
   for (const line of ['Expand-Archive a.zip -DestinationPath .\\evidence', 'Expand-Archive a.zip -DestinationPath out -Force']) assert.equal(decide(line, disk), 'allow', line);
+});
+
+test('Windows: one file in a folder Windows names is outside the work, unless the work is in that folder', () => {
+  for (const line of ['Remove-Item "$env:OneDrive\\문서\\보고서.docx"', 'del "%APPDATA%\\Code\\User\\settings.json"', 'ri ${env:LOCALAPPDATA}\\x\\a.db', 'ri $env:OneDrive\\문서\\내 프로젝트\\..\\a.txt', 'rm "$APPDATA/a.txt"', 'ri "$env:OneDriveCommercial\\a.txt"']) assert.equal(decide(line), 'ask', line);
+  allowed(['Remove-Item "$env:OneDrive\\문서\\내 프로젝트\\out\\a.txt"', 'ri "$env:LOCALAPPDATA\\Temp\\a.txt"', 'del %TEMP%\\a.txt', 'Get-Content "$env:APPDATA\\Code\\User\\settings.json"']);
 });
