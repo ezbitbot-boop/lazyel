@@ -8,7 +8,7 @@ import { homedir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
 import { handle } from '../lib/hooks.mjs';
 import { answerRun, openRun, writeBrief } from '../lib/run.mjs';
-import { NEON, context, sandbox } from '../fixtures/kit.mjs';
+import { NEON, context, sandbox, unhurried } from '../fixtures/kit.mjs';
 
 const BRIEF = { goal: '테스트가 통과한다', done: [{ cmd: 'node --test', expect: 0 }], scope: 'src/' };
 const TASK = '실패하는 테스트를 고쳐 줘';
@@ -136,6 +136,7 @@ test('source and test files whose name starts with audit are ordinary code', (t)
 
 test('beside it: taking away or replacing such code asks while Git does not have it as it stands', (t) => {
   const box = sandbox(t);
+  unhurried(t);
   const git = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { cwd: box.workspace, stdio: 'ignore' });
   put(box.workspace, { 'src/audit.ts': 'export const a = 1;\n', 'README.md': 'x\n', 'dump.hex': '00\n' });
   const loses = ['find src/audit.ts -delete', 'mv src/audit.ts /tmp/x', ': > src/audit.ts', '> src/audit.ts', 'cat /dev/null > src/audit.ts', 'truncate -s 0 src/audit.ts', 'cp /dev/null src/audit.ts',
@@ -154,11 +155,7 @@ test('beside it: taking away or replacing such code asks while Git does not have
   asked('not tracked', 'c-2', loses.slice(0, 3));
   git('add', '.');
   git('commit', '-qm', 'a');
-  // Git that answers too late is asked about as well: with a clock that stands, only one slow call is too late,
-  // and on a busy machine one of a few tries is in time.
-  t.mock.method(Date, 'now', ((now) => () => now)(Date.now()));
-  const passes = (line, conversationId) => [1, 2, 3, 4, 5].some(() => shell(box, line, { conversationId }) === 'allow');
-  for (const line of [...works, ': > src/audit.ts', 'cp README.md src/audit.ts', 'git restore src/audit.ts']) assert.ok(passes(line, 'c-3'), `committed: ${line}`);
+  for (const line of [...works, ': > src/audit.ts', 'cp README.md src/audit.ts', 'git restore src/audit.ts']) assert.equal(shell(box, line, { conversationId: 'c-3' }), 'allow', `committed: ${line}`);
   put(box.workspace, { 'src/audit.ts': 'export const a = 2;\n' });
   asked('changed since', 'c-4', [': > src/audit.ts', 'git checkout -- src/audit.ts', 'git restore src/audit.ts']);
 });
