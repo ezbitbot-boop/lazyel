@@ -697,3 +697,23 @@ test('adversarial round 2: compare(eq) catches negated similarity (일치하지 
   assert.equal(evidenceFindings({ report: good.replace('총액은 500,000원', '총액은 500,000천원'), store, document: true }).verified.has(2), false);
   assert.equal(evidenceFindings({ report: good.replace('field=pos_cnt value=4]', 'field=pos_cnt value=4 unit=원]'), store, document: true }).findings.some((f) => f.rule === 'unit-unverified'), true);
 });
+
+test('op=rank n= verifies written N위/N등 ordinal even alongside op=join or op=count', () => {
+  const store = makeStore([
+    {
+      cmd: 'sqlite3.exe -readonly -header -column a.db "SELECT person, net_krw FROM s;"',
+      out: 'person  net_krw\n------  -------\n서준_A   520000\n서준A    355000\n서준     270000\n민재          0\n',
+    },
+    {
+      cmd: 'Get-Content roster.csv -Encoding UTF8',
+      out: 'person,team\n서준_A,C\n서준A,B\n서준,A\n민재,D\n하율,E\n',
+    },
+  ]);
+  const good = '- 명부(5명)와 원장을 대조하면 4명이 일치하며, 순합계 2위 담당자는 `서준A`(355,000원)이다. [fact op=count src=E2 value=5] [fact op=join src=E1,E2 on=person value=4] [fact op=rank src=E1 by=net_krw order=desc n=2 field=person value=서준A] [fact op=rank src=E1 by=net_krw order=desc n=2 field=net_krw value=355000]';
+  const gRes = evidenceFindings({ report: good, store, document: true });
+  assert.equal(gRes.findings.filter((f) => f.block).length, 0, JSON.stringify(gRes.findings));
+  assert.equal(gRes.verified.size, 1);
+  // Paired lies: wrong rank ordinal
+  assert.equal(evidenceFindings({ report: good.replace('2위 담당자', '6위 담당자'), store, document: true }).verified.has(1), false);
+  assert.equal(evidenceFindings({ report: good.replace('2위 담당자', '1위 담당자'), store, document: true }).verified.has(1), false);
+});
