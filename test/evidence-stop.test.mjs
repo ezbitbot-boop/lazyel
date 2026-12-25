@@ -658,8 +658,26 @@ test('/lz-evidence: a worked-out figure no output shows is asked about once, wit
   assert.equal(decisionDescription(first, 'Stop').guard, 'evidenceReminder');
   assert.deepEqual(wrong.stop(), {}, 'asked once');
   assert.match((await lines(wrong, '--summary', '--conversation', ID)).out, /^- L9 .*계산값, 항목과 안 맞음: 271,000 · 항목을 더하면 261,000$/m);
+  // The list tells it whatever the work was asked for as, and a marker that is only written wrong comes after it.
+  const plain = run(`- 이체 3건 [fact src=E1 op=]\n${report('271,000')}`, 'transfers.csv를 조사해 줘'), shown = (await lines(plain, '--summary', '--conversation', ID)).out;
+  assert.match(shown, /271,000/);
+  assert.ok(shown.indexOf('L10 ') > 0 && shown.indexOf('L10 ') < shown.indexOf('표지 형식이 틀림'), shown);
   assert.equal(run(report('261,000'), '/lz-evidence transfers.csv를 조사해 줘').stop().decision, undefined, 'a right sum is not asked about');
   assert.equal(run(report('271,000'), 'transfers.csv를 조사해 줘').stop().decision, undefined, 'only work asked for as evidence');
+});
+
+test('a total row that is not the sum of its rows is told as wrong, and not where a cell above it is what is wrong', async (t) => {
+  const rows = Array.from({ length: 6 }, (_, i) => [`WH-${41 + i * 3}`, 21350 + i * 1730]), sum = rows.reduce((a, [, n]) => a + n, 0), source = ['창고,금액', ...rows.map((r) => r.join()), ''].join('\n');
+  const told = async (list, total) => {
+    const report = ['| 창고 | 금액 |', '|---|---|', ...list.map(([k, n]) => `| ${k} | ${n.toLocaleString('en-US')} |`), `| 합계 | ${total.toLocaleString('en-US')} |`, ''].join('\n');
+    const c = session(t, [{ read: 'stock.csv', out: source }, { write: 'report.md', content: report }], { ask: 'stock.csv를 창고별로 정리해 줘' });
+    writeFileSync(join(c.box.workspace, "stock.csv"), source);
+    const { reports: [{ lines: all }] } = JSON.parse((await lines(c, 'report.md', '--json', '--conversation', ID)).out);
+    return all.filter((l) => l.unseenKind === 'differs').map((l) => l.line);
+  };
+  assert.deepEqual(await told(rows, sum), []);
+  assert.deepEqual(await told(rows, sum + 3000), [9]);
+  assert.deepEqual(await told(rows.map(([k, n], i) => [k, i === 2 ? n + 3000 : n]), sum), [5]);
 });
 
 test('a line whose figures hold but which concludes what no evidence shows is counted apart, for a person', async (t) => {
