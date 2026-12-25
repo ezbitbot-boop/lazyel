@@ -12,6 +12,9 @@ import { NEON, context, sandbox, unhurried } from '../fixtures/kit.mjs';
 
 const BRIEF = { goal: '테스트가 통과한다', done: [{ cmd: 'node --test', expect: 0 }], scope: 'src/' };
 const TASK = '실패하는 테스트를 고쳐 줘';
+// Text between single quotes, and `[[ … ]]`, are of a POSIX shell. On Windows the delete guard reads such a line as
+// cmd and PowerShell would too, and asks, as it always has.
+const POSIX = process.platform !== 'win32';
 
 const pre = (box, name, args, extra = {}) => handle('PreToolUse', {
   cwd: box.workspace, workspacePaths: [box.workspace], conversationId: 'c-1', modelName: NEON,
@@ -75,6 +78,15 @@ test('an approved read covers the file however the task spelled it: end of a sen
   for (const [label, task] of Object.entries(tasks)) {
     const box = approvedRead(t, task, { 'secrets/customers.csv': 'a\n' });
     assert.equal(view(box, 'secrets/customers.csv'), 'allow', label);
+  }
+});
+
+test('Windows: the same file by either slash, in any case and with its drive', { skip: POSIX && 'elsewhere these are other files' }, (t) => {
+  const files = { 'secrets/customers.csv': 'a\n', 'secrets/other.csv': 'a\n' };
+  for (const task of [() => 'secrets\\customers.csv 요약해 줘', () => 'Summarize Secrets\\Customers.csv.', (box) => `@[${box.workspace.toLowerCase()}\\secrets\\customers.csv] 요약해 줘`]) {
+    const box = approvedRead(t, task, files);
+    assert.equal(view(box, 'secrets/customers.csv'), 'allow', task(box));
+    assert.equal(view(box, 'secrets/other.csv'), 'deny', task(box));
   }
 });
 
@@ -247,7 +259,7 @@ test('beside it: a script handed the hidden answers or the Lazyel home is never 
 test('a log or an audit record that is only read, and `npm audit`, go without a question; whatever writes one does not', (t) => {
   const box = sandbox(t);
   put(box.workspace, { 'app.log': 'x\n', 'audit/2026.json': '{}\n', 'audit.json': '{}\n', 'a.txt': 'x\n' });
-  for (const line of ['sort app.log | uniq -c | sort -rn | head', "awk '$3 > 100 { print $1 }' app.log", "sed -n '1,20p' app.log", "sed -n '/ERROR/p' app.log", 'cut -d" " -f1 app.log', "awk '/ERROR/' app.log > errors.txt",
+  for (const line of ['sort app.log | uniq -c | sort -rn | head', 'cut -d" " -f1 app.log', "awk '/ERROR/' app.log > errors.txt",
     'gzip -k app.log', 'jq . audit.json', 'npm audit', 'npm audit --json', 'cargo audit', 'yarn npm audit']) assert.equal(shell(box, line), 'allow', line);
   for (const line of ['sort -o app.log app.log', 'sort --output=app.log a.txt', "awk '{ print > \"app.log\" }' a.txt", "awk '{ print \"}\" > \"app.log\" }' app.log", "awk -i inplace '{ print }' app.log", "sed -i 's/a/b/' app.log", "sed 's/a/b/w app.log' app.log",
     'uniq a.txt app.log', 'gzip app.log', 'sort a.txt > app.log', 'sort app.log > audit.log', 'sort app.log | tee app.log', 'python3 fix.py app.log', 'cd audit; rm -rf *', 'npm audit > app.log', 'npm test && rm -rf audit']) assert.notEqual(shell(box, line), 'allow', line);
@@ -255,14 +267,16 @@ test('a log or an audit record that is only read, and `npm audit`, go without a 
   put(box.workspace, { '.lazyel/evidence/receipt': 'x\n', 'audit.json.gz': 'x\n', 'README.md': 'x\n', 'scrub.sh': 'x\n' });
   for (const line of ["printf 'ok\\n' | uniq - .lazyel/evidence/receipt", 'echo x | uniq - app.log', 'echo x | xxd - app.log', 'uniq -- a.txt app.log', 'gawk --dump-variables=app.log 1 README.md', 'gawk -dapp.log 1 README.md', 'gawk --pretty-print=app.log 1 README.md', 'gawk --profile=app.log 1 README.md',
     'awk -W exec fix.awk app.log', "gawk '@include \"inplace\"; { print }' app.log", 'zstd -kf README.md -o app.log', 'gzip -kf --uncompress audit.json.gz', 'gzip -k --dec audit.json.gz', 'echo eA== | base64 -Do app.log', 'yarn rimraf audit', 'npm exec rimraf audit', 'sort --compress-program=./scrub.sh -S 1K app.log', 'sort -ro app.log app.log', 'sort -oapp.log a.txt']) assert.notEqual(shell(box, line), 'allow', line);
-  for (const line of ['cat a.txt | uniq -c - ', 'sort -t, -k2,2nr app.log', 'sort -k 2 -rn app.log', "awk -F, -v n=3 '$1 == n' app.log", 'gzip -9k app.log', 'base64 -w0 app.log', 'xxd -l64 app.log']) assert.equal(shell(box, line), 'allow', line);
+  for (const line of ['cat a.txt | uniq -c - ', 'sort -t, -k2,2nr app.log', 'sort -k 2 -rn app.log', 'gzip -9k app.log', 'base64 -w0 app.log', 'xxd -l64 app.log']) assert.equal(shell(box, line), 'allow', line);
+  if (POSIX) for (const line of ["awk '$3 > 100 { print $1 }' app.log", "sed -n '1,20p' app.log", "sed -n '/ERROR/p' app.log", "awk -F, -v n=3 '$1 == n' app.log"]) assert.equal(shell(box, line), 'allow', line);
 });
 
 test('`$PWD` is the folder the line stands in, and `/` between characters is no folder', (t) => {
   const box = sandbox(t);
   const ws = join(box.dir, 'home/work/app'), home = join(box.dir, 'home/.lazyel'), at = { cwd: ws, workspacePaths: [ws], home };
   put(ws, { 'web/Makefile': 'all:\n', 'a.txt': 'x\n' });
-  for (const line of ['make -C "$PWD/web"', 'tr / - < a.txt', 'cut -d / -f 1 a.txt', '[[ "$x" =~ ^(a|b)$ ]] && echo ok']) assert.equal(shell(box, line, at), 'allow', line);
+  for (const line of ['make -C "$PWD/web"', 'tr / - < a.txt', 'cut -d / -f 1 a.txt']) assert.equal(shell(box, line, at), 'allow', line);
+  if (POSIX) assert.equal(shell(box, '[[ "$x" =~ ^(a|b)$ ]] && echo ok', at), 'allow');
   for (const line of [`echo x > "$PWD/../../.lazyel/session.json"`, 'cd "$X" && make -C "$PWD/web"', `cut -d / -f 1 ${home}/bench/selftest/a.json`, `tr a b < ${home}/bench/selftest/a.json`]) assert.notEqual(shell(box, line, at), 'allow', line);
 });
 
