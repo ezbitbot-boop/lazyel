@@ -191,7 +191,7 @@ test('P0-6a: the record of a closed run stays closed to file tools, and a shell 
   const sh = (line) => shell(box, line, { lastUserInput: '안녕' });
   for (const line of [`echo x > .lazyel/runs/${id}/report.md`, `sed -i s/a/b/ .lazyel/runs/${id}/run.json`, 'rm -rf .lazyel']) {
     const result = sh(line);
-    assert.equal(result.decision, 'ask', line);
+    assert.equal(result.decision, line.startsWith('rm') ? 'force_ask' : 'ask', line);
     assert.match(result.reason, /닫힌 실행/);
   }
   assert.equal(sh(`cat .lazyel/runs/${id}/report.md`).decision, 'allow');

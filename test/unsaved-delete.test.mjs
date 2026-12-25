@@ -36,7 +36,7 @@ function place(t, { git = true } = {}) {
   const hooked = (CommandLine, why) => {
     const got = handle('PreToolUse', { cwd: ws, workspacePaths: [ws], conversationId: ID, toolCall: { name: 'run_command', args: { CommandLine, Cwd: ws } } }, env);
     if (got.decision === 'ask' && got.reason.includes('제때 확인하지 못함')) return;
-    assert.equal(got.decision, why ? 'ask' : 'allow', CommandLine);
+    assert.equal(got.decision, why ? 'force_ask' : 'allow', CommandLine);
     if (why) assert.match(got.reason, why);
   };
   return { put, run, start, ask, hooked, ws, box };

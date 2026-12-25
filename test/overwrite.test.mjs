@@ -50,7 +50,7 @@ test('one old file over another that is nowhere else is asked about', (t) => {
     ['cp template.csv "app/[id].tsx"', 'Git에 없는 파일'],
     ['sort data/raw.csv > data/raw.csv', 'Git에 없는 파일'], ['grep -v x notes.md > notes.md', 'Git에 없는 파일'], ['grep -f notes.md package.json > notes.md', 'Git에 없는 파일'], ['cp -u in/raw.csv data/raw.csv', 'Git에 없는 파일'], ['cp --update=all src/a.js data/raw.csv', 'Git에 없는 파일'], ['cat src/b.js | grep -v x > src/b.js', '커밋하지 않은 변경'], ['tr a b < data/raw.csv > ./data/raw.csv', 'Git에 없는 파일']]) {
     const got = c.ask(line);
-    assert.equal(got.decision, 'ask', line);
+    assert.equal(got.decision, 'force_ask', line);
     assert.ok(got.reason.includes(why) && got.reason.includes('덮어'), `${line}: ${got.reason}`);
   }
 });
@@ -101,7 +101,7 @@ test('without Git an old file is the only copy; without a known start of the con
   c.put('b.csv');
   c.start();
   unhurried(t);
-  assert.equal(c.ask('cp a.csv b.csv').decision, 'ask');
+  assert.equal(c.ask('cp a.csv b.csv').decision, 'force_ask');
   const unknown = place(t, { id: '00000000-0000-4000-8000-000000000000' });
   unknown.put('a.csv');
   unknown.put('b.csv');

