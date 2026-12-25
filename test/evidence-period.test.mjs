@@ -65,15 +65,26 @@ test('one state only, where the database has others of the entry: asked about on
       ('T-4',3,'2034-02-22 09:00:00','반환','보류',100), ('T-5',3,'2034-03-20 09:00:00','반환','확정',100), ('T-6',2,'2034-02-22 09:00:00','반환','보류',100), ('T-7',4,'2034-02-22 09:00:00','회수','보류',1), ('T-8',4,'2034-02-23 09:00:00','회수','확정',1);`);
   db.close();
   const ask = '/lz-evidence label이 QUAY-7인 접수만 본다. 한국 시각 2034-02-20 00:00 이상 2034-03-08 00:00 미만';
-  const rows = [{ step_index: 1, type: 'USER_INPUT', content: ask },
+  const rows = (asked) => [{ step_index: 1, type: 'USER_INPUT', content: asked },
     { step_index: 2, type: 'PLANNER_RESPONSE', tool_calls: [{ name: 'run_command', args: { CommandLine: 'sqlite3 case.db "SELECT * FROM ledger"', Cwd: workspace } }] },
     { step_index: 3, type: 'GENERIC', status: 'DONE', content: 'T-1|1\n', exit_code: 0 }];
-  const check = (line) => onlyClaims(line, evidenceStore(rows, { workspace }), { workspace }).map(({ code, state, others }) => [code, state, ...others.flat()]);
+  const check = (line, asked = ask, more = {}) => onlyClaims(line, evidenceStore(rows(asked), { workspace }), { workspace, ...more }).map(({ code, state, others }) => [code, state, ...others.flat()]);
   for (const line of ['| 1 | `LK-7` | 500 | 기간 내 반환 `보류` 1건만 존재 |', '- LK-7은 보류 1건 500원만 있다', '- LK-7: 반환이 보류 상태 1건뿐이다', '- LK-7 (보류 T-2만 존재, 반환 보류만 존재)']) {
     assert.deepEqual(check(line), [['LK-7', '보류', '실패', 1]], line);
   }
   for (const line of ['- LK-7은 반환이 실패·보류 각 1건뿐이다', '- LK-7은 예치 확정 1건만 존재', '- LK-8은 보류 1건만 존재', '- LK-9는 회수 보류 1건만 존재', '- LK-7의 보류는 1건뿐이다', '- LK-7은 보류만 있는 것이 아니다',
-    '- LK-7은 보류이며 원장 사본만 존재', '- LK-7은 기간 밖까지 보면 보류만 존재', '- 보류 1건만 존재', '- LK-7은 보류 1건이 있다']) assert.deepEqual(check(line), [], line);
+    '- LK-7은 보류이며 원장 사본만 존재', '- LK-7은 기간 밖까지 보면 보류만 존재', '- 보류 1건만 존재', '- LK-7은 보류 1건이 있다', '- LK-7은 보류 1건만 남았다']) assert.deepEqual(check(line), [], line);
+  // Which records were meant is not known where the period is said in words that are not read.
+  const only = '- LK-8은 보류 1건만 존재', book = '/lz-evidence label이 QUAY-7인 접수만 본다.';
+  assert.deepEqual(check(only, book), [['LK-8', '보류', '확정', 1]]);
+  for (const words of ['2034년 2월 기록만', '3분기 기록만', '지난주 기록만', '2월분만', 'February only', '2034-02-20부터 2034-02-25까지와 2034-03-01부터 2034-03-05까지']) assert.deepEqual(check(only, `${book} ${words}`), [], words);
+  // No database is read once the time is over, and the tables of one only while there is time.
+  let reads = 0;
+  const now = Date.now;
+  t.mock.method(Date, 'now', () => now() + (reads += 1) * 1000);
+  assert.deepEqual(check(only, book, { deadline: now() + 8000 }), []);
+  assert.ok(reads < 14, `${reads} looks at the clock`);
+  t.mock.restoreAll();
 });
 
 // The marker, the row and the figures are all what the query printed; only the period of the second table is missing.
@@ -110,8 +121,12 @@ test('a row that counts what lies outside the period is asked about once, unless
   assert.match(told.reason ?? '', /^라젤 기간 확인\(한 번만\)[^;]*report\.md 3줄 2·1\(E1을 기간 안의 samples\.sampled_utc만으로 다시 세면 1·0\)\. 기간/);
   assert.equal(first().decision, undefined, 'asked once');
   assert.match(stop({ report: 'C-1은 승인만 존재한다.\n' })().reason ?? '', /^라젤 ‘~만’ 확인\(한 번만\)[^;]*report\.md 1줄 C-1 ‘승인’만\(steps에 반려 1건도 있음\)/m);
+  // Said of another table, or that they were left out.
+  for (const over of ['기간 밖 기록은 제외했다.\n\n', '| 기간 밖 |\n|---|\n| 1 |\n\n', '기간 밖 기록은 따로 적었다.\n\n## 집계\n\n']) assert.match(stop({ report: over + table })().reason ?? '', /라젤 기간 확인/, over);
   for (const [why, given] of Object.entries({
     'the report says so under the table': { report: `${table}\nC-1에는 기간 시작 전 기록 2건이 들어 있다.\n` },
+    'the head of the table says so': { report: table.replace('유효 |', '기간 외 포함 유효 |') },
+    'the text over the table says so': { report: `## 집계\n\n아래 표는 기간 밖 기록도 포함한 전체 집계다.\n\n${table}` },
     'the query names the period for that table too': { sql: query(" AND s.sampled_utc >= '2034-02-19T15:00:00Z' AND s.sampled_utc < '2034-03-07T15:00:00Z'") },
     'no period was given': { request: '/lz-evidence case.db를 조사해 줘' },
     'not work asked for as evidence': { request: ask.replace('/lz-evidence ', '') },

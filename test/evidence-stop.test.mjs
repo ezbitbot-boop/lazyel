@@ -557,6 +557,16 @@ test('out of time: the wrong lines found until then are sent back, and work aske
   }
 });
 
+test('late only after the last marker: every wrong line goes back, and it is not said that the check was not finished', (t) => {
+  // The request's own values are read last, once the markers are done.
+  const c = session(t, [{ read: 'transfers.csv', out: TRANSFERS }, { write: 'report.md', content: wrongFirst }], { ask: '/lz-evidence transfers.csv를 조사해 줘\n끝에 읽는 줄 777' });
+  const restore = outOfTime(t, '끝에 읽는 줄');
+  let reply;
+  try { reply = c.stop(); } finally { restore(); }
+  assert.deepEqual(rulesOf(reply), ['1:fact-mismatch', '4:fact-mismatch']);
+  assert.doesNotMatch(reply.reason, /근거 검사 못 함/);
+});
+
 test('out of time with nothing wrong found: said once in work asked for as evidence, and a later Stop still checks', (t) => {
   const c = session(t, [{ read: 'transfers.csv', out: TRANSFERS }, { write: 'report.md', content: wrongFirst.split('\n').slice(1).join('\n') }], { ask: '/lz-evidence transfers.csv를 조사해 줘' });
   const stop = () => { const restore = outOfTime(t, '- 3번 이체는 늦은 줄'); try { return c.stop(); } finally { restore(); } };
