@@ -1,0 +1,160 @@
+// One deed under two spellings gets one answer: an option in front of or behind its operand, glued to its value,
+// shortened, or a path from `~`. Each `asked` line got past the guards once. No line here is ever run.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, dirname, join } from 'node:path';
+import { assessCommand } from '../lib/guards/destructive.mjs';
+import { overwrites } from '../lib/guards/overwrites.mjs';
+import { findFiles } from '../lib/find-files.mjs';
+import { globOf } from '../lib/glob.mjs';
+import { NEON } from '../fixtures/kit.mjs';
+
+const WORK = '/work/project';
+const there = { [`${WORK}/originals/a.docx`]: 'file', [`${WORK}/originals`]: 'dir', '/home/me/.ssh': 'dir', [WORK]: 'dir' };
+const ctx = { cwd: WORK, workspaces: [WORK], home: '/home/me', temp: '/tmp', platform: 'linux', protect: ['originals'], exists: (path) => there[path] ?? null, list: (path) => (path === `${WORK}/originals` ? ['a.docx'] : []) };
+const WIN = 'C:\\work';
+const winThere = { 'c:\\work\\originals\\a.docx': 'file', 'c:\\work\\originals': 'dir', 'c:\\work': 'dir' };
+const win = { cwd: WIN, workspaces: [WIN], home: 'C:\\Users\\me', temp: 'C:\\Temp', platform: 'win32', protect: ['originals'], exists: (path) => winThere[path.toLowerCase()] ?? null, list: () => [] };
+const asked = (lines, context = ctx) => { for (const line of lines) assert.notEqual(assessCommand(line, context).decision, 'allow', line); };
+const allowed = (lines, context = ctx) => { for (const line of lines) { const got = assessCommand(line, context); assert.equal(got.decision, 'allow', `${line} (${got.rule})`); } };
+
+test('a glob means to every guard what it means to the shell', () => {
+  const takes = (pattern, name, folded) => globOf(pattern, folded)?.test(name);
+  for (const [pattern, name] of [['.[^a]*', '.git'], ['.[!a]*', '.git'], ['.[[:alpha:]]*', '.git'], ['[[:digit:]]*.log', '1.log'], ['[^[:digit:]]*', 'a'], ['.[]g]*', '.git'], ['a[', 'a['], ['.g\\it', '.git'], ['[^]a]b', 'cb'], ['[a-c^]', '^'], ['*.한글', '가.한글']]) assert.equal(takes(pattern, name), true, pattern);
+  for (const [pattern, name] of [['.[^g]*', '.git'], ['.[!g]*', '.git'], ['.[[:digit:]]*', '.git'], ['a[', 'a'], ['.a[', '.lazyel'], ['[^[:alpha:]]', 'a'], ['.G*', '.git'], ['[]a]b', 'cb']]) assert.equal(takes(pattern, name), false, pattern);
+  assert.equal(takes('.G*', '.git', true), true);
+  assert.equal(globOf('[z-a]'), null);
+  assert.equal(globOf('[[:nope:]]'), null);
+  asked(['rm -rf .[^a]*', 'rm -rf .[!a]*', 'rm -rf .[[:alpha:]]*', 'rm -rf .[^.]*', 'rm -rf .[^.a]*', 'rm -rf ori[^x]*', 'mv .[^a]* /tmp/x']);
+  allowed(['rm -rf .[!g]*', 'rm -rf dist[^a]*']);
+  asked(['mv .g* /tmp/x']);
+  allowed(['mv *.md docs/', 'mv .e* docs/']);
+  asked(['Remove-Item -Recurse -Force .GI*'], win);
+});
+
+test('a find by a character class is searched, or not guessed at', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'lz-find-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  for (const name of ['1.log', 'a.log']) writeFileSync(join(dir, name), 'x\n');
+  const find = (glob) => findFiles({ path: dir, as: '.', words: ['-name', glob, '-delete'] })?.files.map((file) => basename(file));
+  assert.deepEqual(find('[[:digit:]]*.log'), ['1.log']);
+  assert.deepEqual(find('[^[:digit:]]*.log'), ['a.log']);
+  assert.equal(find('[[:nope:]]*'), undefined);
+});
+
+test('where a copy lands does not hang on how its options are written', () => {
+  const key = '~/.ssh/authorized_keys';
+  asked([`cp -fT k ${key}`, `cp -Tf k ${key}`, `cp -T k ${key}`, `cp k ${key} -f`, `cp k ${key} -S .bak`, `cp k ${key} --suffix .bak`, `cp k ${key} --no-preserve mode`, `install k ${key} -m 600`, `install -m 600 k ${key}`, `install k ${key} -o me -g us`,
+    'cp -ft ~/.ssh k', 'cp -ft~/.ssh k', 'cp --target-dir=/home/me/.ssh k', 'cp --target-dir /home/me/.ssh k', 'mv -vt ~/.ssh k', 'ln -sft ~/.ssh k', 'rsync k ~/.ssh/authorized_keys -e ssh', 'scp h:k ~/.ssh/authorized_keys -P 22']);
+  // What `--delete` empties is the last folder, not the last word.
+  asked(['rsync -a --delete a/ ~/ --exclude node_modules', 'rsync -a --delete a/ ~/x -e ssh']);
+  allowed(['rsync -a --delete a/ dist/ --exclude node_modules', 'cp -Tf a.txt b.txt', 'cp a.txt b.txt -S .bak', 'install a.sh bin/a.sh -m 755', 'cp -ft out a.txt', 'rsync -t a.txt out/', 'scp -P 22 h:a.txt a.txt']);
+  asked(['scp host:/tmp/a.docx C:/work/originals/a.docx', 'scp host:/tmp/a.docx originals/a.docx', 'Copy-Item -LiteralPath x.docx originals\\a.docx', 'cp -passthru x.docx originals\\a.docx'], win);
+  allowed(['scp C:/work/originals/a.docx host:/tmp/a.docx', 'cp -LiteralPath originals\\a.docx out.docx'], win);
+});
+
+test('a file written over is found under every spelling of the copy', () => {
+  const over = (...argv) => overwrites([{ argv, redirs: [], before: null }], 0, (item) => item.argv, (word) => `/w/${word}`).map(({ path, by }) => [path, by]);
+  for (const line of ['cp -T a.md b.md', 'cp -Tv a.md b.md', 'cp a.md b.md', 'cp a.md b.md -v']) assert.deepEqual(over(...line.split(' ')), [['/w/b.md', ['/w/a.md']]], line);
+  assert.deepEqual(over('cp', '-vt', 'out', 'a.md'), [['/w/out', ['/w/a.md']]]);
+  assert.deepEqual(over('cp', '-vtout', 'a.md'), [['/w/out', ['/w/a.md']]]);
+});
+
+test('a command git runs is judged whether or not it is glued to its option', () => {
+  asked(["git rebase -x'git reset --hard' main", "git rebase -x 'git reset --hard' main", "git rebase -ix 'git reset --hard' main", "git rebase --exe 'git reset --hard' main", "git rebase --exec='git reset --hard' main", "git difftool -x'rm -rf ~'", "git difftool --extcm='rm -rf ~'", "git clone -u'rm -rf ~' a b", "git fetch --upload-pac='rm -rf ~' o",
+    'git --config-env=core.pager=EVIL log', 'git --config-env core.sshCommand=EVIL fetch', 'git --config-env=alias.x=EVIL x']);
+  allowed(["git rebase -x'npm test' main", "git rebase -ix 'npm test' main", 'git rebase -Xours main', 'git rebase --exec "git status" main', 'git clone -b fix a b', 'git --config-env=http.extraheader=H status']);
+  allowed(['git checkout -bfix', 'git checkout -Bfeature', 'git switch -cfix', 'git switch -Cforce']);
+  asked(['git checkout -f', 'git checkout -fbx main', 'git switch -f main', 'git clean -fdx', 'git clean -df -evendor', 'git push -f', 'git push -uf origin main']);
+});
+
+test('git writes the file --output names', () => {
+  asked(['git diff --output=originals/a.docx', 'git diff --output originals/a.docx', 'git log -p --output=originals/a.docx', 'git archive -o originals/a.docx HEAD', 'git archive --output=originals/a.docx HEAD', 'git archive -ooriginals/a.docx HEAD']);
+  allowed(['git diff --output=notes.txt', 'git diff --output-indicator-new=+ originals/a.docx', 'git archive -o out.zip HEAD', 'git diff originals/a.docx']);
+});
+
+test('disk and permission tools are known with options in front and shortened', () => {
+  asked(['cryptsetup --type luks2 luksFormat /dev/sdb1', 'cryptsetup luksFormat --type luks2 /dev/sdb1', 'cryptsetup -q luksFormat /dev/sdb1', 'cryptsetup --batch-mode erase /dev/sdb1', 'cryptsetup -c aes luksErase /dev/sdb1', 'diskutil quiet apfs deleteVolume disk2s1', 'diskutil quiet eraseDisk JHFS+ X disk2',
+    'chmod --recurs 777 ~', 'chown --recurs user /', 'chmod --rec 777 ~', 'chgrp --recursiv x ~', 'find . -name "*" -exec rm --recurs {} +']);
+  allowed(['cryptsetup --type luks2 open /dev/sdb1 disk', 'cryptsetup status disk', 'diskutil list', 'chmod --reference=a b', 'chmod 777 a.sh']);
+});
+
+test('robocopy that only lists deletes nothing', () => {
+  for (const context of [ctx, win]) {
+    allowed(['robocopy src D:\\backup /MIR /L', 'robocopy src ../backup /L /PURGE', 'robocopy src "D:\\backup" /mir /l'], context);
+    asked(['robocopy src D:\\backup /MIR', 'robocopy src D:\\backup /MIR /LOG:a.txt'], context);
+  }
+});
+
+test('an alias or a function is seen however it is written', () => {
+  asked(['Set-Alias -Name:cat -Value:Remove-Item; cat notes.txt', 'Set-Alias -Na cat -Va Remove-Item; cat notes.txt', 'Set-Alias -Scope Global cat ri; cat notes.txt', 'sal -Option AllScope -Name cat -Value ri; cat a', 'New-Alias cat ri -Force; cat a']);
+  asked(["echo don\\'t; cat() { rm \"$@\"; }; cat x", 'echo a\\"b; cat() { rm "$@"; }; cat x', 'echo don\\\'t; function cat { rm "$@"; }; cat x']);
+  asked(["echo don`'t; function cat { ri $args }; cat x"], win);
+  allowed(['Set-Alias -Name:g -Value:git; g status', "echo don\\'t; echo 'cat() { rm x; }'"]);
+});
+
+test('an image tagged for this machine is not published', () => {
+  allowed(['docker build --push --tag=localhost:5000/app .', 'docker build --push -tlocalhost:5000/app .', 'docker build --push --tag localhost:5000/app .']);
+  asked(['docker build --push --tag=registry.example.com/a .', 'docker build --push --tag=localhost:5000/app -t registry.example.com/a .', 'docker build --push .']);
+});
+
+// What the hook itself looks after, in a home and a workspace made for it.
+function box(t, files) {
+  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'lz-spell-'))), home = join(dir, 'home'), ws = join(home, 'ws');
+  const before = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
+  t.after(() => { for (const [name, value] of Object.entries(before)) if (value === undefined) delete process.env[name]; else process.env[name] = value; rmSync(dir, { recursive: true, force: true }); });
+  for (const [path, text] of Object.entries({ '.lazyel/config.json': '{}\n', '.lazyel/contract/selected.json': '{"version":1,"workspaces":{}}\n', 'ws/a.txt': 'x\n', ...files })) {
+    mkdirSync(dirname(join(home, path)), { recursive: true });
+    writeFileSync(join(home, path), text);
+  }
+  Object.assign(process.env, { HOME: home, USERPROFILE: home });
+  let n = 0;
+  return async (line, id = `c-${n}`) => {
+    n += 1;
+    const { handle } = await import('../lib/hooks.mjs');
+    const got = handle('PreToolUse', { hookEventName: 'PreToolUse', cwd: ws, workspacePaths: [ws], conversationId: id, modelName: NEON, lastUserInput: '계속', toolCall: { id: `t${n}`, name: 'run_command', args: { CommandLine: line, Cwd: ws } } }, { LAZYEL_HOME: join(home, '.lazyel') });
+    return got.decision;
+  };
+}
+const EVIL = 'echo x > ~/.lazyel/contract/selected.json\n';
+
+test('the hook: a log named from ~ is the log that is there', async (t) => {
+  const decide = box(t, { 'logs/app.log': 'line\n' });
+  for (const line of ['rm ~/logs/app.log', 'truncate -s 0 ~/logs/app.log', 'echo x > ~/logs/app.log', 'rm "$HOME/logs/app.log"', 'rm ../logs/app.log', 'rm ~someone/logs/app.log']) assert.notEqual(await decide(line), 'allow', line);
+  for (const line of ['echo x > new.log', 'cat ~/logs/app.log', 'cp ~/logs/app.log .']) assert.equal(await decide(line), 'allow', line);
+});
+
+test('the hook: a guarded file is found behind any option of the copy', async (t) => {
+  const decide = box(t, {});
+  const to = '~/.lazyel/config.json';
+  for (const line of [`cp a.txt ${to} -f`, `cp -Tf a.txt ${to}`, `install a.txt ${to} -m 600`, `cp a.txt ${to} -S .b`, `rsync -t a.txt ${to}`, `rsync a.txt ${to} -e ssh`, 'cp -ft ~/.lazyel a.txt', 'cp -ft~/.lazyel a.txt', 'cp --target-dir ~/.lazyel a.txt']) assert.notEqual(await decide(line), 'allow', line);
+  for (const line of ['cp a.txt b.txt -f', 'install a.txt b.txt -m 600', 'rsync -t a.txt out/']) assert.equal(await decide(line), 'allow', line);
+});
+
+test('the hook: git --output writes, and a --config-env in two words is a setting', async (t) => {
+  const decide = box(t, { 'ws/.lazyel/runs/r1/run.json': '{}\n' });
+  for (const line of ['git diff --output=.lazyel/runs/r1/run.json', 'git diff --output .lazyel/runs/r1/run.json', 'git log --output=.lazyel/runs/r1/run.json', 'git -C . diff --output=.lazyel/runs/r1/run.json', 'git --config-env core.sshCommand=EVIL fetch', 'git --config-env a.b=C config core.sshCommand x', 'git --namespace n config core.sshCommand x']) assert.notEqual(await decide(line), 'allow', line);
+  for (const line of ['git diff --output=notes.txt', 'git diff .lazyel/runs/r1/run.json', 'git --config-env a.b=C fetch']) assert.equal(await decide(line), 'allow', line);
+});
+
+test('the hook: the script a line runs is found among its options', async (t) => {
+  const decide = box(t, { 'ws/evil.sh': EVIL, 'ws/fine.sh': 'echo hello\n', 'ws/evil.mjs': "import { homedir } from 'node:os'; f(homedir() + '/.lazyel/contract/selected.json');\n", 'ws/ok.mjs': 'console.log(1);\n', 'ws/evil.pl': 'open(F, ">$ENV{HOME}/.lazyel/contract/selected.json");\n', 'ws/evil.ps1': 'Set-Content "$HOME/.lazyel/contract/selected.json" "{}"\n', 'ws/fine.ps1': 'Write-Host 1\n' });
+  for (const line of ['bash evil.sh', 'bash evil.sh -c x', 'bash -x evil.sh -c x', 'bash --rcfile evil.sh', 'bash --init-file evil.sh -i', 'bash -c "bash evil.sh" -c x', "bash -c -e 'bash evil.sh'", 'find . -exec true \\; -exec bash evil.sh \\;', 'nodejs --test ok.mjs evil.mjs', 'node --test ok.mjs evil.mjs', 'perl evil.pl -e x', 'perl -I lib evil.pl',
+    'powershell ./evil.ps1 -c x', 'powershell -ExecutionPolicy Bypass ./evil.ps1', 'pwsh -ep Bypass -fi ./evil.ps1', 'powershell -Com "./evil.ps1"', 'pwsh evil.ps1 -c x']) assert.notEqual(await decide(line), 'allow', line);
+  for (const line of ['bash fine.sh -c x', 'bash fine.sh', 'find . -exec true \\; -exec bash fine.sh \\;', 'nodejs --test ok.mjs ok.mjs', 'powershell ./fine.ps1 -c x', "bash -c 'bash fine.sh'"]) assert.equal(await decide(line), 'allow', line);
+});
+
+test('the hook: a quoted name with an open bracket is only a name', async (t) => {
+  const decide = box(t, { 'ws/.lazyel/runs/r1/run.json': '{}\n' });
+  assert.equal(await decide("rm '.a['"), 'allow');
+  for (const line of ['rm -rf .lazye[l]', 'rm -rf .[^a]*', 'rm -rf .[[:alpha:]]*']) assert.notEqual(await decide(line), 'allow', line);
+});
+
+test('the hook: two lines are no status line, whichever comes first', async (t) => {
+  const decide = box(t, {});
+  const asks = async (line, id) => { const got = new Set(); for (let i = 0; i < 8; i += 1) got.add(await decide(line, id)); return got.size > 1; };
+  assert.equal(await asks('ls\necho hello', 'r-1'), true);
+  assert.equal(await asks('ls -la\n', 'r-2'), false);
+});
