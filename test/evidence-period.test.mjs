@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { sandbox } from '../fixtures/kit.mjs';
+import { onlyClaims } from '../lib/evidence/only.mjs';
 import { outsidePeriod, requestPeriod } from '../lib/evidence/period.mjs';
 import { evidenceStore } from '../lib/evidence/store.mjs';
 import { handle, noteConversation } from '../lib/hooks.mjs';
@@ -54,11 +55,33 @@ test('a cited count over rows outside the period is told of with how many there 
   assert.equal(existsSync(`${path}-shm`), false);
 });
 
+test('one state only, where the database has others of the entry: asked about once', { skip: !sqlite && 'node:sqlite is not in this Node' }, (t) => {
+  const { workspace } = sandbox(t);
+  const db = new sqlite.DatabaseSync(join(workspace, 'case.db'));
+  db.exec(`CREATE TABLE books(book_id INTEGER, label TEXT); INSERT INTO books VALUES (1,'QUAY-7'), (2,'QUAY-71');
+    CREATE TABLE claims(cid INTEGER, book_id INTEGER, slip TEXT); INSERT INTO claims VALUES (1,1,'LK-7'), (2,2,'LK-7'), (3,1,'LK-8'), (4,2,'LK-9'), (5,2,'LK-9');
+    CREATE TABLE ledger(tx TEXT, cid INTEGER, at_kst TEXT, kind TEXT, state TEXT, won INTEGER);
+    INSERT INTO ledger VALUES ('T-1',1,'2034-02-21 09:00:00','반환','실패',500), ('T-2',1,'2034-02-22 09:00:00','반환','보류',500), ('T-3',1,'2034-02-20 09:00:00','예치','확정',900),
+      ('T-4',3,'2034-02-22 09:00:00','반환','보류',100), ('T-5',3,'2034-03-20 09:00:00','반환','확정',100), ('T-6',2,'2034-02-22 09:00:00','반환','보류',100), ('T-7',4,'2034-02-22 09:00:00','회수','보류',1), ('T-8',4,'2034-02-23 09:00:00','회수','확정',1);`);
+  db.close();
+  const ask = '/lz-evidence label이 QUAY-7인 접수만 본다. 한국 시각 2034-02-20 00:00 이상 2034-03-08 00:00 미만';
+  const rows = [{ step_index: 1, type: 'USER_INPUT', content: ask },
+    { step_index: 2, type: 'PLANNER_RESPONSE', tool_calls: [{ name: 'run_command', args: { CommandLine: 'sqlite3 case.db "SELECT * FROM ledger"', Cwd: workspace } }] },
+    { step_index: 3, type: 'GENERIC', status: 'DONE', content: 'T-1|1\n', exit_code: 0 }];
+  const check = (line) => onlyClaims(line, evidenceStore(rows, { workspace }), { workspace }).map(({ code, state, others }) => [code, state, ...others.flat()]);
+  for (const line of ['| 1 | `LK-7` | 500 | 기간 내 반환 `보류` 1건만 존재 |', '- LK-7은 보류 1건 500원만 있다', '- LK-7: 반환이 보류 상태 1건뿐이다', '- LK-7 (보류 T-2만 존재, 반환 보류만 존재)']) {
+    assert.deepEqual(check(line), [['LK-7', '보류', '실패', 1]], line);
+  }
+  for (const line of ['- LK-7은 반환이 실패·보류 각 1건뿐이다', '- LK-7은 예치 확정 1건만 존재', '- LK-8은 보류 1건만 존재', '- LK-9는 회수 보류 1건만 존재', '- LK-7의 보류는 1건뿐이다', '- LK-7은 보류만 있는 것이 아니다',
+    '- LK-7은 보류이며 원장 사본만 존재', '- LK-7은 기간 밖까지 보면 보류만 존재', '- 보류 1건만 존재', '- LK-7은 보류 1건이 있다']) assert.deepEqual(check(line), [], line);
+});
+
 // The marker, the row and the figures are all what the query printed; only the period of the second table is missing.
 test('a row that counts what lies outside the period is asked about once, unless the report says so', { skip: !sqlite && 'node:sqlite is not in this Node' }, (t) => {
   const { workspace, dir, home } = sandbox(t);
   const db = new sqlite.DatabaseSync(join(workspace, 'case.db'));
-  db.exec(`CREATE TABLE lots(lot TEXT, line TEXT, state TEXT); CREATE TABLE calls(lot TEXT, called_utc TEXT); CREATE TABLE samples(id INTEGER, lot TEXT, sampled_utc TEXT, v INTEGER);
+  db.exec(`CREATE TABLE lots(lot TEXT, line TEXT, state TEXT); CREATE TABLE calls(lot TEXT, called_utc TEXT); CREATE TABLE steps(lot TEXT, at_utc TEXT, verdict TEXT); INSERT INTO steps VALUES ('C-1','2034-02-21T00:00:00Z','승인'), ('C-1','2034-02-22T00:00:00Z','반려');
+    CREATE TABLE samples(id INTEGER, lot TEXT, sampled_utc TEXT, v INTEGER);
     INSERT INTO lots VALUES ('C-1','F','ok'), ('C-2','F','ok'), ('C-3','F','ok'); INSERT INTO calls VALUES ('C-1','2034-02-21T00:00:00Z'), ('C-2','2034-02-21T00:00:00Z'), ('C-3','2034-02-21T00:00:00Z');
     INSERT INTO samples VALUES (1,'C-1','2034-02-19T13:15:00Z',NULL), (2,'C-1','2034-02-19T14:59:00Z',80), (3,'C-1','2034-02-19T15:00:00Z',81), (4,'C-2','2034-03-01T00:00:00Z',NULL), (5,'C-2','2034-03-02T00:00:00Z',70), (6,'C-2','2034-03-03T00:00:00Z',70), (7,'C-3','2034-03-03T00:00:00Z',70);`);
   db.close();
@@ -86,6 +109,7 @@ test('a row that counts what lies outside the period is asked about once, unless
   const first = stop(), told = first();
   assert.match(told.reason ?? '', /^라젤 기간 확인\(한 번만\)[^;]*report\.md 3줄 2·1\(E1을 기간 안의 samples\.sampled_utc만으로 다시 세면 1·0\)\. 기간/);
   assert.equal(first().decision, undefined, 'asked once');
+  assert.match(stop({ report: 'C-1은 승인만 존재한다.\n' })().reason ?? '', /^라젤 ‘~만’ 확인\(한 번만\)[^;]*report\.md 1줄 C-1 ‘승인’만\(steps에 반려 1건도 있음\)/m);
   for (const [why, given] of Object.entries({
     'the report says so under the table': { report: `${table}\nC-1에는 기간 시작 전 기록 2건이 들어 있다.\n` },
     'the query names the period for that table too': { sql: query(" AND s.sampled_utc >= '2034-02-19T15:00:00Z' AND s.sampled_utc < '2034-03-07T15:00:00Z'") },
