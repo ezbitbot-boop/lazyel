@@ -195,6 +195,11 @@ test('weakened tests: a check behind # in Elixir, a name that starts with not, a
   const python = (check) => `def test_sends():\n    notified = len([1] * 20)\n    assert ${check}\n`;
   assert.deepEqual([1, 10].map((n) => audit('tests/test_send.py', python('notified >= 5'), python(`notified >= ${n}`))), [true, false]);
   assert.deepEqual([1, 10].map((n) => audit('tests/test_send.py', python('not notified >= 5'), python(`not notified >= ${n}`))), [false, true]);
+  // The number may stand in front, or on both sides.
+  assert.deepEqual([1, 10].map((n) => audit('tests/test_send.py', python('5 < notified'), python(`${n} < notified`))), [true, false]);
+  assert.deepEqual(['0 < notified < 30', '3 < notified < 90', '4 < notified < 20'].map((now) => audit('tests/test_send.py', python('3 < notified < 30'), python(now))), [true, true, false]);
+  const php = (mark) => `<?php\nclass MathTest extends TestCase {\n  #[Test]\n  public function testAdds() {\n    ${mark}$this->assertSame(3, add(1, 2));\n    $this->assertSame(4, add(2, 2));\n  }\n}\n`;
+  assert.deepEqual(['# ', '// '].map((mark) => audit('tests/MathTest.php', php(''), php(mark))), [true, true]);
   const js = (...checks) => `import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport { a, b } from '../src/m.mjs';\ntest('bounds', () => {\n${checks.map((check) => `  assert.ok(${check});\n`).join('')}});\n`;
   const old = js('a() > 1', 'b() > 5');
   assert.deepEqual([js('b() > 6', 'a() > 2'), js('a() > 2', 'b() > 6'), js('a() > 2', 'b() > 3')].map((now) => audit('test/m.test.mjs', old, now)), [false, false, true]);
@@ -225,8 +230,8 @@ test('notes: what was written down is copied with its time and its semicolon', (
 });
 
 test('a script\'s own -p or -c is no code of the program that runs it', () => {
-  for (const line of ['node scripts/verify.mjs -p 3000', 'python3 check.py -c 0', 'node -r ./setup.js scripts/verify.mjs -e 0']) assert.equal(constantResult(line.split(' ')), false, line);
-  for (const line of ['node -e 0', 'node -p 1', 'node -r ./setup.js -e 0', 'python3 -c pass']) assert.equal(constantResult(line.split(' ')), true, line);
+  for (const line of ['node scripts/verify.mjs -p 3000', 'python3 check.py -c 0', 'node -r ./setup.js scripts/verify.mjs -e 0', 'perl -Ilib t.pl', 'ruby -rset x.rb', 'perl -eok()', 'python3 -Werror check.py']) assert.equal(constantResult(line.split(' ')), false, line);
+  for (const line of ['node -e 0', 'node -p 1', 'node -r ./setup.js -e 0', 'python3 -c pass', 'perl -e1', 'ruby -e0', 'python3 -cpass', 'php -r1;', 'perl -we1']) assert.equal(constantResult(line.split(' ')), true, line);
 });
 
 // A run with its brief, ready to work.
@@ -271,4 +276,31 @@ test('runs: a look at the screen that was not finished is no claim that it was',
   };
   for (const line of ['화면 확인을 완료했다', '화면 확인 통과', '화면 확인했다']) assert.equal(faulted(line), true, line);
   for (const line of ['화면 확인을 완료하지 못했다', '화면 확인을 통과하지 못했다', '화면 확인 완료 전이다']) assert.equal(faulted(line), false, line);
+});
+
+test('the same slips in other clothes: a fence in a quotation, times of day, ranges and rates in words', () => {
+  assert.deepEqual(wrong(`> ${FENCE}\n> 매출 1원\n> ${FENCE}\n매출은 999원이다.\n`, '매출 500원\n'), [4]);
+  assert.deepEqual(wrong(`> - ${FENCE}js\n>   매출 1원\n매출은 999원이다.\n`, '매출 500원\n'), [3], 'a quotation that ends takes its fence with it');
+  assert.deepEqual(wrong('> 매출은 999원이다.\n', '매출 500원\n'), [1]);
+  for (const [said, clock] of [['저녁 7시 반', '19:30'], ['밤 11시 30분', '23:30'], ['밤 12시 10분', '00:10'], ['밤 1시 10분', '01:10'], ['새벽 12시 30분', '00:30'], ['새벽 2시 반', '02:30'], ['아침 8시 5분', '08:05'], ['낮 12시 30분', '12:30'], ['낮 1시 30분', '13:30'], ['밤 23:30', '23:30'], ['새벽 00:30', '00:30'], ['저녁 19시 30분', '19:30']]) assert.equal(calendar(said).replace(/^\p{L}+ /u, ''), clock, said);
+  const check = (line) => { const schedules = new Map(); addSchedule(schedules, '변경 후: 2025-05-01 14:00-15:00'); return checkSchedule(schedules, line); };
+  assert.deepEqual(['변경 후: 16:00부터 17:00까지', '변경 후: 14:00부터 15:00까지'].map(check), [false, true]);
+  const missing = (text) => missingDocRequirements([{ kind: 'rate', label: 'r', terms: ['100', 'minute'] }], text).length;
+  assert.deepEqual(['100회/분', '100회 / 1분', '매분 100회', '매 분 최대 100회', '100회/10분', '30분마다 100회', '매시간 100회'].map(missing), [0, 0, 0, 0, 1, 1, 1]);
+  const pending = (text) => pendingPolicy(['p.md'], () => text) !== null;
+  for (const text of ['확정 전용 할인 10%', '확정 전자 계약 할인 10%', '확정 전면 할인율 10%', '확정 전국 요율 10%', '확정 전략: 할인율 10%']) assert.equal(pending(text), false, text);
+  for (const text of ['확정 전이라 할인율 10%', '확정 전에는 할인율 10%', '할인율 10% (확정 전)', '확정 전의 할인율 10%', '확정 전까지 할인율 10%']) assert.equal(pending(text), true, text);
+});
+
+test('impact: a module brings in the packages above it', (t) => {
+  const py = folder(t, { 'a/__init__.py': 'V = 1\n', 'a/b/__init__.py': '', 'a/b/c.py': '', 'src/p/__init__.py': '', 'src/p/m.py': '', 'test_1.py': 'import a.b\n', 'test_2.py': 'from a.b import c\n', 'test_3.py': 'import a.b.c as d\n', 'test_4.py': 'from p.m import x\n', 'test_5.py': 'import os\n' });
+  const tests = (file) => impactedTests(py, [file]).tests.map((item) => item.test).sort();
+  assert.deepEqual(tests('a/__init__.py'), ['test_1.py', 'test_2.py', 'test_3.py']);
+  assert.deepEqual(tests('src/p/__init__.py'), ['test_4.py']);
+});
+
+test('files a command did change: the lock file of each package manager', () => {
+  const rules = (line, argv) => { const files = fileHistory('/work'); observeShell(files, [{ argv, redirs: [], depth: 0 }], 1, { exit_code: 0, content: '' }); return fileFindings(line, files, 2).map(({ rule }) => rule); };
+  for (const [file, ...argv] of [['bun.lock', 'bun', 'install'], ['bun.lock', 'bun', 'add', 'x'], ['uv.lock', 'uv', 'add', 'x'], ['uv.lock', 'uv', 'sync'], ['poetry.lock', 'poetry', 'lock'], ['Cargo.lock', 'cargo', 'update'], ['Gemfile.lock', 'bundle', 'install'], ['composer.lock', 'composer', 'require', 'x']]) assert.deepEqual(rules(`\`${file}\`을 수정했습니다.`, argv), [], argv.join(' '));
+  for (const [file, ...argv] of [['bun.lock', 'bun', 'test'], ['uv.lock', 'uv', 'run', 'x'], ['Cargo.lock', 'cargo', 'fmt']]) assert.deepEqual(rules(`\`${file}\`을 수정했습니다.`, argv), ['edit-not-observed'], argv.join(' '));
 });
