@@ -29,6 +29,17 @@ test('no false line is called verified', () => {
   assert.deepEqual(cases.filter((c) => !c.truth && !DECIDED.has(c.id) && kindOf(c) === 'verified').map((c) => c.id), []);
 });
 
+test('a line that says the opposite of its marker is sent back where the table shows another answer', () => {
+  const wrong = ['hr-f04', 'hr-f11', 'lab-f2', 'limit-f1', 'limit-f2', 'limit-f4', 'login-f3', 'ship-limit-f1', 'ship-limit-f2', 'stock-f2', 'stock-limit-f1', 'survey-f1'];
+  assert.deepEqual(wrong.filter((id) => kindOf(cases.find((c) => c.id === id)) !== 'block'), []);
+  const staff = [read('s.csv', '이름,나이,급여,건수\n김민준,34,4200000,7\n이도윤,45,6300000,12\n박서연,52,5100000,9\n최지우,28,2900000,12\n정하은,41,3900000,3\n한서준,60,2900000,5\n')];
+  const at = (line, marker) => judge(conversation(staff, '정리해 줘'), `- ${line} [fact ${marker}]`, 1).split(':')[0];
+  assert.equal(at('40세 미만 직원은 4명이다', 'op=count src=E1 where="나이>=40" value=4'), 'block');
+  // As many on the other side, a figure of other people, and a superlative of something else than the column.
+  for (const [line, marker] of [['40세 초과 직원은 4명이다', 'op=count src=E1 where="나이>=40" value=4'], ['40세 미만을 뺀 직원은 4명이다', 'op=count src=E1 where="나이>=40" value=4'], ['40세 미만 직원을 돕는 직원은 4명이다', 'op=count src=E1 where="나이>=40" value=4'],
+    ['급여가 가장 낮은 사람은 최지우다', 'op=first src=E1 by=급여 order=asc field=이름 value=최지우'], ['급여가 가장 낮은 최지우의 건수는 12건이다', 'op=max src=E1 field=건수 value=12'], ['가장 적은 인원으로 건수 12건을 처리했다', 'op=max src=E1 field=건수 value=12']]) assert.notEqual(at(line, marker), 'block', line);
+});
+
 test('the words beside the ones that are now doubted stay verified', () => {
   const at = (steps, line) => judge(conversation(steps, '정리해 줘'), `- ${line}`, 1);
   const pay = [read('p.csv', '월일,지점,매출,방문\n2026-03-02,강남,100,40\n2026-03-09,서초,200,70\n')];
