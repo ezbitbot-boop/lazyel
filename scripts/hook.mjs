@@ -61,7 +61,7 @@ try {
     output = event === 'PreToolUse' ? { decision: 'ask', reason: `Lazyel: 훅 입력이 ${why}. 이 호출은 사람이 확인한다` } : {};
   } else {
     hooks = await import('../lib/hooks.mjs');
-    output = hooks.handle(event, input ?? {}, process.env);
+    output = hooks.handle(event, input ?? {}, process.env, { spent: performance.now() });
   }
 } catch {
   output = fallback;

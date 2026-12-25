@@ -12,7 +12,7 @@
       }
     ],
     "Stop": [
-      { "type": "command", "command": "node ./scripts/hook.mjs Stop", "timeout": 5 }
+      { "type": "command", "command": "node ./scripts/hook.mjs Stop", "timeout": 15 }
     ]
   }
 }
