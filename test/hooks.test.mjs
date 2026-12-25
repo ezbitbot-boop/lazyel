@@ -1420,9 +1420,9 @@ test('an original already in a protected folder and the files of ~/.ssh are show
   for (const line of ['echo x > secrets/a.csv', 'cp x secrets/a.csv']) assert.equal(shell(line), 'force_ask', line);
   assert.equal(shell('echo k >> ~/.ssh/authorized_keys'), 'ask');
   for (const line of ['echo x > secrets/new.csv', 'cp secrets/a.csv out.csv']) assert.equal(shell(line), 'allow', line);
-  assert.equal(write('secrets/a.csv'), 'ask');
+  assert.equal(write('secrets/a.csv'), 'force_ask');
   assert.equal(write(join(homedir(), '.ssh', 'authorized_keys')), 'ask');
-  assert.equal(pre(box, 'edit_file', { Path: 'secrets/a.csv', Target: 'a', Replacement: 'z' }).decision, 'ask');
+  assert.equal(pre(box, 'edit_file', { Path: 'secrets/a.csv', Target: 'a', Replacement: 'z' }).decision, 'force_ask');
   assert.equal(write('secrets/new.csv'), 'allow');
 });
 
@@ -1432,7 +1432,7 @@ test('a file:// URL is decoded before it is judged, a plain path is not', (t) =>
   mkdirSync(join(box.workspace, 'secrets'));
   writeFileSync(join(box.workspace, 'secrets/원본 표.csv'), 'a\n');
   const write = (TargetFile) => pre(box, 'write_to_file', { TargetFile, CodeContent: 'x\n' }).decision;
-  assert.equal(write(url(join(box.workspace, 'secrets/원본 표.csv'))), 'ask');
+  assert.equal(write(url(join(box.workspace, 'secrets/원본 표.csv'))), 'force_ask');
   assert.equal(write(`file://${box.home}/%63onfig.json`), 'deny');
   assert.equal(write(url(join(box.workspace, '한글 폴더/a b.md'))), 'allow');
   assert.equal(write(join(box.workspace, '%63onfig.json')), 'allow');
