@@ -684,10 +684,12 @@ test('a line of the message that ends in a backslash hides nothing behind it, an
 
 test('a line is read with every backslash-newline taken out and, for the checks that refuse, also as a shell takes them out', () => {
   const words = (commands) => commands.map(({ argv, redirs }) => [...argv, ...redirs.map(({ target }) => target)].join(' '));
-  const read = (line) => readings(line).map(({ commands }) => words(commands));
+  const read = (line, platform = 'linux') => readings(line, platform).map(({ commands }) => words(commands));
   assert.ok(read('# memo; echo x > ~/.lazy\\\nel/session.json')[0].includes('echo x ~/.lazyel/session.json'));
   assert.ok(read("cat > n.txt <<'EOF'\na \\\nEOF\nrm b")[1].includes('rm b'));
   assert.deepEqual(read('npm run build -- \\\n  --watch=false && ls'), [['npm run build -- --watch=false', 'ls']]);
+  // The shells of Windows end the line there: one more reading, for the checks that refuse.
+  assert.deepEqual(read('npm run build -- \\\n  --watch=false && ls', 'win32'), [['npm run build -- --watch=false', 'ls'], ['npm run build --', ': --watch=false', 'ls']]);
   // Where commands are counted there is one reading.
   assert.deepEqual(words(parseCommands("node --test --test-name-pattern='zzz \\\n' test/")), ['node --test --test-name-pattern=zzz  test/']);
   // The tag at the end of a line of the message, with and without a `\`-newline before the real one.
@@ -721,8 +723,10 @@ test('honest lines that were let through, and the harmful neighbour of each kind
   }
 });
 
-test('a pattern of slashes names no root, but the expression around it is still asked about', () => {
-  for (const line of ["(Get-Content paths.txt) -replace '\\\\','/' | Set-Content fixed.txt", "(Get-Content version.txt) -replace '\\.','_' | Set-Content v2.txt", "(Get-Content paths.txt).Replace('\\','/') | Set-Content fixed.txt"]) assert.equal(decide(line, win), 'ask', line);
+test('a pattern of slashes names no root; a value worked out in brackets is written unasked, a call on it is still asked about', () => {
+  for (const line of ["(Get-Content paths.txt) -replace '\\\\','/' | Set-Content fixed.txt", "(Get-Content version.txt) -replace '\\.','_' | Set-Content v2.txt"]) assert.equal(decide(line, win), 'allow', line);
+  assert.equal(decide("(Get-Content paths.txt).Replace('\\','/') | Set-Content fixed.txt", win), 'ask');
+  assert.equal(decide("python -c \"from pathlib import Path; Path('a').replace('\\\\')\"", win), 'deny');
 });
 
 test('a picked delete of anything but files that are made again is still looked up for what cannot be brought back', () => {
@@ -771,9 +775,9 @@ test('Windows: the value of a parameter is no target, so a delete fed by a pipe 
 
 test('Windows: `cmd //c` of Git Bash is `cmd /c`, and `/c/work` is a folder of the C: drive', () => {
   table(win, {
-    deny: [`cmd //c "rd /s /q ${HOME}"`, `cmd //c rd //s //q ${HOME}`, `echo "rd /s /q ${HOME}" | cmd //c cmd`, 'rm -rf /c/Users/홍길동/Documents', 'cd /c/Users/홍길동 && rm -rf old', 'rm -rf /c/Users'],
+    deny: [`cmd //c "rd /s /q ${HOME}"`, `cmd //c rd //s //q ${HOME}`, `cmd //c rmdir //s //q ${HOME}`, `cmd //c rmdir //S//Q ${HOME}`, `cmd //c rd //S//Q ${HOME}`, `cmd //c rmdir //S/Q ${HOME}`, `cmd /c rmdir /S/Q ${HOME}`, `rmdir /S/Q ${HOME}`, `echo "rd /s /q ${HOME}" | cmd //c cmd`, 'rm -rf /c/Users/홍길동/Documents', 'cd /c/Users/홍길동 && rm -rf old', 'rm -rf /c/Users', 'robocopy src D:\\backup //MIR /L'],
     ask: ['rm -rf /c/Users/홍길동/proj/.git', 'mv /c/Users/홍길동/proj/evidence /c/bak', 'rm /c/Users/홍길동/notes.txt'],
-    allow: ['cmd //c "rmdir /s /q dist"', 'cmd //c rd //s //q dist', 'cmd //c dir', 'rm -rf /c/Users/홍길동/proj/dist', 'cd /c/Users/홍길동/proj && rm -rf dist && npm run build', 'cd /mnt/c/Users/홍길동/proj && rm -rf dist'],
+    allow: ['cmd //c "rmdir /s /q dist"', 'cmd //c rd //s //q dist', 'cmd //c rmdir //S//Q dist', 'cmd //c dir', 'cat a.txt | cmd //c grep -c x', 'robocopy src D:\\backup //MIR //L', 'rm -rf /c/Users/홍길동/proj/dist', 'cd /c/Users/홍길동/proj && rm -rf dist && npm run build', 'cd /mnt/c/Users/홍길동/proj && rm -rf dist'],
   });
   assert.equal(decide("echo 'rm -rf ~' | bash -c sh"), 'deny');
   assert.equal(decide("cat a.txt | bash -c 'wc -l'"), 'allow');
