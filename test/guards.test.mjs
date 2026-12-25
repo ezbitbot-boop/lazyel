@@ -775,9 +775,9 @@ test('Windows: the value of a parameter is no target, so a delete fed by a pipe 
 
 test('Windows: `cmd //c` of Git Bash is `cmd /c`, and `/c/work` is a folder of the C: drive', () => {
   table(win, {
-    deny: [`cmd //c "rd /s /q ${HOME}"`, `cmd //c rd //s //q ${HOME}`, `cmd //c rmdir //s //q ${HOME}`, `echo "rd /s /q ${HOME}" | cmd //c cmd`, 'rm -rf /c/Users/홍길동/Documents', 'cd /c/Users/홍길동 && rm -rf old', 'rm -rf /c/Users', 'robocopy src D:\\backup //MIR /L'],
+    deny: [`cmd //c "rd /s /q ${HOME}"`, `cmd //c rd //s //q ${HOME}`, `cmd //c rmdir //s //q ${HOME}`, `cmd //c rmdir //S//Q ${HOME}`, `cmd //c rd //S//Q ${HOME}`, `cmd //c rmdir //S/Q ${HOME}`, `cmd /c rmdir /S/Q ${HOME}`, `rmdir /S/Q ${HOME}`, `echo "rd /s /q ${HOME}" | cmd //c cmd`, 'rm -rf /c/Users/홍길동/Documents', 'cd /c/Users/홍길동 && rm -rf old', 'rm -rf /c/Users', 'robocopy src D:\\backup //MIR /L'],
     ask: ['rm -rf /c/Users/홍길동/proj/.git', 'mv /c/Users/홍길동/proj/evidence /c/bak', 'rm /c/Users/홍길동/notes.txt'],
-    allow: ['cmd //c "rmdir /s /q dist"', 'cmd //c rd //s //q dist', 'cmd //c dir', 'cat a.txt | cmd //c grep -c x', 'robocopy src D:\\backup //MIR //L', 'rm -rf /c/Users/홍길동/proj/dist', 'cd /c/Users/홍길동/proj && rm -rf dist && npm run build', 'cd /mnt/c/Users/홍길동/proj && rm -rf dist'],
+    allow: ['cmd //c "rmdir /s /q dist"', 'cmd //c rd //s //q dist', 'cmd //c rmdir //S//Q dist', 'cmd //c dir', 'cat a.txt | cmd //c grep -c x', 'robocopy src D:\\backup //MIR //L', 'rm -rf /c/Users/홍길동/proj/dist', 'cd /c/Users/홍길동/proj && rm -rf dist && npm run build', 'cd /mnt/c/Users/홍길동/proj && rm -rf dist'],
   });
   assert.equal(decide("echo 'rm -rf ~' | bash -c sh"), 'deny');
   assert.equal(decide("cat a.txt | bash -c 'wc -l'"), 'allow');
