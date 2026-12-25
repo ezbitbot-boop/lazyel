@@ -124,6 +124,17 @@ function readJsonl(path) {
     .map((line) => JSON.parse(line));
 }
 
+// 파일을 모두 읽어 줄을 잇는다. 없는 파일이 있으면 오류를 적고 null을 돌려준다.
+function readJsonlFiles(paths) {
+  for (const path of paths) {
+    if (!existsSync(path)) {
+      console.error(`파일이 없다: ${path}`);
+      return null;
+    }
+  }
+  return paths.flatMap((path) => readJsonl(path));
+}
+
 function sumLedger(entries) {
   let calls = 0;
   let tokens = 0;
@@ -659,13 +670,8 @@ const commands = {
   'methods-table'(argv) {
     const { flags, positional } = parseArgs(argv, { write: 'boolean' });
     if (positional.length < 1) throw new UsageError('결과 파일 경로가 하나 이상 필요하다');
-    for (const resultsFile of positional) {
-      if (!existsSync(resultsFile)) {
-        console.error(`파일이 없다: ${resultsFile}`);
-        return 1;
-      }
-    }
-    const rows = positional.flatMap((resultsFile) => readJsonl(resultsFile));
+    const rows = readJsonlFiles(positional);
+    if (rows === null) return 1;
     const summary = summarizeMethods(rows);
     console.log('| key | method | pass/n | tokens | wallSec | calls | claimed | falseDone | conc | fellBack |');
     console.log('| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |');
@@ -688,7 +694,6 @@ const commands = {
     const ladderSummary = summarizeLadder(rows);
     if (ladderSummary.length > 0) {
       const seatOrder = ['flash-lite', 'flash', 'pro'];
-      const checkOrder = CHECK_STATES;
       console.log('');
       console.log('계단:');
       for (const g of ladderSummary) {
@@ -696,7 +701,7 @@ const commands = {
           ...seatOrder.filter((s) => (g.endedAt[s] ?? 0) > 0),
           ...Object.keys(g.endedAt).filter((s) => !seatOrder.includes(s) && g.endedAt[s] > 0).sort(),
         ].map((s) => `${s} ${g.endedAt[s]}`).join(' · ');
-        const checks = checkOrder
+        const checks = CHECK_STATES
           .filter((k) => g.checks[k] > 0)
           .map((k) => `${k} ${g.checks[k]}`)
           .join(' · ');
@@ -721,13 +726,8 @@ const commands = {
   'lz-effect'(argv) {
     const { flags, positional } = parseArgs(argv, { out: 'value' });
     if (positional.length < 1) throw new UsageError('결과 파일 경로가 하나 이상 필요하다');
-    for (const resultsFile of positional) {
-      if (!existsSync(resultsFile)) {
-        console.error(`파일이 없다: ${resultsFile}`);
-        return 1;
-      }
-    }
-    const rows = positional.flatMap((resultsFile) => readJsonl(resultsFile));
+    const rows = readJsonlFiles(positional);
+    if (rows === null) return 1;
     const md = renderLzEffect(rows);
     console.log(md);
     if (flags.out) {
@@ -740,12 +740,8 @@ const commands = {
   ledger(argv) {
     const { positional } = parseArgs(argv, {});
     if (positional.length !== 1) throw new UsageError('원장 파일 경로가 하나 필요하다');
-    const ledgerFile = positional[0];
-    if (!existsSync(ledgerFile)) {
-      console.error(`파일이 없다: ${ledgerFile}`);
-      return 1;
-    }
-    const entries = readJsonl(ledgerFile);
+    const entries = readJsonlFiles(positional);
+    if (entries === null) return 1;
     const byModel = new Map();
     const overall = { calls: 0, tokens: 0, wallSec: 0 };
     for (const entry of entries) {

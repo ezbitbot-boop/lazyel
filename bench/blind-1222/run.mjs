@@ -4,7 +4,6 @@ import { cases as untrue } from './false-cases.mjs';
 import { conversation, judge } from './lib.mjs';
 
 const verbose = process.argv.includes('-v'), only = process.argv.slice(2).find((word) => !word.startsWith('-'));
-const plain = (line) => line.replace(/\[(?:fact|verdict|fact-table)[^\]]*\]/g, '[..]');
 const count = { honest: 0, blocked: 0, untrue: 0, verified: 0, noted: 0, controls: 0 };
 for (const c of honest) {
   if (c.expect !== 'pass' || only && !c.group.includes(only)) continue;

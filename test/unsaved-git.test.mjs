@@ -116,6 +116,14 @@ test('a touched file whose line ends Git converts is not a change; other line en
 // The commit is on a remote as far as this repository knows.
 const sent = (c, dir) => c.git(dir, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
 
+// A repository with another one, `up`, committed in it as the submodule `s`.
+const withSubmodule = (c, dir) => {
+  c.repo('up');
+  c.repo(dir);
+  c.git(dir, '-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'add', `file://${c.ws.replaceAll('\\', '/')}/up`, 's');
+  c.git(dir, 'commit', '-qm', 's');
+};
+
 test('a commit only a worktree is on goes with the worktree and with its repository', (t) => {
   const c = place(t);
   c.repo('wt/two');
@@ -134,10 +142,7 @@ test('a commit only a worktree is on goes with the worktree and with its reposit
 
 test('the commits of a submodule go with the repository that keeps them', (t) => {
   const c = place(t);
-  c.repo('up');
-  c.repo('sub/three');
-  c.git('sub/three', '-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'add', `file://${c.ws.replaceAll('\\', '/')}/up`, 's');
-  c.git('sub/three', 'commit', '-qm', 's');
+  withSubmodule(c, 'sub/three');
   sent(c, 'sub/three');
   for (const path of ['sub', 'sub/three', 'sub/three/.git']) assert.equal(c.lost(path), null, path);
   c.put('sub/three/s/w.txt');
@@ -177,10 +182,7 @@ test('what a repository ignores is asked about when the plain folder above it go
 
 test('a stash is on no branch and on no remote', (t) => {
   const c = place(t);
-  c.repo('up');
-  c.repo('box/one');
-  c.git('box/one', '-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'add', `file://${c.ws.replaceAll('\\', '/')}/up`, 's');
-  c.git('box/one', 'commit', '-qm', 's');
+  withSubmodule(c, 'box/one');
   sent(c, 'box/one');
   for (const dir of ['box/one/s', 'box/one']) {
     c.put(`${dir}/x.js`, 'stashed\n');
@@ -209,10 +211,7 @@ test('a commit only a tag holds is asked about when the plain folder above goes'
 
 test('a submodule taken out of the tree is read without its folder, and a Git that fails is not one that is late', (t) => {
   const c = place(t);
-  c.repo('up');
-  c.repo('box/one');
-  c.git('box/one', '-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'add', `file://${c.ws.replaceAll('\\', '/')}/up`, 's');
-  c.git('box/one', 'commit', '-qm', 's');
+  withSubmodule(c, 'box/one');
   c.git('box/one', 'rm', '-qf', 's');
   c.git('box/one', 'commit', '-qm', 'out');
   sent(c, 'box/one');

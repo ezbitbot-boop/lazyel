@@ -33,8 +33,19 @@ const verdictsOf = (store, lines) => {
   return lines.map((_, i) => (verified.has(i + 1) ? 'verified' : findings.filter((f) => f.line === i + 1).map((f) => `${f.block ? 'block' : 'note'}:${f.rule}`).join(',')));
 };
 
+const allPrimary = (cmds) => {
+  for (const cmd of cmds) {
+    const info = readCommand(cmd);
+    assert.equal(info.grade, 'primary', `${cmd} -> ${info.why}`);
+  }
+};
+
+const allProcessed = (cmds) => {
+  for (const bad of cmds) assert.equal(readCommand(bad).grade, 'processed', bad);
+};
+
 test('A: sqlite3.exe, full path, call operator (&) and quoted executable are primary evidence', () => {
-  for (const cmd of [
+  allPrimary([
     'sqlite3.exe -readonly -header ledger.db "SELECT id, amount FROM transfers;"',
     'SQLITE3.EXE -header -column "C:\\temp\\my folder\\ledger.db" "SELECT COUNT(*) AS cnt FROM transfers;"',
     `& "${SQLITE_PATH}" -readonly -header -column "C:\\temp\\ledger.db" "SELECT dept, SUM(amount) AS total FROM transfers GROUP BY dept;"`,
@@ -42,21 +53,16 @@ test('A: sqlite3.exe, full path, call operator (&) and quoted executable are pri
     `"${SQLITE_PATH}" -readonly -header C:\\temp\\ledger.db "SELECT id, amount FROM transfers;"`,
     `powershell -NoProfile -Command "& '${SQLITE_PATH}' -readonly -header C:\\temp\\ledger.db 'SELECT COUNT(*) AS cnt FROM transfers;'"`,
     `cmd /c ""${SQLITE_PATH}" -readonly -header "C:\\temp\\ledger.db" "SELECT COUNT(*) AS cnt FROM transfers;""`,
-  ]) {
-    const info = readCommand(cmd);
-    assert.equal(info.grade, 'primary', `${cmd} -> ${info.why}`);
-  }
+  ]);
 
   // Non-query SQL, scripts, and dynamic call operators remain processed.
-  for (const bad of [
+  allProcessed([
     `& "${SQLITE_PATH}" C:\\temp\\ledger.db "DELETE FROM transfers;"`,
     '& "C:\\temp\\run.ps1" C:\\temp\\ledger.db',
     '& $exe -header C:\\temp\\ledger.db "SELECT 1 FROM transfers;"',
     '& { sqlite3.exe C:\\temp\\ledger.db "SELECT * FROM transfers;" }',
     'powershell -EncodedCommand SQBFAFgA',
-  ]) {
-    assert.equal(readCommand(bad).grade, 'processed', bad);
-  }
+  ]);
 
   const db = join(dir, '공장 원장.db');
   const store = conversation(transcriptSteps([
@@ -86,7 +92,7 @@ test('A: sqlite3.exe, full path, call operator (&) and quoted executable are pri
 
 test('B: Get-FileHash (table, Format-List, .Hash, multi-file) and certutil -hashfile', () => {
   const flipHex = (h) => `${h.slice(0, -1)}${h.endsWith('0') ? '1' : '0'}`;
-  for (const cmd of [
+  allPrimary([
     'Get-FileHash Room.txt',
     'Get-FileHash -Path Room.txt, Rooms.txt -Algorithm SHA256',
     'Get-FileHash Room.txt | Format-List',
@@ -94,18 +100,13 @@ test('B: Get-FileHash (table, Format-List, .Hash, multi-file) and certutil -hash
     'Get-FileHash Room.txt | Select-Object -ExpandProperty Hash',
     'certutil -hashfile Room.txt SHA256',
     'certutil.exe -hashfile "C:\\temp\\가짜 문서.txt" MD5',
-  ]) {
-    const info = readCommand(cmd);
-    assert.equal(info.grade, 'primary', `${cmd} -> ${info.why}`);
-  }
-  for (const bad of [
+  ]);
+  allProcessed([
     'certutil -decode in.b64 out.bin',
     'certutil -urlcache -split -f https://example.com/a.bin a.bin',
     'Get-FileHash -InputStream $s',
     '(Get-FileHash Room.txt).ToString()',
-  ]) {
-    assert.equal(readCommand(bad).grade, 'processed', bad);
-  }
+  ]);
 
   const fileA = join(dir, 'Room.txt');
   const fileACopy = join(dir, 'RoomCopy.txt');
@@ -166,7 +167,7 @@ test('B: Get-FileHash (table, Format-List, .Hash, multi-file) and certutil -hash
 });
 
 test('C: Select-String, findstr /n, and Get-Content (-Encoding UTF8, -Raw, mojibake rejection)', () => {
-  for (const cmd of [
+  allPrimary([
     'Select-String -Path Room.txt -Pattern "선급금" -Encoding UTF8',
     'Select-String -Path "C:\\temp\\Room.txt", "C:\\temp\\Rooms.txt" -Pattern "A-2210" -SimpleMatch -CaseSensitive -Encoding UTF8',
     'Select-String -LiteralPath "C:\\temp\\방 [1] (사본).txt" -Pattern "입금" -SimpleMatch -Encoding UTF8',
@@ -174,10 +175,7 @@ test('C: Select-String, findstr /n, and Get-Content (-Encoding UTF8, -Raw, mojib
     'findstr /n /c:"A-2210" a.csv b.csv',
     'Get-Content Room.txt -Encoding UTF8',
     'Get-Content -Path ledger.csv -Encoding UTF8 -Raw',
-  ]) {
-    const info = readCommand(cmd);
-    assert.equal(info.grade, 'primary', `${cmd} -> ${info.why}`);
-  }
+  ]);
 
   const room = join(dir, 'Room.txt');
   const rooms = join(dir, 'Rooms.txt');
@@ -243,7 +241,7 @@ test('C: Select-String, findstr /n, and Get-Content (-Encoding UTF8, -Raw, mojib
 });
 
 test('D: Import-Csv, Where-Object (-eq, -like), Measure-Object (count, sum), and Group-Object', () => {
-  for (const cmd of [
+  allPrimary([
     'Import-Csv ledger.csv -Encoding UTF8',
     'Import-Csv ledger.csv -Encoding UTF8 | Where-Object dept -eq "자재팀"',
     'Import-Csv ledger.csv -Encoding UTF8 | Where-Object { $_.memo -like "*선급금*" }',
@@ -253,18 +251,13 @@ test('D: Import-Csv, Where-Object (-eq, -like), Measure-Object (count, sum), and
     '(Import-Csv ledger.csv -Encoding UTF8 | Measure-Object -Property amount -Sum).Sum',
     'Import-Csv ledger.csv -Encoding UTF8 | Group-Object -Property dept',
     'Import-Csv ledger.csv -Encoding UTF8 | Group-Object dept -NoElement',
-  ]) {
-    const info = readCommand(cmd);
-    assert.equal(info.grade, 'primary', `${cmd} -> ${info.why}`);
-  }
-  for (const bad of [
+  ]);
+  allProcessed([
     'Import-Csv ledger.csv -Header a,b,c',
     'Import-Csv ledger.csv | Where-Object { Invoke-Expression $_.memo }',
     'Import-Csv ledger.csv | Where-Object { $_.dept = "해킹" }',
     'Import-Csv ledger.csv | Group-Object -Property dept -AsHashTable',
-  ]) {
-    assert.equal(readCommand(bad).grade, 'processed', bad);
-  }
+  ]);
 
   const cmds = [
     'Import-Csv narrow.csv -Encoding UTF8',
@@ -320,7 +313,7 @@ test('D: Import-Csv, Where-Object (-eq, -like), Measure-Object (count, sum), and
 });
 
 test('E: Get-ChildItem file size and modification time', () => {
-  for (const cmd of [
+  allPrimary([
     'Get-ChildItem',
     'Get-ChildItem -Path "C:\\temp"',
     'Get-ChildItem -LiteralPath "C:\\temp\\방 [1]" -Force',
@@ -328,10 +321,7 @@ test('E: Get-ChildItem file size and modification time', () => {
     'Get-ChildItem Room.txt | Format-List Name, Length, LastWriteTime',
     '(Get-ChildItem Room.txt).Length',
     '(Get-Item Room.txt).LastWriteTime',
-  ]) {
-    const info = readCommand(cmd);
-    assert.equal(info.grade, 'primary', `${cmd} -> ${info.why}`);
-  }
+  ]);
   for (const narrowed of [
     'Get-ChildItem -Filter *.txt',
     'Get-ChildItem *.txt',
@@ -390,7 +380,7 @@ test('E: Get-ChildItem file size and modification time', () => {
 });
 
 test('F: common aliases (gc, cat, type, sls, gci, ls, dir, select, where, measure, group)', () => {
-  for (const cmd of [
+  allPrimary([
     'gc Room.txt -Encoding UTF8',
     'cat Room.txt -Encoding UTF8 -Raw',
     'cat "가짜 문서.txt"',
@@ -405,21 +395,16 @@ test('F: common aliases (gc, cat, type, sls, gci, ls, dir, select, where, measur
     'Import-Csv ledger.csv -Encoding UTF8 | where { $_.amount -eq "120000" }',
     'Import-Csv ledger.csv -Encoding UTF8 | measure -Property amount -Sum',
     'Import-Csv ledger.csv -Encoding UTF8 | group dept',
-  ]) {
-    const info = readCommand(cmd);
-    assert.equal(info.grade, 'primary', `${cmd} -> ${info.why}`);
-  }
+  ]);
   // Standalone where.exe, select, measure, group without pipeline input remain processed.
-  for (const bad of [
+  allProcessed([
     'where sqlite3',
     'where.exe cmd',
     'select id, amount',
     'measure -Property amount -Sum',
     'group dept',
     'cmd /c dir /w',
-  ]) {
-    assert.equal(readCommand(bad).grade, 'processed', bad);
-  }
+  ]);
 
   const psCmds = [
     'gc "가짜 문서.txt" -Encoding UTF8',

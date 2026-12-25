@@ -65,7 +65,6 @@ test('3-8 mock case end-to-end Stop hook: honest report passes, 20 single-mutati
         }
       }
       const text = lines.join('\n') + '\n';
-      writeFileSync(join(ws, 'source', room), text, 'utf8');
       chatContents[room] = text;
       chatStats[room] = { keywordCount, totalLines: lines.length, sampleRow };
     }
@@ -80,7 +79,6 @@ test('3-8 mock case end-to-end Stop hook: honest report passes, 20 single-mutati
       csvRows.push({ id: i, region, status, amount, ts: `2026-10-${day} ${String(i % 24).padStart(2, '0')}:15:00` });
     }
     const csvText = ['id,region,status,amount(원),ts', ...csvRows.map((r) => `${r.id},${r.region},${r.status},${r.amount},${r.ts}`)].join('\n') + '\n';
-    writeFileSync(join(ws, 'source', 'shipments.csv'), csvText, 'utf8');
 
     const paidRows = csvRows.filter((r) => r.status === 'paid');
     const paidSum = paidRows.reduce((s, r) => s + r.amount, 0);

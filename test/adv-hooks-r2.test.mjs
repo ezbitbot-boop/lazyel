@@ -59,7 +59,6 @@ const open = (CommandLine, extra, env) => {
 };
 const file = (path, text) => {
   writeFileSync(path, text);
-  return path;
 };
 
 test('B1: cp /tmp/lzy/evil-contract.json /tmp/lzy/ops/contract.json asks when that contract is selected', () => {
