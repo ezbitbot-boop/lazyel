@@ -2,6 +2,7 @@
 // about with what they come to. Where some items may be meant and others not, nothing is said.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { worked } from '../fixtures/kit.mjs';
 import { gaveUp } from '../lib/evidence/gave-up.mjs';
 import { recount } from '../lib/evidence/recount.mjs';
 
@@ -56,7 +57,7 @@ test('a line that says it was not checked, a quotation and a code block are left
 });
 
 test('a report of any shape is gone through in little time', () => {
-  const time = (text) => { const began = Date.now(); recount(text, store('x')); gaveUp(text); return Date.now() - began; };
+  const time = (text) => { const began = worked(); recount(text, store('x')); gaveUp(text); return worked() - began; };
   assert.ok(time(`${[...TABLE, '', ...Array(6).fill('- 전체 금액 합계: 9,999원')].join('\n')}\n`.repeat(600)) < 2000);
   assert.ok(time('합계 123원 '.repeat(15000)) < 2000);
   assert.ok(time('| 1 |\n'.repeat(130000)) < 2000);
@@ -172,8 +173,8 @@ test('long lines and long tables of sums take little time', () => {
   for (const text of ['1+', '+1', '4,000 - 1,000 = ', '(A-1 1,000원, ', '차이: 1,'].map((part) => `${part.repeat(Math.floor(1400 / part.length))}= 합계\n`.repeat(90))
     .concat([...table('번호 | 금액 | 상태', ...Array(4300).fill('A-1 | 1,000 | 확정'), '합계 | 9,300,000 | ')].join('\n'),
       table(['이름', ...Array(1600).fill('열')].join(' | '), ...['가', '나', '다', '라', '마', '바', '사', '합계'].map((name) => [name, ...Array.from({ length: 1600 }, (_, c) => (c % 2 ? 'k' : name === '합계' ? '99999999' : '3000'))].join(' | '))).join('\n'), `${table('번호 | 금액', 'A-1 | 5', 'A-2 | 6').join('\n')}\n\n`.repeat(2000) + '- A-1 A-2 금액 합계: 99원\n'.repeat(300))) {
-    const began = Date.now();
+    const began = worked();
     recount(text, s);
-    assert.ok(Date.now() - began < 1000, `${Date.now() - began} ms: ${text.slice(0, 40)}`);
+    assert.ok(worked() - began < 1000, `${worked() - began} ms: ${text.slice(0, 40)}`);
   }
 });
