@@ -798,10 +798,11 @@ test('deep audit 3c: quoted/negative SQL fallbacks, middot G2, lowercase G3, row
 const LEDGER = `id,name,amt,at\n${Array.from({ length: 14 }, (_, i) => `${i + 1},P${String.fromCharCode(65 + i)},${1500000 - i * 100000},2026-03-09 ${String(i).padStart(2, '0')}:30:00`).join('\n')}\n`;
 test('a file written over by a download, `&>`, `>|` or a GNU name is no longer the one that was read', () => {
   const report = '- 1번은 1500000원 [fact src=E1 key=id:1 field=amt value=1500000]';
-  for (const line of ['wget -O data.csv http://x', 'wget --output-document=data.csv http://x', 'curl http://x -so data.csv', 'curl -Lo data.csv http://x', 'cat a.csv &> data.csv', 'cat a.csv &>> data.csv', 'cat a.csv >| data.csv', '> data.csv', 'gcp a.csv data.csv']) {
+  for (const line of ['wget -O data.csv http://x', 'wget --output-document=data.csv http://x', 'curl http://x -so data.csv', 'curl -Lo data.csv http://x', 'curl -LO http://x/data.csv?v=2', 'curl -odata.csv http://x', 'wget -qOdata.csv http://x', 'wget -N http://x/data.csv', 'curl --output-dir . -o data.csv http://x', 'wget -P tmp -O data.csv http://x', 'cat a.csv &> data.csv', 'cat a.csv &>> data.csv', 'cat a.csv >| data.csv', '> data.csv', 'gcp a.csv data.csv']) {
     assert.deepEqual(rules(conversation([run('cat data.csv', LEDGER, 0), run(line, '', 0)]), report), ['block:evidence-stale@1'], line);
   }
-  for (const line of ['wget -O other.csv http://x', 'cat data.csv &> copy.txt', 'curl -s http://x', 'sleep 1 & cat a.csv > b.csv']) passes(conversation([run('cat data.csv', LEDGER, 0), run(line, '', 0)]), report);
+  for (const line of ['wget -O other.csv http://x', 'cat data.csv &> copy.txt', 'curl -s http://x', 'wget -qO- http://x/data.csv', 'wget -O- http://x/data.csv', 'wget -O - http://x/data.csv', 'wget --spider http://x/data.csv', 'wget -nc http://x/data.csv', 'wget http://x/data.csv',
+    'wget -P tmp http://x/data.csv', 'wget -N -P tmp http://x/data.csv', 'curl --output-dir out -O http://x/data.csv', 'curl --output-dir out -o data.csv http://x', 'curl -o - http://x/data.csv', 'curl http://x/data.csv', 'curl --no-clobber -O http://x/data.csv', 'sleep 1 & cat a.csv > b.csv']) passes(conversation([run('cat data.csv', LEDGER, 0), run(line, '', 0)]), report);
 });
 
 test('limits said the other way round, places in an order and times of the night', () => {
