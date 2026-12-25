@@ -5,7 +5,7 @@
 import test from 'node:test';
 import { pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -13,7 +13,7 @@ import { ROOT, sandbox } from '../fixtures/kit.mjs';
 import { main } from '../lib/cli.mjs';
 import { handle } from '../lib/hooks.mjs';
 import { check, finishStaged, gitEnv, installedVersion, listKept, rollback, takeOverLock, update } from '../lib/update.mjs';
-import { gitExecutable, restrictToUser, systemTool } from '../lib/win-acl.mjs';
+import { gitExecutable, gitItself, restrictToUser, systemTool } from '../lib/win-acl.mjs';
 
 const git = (cwd, ...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', ...args], { cwd, encoding: 'utf8' }).trim();
 const ok = () => ({ ok: true, failures: [] });
@@ -279,4 +279,26 @@ test('B12: git on Windows is the first git.exe in an absolute PATH entry, never 
   assert.equal(gitExecutable({ platform: 'win32', env: { PATH: '.;sub', SystemRoot: 'C:\\Windows' }, exists }), 'C:\\Windows\\System32\\git.exe');
   assert.equal(gitExecutable({ platform: 'win32', env: { PATH: 'C:\\a;C:\\b' }, exists: (path) => path === 'C:\\b\\git.exe' }), 'C:\\b\\git.exe');
   assert.equal(gitExecutable({ platform: 'darwin', env: { PATH: '.' }, exists }), 'git');
+});
+
+test('git that may be cut off is git itself, not the launcher Git for Windows puts on PATH', (t) => {
+  const real = (root, sub) => (path) => path === `${root}\\${sub}\\bin\\git.exe`;
+  const root = 'C:\\Program Files\\Git';
+  for (const sub of ['mingw64', 'clangarm64', 'mingw32']) {
+    for (const dir of ['cmd', 'bin']) assert.equal(gitItself(`${root}\\${dir}\\git.exe`, { platform: 'win32', exists: real(root, sub) }), `${root}\\${sub}\\bin\\git.exe`);
+  }
+  assert.equal(gitItself(`${root}\\mingw64\\bin\\git.exe`, { platform: 'win32', exists: real(root, 'mingw64') }), `${root}\\mingw64\\bin\\git.exe`);
+  assert.equal(gitItself('D:\\x\\git.exe', { platform: 'win32', exists: () => false }), 'D:\\x\\git.exe');
+  assert.equal(gitItself('git', { platform: 'linux', exists: () => true }), 'git');
+  // On this machine as well: it answers, and nothing of it is left once it is cut off.
+  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'lazyel-git-')));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const git = gitItself(gitExecutable());
+  assert.equal(spawnSync(git, ['init', '-q'], { cwd: dir }).status, 0);
+  // `cat-file --batch` waits for its input for as long as it is let.
+  const cut = spawnSync(process.execPath, ['-e', `const { spawn } = require('node:child_process');
+    const child = spawn(process.argv[1], ['cat-file', '--batch'], { cwd: process.argv[2], stdio: ['pipe', 'ignore', 'ignore'] });
+    setTimeout(() => child.kill('SIGKILL'), 500); child.on('exit', () => process.exit(0));`, git, dir], { timeout: 20_000 });
+  assert.equal(cut.status, 0);
+  rmSync(dir, { recursive: true, maxRetries: 3, retryDelay: 100 });
 });
