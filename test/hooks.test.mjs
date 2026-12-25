@@ -647,7 +647,7 @@ test('no host input takes the session block past the ceiling the doctor budgets 
 test('a guard that cannot decide asks the human instead of failing open', (t) => {
   const box = sandbox(t);
   const got = handle('PreToolUse', { toolCall: { name: 'run_command', args: { CommandLine: 'node bin/lazyel status' } }, cwd: 42 }, { LAZYEL_HOME: box.home });
-  assert.equal(got.decision, 'ask');
+  assert.equal(got.decision, 'force_ask');
   assert.match(got.reason, /^Lazyel 가드 오류: /);
   assert.deepEqual(handle('NoSuchEvent', {}, {}), {});
 });
