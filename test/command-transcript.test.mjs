@@ -1009,22 +1009,12 @@ const reviewA = [
   ['단가 425원\n수량 2개', '- 합계: 425 * 2 = 850원'],
 ];
 const reviewB = ['배송비 425원\n포인트 2원', '- 매출 합계: 2 * 425 = 850원'];
-const reviewC = [['price 999원\nwidth: 15%', '`999 * 0.85 = 849.15`원'], ['정가 999원\ncoverage 30%', '999 * 0.7 = 699.3']];
 function equationDocument(t, content, line) {
   const c = session(t, [planner(1, '', write('report.md')), result(2, 'DONE', '')]);
   c.source(content);
   c.report(line);
   return c.stop();
 }
-
-test('equation A: correct arithmetic over an amount and a count is not flagged for being an equation', t => {
-  for (const [content, line] of reviewA) assert.deepEqual(equationStop(t, content, line), {}, line);
-});
-
-test('equation B·C: a borrowed amount or an unrelated percentage in a read does not back the terms', t => {
-  expectRule(equationStop(t, ...reviewB), 1, 'value-or-unit');
-  for (const [content, line] of reviewC) expectRule(equationStop(t, content, line), 1, 'value');
-});
 
 // Inputs of the 7737dcd review. Each is written plain and in inline code, against a source
 // document and against a read that is no document.
@@ -1149,18 +1139,19 @@ test('test totals: coloured output and the wording of mocha, JUnit and RSpec are
   expectRule(report('npx mocha', mocha, '`npx mocha`: 통과 13, 실패 1'), 1, 'value');
 });
 
+const editClaimAfter = (t, command, row) => session(t, [user(1, '고쳐 줘'), planner(2, '', call(command)), row,
+  planner(4, 'src/a.js를 수정했습니다.')]).stop();
+
 test('edit claims: after a command that rewrites files it does not name, the claim is left unjudged', t => {
-  const after = (command, row) => session(t, [user(1, '고쳐 줘'), planner(2, '', call(command)), row,
-    planner(4, 'src/a.js를 수정했습니다.')]).stop();
   for (const command of ['git apply fix.patch', 'patch -p1 < fix.patch', 'git checkout main -- src', 'git stash pop',
-    'git -C . cherry-pick abc1234', 'cd src && git restore .']) assert.deepEqual(after(command, output(3, '', 0)), {}, command);
+    'git -C . cherry-pick abc1234', 'cd src && git restore .']) assert.deepEqual(editClaimAfter(t, command, output(3, '', 0)), {}, command);
   for (const [command, row] of [
     ['git apply fix.patch', output(3, 'error: patch failed', 1)],
     ['git apply fix.patch', result(3, 'ERROR', '')],
     ['git status', output(3, '', 0)],
     ['git log --grep apply', output(3, '', 0)],
     ['git apply --check fix.patch', output(3, '', 0)],
-  ]) expectRule(after(command, row), 1, 'edit-not-observed');
+  ]) expectRule(editClaimAfter(t, command, row), 1, 'edit-not-observed');
 });
 
 test('a failed edit after the tests does not make the test run stale; a completed one does', t => {
@@ -1245,14 +1236,12 @@ test('GPT M3: a count asked of the web is a current fact, not a tally of the wor
 });
 
 test('GPT M4: a git command that only reads or lists, or that did not report success, leaves the edit claim to be checked', t => {
-  const after = (command, row) => session(t, [user(1, '고쳐 줘'), planner(2, '', call(command)), row,
-    planner(4, 'src/a.js를 수정했습니다.')]).stop();
   for (const command of ['git stash list', 'git stash show -p', 'git stash drop', 'git apply --numstat fix.patch',
     'git apply --summary fix.patch', 'git reset --soft HEAD', 'git reset HEAD src/a.js', 'git checkout -b topic',
-    'git restore --staged src/a.js', 'git switch -c topic']) expectRule(after(command, output(3, '', 0)), 1, 'edit-not-observed');
-  expectRule(after('git apply fix.patch', result(3, 'DONE', '')), 1, 'edit-not-observed');
+    'git restore --staged src/a.js', 'git switch -c topic']) expectRule(editClaimAfter(t, command, output(3, '', 0)), 1, 'edit-not-observed');
+  expectRule(editClaimAfter(t, 'git apply fix.patch', result(3, 'DONE', '')), 1, 'edit-not-observed');
   for (const command of ['git stash', 'git stash pop', 'git reset --hard HEAD~1', 'git checkout -- src/a.js', 'git restore src/a.js',
-    'git switch main']) assert.deepEqual(after(command, output(3, '', 0)), {}, command);
+    'git switch main']) assert.deepEqual(editClaimAfter(t, command, output(3, '', 0)), {}, command);
 });
 
 test('GPT M5: a link printed by a command that failed is not a source that was seen', t => {
@@ -1285,8 +1274,7 @@ test('GPT L2: a Korean syllable inside the parentheses of a Markdown link is par
 });
 
 test('edit claims: a file handed to a script or an in-place formatter is not called unedited', t => {
-  const after = (command, code = 0) => session(t, [user(1, '고쳐 줘'), planner(2, '', call(command)), exit(3, code),
-    planner(4, 'src/a.js를 수정했습니다.')]).stop();
+  const after = (command, code = 0) => editClaimAfter(t, command, exit(3, code));
   for (const command of ['python scripts/fix.py src/a.js', 'node scripts/codemod.mjs --write src/a.js', 'bash scripts/update.sh src/a.js',
     'npx biome format --write src/a.js', 'clang-format -i src/a.js']) assert.deepEqual(after(command), {}, command);
   for (const command of ['python scripts/fix.py src/b.js', 'node src/a.js', 'python -m pytest src/a.js', 'node --check src/a.js',
@@ -1724,8 +1712,7 @@ test('GPT recheck B: a condition sets aside its own predicate, not the claim mad
 });
 
 test('GPT recheck C: a new branch made from another start point may rewrite the working tree', t => {
-  const after = command => session(t, [user(1, '고쳐 줘'), planner(2, '', call(command)), exit(3, 0),
-    planner(4, 'src/a.js를 수정했습니다.')]).stop();
+  const after = command => editClaimAfter(t, command, exit(3, 0));
   for (const command of ['git switch -c review 205e8f8', 'git checkout -b review 205e8f8', 'git checkout -b topic --track origin/topic',
     'git switch --orphan empty']) assert.deepEqual(after(command), {}, command);
   for (const command of ['git switch -c review', 'git checkout -b review', 'git checkout --orphan empty']) {

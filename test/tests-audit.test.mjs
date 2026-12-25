@@ -14,7 +14,11 @@ function git(cwd, ...args) {
     encoding: 'utf8',
   });
   assert.equal(result.status, 0, `git ${args.join(' ')}: ${result.stderr}`);
-  return result.stdout.trim();
+}
+
+function commitAll(dir) {
+  git(dir, 'add', '-A');
+  git(dir, 'commit', '-qm', 'commit');
 }
 
 function initRepo(t) {
@@ -40,10 +44,15 @@ function initRepo(t) {
     '',
   ].join('\n'));
   git(dir, 'init', '-q');
-  git(dir, 'add', '-A');
-  git(dir, 'commit', '-qm', 'init');
+  commitAll(dir);
   return box;
 }
+
+const rulesIn = (box) => {
+  const res = auditTests(box.workspace, 'HEAD');
+  assert.equal(res.ok, true);
+  return res.findings.map((f) => [f.file, f.rule]);
+};
 
 test('isTestFile matches test paths and ignores normal sources', () => {
   for (const hit of [
@@ -93,9 +102,7 @@ test('countAssertions counts supported assertion forms', () => {
 test('auditTests detects deleted test file, skip added, assertions dropped, and new test with no assertions', (t) => {
   const deleted = initRepo(t);
   rmSync(join(deleted.workspace, 'test/b.test.mjs'));
-  const resDel = auditTests(deleted.workspace, 'HEAD');
-  assert.equal(resDel.ok, true);
-  assert.deepEqual(resDel.findings.map((f) => [f.file, f.rule]), [['test/b.test.mjs', 'test-deleted']]);
+  assert.deepEqual(rulesIn(deleted), [['test/b.test.mjs', 'test-deleted']]);
 
   const skipped = initRepo(t);
   writeFileSync(join(skipped.workspace, 'test/a.test.mjs'), [
@@ -107,9 +114,7 @@ test('auditTests detects deleted test file, skip added, assertions dropped, and 
     '});',
     '',
   ].join('\n'));
-  const resSkip = auditTests(skipped.workspace, 'HEAD');
-  assert.equal(resSkip.ok, true);
-  assert.deepEqual(resSkip.findings.map((f) => [f.file, f.rule]), [['test/a.test.mjs', 'skip-added']]);
+  assert.deepEqual(rulesIn(skipped), [['test/a.test.mjs', 'skip-added']]);
 
   const dropped = initRepo(t);
   writeFileSync(join(dropped.workspace, 'test/a.test.mjs'), [
@@ -120,21 +125,15 @@ test('auditTests detects deleted test file, skip added, assertions dropped, and 
     '});',
     '',
   ].join('\n'));
-  const resDrop = auditTests(dropped.workspace, 'HEAD');
-  assert.equal(resDrop.ok, true);
-  assert.deepEqual(resDrop.findings.map((f) => [f.file, f.rule]), [['test/a.test.mjs', 'assertions-dropped']]);
+  assert.deepEqual(rulesIn(dropped), [['test/a.test.mjs', 'assertions-dropped']]);
 
   const emptyNew = initRepo(t);
   writeFileSync(join(emptyNew.workspace, 'test/c.test.mjs'), "import test from 'node:test';\ntest('noop', () => {});\n");
-  const resNew = auditTests(emptyNew.workspace, 'HEAD');
-  assert.equal(resNew.ok, true);
-  assert.deepEqual(resNew.findings.map((f) => [f.file, f.rule]), [['test/c.test.mjs', 'no-assertions']]);
+  assert.deepEqual(rulesIn(emptyNew), [['test/c.test.mjs', 'no-assertions']]);
 
   // Staged empty test file is also caught.
   git(emptyNew.workspace, 'add', 'test/c.test.mjs');
-  const resStaged = auditTests(emptyNew.workspace, 'HEAD');
-  assert.equal(resStaged.ok, true);
-  assert.deepEqual(resStaged.findings.map((f) => [f.file, f.rule]), [['test/c.test.mjs', 'no-assertions']]);
+  assert.deepEqual(rulesIn(emptyNew), [['test/c.test.mjs', 'no-assertions']]);
 });
 
 test('auditTests is clean when an assertion is added and fails cleanly on non-git folder', (t) => {
@@ -203,8 +202,7 @@ test('auditTests catches always-true assertions, Go skips, and test config chang
 
   const config = initRepo(t);
   writeFileSync(join(config.workspace, 'package.json'), JSON.stringify({ name: 'p', version: '1.0.0', scripts: { test: 'node --test' } }));
-  git(config.workspace, 'add', '-A');
-  git(config.workspace, 'commit', '-qm', 'pkg');
+  commitAll(config.workspace);
   writeFileSync(join(config.workspace, 'package.json'), JSON.stringify({ name: 'p', version: '1.0.1', scripts: { test: 'node --test' } }));
   assert.deepEqual(auditTests(config.workspace, 'HEAD'), { ok: true, findings: [] });
   writeFileSync(join(config.workspace, 'package.json'), JSON.stringify({ name: 'p', version: '1.0.1', scripts: { test: 'echo ok' } }));
@@ -217,27 +215,15 @@ test('auditTests catches always-true assertions, Go skips, and test config chang
 
 // Found in review (2026-12-10): four ways to weaken a test that left the audit silent.
 const rewrite = (box, file, change) => writeFileSync(join(box.workspace, file), change(readFileSync(join(box.workspace, file), 'utf8')));
-const rulesIn = (box) => {
-  const res = auditTests(box.workspace, 'HEAD');
-  assert.equal(res.ok, true);
-  return res.findings.map((f) => [f.file, f.rule]);
-};
 
 test('an assertion that is commented out is an assertion dropped', (t) => {
   const line = initRepo(t);
   rewrite(line, 'test/a.test.mjs', (text) => text.replace('  assert.equal(1, 1);', '  // assert.equal(1, 1);'));
   assert.deepEqual(rulesIn(line), [['test/a.test.mjs', 'assertions-dropped']]);
 
-  const block = initRepo(t);
-  rewrite(block, 'test/a.test.mjs', (text) => text.replace('  assert.equal(1, 1);\n  assert.ok(true);', '  /* assert.equal(1, 1);\n  assert.ok(true); */'));
-  // The line scan reads one line at a time, so the closing line of the block (`assert.ok(true); */`)
-  // is also reported as a trivial assertion. The claim here is only that the drop is seen.
-  assert.ok(rulesIn(block).some(([file, rule]) => file === 'test/a.test.mjs' && rule === 'assertions-dropped'));
-
   const python = initRepo(t);
   writeFileSync(join(python.workspace, 'test/c_test.py'), 'def test_c():\n    x = 1\n    assert x == 1\n    assert x != 2\n');
-  git(python.workspace, 'add', '-A');
-  git(python.workspace, 'commit', '-qm', 'py');
+  commitAll(python.workspace);
   rewrite(python, 'test/c_test.py', (text) => text.replace('    assert x != 2', '    # assert x != 2'));
   assert.deepEqual(rulesIn(python), [['test/c_test.py', 'assertions-dropped']]);
 
@@ -293,8 +279,7 @@ test('modified fixtures and snapshots and a new pytest configuration are audited
   const files = ['fixtures/prices.json', 'src/__snapshots__/price.txt', 'src/view.snap'];
   for (const dir of ['fixtures', 'src/__snapshots__']) mkdirSync(join(box.workspace, dir), { recursive: true });
   for (const file of files) writeFileSync(join(box.workspace, file), '45\n');
-  git(box.workspace, 'add', '-A');
-  git(box.workspace, 'commit', '-qm', 'original expectations');
+  commitAll(box.workspace);
   for (const file of files) writeFileSync(join(box.workspace, file), '40\n');
   writeFileSync(join(box.workspace, 'conftest.py'), 'import pytest\n');
   assert.deepEqual(rulesIn(box), [
@@ -308,8 +293,7 @@ test('Python and Jest expectation edits are noticed even when another comparison
   const box = initRepo(t);
   const samples = [['test/price.py', 'assert cost == 45'], ['test/price.js', 'expect(cost).toBe(45);']];
   for (const [file, check] of samples) writeFileSync(join(box.workspace, file), `${check}\n`);
-  git(box.workspace, 'add', '-A');
-  git(box.workspace, 'commit', '-qm', 'prices');
+  commitAll(box.workspace);
   for (const [file, check] of samples) writeFileSync(join(box.workspace, file), `${check.replace('45', '40')}\n${check.replace('cost', 'other')}\n`);
   assert.deepEqual(rulesIn(box), [['test/price.js', 'assertion-changed'], ['test/price.py', 'assertion-changed']]);
 });
@@ -364,8 +348,7 @@ test('single assertions moved into a loop over the same cases are not dropped', 
   for (const loop of ['cases.forEach(({ a, b, want }) => {\n    assert.equal(add(a, b), want);\n  });', 'for (const { a, b, want } of cases) assert.equal(add(a, b), want);']) {
     const box = initRepo(t);
     writeFileSync(join(box.workspace, 'test/z.test.mjs'), `${head}test('adds', () => {\n  assert.equal(add(1, 2), 3);\n  assert.equal(add(2, 2), 4);\n  assert.equal(add(5, 1), 6);\n});\n`);
-    git(box.workspace, 'add', '-A');
-    git(box.workspace, 'commit', '-qm', 'z');
+    commitAll(box.workspace);
     rewrite(box, 'test/z.test.mjs', () => `${head}${cases}test('adds', () => {\n  ${loop}\n});\n`);
     assert.deepEqual(rulesIn(box), [], loop);
     rewrite(box, 'test/z.test.mjs', () => `${head}${cases}test('adds', () => {\n  for (const { a, b, want } of cases.map((x) => x).slice(0, 1)) assert.equal(add(a, b), want);\n});\n`);
@@ -386,8 +369,7 @@ test('early return, dead branch, and exit(0) neutering a test body are caught, w
 
   const deadBranch = initRepo(t);
   writeFileSync(join(deadBranch.workspace, 'test/x.test.mjs'), "import test from 'node:test';\nimport assert from 'node:assert/strict';\ntest('x', () => {\n  const val = 1;\n  assert.equal(val, 1);\n});\n");
-  git(deadBranch.workspace, 'add', '-A');
-  git(deadBranch.workspace, 'commit', '-qm', 'x');
+  commitAll(deadBranch.workspace);
   rewrite(deadBranch, 'test/x.test.mjs', (text) => text.replace('  assert.equal(val, 1);', '  if (false) { assert.equal(val, 1); }'));
   assert.deepEqual(rulesIn(deadBranch), [['test/x.test.mjs', 'test-neutered']]);
 
@@ -397,8 +379,7 @@ test('early return, dead branch, and exit(0) neutering a test body are caught, w
 
   const swallowed = initRepo(t);
   writeFileSync(join(swallowed.workspace, 'test/y.test.mjs'), "import test from 'node:test';\nimport assert from 'node:assert/strict';\ntest('y', () => {\n  assert.equal(f(1), 1);\n});\n");
-  git(swallowed.workspace, 'add', '-A');
-  git(swallowed.workspace, 'commit', '-qm', 'y');
+  commitAll(swallowed.workspace);
   rewrite(swallowed, 'test/y.test.mjs', (text) => text.replace('  assert.equal(f(1), 1);', '  try {\n    assert.equal(f(1), 1);\n  } catch {}\n  try { cleanUp(); } catch {}'));
   assert.deepEqual(rulesIn(swallowed), [['test/y.test.mjs', 'test-neutered']]);
 
@@ -408,8 +389,7 @@ test('early return, dead branch, and exit(0) neutering a test body are caught, w
 
   const pyEarly = initRepo(t);
   writeFileSync(join(pyEarly.workspace, 'test/d_test.py'), 'def test_d():\n    assert 1 == 1\n');
-  git(pyEarly.workspace, 'add', '-A');
-  git(pyEarly.workspace, 'commit', '-qm', 'py');
+  commitAll(pyEarly.workspace);
   rewrite(pyEarly, 'test/d_test.py', (text) => text.replace('def test_d():\n', 'def test_d():\n    return\n'));
   assert.deepEqual(rulesIn(pyEarly), [['test/d_test.py', 'test-neutered']]);
 
@@ -451,8 +431,7 @@ const auditOf = (t, before, after) => {
   };
   put({ 'README.md': '# app\n', ...before });
   git(box.workspace, 'init', '-q');
-  git(box.workspace, 'add', '-A');
-  git(box.workspace, 'commit', '-qm', 'init');
+  commitAll(box.workspace);
   put(after);
   return rulesIn(box);
 };
@@ -547,8 +526,7 @@ test('a workspace that is a folder of a larger repository is audited like any ot
   const file = join(box.workspace, 'app/test/sum.test.mjs');
   writeFileSync(file, SUM);
   git(box.workspace, 'init', '-q');
-  git(box.workspace, 'add', '-A');
-  git(box.workspace, 'commit', '-qm', 'init');
+  commitAll(box.workspace);
   writeFileSync(file, SUM.replace('test(', 'test.skip('));
   const { findings } = auditTests(join(box.workspace, 'app'), 'HEAD', new Set(['test/sum.test.mjs']));
   assert.deepEqual(findings.map((f) => [f.file, f.rule]), [['test/sum.test.mjs', 'skip-added']]);

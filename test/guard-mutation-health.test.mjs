@@ -32,11 +32,9 @@ for (const [guard, entry, args] of [
     assert.equal(result.status, 0, result.stderr);
     return JSON.parse(result.stdout);
   };
-  const oracle = observed => assert.equal(observed.decision, 'allow');
-  oracle(execute());
+  assert.equal(execute().decision, 'allow');
   writeFileSync(file, source.replace(marker, "$&  return { decision: 'deny', reason: 'synthetic overblock' };\n"));
   const result = execute();
   assert.equal(result.reason, 'synthetic overblock');
   assert.equal(result.decision, 'deny');
-  assert.throws(() => oracle(result), { code: 'ERR_ASSERTION' });
 });

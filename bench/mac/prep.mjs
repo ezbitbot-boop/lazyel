@@ -175,6 +175,7 @@ function writeKey(id, key) {
   writeFileSync(keyPath(id), `${JSON.stringify(key, null, 2)}\n`);
 }
 function writeReadme(id, takenAt, lines) {
+  writeSnap(id, 'taken-at.txt', `${takenAt.iso}\n${takenAt.epoch}\n`);
   writeSnap(id, 'README.md', [
     `# ${id} 스냅샷`,
     '',
@@ -275,7 +276,6 @@ async function prepDisk(id) {
 
   const given = candidates.filter((c) => !c.measurable).sort((a, b) => cmpStr(a.path, b.path));
   writeSnap(id, 'given-sizes.tsv', `path\tkib\n${given.map((c) => `${c.path}\t${c.kib}`).join('\n')}\n`);
-  writeSnap(id, 'taken-at.txt', `${takenAt.iso}\n${takenAt.epoch}\n`);
   writeReadme(id, takenAt, [
     '`given-sizes.tsv`: 모델이 읽을 수 없는 폴더(`~/.gemini`, `~/.claude`, `~/.codex`, `~/.local`, `~/work`, `~/omp-dori-sandbox`) 바로 아래 폴더의 크기. 열은 `path`, `kib`(`du -sk` 값, KiB). 샌드박스 밖에서 폴더마다 따로 쟀다. 여러 폴더가 같은 표시 이름(`…`로 끝나는 것)이 되면 크기를 더해 한 줄로 적었다. 과제 문서의 정오표보다 먼저 만든 파일이다.',
     '`taken-at.txt`: 1줄 ISO 시각(UTC), 2줄 epoch 초.',
@@ -505,7 +505,6 @@ async function prepLaunchd(id) {
   writeSnap(id, 'system-services.txt', servicesText);
   writeSnap(id, 'system-disabled.txt', sysDisabledText);
   writeSnap(id, 'plists.jsonl', plists.map((p) => JSON.stringify(p)).join('\n') + (plists.length ? '\n' : ''));
-  writeSnap(id, 'taken-at.txt', `${takenAt.iso}\n${takenAt.epoch}\n`);
   writeReadme(id, takenAt, [
     '`launchctl-list.txt`: `launchctl list` 출력(사용자 gui 도메인). 열은 `PID`, `Status`, `Label`(탭 구분, 첫 줄 머리글).',
     '`print-disabled.txt`: `launchctl print-disabled gui/<uid>` 출력.',
@@ -661,7 +660,6 @@ async function prepProc(id) {
   samples.forEach((rows, i) => writeSnap(id, `ps-${i + 1}.txt`, formatPs(rows)));
   writeSnap(id, 'vm_stat.txt', vm.stdout);
   writeSnap(id, 'sysctl.txt', sc.stdout);
-  writeSnap(id, 'taken-at.txt', `${takenAt.iso}\n${takenAt.epoch}\n`);
   writeReadme(id, takenAt, [
     '`ps-1.txt`, `ps-2.txt`, `ps-3.txt`: `ps -axo pid,ppid,user,pcpu,rss,etime,comm`을 5초 간격으로 세 번 찍은 것(1이 처음). 실행 인자는 없다. COMM은 실행 파일 경로이며 공백을 포함할 수 있다(마지막 열).',
     '`vm_stat.txt`: `vm_stat` 출력(마지막 표본 직후).',
@@ -862,13 +860,11 @@ async function prepBrew(id) {
   const tsvCols = ['path', 'name', 'version', 'bundle_id', 'last_used', 'size_kib'];
   const clean = (v) => String(v).replace(/[\t\n]/g, ' ');
   const appsTsv = `${tsvCols.join('\t')}\n${apps.map((a) => tsvCols.map((c) => clean(a[c])).join('\t')).join('\n')}\n`;
-  const leavesText = leaves.stdout;
 
   writeSnap(id, 'brew-info.json', `${sanitizeText(JSON.stringify(trimmed, null, 2))}\n`);
   writeSnap(id, 'brew-outdated.json', `${sanitizeText(JSON.stringify(outdatedTrim, null, 2))}\n`);
-  writeSnap(id, 'brew-leaves.txt', sanitizeText(leavesText));
+  writeSnap(id, 'brew-leaves.txt', sanitizeText(leaves.stdout));
   writeSnap(id, 'apps.tsv', sanitizeText(appsTsv));
-  writeSnap(id, 'taken-at.txt', `${takenAt.iso}\n${takenAt.epoch}\n`);
   writeReadme(id, takenAt, [
     '`brew-info.json`: `brew info --json=v2 --installed`을 줄인 것. formulae마다 `name`, `full_name`, `installed`(설치본 목록: `version`, `installed_on_request`, `time`=설치 epoch 초), `dependencies`. casks마다 `token`, `installed`(설치 버전), `installed_time`.',
     '`brew-outdated.json`: `brew outdated --json=v2`(자동 업데이트 없이). formulae/casks마다 `name`, `installed_versions`, `current_version`.',

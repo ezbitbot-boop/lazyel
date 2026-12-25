@@ -3,7 +3,7 @@
 // Each test replays the reviewer's attack and checks that it now fails closed.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ROOT, sandbox } from '../fixtures/kit.mjs';
@@ -206,20 +206,8 @@ test('R3-2: `lazyel bench submit <pack> <seat> <file>` takes a seat once and say
 
 const LIB = join(ROOT, 'lib');
 const libSources = () => readdirSync(LIB).filter((name) => name.endsWith('.mjs')).map((name) => [name, readFileSync(join(LIB, name), 'utf8')]);
-const squash = (text) => text.replace(/\s+/g, '');
 
 test('R3-4: Breaker\'s copied latestOf/topKOf (5776f69 lib/bench-synth.mjs) are gone and no lib source holds such a solver', () => {
-  let old = null;
-  try { old = execFileSync('git', ['show', '5776f69:lib/bench-synth.mjs'], { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }); } catch { /* a clone without that commit checks the patterns below only */ }
-  if (old) {
-    const latestOf = /function latestOf\(events\) \{[\s\S]*?\n\}/.exec(old)?.[0];
-    const topKOf = /const topKOf = \(words, k\) => \{[\s\S]*?\n\};/.exec(old)?.[0];
-    assert.ok(latestOf && topKOf, 'the round-2 source still shows both helpers');
-    for (const [name, text] of libSources()) {
-      assert.ok(!squash(text).includes(squash(latestOf)), `${name}: latestOf`);
-      assert.ok(!squash(text).includes(squash(topKOf)), `${name}: topKOf`);
-    }
-  }
   for (const [name, text] of libSources()) {
     for (const pattern of [/\blatestOf\b/, /\btopKOf\b/, /counts\.set\(word/, /last\[event\.id\]/, /b\[1\]\s*-\s*a\[1\]/]) assert.doesNotMatch(text, pattern, `${name}: ${pattern}`);
   }

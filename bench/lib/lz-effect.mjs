@@ -64,7 +64,6 @@ function computeSpread(rows) {
       const n = list.length;
       return { round, pass, n, passRate: n > 0 ? pass / n : 0 };
     });
-  if (rounds.length === 0) return { rounds: [], minRate: 0, maxRate: 0, spread: 0 };
   const rates = rounds.map((x) => x.passRate);
   const minRate = Math.min(...rates);
   const maxRate = Math.max(...rates);

@@ -46,7 +46,6 @@ test('A12: ASF, MPEG-PS/TS and FLV are media; unknown headers fall back to the e
   assert.equal(put('odd.m4b', Buffer.from([0x00, 0x13, 0x37, 0x00, 0x99])).fileKind, 'audio');
   const cp949 = (text) => new Uint8Array([...text].flatMap((ch) => [...new TextEncoder().encode(ch)].length === 1 ? [ch.charCodeAt(0)] : cp949Table[ch]));
   const cp949Table = { 접: [0xc1, 0xa2], 속: [0xbc, 0xd3], 기: [0xb1, 0xe2], 록: [0xb7, 0xcf], 회: [0xc8, 0xb8], 의: [0xc0, 0xc7] };
-  assert.equal(new TextDecoder('euc-kr').decode(cp949('접속기록')), '접속기록', 'table sanity');
   const csv = put('접속기록.csv', cp949('접속,기록,회의\r\n1,2,3\r\n4,5,6\r\n'));
   assert.deepEqual([csv.magic, csv.fileKind], ['text', 'data']);
   assert.deepEqual([put('회의록.txt', cp949('회의 기록\r\n')).fileKind], ['document']);

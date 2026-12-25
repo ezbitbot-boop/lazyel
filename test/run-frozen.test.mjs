@@ -27,15 +27,14 @@ for (const [name, result, expect, platform, verdict, reason] of [
   assert.deepEqual(judgeExit(result, expect, 12, platform), [verdict, reason]);
 });
 
-for (const [name, frames, outcome, calls] of [
-  ['clean', [[ok, 'A', 'A']], 'verified', 1],
-  ['ordinary failure', [[err, 'A', 'A']], 'failed', 1],
-  ['timeout', [[{ ...ok, timedOut: true }, 'A', 'A']], 'inconclusive', 1],
-  ['changed during check', [[ok, 'A', 'B']], 'inconclusive', 1],
-  ['unavailable subject', [[ok, null, null]], 'inconclusive', 1],
-  ['known failure survives subject change', [[err, 'A', 'B']], 'failed', 1],
+for (const [name, result, initial, final, outcome] of [
+  ['clean', ok, 'A', 'A', 'verified'],
+  ['ordinary failure', err, 'A', 'A', 'failed'],
+  ['timeout', { ...ok, timedOut: true }, 'A', 'A', 'inconclusive'],
+  ['changed during check', ok, 'A', 'B', 'inconclusive'],
+  ['unavailable subject', ok, null, null, 'inconclusive'],
+  ['known failure survives subject change', err, 'A', 'B', 'failed'],
 ]) test(`frozen check and report matrix: ${name}`, t => {
-  const [[result, initial, final]] = frames;
   const box = sandbox(t);
   const exec = fakeExec([result]);
   const ctx = context(box, { model: NEON, exec });
@@ -44,7 +43,7 @@ for (const [name, frames, outcome, calls] of [
   writeBrief(ctx, brief);
   const checked = checkRun(ctx, { timeoutSec: 12 });
   const [receipt] = checked.results;
-  assert.equal(exec.calls.length, calls);
+  assert.equal(exec.calls.length, 1);
   assert.equal(receipt.verdict, outcome);
   assert.equal(receipt.fingerprintBefore, initial);
   assert.equal(receipt.fingerprint, initial === final ? initial : null);

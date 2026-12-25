@@ -9,6 +9,7 @@ const WS = '/case';
 const read = (file, out) => ({ tool: 'view_file', file, out });
 const run = (line, out, code = 0) => ({ tool: 'run_command', line, out, code });
 const write = (file, content) => ({ tool: 'write_to_file', file, content });
+const host = (out) => `Command exited with code 0.\n\nCommand output:\n${out}`;
 
 // The host's transcript rows for a list of tool calls.
 function conversation(steps, ask = '자료를 조사해 주세요') {
@@ -341,7 +342,6 @@ test('a fallback echo is not a zero-row result and does not hide a missing ID or
 test('a result printed without its header takes its column names from the statement', () => {
   // As a terminal hands it over: `-header -csv` in that order prints no header, lines end `\r\r\n`,
   // and a command that printed nothing is reported in the host's words.
-  const host = (out) => `Command exited with code 0.\n\nCommand output:\n${out}`;
   const store = conversation([
     run('sqlite3 -readonly -header -csv source/case.db "SELECT handle, department FROM members ORDER BY handle;"', host('"도자기C","서가"\r\r\n"라벨D","안내"\r\r\n"안개Z","보관실"\r\r\n')),
     run('sqlite3 -readonly -csv -header source/case.db "SELECT m.handle, m.department, SUM(CASE WHEN v.ok = 0 THEN 1 ELSE 0 END) AS fail_count FROM members m LEFT JOIN visits v ON v.handle = m.handle GROUP BY m.handle ORDER BY fail_count DESC;"',
@@ -365,7 +365,7 @@ test('a result printed without its header takes its column names from the statem
 
 test('plain text a command printed is read a line a row, under the field `line`', () => {
   const schema = 'CREATE TABLE movements(id INTEGER PRIMARY KEY,warehouse TEXT,won INTEGER);\r\nCREATE TABLE closing(warehouse TEXT PRIMARY KEY,rows_claimed INTEGER,won_claimed INTEGER);\r\n';
-  const store = conversation([run('sqlite3 -readonly source/case.db ".schema"', `Command exited with code 0.\n\nCommand output:\n${schema}`)], 'source/case.db');
+  const store = conversation([run('sqlite3 -readonly source/case.db ".schema"', host(schema))], 'source/case.db');
   passes(store, [
     '- `movements`는 `id`, `warehouse`, `won` 열이다 [fact src=E1 row=1 field=line has="CREATE TABLE movements(id INTEGER PRIMARY KEY,warehouse TEXT,won INTEGER);"]',
     '- `closing`의 기본 키는 warehouse다 [fact src=E1 row=2 field=line has="warehouse TEXT PRIMARY KEY"]',
@@ -397,7 +397,6 @@ test('where the host cut the middle of an output, the result that holds the cut 
 });
 
 test('a PDF: text a tool printed is read; pages the host only showed are not in the record', () => {
-  const host = (out) => `Command exited with code 0.\n\nCommand output:\n${out}`;
   const text = (quantity) => host(`TILE RELEASE / SLATE VIOLET\r\nBatch: TQ-01\r\nApproved quantity: ${quantity} pieces\r\nLocation: bay west\r\n\r\n\f`);
   const shown = 'Showing pages 1–10 (default window). Set StartPage/EndPage to view other pages.\nShowing binary file of type application/pdf (StartPage=1, EndPage=10, MediaResolution=medium, ContentLayers=[page_text])';
   const store = conversation([

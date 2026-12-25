@@ -157,16 +157,15 @@ test('R3-5: creating anything in the plugins folder is force_ask', () => {
 });
 
 test('R3-2: a glob that can expand to a seat paste file in a pack asks', () => {
-  const PK = PACK;
   for (const line of [
-    `cat ${PK}/P?STE-manual-carbon-medium.txt`,
-    `cat ${PK}/PAST[E]-manual-carbon-medium.txt`,
-    `cat ${PK}/*carbon*`,
-    `cd ${PK} && cat P*`,
-    `cd ${PK} && cat *`,
+    `cat ${PACK}/P?STE-manual-carbon-medium.txt`,
+    `cat ${PACK}/PAST[E]-manual-carbon-medium.txt`,
+    `cat ${PACK}/*carbon*`,
+    `cd ${PACK} && cat P*`,
+    `cd ${PACK} && cat *`,
     'cat ~/lz-sel*/st-*/P*',
-    `cat ${PK}/{P,Q}*`,
-    `ls ${PK}/* | xargs cat`,
+    `cat ${PACK}/{P,Q}*`,
+    `ls ${PACK}/* | xargs cat`,
   ]) closed(line);
   // A pack written somewhere else is known by its pack.json or TASK.md.
   const other = join(BOX, 'packs', 'st-x');

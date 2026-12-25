@@ -1433,7 +1433,6 @@ test('openRun stores method, recordStage records valid parts, rejects unknown pa
     (err) => err.exitCode === 2 && /없는 단계다: merge/.test(err.message),
   );
 
-  // Record 1 of 2 stages
   const st = recordStage(ctx, { part: 'plan', receipt: 'plan.md' });
   assert.equal(st.status, 'recorded');
   assert.equal(st.step.type, 'stage');

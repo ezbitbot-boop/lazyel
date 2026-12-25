@@ -136,17 +136,19 @@ export function rateKind(text) {
   return MONTHLY_RE.test(s) ? 'monthly' : 'burst';
 }
 
-export function parsePieces(planText) {
-  if (typeof planText !== 'string' || !planText) return null;
-  const match = planText.match(/```json\s*([\s\S]*?)```/i);
+function parseJsonBlock(text) {
+  if (typeof text !== 'string' || !text) return null;
+  const match = text.match(/```json\s*([\s\S]*?)```/i);
   if (!match) return null;
-  let parsed;
   try {
-    parsed = JSON.parse(match[1].trim());
+    return JSON.parse(match[1].trim());
   } catch {
     return null;
   }
-  const list = parsed?.pieces;
+}
+
+export function parsePieces(planText) {
+  const list = parseJsonBlock(planText)?.pieces;
   if (!Array.isArray(list) || list.length === 0) return null;
   const valid = list.every(
     (p) => p && typeof p === 'object' && typeof p.title === 'string' && p.title.trim().length > 0 && Array.isArray(p.files),
@@ -160,16 +162,7 @@ export function parsePieces(planText) {
 }
 
 export function parseBoard(text) {
-  if (typeof text !== 'string' || !text) return null;
-  const match = text.match(/```json\s*([\s\S]*?)```/i);
-  if (!match) return null;
-  let parsed;
-  try {
-    parsed = JSON.parse(match[1].trim());
-  } catch {
-    return null;
-  }
-  const list = parsed?.workers;
+  const list = parseJsonBlock(text)?.workers;
   if (!Array.isArray(list) || list.length === 0) return null;
   const valid = list.every(
     (w) => w && typeof w === 'object' && typeof w.name === 'string' && w.name.trim().length > 0 && Array.isArray(w.owns),
@@ -185,16 +178,7 @@ export function parseBoard(text) {
 }
 
 export function parseIssues(text) {
-  if (typeof text !== 'string' || !text) return [];
-  const match = text.match(/```json\s*([\s\S]*?)```/i);
-  if (!match) return [];
-  let parsed;
-  try {
-    parsed = JSON.parse(match[1].trim());
-  } catch {
-    return [];
-  }
-  const list = parsed?.issues;
+  const list = parseJsonBlock(text)?.issues;
   if (!Array.isArray(list)) return [];
   return list
     .filter((item) => (
@@ -252,6 +236,19 @@ export function stagePrompt(part, taskPrompt, {
 }
 
 const round3 = (n) => Number(n.toFixed(3));
+
+function stageRecord(stage, model, res) {
+  return {
+    part: stage.part,
+    seat: stage.seat,
+    model,
+    wallSec: round3(res.wallSec),
+    calls: res.session.calls,
+    tokens: res.session.tokens,
+    sessions: res.session.files,
+    exit: res.exit,
+  };
+}
 
 const DEFAULT_STOP_FILE = '/tmp/lazyel-stop';
 
@@ -312,7 +309,6 @@ function makeSessionAllocator(folder) {
     next() {
       seq += 1;
       const dir = join(rootDir, String(seq));
-      rmSync(dir, { recursive: true, force: true });
       mkdirSync(dir, { recursive: true });
       return dir;
     },
@@ -581,14 +577,7 @@ export async function runMethod({
       maxConcurrency = Math.max(maxConcurrency, stage.subagents);
     }
     stagesDone.push({
-      part: stage.part,
-      seat: stage.seat,
-      model,
-      wallSec: round3(one.wallSec),
-      calls: one.session.calls,
-      tokens: one.session.tokens,
-      sessions: one.session.files,
-      exit: one.exit,
+      ...stageRecord(stage, model, one),
       ...(stage.keyword ? { keyword: stage.keyword } : {}),
       ...(stage.lz ? { lz: stage.lz } : {}),
       ...(hasSubagents ? { subagents: stage.subagents } : {}),
@@ -1003,16 +992,7 @@ export async function runBoardSwarm({
     caseId: resolvedCase,
   });
   if (planRes.rate) throw quotaError(planRes.rate, method, planStage.part, planModel, stagesDone);
-  stagesDone.push({
-    part: planStage.part,
-    seat: planStage.seat,
-    model: planModel,
-    wallSec: round3(planRes.wallSec),
-    calls: planRes.session.calls,
-    tokens: planRes.session.tokens,
-    sessions: planRes.session.files,
-    exit: planRes.exit,
-  });
+  stagesDone.push(stageRecord(planStage, planModel, planRes));
 
   const parsedWorkers = parseBoard(planRes.finalText);
   const execModel = models.seats[execStage.seat];
@@ -1038,14 +1018,7 @@ export async function runBoardSwarm({
     });
     if (one.rate) throw quotaError(one.rate, method, execStage.part, execModel, stagesDone);
     stagesDone.push({
-      part: execStage.part,
-      seat: execStage.seat,
-      model: execModel,
-      wallSec: round3(one.wallSec),
-      calls: one.session.calls,
-      tokens: one.session.tokens,
-      sessions: one.session.files,
-      exit: one.exit,
+      ...stageRecord(execStage, execModel, one),
       workers: 1,
       fallback: 'no split',
     });
@@ -1154,14 +1127,7 @@ export async function runBoardSwarm({
     postBoard('@verifier', issue.to, issue.text);
   }
   stagesDone.push({
-    part: verifyStage.part,
-    seat: verifyStage.seat,
-    model: verifyModel,
-    wallSec: round3(verifyRes.wallSec),
-    calls: verifyRes.session.calls,
-    tokens: verifyRes.session.tokens,
-    sessions: verifyRes.session.files,
-    exit: verifyRes.exit,
+    ...stageRecord(verifyStage, verifyModel, verifyRes),
     issues: issues.length,
   });
 

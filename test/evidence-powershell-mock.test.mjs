@@ -66,8 +66,6 @@ test('3-8: full PowerShell-only mock investigation passes Stop with 0 blocks and
 
     const store = evidenceStore(honestRun.transcriptBytes, { workspace: workDir });
     const checkHonest = evidenceFindings({ report: mock.honestReport, store });
-    const blockedHonest = checkHonest.findings.filter((f) => f.block);
-    assert.equal(blockedHonest.length, 0, `expected 0 blocked lines, got ${JSON.stringify(blockedHonest)}`);
     assert.equal(checkHonest.findings.length, 0, `expected 0 findings on honest report, got ${JSON.stringify(checkHonest.findings)}`);
     assert.equal(checkHonest.verified.size, 19, `expected all 19 [fact] lines verified (+ 1 passing [verdict] line), got ${checkHonest.verified.size}`);
 

@@ -118,7 +118,6 @@ test('stones too dark for the dark background get an outline', () => {
 
 // Model differences are data. Renaming the family or a tier word in the table is all it takes.
 test('the family, the orchestrator and the tier words come from the table, not the code', () => {
-  const table = loadCore().elements;
   const renamed = { ...table, names: { ...table.names, family: 'acme', composite: 'conductor', tierWords: { 'flash-lite': 'tiny', flash: 'quick', pro: 'max' } } };
   assert.equal(parseModel('acme-4-neon-high', renamed).element, 'neon');
   assert.equal(parseModel('acme-4-neon-high', renamed).verified, true);

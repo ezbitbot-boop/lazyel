@@ -306,9 +306,8 @@ test('feedback that does not reproduce changes nothing and asks the owner', (t) 
   openFeedback({ ...env.common, ref: plan.subtasks[0].id, note: '날짜를 틀렸다', now: NOW });
   const made = solvedPack(env, ['doc_judgment'], { now: NOW + 1 });
   const answers = answersOf(made);
-  const helium = Object.fromEntries(Object.entries(answers).map(([id, answer]) => [id, id === 'doc-1' ? flip(answer) : answer]));
   put(made, 'neon-high.json', { candidate: 'neon:high', model: 'gemini-4-neon-high', time_s: 300, answers: { ...answers, 'doc-2': flip(answers['doc-2']) } });
-  put(made, 'helium-high.json', { candidate: 'helium:high', model: 'gemini-helium-high', time_s: 200, answers: { ...helium, 'doc-1': answers['doc-1'] } });
+  put(made, 'helium-high.json', { candidate: 'helium:high', model: 'gemini-helium-high', time_s: 200, answers });
   const result = ingestPack({ ...env.common, target: made.id, now: NOW + 2 });
   assert.equal(result.decisions[0].outcome, 'not-reproduced');
   const task = listResearch(env.home)[0];

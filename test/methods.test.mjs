@@ -104,11 +104,6 @@ test('outside margin the more accurate method wins (13/13 vs 11/13)', () => {
 });
 
 test('stage rule drops a 3-stage method whose rate gain over a 2-stage one is below stageGain', () => {
-  // plan-exec (2 stages): 16/20 = 0.80, tokens 8000
-  // plan-exec-verify (3 stages): 16/20 = 0.80 (gain 0 < 0.05), tokens 15000 -> dropped
-  // Even if plan-exec-verify had 17/21 = 0.8095 (gain 0.0095 < 0.05), it would still be dropped,
-  // and if single-flash were 0.80 at 4000 tokens... test directly with plan-exec vs plan-exec-verify:
-  // make plan-exec 16/20 = 0.80 (tokens 8000) and plan-exec-verify 16/20 = 0.80 -> wait, cheaper already wins there.
   // Make plan-exec 16/20 = 0.80 (8000 tok) and plan-exec-verify 21/25 = 0.84 (15000 tok):
   // without stage rule, best = 0.84, 0.84 - 0.05 = 0.79 -> plan-exec eligible too, wait: if margin were 0.02,
   // without stage rule plan-exec-verify (0.84) would beat plan-exec (0.80); WITH stage rule, 0.84 < 0.80 + 0.05

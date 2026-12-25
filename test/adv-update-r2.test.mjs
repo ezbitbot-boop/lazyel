@@ -103,16 +103,11 @@ test('B2: `lazyel update --finish` is the only way to finish; with nothing pendi
 
 test('B2: the hook force_asks `lazyel update --finish` unless the person typed exactly that', (t) => {
   const box = realpathSync.native(mkdtempSync(join(tmpdir(), 'lazyel-r2-hook-')));
-  const saved = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
-  process.env.HOME = join(box, 'home');
-  process.env.USERPROFILE = join(box, 'home');
-  t.after(() => {
-    for (const [key, value] of Object.entries(saved)) if (value === undefined) delete process.env[key]; else process.env[key] = value;
-    rmSync(box, { recursive: true, force: true });
-  });
+  const home = tempHome(t, box);
+  t.after(() => rmSync(box, { recursive: true, force: true }));
   const ws = join(box, 'ws');
   mkdirSync(ws, { recursive: true });
-  const env = { LAZYEL_HOME: join(box, 'home', '.lazyel') };
+  const env = { LAZYEL_HOME: join(home, '.lazyel') };
   const shell = (CommandLine, lastUserInput = '계속') => handle('PreToolUse', {
     hookEventName: 'PreToolUse', cwd: ws, workspacePaths: [ws], conversationId: 'c-r2', modelName: 'gemini-3-pro', lastUserInput,
     toolCall: { id: 't1', name: 'run_command', args: { CommandLine, Cwd: ws } },
