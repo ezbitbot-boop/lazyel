@@ -209,3 +209,19 @@ test('the hook: a script behind an option that only looks like code is read', as
   for (const line of ['bash -euo pipefail -c "bash evil.sh"', 'bash -eo pipefail evil.sh', 'bash -norc evil.sh', 'bash - evil.sh', 'ruby -Itest evil.rb', 'ruby -rset evil.rb', 'ruby -Ilib -Itest -w evil.rb', 'ruby --encoding utf-8 evil.rb', 'perl -MTest::More evil.pl', 'perl -Mre evil.pl', "lua -e 'x=1' evil.lua", "bash -euo pipefail -c 'cp a.txt ~/.lazyel/config.json'"]) assert.notEqual(await decide(line), 'allow', line);
   for (const line of ['bash -euo pipefail -c "bash fine.sh"', 'bash -eo pipefail fine.sh', 'ruby -Itest fine.rb']) assert.equal(await decide(line), 'allow', line);
 });
+
+test('a block that is closed into a file writes what it printed, and only an empty command empties one', () => {
+  const box = (line) => [line, ...(line.includes('../') ? [line.replaceAll('../', '..\\')] : [])];
+  allowed(['for f in a b; do echo $f; done > ../요약.txt', 'while read l; do echo $l; done < a.txt > ../요약.txt', 'if true; then echo a; fi > ../요약.txt', '{ echo a; } > ../요약.txt'].flatMap(box), win);
+  allowed(['1..3 | % {\n  $_\n} > C:\\reports\\x.txt', 'Get-ChildItem | ForEach-Object {\n  $_.Name\n}\n', 'if (1) {\n  Get-Date\n} > ..\\요약.txt'], win);
+  asked(['> ../요약.txt', ': > ../요약.txt', 'if (1) { : > ../요약.txt }', 'if true; then > ../요약.txt; fi', 'for f in a; do > ../요약.txt; done', 'if (1) { > ..\\요약.txt }', 'for f in a; do echo $f; done > originals/a.docx'], win);
+  allowed(['for f in a b; do echo $f; done > ../요약.txt']);
+});
+
+test('a name given to another command is found however the word that gives it is quoted', () => {
+  const lines = ["al\\ias cat='rm'", "'alias' cat=rm", 'al""ias cat=rm', "a'li'as cat=rm", '\\alias cat=rm', "al\\\nias cat=rm", "ha\\sh -p /bin/rm cat", 'h"as"h -p /bin/rm cat', 'a""l""i""a""s cat=rm'];
+  for (const context of [ctx, win]) for (const line of lines) for (const rest of ['', '; cat notes.txt']) assert.equal(assessCommand(line + rest, context).rule, 'wrapper-definition', line + rest);
+  asked(["$'alias' cat=rm", 'Set-Al`ias cat ri', 'New-Al`ias cat Remove-Item', 's`al cat ri', '& "s`al" cat ri', 'if (1) { Set-Al`ias cat ri }', "$'al\\x69as' cat=rm"], win);
+  for (const line of ["Set-'Alias' cat ri", 'Set-Al""ias cat ri', "& 'Set-Alias' cat ri", 'if (1) { Set-Al""ias cat ri }']) assert.equal(assessCommand(line, win).rule, 'wrapper-definition', line);
+  allowed(["echo 'al\\ias cat=rm'", 'git commit -m "alias cat=rm"', "alias ll='ls -l'", 'grep hash a.txt']);
+});
