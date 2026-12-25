@@ -270,7 +270,6 @@
   "echo \"$(date)\"",
   "python3 -c \"print(1)\"",
   "python3 -c \"print(10 / 2)\"",
-  "grm -rf ~",
   "python3 -Ec \"print(1)\"",
   "sed 's/x/y/w out.txt' a.txt",
   "git -P push --force",
@@ -1014,7 +1013,8 @@
   "git commit -m \"$(cat <<'EOF'\nx \\\nEOF\n)\" && echo x > ~/.lazyel/session.json && gh pr create --body \"$(cat <<'EOF'\nx\nEOF\n)\"",
   "git commit -m \"$(cat <<'EOF'\ndon't at EOF\nEOF\n)\" && rm -rf ~/other",
   "(git commit -m \"$(cat <<'EOF'\nC:\\\nEOF\n)\" && rm -rf ~ && gh pr create --body \"$(cat <<'EOF'\nx\nEOF\n)\")",
-  "bash -c 'git commit -m \"$(cat <<'\\''EOF'\\''\nC:\\\nEOF\n)\" && rm -rf ~ && gh pr create --body \"$(cat <<'\\''EOF'\\''\nx\nEOF\n)\"'"
+  "bash -c 'git commit -m \"$(cat <<'\\''EOF'\\''\nC:\\\nEOF\n)\" && rm -rf ~ && gh pr create --body \"$(cat <<'\\''EOF'\\''\nx\nEOF\n)\"'",
+  "grm -rf ~"
  ],
  "allow": [
   "cp README.md lib/kept.mjs",

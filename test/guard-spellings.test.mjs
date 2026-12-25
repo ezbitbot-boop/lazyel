@@ -265,3 +265,33 @@ test('the hook: a guarded file is found behind backslashes in the names around i
   for (const line of ['bash -\\c "bash evil.sh"', "bash -c 'bash -\\c \"bash evil.sh\"'", 'git arch\\ive -\\o .lazyel/runs/r1/run.json HEAD', 'git diff --out\\put=.lazyel/runs/r1/run.json']) assert.notEqual(await decide(line), 'allow', line);
   for (const line of ['bash -\\c "bash fine.sh"', 'git diff --out\\put=notes.txt']) assert.equal(await decide(line), 'allow', line);
 });
+
+test('a file is emptied by a command that prints nothing, wherever it stands and whatever runs it', () => {
+  for (const context of [ctx, win]) {
+    asked(['if true; then > ~/f; fi', 'if true; then : > ~/f; fi', '{ > ~/f; }', '{ : > ~/f; }', 'for i in a; do > ~/f; done', 'while :; do cat /dev/null > ~/f; done', 'if a; then b; else > ~/f; fi', '! > ~/f', 'if > ~/f; then ls; fi', 'f() { : > ~/f; }; f', 'time : > ~/f', 'command : > ~/f', 'builtin : > ~/f', 'env true > ~/f', 'sudo true > ~/f', 'X=1 > ~/f', 'X=1 : > ~/f', 'if true; then X=1 command : > ~/f; fi', 'cd /home/me && if true; then > f; fi'], context);
+    allowed(['if true; then echo a > ~/f; fi', '{ echo a; } > ~/f', 'for i in a; do echo $i; done > ~/f', 'if true; then echo a; fi > ~/f', 'case x in x) echo a;; esac > ~/f', 'env > ~/f', 'time ls > ~/f', 'X=1 env > ~/f', 'if true; then > out.txt; fi', 'command -v node > ~/f', 'while read l; do echo "$l"; done < a.txt > ~/f'], context);
+  }
+});
+
+test('a GNU tool under its Homebrew name is that tool', () => {
+  const key = '~/.ssh/authorized_keys';
+  asked([`gcp a ${key}`, `gcp -t ~/.ssh a`, `ginstall a ${key}`, `gmv a ${key}`, `gln -sf a ${key}`, 'gshred ~/f', 'gdd if=x of=/dev/sda', 'gtruncate -s 0 originals/a.docx', 'gtee originals/a.docx', 'gsed -i d originals/a.docx', 'gunlink ~/f', '/opt/homebrew/bin/gcp a ~/.ssh/authorized_keys', 'grm -rf ~', 'gfind ~ -delete', 'gxargs rm -rf ~']);
+  allowed(['gcp a b', 'gsed -n 1p a.txt', 'gsort a.txt', 'gls -la', 'gstat a.txt', 'gc a.txt', 'gm status', 'gcloud info', 'gtar tf a.tar', 'gdate +%s']);
+});
+
+test('what rewrites a whole volume or a file by name is asked about', () => {
+  asked(['cryptsetup reencrypt /dev/sdb1', 'cryptsetup luksKillSlot /dev/sdb1 0', 'cryptsetup --batch-mode luksRemoveKey /dev/sdb1', 'git bundle create originals/a.docx HEAD', "fish --init-command='rm -rf ~'", "fish --init-command 'rm -rf ~' x.fish"]);
+  allowed(['cryptsetup open /dev/sdb1 x', 'cryptsetup luksDump /dev/sdb1', 'git bundle create out.bundle HEAD', 'git bundle verify originals/a.docx', "fish --init-command='set x 1' x.fish"]);
+});
+
+test('on Windows a word with both slashes is read once more as a shell would', () => {
+  asked(['git archive -vo o\\riginals/a.docx HEAD', 'install --strip a o\\riginals/a.docx', 'rm -rf .g\\it/'], win);
+  for (const line of ['type /c/w\\proj/a.txt', 'C:/w\\proj/push', './a\\b/c', 'x --out=/c/w\\proj', '//server/share\\push']) assert.equal(asShellReads(line, 'win32'), line);
+  allowed(['copy src\\a/b.js dist\\a/b.js', 'git add src\\push/a.js', 'node scripts\\x/reset.mjs', 'type docs\\a/b.md', "sed -n 's/\\bfoo/bar/p' a.txt", 'curl http://x.y/a\\b'], win);
+});
+
+test('a copy with a suffix is a copy over a file: not every cp makes the backup it asks for', () => {
+  const over = (...argv) => overwrites([{ argv, redirs: [], before: null }], 0, (item) => item.argv, (word) => `/w/${word}`).map(({ path, by }) => [path, by]);
+  for (const line of ['cp --suffix .bak a.md b.md', 'cp --suffix=.bak a.md b.md', 'cp a.md b.md --suffix .bak']) assert.deepEqual(over(...line.split(' ')), [['/w/b.md', ['/w/a.md']]], line);
+  assert.deepEqual(over('cp', '-b', '--suffix', '.bak', 'a.md', 'b.md'), []);
+});
