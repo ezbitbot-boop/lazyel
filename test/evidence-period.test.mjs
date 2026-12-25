@@ -1,12 +1,13 @@
 // A figure whose query left out the period the request gave (lib/evidence/period.mjs): the marker is
 // right and the count is not what was asked for. Only rows really outside the period are told of.
 import assert from 'node:assert/strict';
-import { existsSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { sandbox } from '../fixtures/kit.mjs';
 import { outsidePeriod, requestPeriod } from '../lib/evidence/period.mjs';
 import { evidenceStore } from '../lib/evidence/store.mjs';
+import { handle, noteConversation } from '../lib/hooks.mjs';
 
 const sqlite = process.getBuiltinModule?.('node:sqlite');
 const iso = (p) => p && [p.from, p.to].map((list) => new Date(list[0]).toISOString().slice(0, 16));
@@ -51,4 +52,44 @@ test('a cited count over rows outside the period is told of with how many there 
   writeFileSync(`${path}-wal`, '');
   assert.deepEqual(check(COUNT), []);
   assert.equal(existsSync(`${path}-shm`), false);
+});
+
+// The marker, the row and the figures are all what the query printed; only the period of the second table is missing.
+test('a row that counts what lies outside the period is asked about once, unless the report says so', { skip: !sqlite && 'node:sqlite is not in this Node' }, (t) => {
+  const { workspace, dir, home } = sandbox(t);
+  const db = new sqlite.DatabaseSync(join(workspace, 'case.db'));
+  db.exec(`CREATE TABLE lots(lot TEXT, line TEXT, state TEXT); CREATE TABLE calls(lot TEXT, called_utc TEXT); CREATE TABLE samples(id INTEGER, lot TEXT, sampled_utc TEXT, v INTEGER);
+    INSERT INTO lots VALUES ('C-1','F','ok'), ('C-2','F','ok'), ('C-3','F','ok'); INSERT INTO calls VALUES ('C-1','2034-02-21T00:00:00Z'), ('C-2','2034-02-21T00:00:00Z'), ('C-3','2034-02-21T00:00:00Z');
+    INSERT INTO samples VALUES (1,'C-1','2034-02-19T13:15:00Z',NULL), (2,'C-1','2034-02-19T14:59:00Z',80), (3,'C-1','2034-02-19T15:00:00Z',81), (4,'C-2','2034-03-01T00:00:00Z',NULL), (5,'C-2','2034-03-02T00:00:00Z',70), (6,'C-2','2034-03-03T00:00:00Z',70), (7,'C-3','2034-03-03T00:00:00Z',70);`);
+  db.close();
+  const query = (where = '') => `WITH c AS (SELECT lot FROM calls WHERE called_utc >= '2034-02-19T15:00:00Z') SELECT l.lot, l.state, COUNT(s.v) AS valid, COUNT(*) - COUNT(s.v) AS missing FROM lots l JOIN c ON c.lot = l.lot JOIN samples s ON s.lot = l.lot WHERE l.line = 'F'${where} GROUP BY l.lot ORDER BY l.lot`;
+  const table = '| 화물 | 상태 | 유효 | 빈 값 |\n|---|---|---|---|\n| `C-1` | ok | 2 | 1 |\n| `C-2` | ok | 2 | 1 |\n| `C-3` | ok | 1 | 0 |\n[fact-table src=E1 cols=lot,state,valid,missing]\n';
+  const ask = '/lz-evidence case.db를 조사해 줘. 한국 시각 2034-02-20 00:00 이상 2034-03-08 00:00 미만의 기록만 본다';
+  let n = 0;
+  const stop = ({ report = table, sql = query(), request = ask } = {}) => {
+    const id = `00000000-0000-4000-8000-${String(n += 1).padStart(12, '0')}`, env = { HOME: dir, USERPROFILE: dir, LAZYEL_HOME: home };
+    const input = (extra) => ({ cwd: workspace, workspacePaths: [workspace], conversationId: id, ...extra });
+    const write = { name: 'write_to_file', args: { TargetFile: join(workspace, 'report.md'), CodeContent: report } };
+    writeFileSync(join(workspace, 'report.md'), report);
+    noteConversation(input({ toolCall: write }), env, handle('PreToolUse', input({ toolCall: write }), env));
+    const out = 'lot|state|valid|missing\nC-1|ok|2|1\nC-2|ok|2|1\nC-3|ok|1|0\n';
+    const rows = [{ step_index: 1, type: 'USER_INPUT', content: request },
+      { step_index: 2, type: 'PLANNER_RESPONSE', tool_calls: [{ name: 'run_command', args: { CommandLine: `sqlite3 -header case.db "${sql}"`, Cwd: workspace } }] },
+      { step_index: 3, type: 'GENERIC', status: 'DONE', content: out, exit_code: 0 },
+      { step_index: 4, type: 'PLANNER_RESPONSE', tool_calls: [write] }, { step_index: 5, type: 'GENERIC', status: 'DONE', content: '' },
+      { step_index: 6, type: 'PLANNER_RESPONSE', content: 'report.md에 썼습니다.' }];
+    const logs = join(dir, '.gemini', 'antigravity-cli', 'brain', id, '.system_generated', 'logs');
+    mkdirSync(logs, { recursive: true });
+    writeFileSync(join(logs, 'transcript.jsonl'), rows.map((row) => JSON.stringify(row)).join('\n') + '\n');
+    return () => handle('Stop', input({ terminationReason: 'NO_TOOL_CALL' }), env);
+  };
+  const first = stop(), told = first();
+  assert.match(told.reason ?? '', /^라젤 기간 확인\(한 번만\)[^;]*report\.md 3줄 2·1\(E1을 기간 안의 samples\.sampled_utc만으로 다시 세면 1·0\)\. 기간/);
+  assert.equal(first().decision, undefined, 'asked once');
+  for (const [why, given] of Object.entries({
+    'the report says so under the table': { report: `${table}\nC-1에는 기간 시작 전 기록 2건이 들어 있다.\n` },
+    'the query names the period for that table too': { sql: query(" AND s.sampled_utc >= '2034-02-19T15:00:00Z' AND s.sampled_utc < '2034-03-07T15:00:00Z'") },
+    'no period was given': { request: '/lz-evidence case.db를 조사해 줘' },
+    'not work asked for as evidence': { request: ask.replace('/lz-evidence ', '') },
+  })) assert.equal(stop(given)().decision, undefined, why);
 });
