@@ -3,7 +3,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import fs, { linkSync, mkdirSync, renameSync, writeFileSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
 import { handle } from '../lib/hooks.mjs';
@@ -144,6 +145,33 @@ test('source and test files whose name starts with audit are ordinary code', (t)
   assert.equal(replace(box, 'src/audit.ts'), 'allow');
   assert.equal(replace(box, 'src/auditionList.tsx'), 'allow');
   assert.equal(shell(box, 'node --test test/audit.test.mjs'), 'allow');
+});
+
+// NTFS numbers its files past what a JavaScript number holds: neighbours round to one number.
+function ntfsNumbers(t) {
+  const numbers = new Map(), real = { statSync: fs.statSync, lstatSync: fs.lstatSync };
+  const numbered = (stat, big) => {
+    if (!stat) return stat;
+    if (!numbers.has(String(stat.ino))) numbers.set(String(stat.ino), (5000n << 48n) + 200_001n + BigInt(numbers.size));
+    const id = numbers.get(String(stat.ino));
+    return Object.defineProperty(stat, 'ino', { value: big ? id : Number(id) });
+  };
+  for (const name of Object.keys(real)) fs[name] = (path, options) => numbered(real[name](path, options), options?.bigint);
+  syncBuiltinESMExports();
+  t.after(() => { Object.assign(fs, real); syncBuiltinESMExports(); });
+}
+
+test('a file made next to a written one is not that file, and a written one is known under its other names', (t) => {
+  const box = sandbox(t);
+  ntfsNumbers(t);
+  put(box.workspace, { 'src/a.mjs': 'before\n', 'test/a.test.mjs': "import 'node:test';\n", 'test/b.test.mjs': "import 'node:test';\n" });
+  assert.equal(replace(box, 'src/a.mjs'), 'allow');
+  for (const line of ['node --test test/a.test.mjs', 'node test/b.test.mjs']) assert.equal(shell(box, line), 'allow', line);
+  assert.equal(shell(box, 'node src/a.mjs'), 'ask');
+  linkSync(join(box.workspace, 'src/a.mjs'), join(box.workspace, 'src/linked.mjs'));
+  renameSync(join(box.workspace, 'src/a.mjs'), join(box.workspace, 'src/moved.mjs'));
+  writeFileSync(join(box.workspace, 'src/moved.mjs'), 'changed since\n');
+  for (const line of ['node src/moved.mjs', 'node src/linked.mjs']) assert.equal(shell(box, line), 'ask', line);
 });
 
 test('beside it: taking away or replacing such code asks while Git does not have it as it stands', (t) => {
