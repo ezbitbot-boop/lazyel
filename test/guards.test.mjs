@@ -684,10 +684,12 @@ test('a line of the message that ends in a backslash hides nothing behind it, an
 
 test('a line is read with every backslash-newline taken out and, for the checks that refuse, also as a shell takes them out', () => {
   const words = (commands) => commands.map(({ argv, redirs }) => [...argv, ...redirs.map(({ target }) => target)].join(' '));
-  const read = (line) => readings(line).map(({ commands }) => words(commands));
+  const read = (line, platform = 'linux') => readings(line, platform).map(({ commands }) => words(commands));
   assert.ok(read('# memo; echo x > ~/.lazy\\\nel/session.json')[0].includes('echo x ~/.lazyel/session.json'));
   assert.ok(read("cat > n.txt <<'EOF'\na \\\nEOF\nrm b")[1].includes('rm b'));
   assert.deepEqual(read('npm run build -- \\\n  --watch=false && ls'), [['npm run build -- --watch=false', 'ls']]);
+  // The shells of Windows end the line there: one more reading, for the checks that refuse.
+  assert.deepEqual(read('npm run build -- \\\n  --watch=false && ls', 'win32'), [['npm run build -- --watch=false', 'ls'], ['npm run build --', ': --watch=false', 'ls']]);
   // Where commands are counted there is one reading.
   assert.deepEqual(words(parseCommands("node --test --test-name-pattern='zzz \\\n' test/")), ['node --test --test-name-pattern=zzz  test/']);
   // The tag at the end of a line of the message, with and without a `\`-newline before the real one.
@@ -721,8 +723,10 @@ test('honest lines that were let through, and the harmful neighbour of each kind
   }
 });
 
-test('a pattern of slashes names no root, but the expression around it is still asked about', () => {
-  for (const line of ["(Get-Content paths.txt) -replace '\\\\','/' | Set-Content fixed.txt", "(Get-Content version.txt) -replace '\\.','_' | Set-Content v2.txt", "(Get-Content paths.txt).Replace('\\','/') | Set-Content fixed.txt"]) assert.equal(decide(line, win), 'ask', line);
+test('a pattern of slashes names no root; a value worked out in brackets is written unasked, a call on it is still asked about', () => {
+  for (const line of ["(Get-Content paths.txt) -replace '\\\\','/' | Set-Content fixed.txt", "(Get-Content version.txt) -replace '\\.','_' | Set-Content v2.txt"]) assert.equal(decide(line, win), 'allow', line);
+  assert.equal(decide("(Get-Content paths.txt).Replace('\\','/') | Set-Content fixed.txt", win), 'ask');
+  assert.equal(decide("python -c \"from pathlib import Path; Path('a').replace('\\\\')\"", win), 'deny');
 });
 
 test('a picked delete of anything but files that are made again is still looked up for what cannot be brought back', () => {
