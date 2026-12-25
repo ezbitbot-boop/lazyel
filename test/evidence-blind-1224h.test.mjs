@@ -40,6 +40,17 @@ test('a line that says the opposite of its marker is sent back where the table s
     ['급여가 가장 낮은 사람은 최지우다', 'op=first src=E1 by=급여 order=asc field=이름 value=최지우'], ['급여가 가장 낮은 최지우의 건수는 12건이다', 'op=max src=E1 field=건수 value=12'], ['가장 적은 인원으로 건수 12건을 처리했다', 'op=max src=E1 field=건수 value=12']]) assert.notEqual(at(line, marker), 'block', line);
 });
 
+test('the recount leaves out the folder rows of `ls -la` and reads a rank the way round it is meant', () => {
+  const at = (steps, line) => judge(conversation(steps, '정리해 줘'), `- ${line}`, 1).split(':')[0];
+  const linux = [run('ls -la data', 'total 28\ndrwxr-xr-x 2 me me 4096 Dec 25 10:00 .\ndrwxr-xr-x 5 me me 4096 Dec 25 10:00 ..\n-rw-r--r-- 1 me me 5000 Dec 25 10:00 a.csv\n-rw-r--r-- 1 me me 3000 Dec 25 10:00 b.csv\n-rw-r--r-- 1 me me  900 Dec 25 10:00 c.csv\n')];
+  assert.equal(at(linux, '크기 1000 이상인 파일은 2개다 [fact op=count src=E1 where="size>=1000" value=2]'), 'verified');
+  const mac = [run('ls -la data', 'total 24\ndrwxr-xr-x  5 me  staff   160 Dec 25 10:00 .\ndrwxr-xr-x  9 me  staff   288 Dec 25 10:00 ..\n-rw-r--r--  1 me  staff  5000 Dec 25 10:00 a.csv\n-rw-r--r--  1 me  staff  3000 Dec 25 10:00 b.csv\n-rw-r--r--  1 me  staff   900 Dec 25 10:00 c.csv\n')];
+  assert.notEqual(at(mac, '최소 size는 900이다 [fact op=min src=E1 field=size value=900]'), 'block');
+  const teams = [read('t.csv', `순위,팀,승점\n${['한빛', '누리', '가람', '보라', '다온', '새봄', '라온', '하늘'].map((team, i) => `${i + 1},${team},${30 - i * 3}`).join('\n')}\n`)];
+  assert.notEqual(at(teams, '3위 이상 팀은 3곳이다 [fact op=count src=E1 where="순위<=3" value=3]'), 'block');
+  assert.notEqual(at(teams, '순위가 가장 높은 팀은 한빛이다 [fact op=first src=E1 by=순위 order=asc field=팀 value=한빛]'), 'block');
+});
+
 test('the words beside the ones that are now doubted stay verified', () => {
   const at = (steps, line) => judge(conversation(steps, '정리해 줘'), `- ${line}`, 1);
   const pay = [read('p.csv', '월일,지점,매출,방문\n2026-03-02,강남,100,40\n2026-03-09,서초,200,70\n')];

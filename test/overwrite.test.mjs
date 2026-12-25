@@ -78,9 +78,9 @@ test('what is written over in ordinary work is not', (t) => {
 
 test('where only Git is too slow to answer, a person is asked and told so; where it fails at once, nothing is said', (t) => {
   const c = project(t), now = Date.now();
-  // What a call of Git takes, on a clock of its own. `project` puts both back.
+  // What a call of Git takes, on a clock of its own: the one `project` stopped, which it puts back.
   let passed = 0, takes = 1000;
-  t.mock.method(Date, 'now', () => now + passed);
+  Date.now.mock.mockImplementation(() => now + passed);
   childProcess.spawnSync = () => { passed += takes; return { status: takes ? null : 128, stdout: '' }; };
   syncBuiltinESMExports();
   for (const line of ['cp template.csv data/raw.csv', 'mv data/other.csv data/raw.csv', 'sort data/raw.csv > data/raw.csv']) {
@@ -127,5 +127,7 @@ test('looking for a copy of the file stops when the time is up', (t) => {
   wait(20);
   const began = Date.now(), start = worked();
   assert.equal(overwritten([{ path: join(c.ws, 'frames/part'), by: [join(c.ws, 'src.bin')] }], { workspace: c.ws, since: began, budget: 100 }), null);
+  // Given up when the time was up, not passed over at once as a file of the conversation.
+  assert.ok(Date.now() - began >= 100, `${Date.now() - began}ms`);
   assert.ok(worked() - start < 700, `${worked() - start}ms`);
 });
