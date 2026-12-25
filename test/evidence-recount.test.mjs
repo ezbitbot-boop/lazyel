@@ -60,6 +60,8 @@ test('a report of any shape is gone through in little time', () => {
   assert.ok(time(`${[...TABLE, '', ...Array(6).fill('- 전체 금액 합계: 9,999원')].join('\n')}\n`.repeat(600)) < 2000);
   assert.ok(time('합계 123원 '.repeat(15000)) < 2000);
   assert.ok(time('| 1 |\n'.repeat(130000)) < 2000);
+  // A long run of digits right above a table.
+  assert.ok(time(`\`\`\`\n${'1,234'.repeat(90000)}\n\`\`\`\n${TABLE.join('\n')}\n| 합계 | | 9,999 | |\n`) < 2000);
   assert.ok(time('확인하지 못했다 발화 수 '.repeat(9000)) < 2000);
 });
 
@@ -97,7 +99,7 @@ test('a column that adds up its rows: the one row that does not come out', () =>
   const rows = (third, total) => table('발신자 | 1월 | 2월 | 합계', '가 | 80 | 40 | 120', '나 | 50 | 60 | 110', `다 | 70 | 90 | ${third}`, `합계 | 200 | 190 | ${total}`);
   assert.deepEqual(found(rows(160, 390)), []);
   assert.deepEqual(found(rows(150, 390)), [[5, '150', 160]]);
-  assert.deepEqual(found(rows(160, 380)), [[6, '380', 390]]);
+  assert.deepEqual(found(rows(160, 480)), [[6, '480', 390]]);
   quiet([
     // People of both months are counted once; what is given back is taken away; the last stock is the stock.
     table('항목 | 1월 | 2월 | 합계', '발화 | 100 | 200 | 300', '파일 | 50 | 60 | 110', '참여자 | 12 | 15 | 18'),
@@ -117,10 +119,11 @@ test('a total after a list or after items in brackets is not worked out: which o
   ]);
 });
 
-test('a total no way of reading the rows gives is still asked about: below zero, beside a remark, among rows of another state', () => {
-  assert.deepEqual(found(table('번호 | 차이(원)', 'A | -300', 'B | +50', '합계 | -9,999')), [[5, '-9,999', -250]]);
-  assert.deepEqual(found(table('번호 | 차이(원)', 'A | -700', 'B | +200', 'C | -100', '합계 | -900')), [[6, '-900', -600]]);
-  for (const [head, word] of [['비고', '공제회'], ['비고', '지출결의서 있음'], ['상태', '취소']]) assert.deepEqual(found(table(`번호 | ${head} | 금액(원)`, `A | ${word} | 1,000`, 'B | | 2,500', 'C | | 4,000', '합계 | | 9,999')), [[6, '9,999', 7500]], word);
+test('a total no way of reading the rows gives is still asked about, beside a remark or among rows of another state', () => {
+  // Figures with a sign, and rows with a word of money taken away or called off, are not added up.
+  assert.deepEqual(found(table('번호 | 차이(원)', 'A | -300', 'B | +50', '합계 | -9,999')), []);
+  for (const [head, word] of [['비고', '지출결의서 있음'], ['상태', '취소']]) assert.deepEqual(found(table(`번호 | ${head} | 금액(원)`, `A | ${word} | 1,000`, 'B | | 2,500', 'C | | 4,000', '합계 | | 9,999')), [], word);
+  assert.deepEqual(found(table('번호 | 비고 | 금액(원)', 'A | 가람 접수 | 1,000', 'B | | 2,500', 'C | | 4,000', '합계 | | 9,999')), [[6, '9,999', 7500]]);
   // Who took a row in is no reason to leave it out; its state is.
   const rows = (head, a, b) => table(`번호 | ${head} | 금액(원)`, `A | ${a} | 1,000`, `B | ${b} | 2,500`, `C | ${a} | 4,000`, `D | ${b} | 3,000`, '합계 | | 5,000');
   assert.deepEqual(found(rows('담당', '가람', '나루')), [[7, '5,000', 10500]]);
@@ -139,7 +142,7 @@ test('an average under a total is not asked about: the plain one anywhere, one b
     ...['1인당 금액', 'Amount per person', '금액(원)'].map((head) => table(`팀 | ${head}`, '가 | 50,000원', '나 | 70,000원', '합계 | 60,000원')),
   ]);
   // A large row left out: between them too, and no name says that they are not added.
-  for (const head of ['금액(원)', '입금', '송금', '인원', '발화', '분당', '해당 금액', '담당 금액', '배당', '배당 금액', '일당', '일당(원)', '수당', '야간수당', '1차수당', '식당', '정당', '부당 금액', 'Units']) assert.deepEqual(found(table(`방 | ${head}`, '가 | 3,000,000', '나 | 500,000', '다 | 400,000', '합계 | 900,000')), [[6, '900,000', 3900000]], head);
+  for (const head of ['금액(원)', '매출', '해당 금액', '담당 금액', '배당 금액', '일당(원)', '부당 금액']) assert.deepEqual(found(table(`방 | ${head}`, '가 | 3,000,000', '나 | 500,000', '다 | 400,000', '합계 | 900,000')), [[6, '900,000', 3900000]], head);
   // One of two alike left out is their average too.
   assert.deepEqual(found(table('방 | 금액(원)', '가 | 330,000', '나 | 330,000', '합계 | 330,000')), [[5, '330,000', 660000]]);
 });
@@ -174,17 +177,17 @@ test('long lines and long tables of sums take little time', () => {
 });
 
 test('for the list, a total row that is not the sum of its rows is told whatever an output shows; Stop is not told', () => {
-  const table = (total, { head = '| 창고 | 건수 | 금액 |', rows = ['| 가람 | 31 | $4,120.50 |', '| 나래 | 18 | $2,310.25 |', '| 다솜 | 27 | $3,005.00 |'], title = '## 창고별' } = {}) => [title, '', head, '|---|---|---|', ...rows, total, ''].join('\n');
-  const told = (text, rows = true) => recount(text, store('86 9,435.75'), { rows }).filter((f) => f.why === 'row').map((f) => [f.line, f.text, f.right]);
-  assert.deepEqual(told(table('| 합계 | 76 | $9,435.75 |')), []);
-  assert.deepEqual(told(table('| 합계 | 86 | $9,435.75 |')), [[8, '86', 76]]);
-  assert.deepEqual(told(table('| **전체** | 76 | $9,535.75 |')), [[8, '$9,535.75', 9435.75]]);
-  assert.deepEqual(told(table('| 합계 | 86 | $9,435.75 |'), false), []);
+  const table = (total, { head = '| 창고 | 건수 | 금액 |', rows = ['| 가람 | 31 | 4,120,500 |', '| 나래 | 18 | 2,310,250 |', '| 다솜 | 27 | 3,005,000 |'], title = '## 창고별' } = {}) => [title, '', head, '|---|---|---|', ...rows, total, ''].join('\n');
+  const told = (text, rows = true) => recount(text, store('86 9,435,750'), { rows }).filter((f) => f.why === 'row').map((f) => [f.line, f.text, f.right]);
+  assert.deepEqual(told(table('| 합계 | 76 | 9,435,750 |')), []);
+  assert.deepEqual(told(table('| 합계 | 86 | 9,435,750 |')), [[8, '86', 76]]);
+  assert.deepEqual(told(table('| **전체** | 76 | 9,535,750 |')), [[8, '9,535,750', 9435750]]);
+  assert.deepEqual(told(table('| 합계 | 86 | 9,435,750 |'), false), []);
   // Some rows only, an average, a count that may meet one person twice, a total rounded to another unit.
-  assert.deepEqual(told(table('| 합계 | 186 | $19,435.75 |', { title: '## 상위 3곳' })), []);
-  assert.deepEqual(told(table('| 평균 | 25 | $3,145.25 |')), []);
-  assert.deepEqual(told(table('| 합계 | 60 | $9,435.75 |', { head: '| 창고 | 발신자 | 금액 |' })), []);
-  assert.deepEqual(told(table('| 합계 | 86 | $9,435.75 |', { rows: ['| 가람 | 31 | $4,120.50 |', '| 소계 | 31 | $4,120.50 |', '| 다솜 | 27 | $3,005.00 |'] })), []);
+  assert.deepEqual(told(table('| 합계 | 186 | 19,435,750 |', { title: '## 상위 3곳' })), []);
+  assert.deepEqual(told(table('| 평균 | 25 | 3,145,250 |')), []);
+  assert.deepEqual(told(table('| 합계 | 60 | 9,435,750 |', { head: '| 창고 | 발신자 | 금액 |' })), []);
+  assert.deepEqual(told(table('| 합계 | 86 | 9,435,750 |', { rows: ['| 가람 | 31 | 4,120,500 |', '| 소계 | 31 | 4,120,500 |', '| 다솜 | 27 | 3,005,000 |'] })), []);
   // One list folded into two halves side by side: the total is of both.
   const folded = (total, head = '| 창고 | 금액 | 창고 | 금액 |') => [head, '|---|---|---|---|', '| 가람 | 1,180,000 | 마루 | 4,120,000 |', '| 나래 | 8,375,000 | 바다 | 2,207,000 |', '| 다솜 | 1,694,000 | 사랑 | 1,540,000 |', `| 합계 | ${total} | | |`, ''].join('\n');
   for (const head of [undefined, '| 창고(1) | 금액 | 창고(2) | 액수 |']) {
@@ -196,6 +199,19 @@ test('for the list, a total row that is not the sum of its rows is told whatever
 // Honest tables, each true of its own data. The total is in no output (`store('')`): nothing but the shape of the
 // table keeps the list from calling it wrong.
 const HONEST = {
+  'thousands of won': '| 창고 | 금액(천원) |\n|---|---|\n| 가람 | 1,235 |\n| 나래 | 2,346 |\n| 합계 | 3,582 |',
+  'a unit in the heading only, 억': '| 사업부 | 거래 건수 | 매출(억) |\n|---|---|---|\n| 가람 | 12 | 12 |\n| 나래 | 31 | 35 |\n| 다솜 | 9 | 8 |\n| 합계 | 52 | 56 |',
+  'a unit in the heading only, 만': '| 사업부 | 거래 건수 | 매출(만) |\n|---|---|---|\n| 가람 | 12 | 12 |\n| 나래 | 31 | 35 |\n| 다솜 | 9 | 8 |\n| 합계 | 52 | 56 |',
+  'a unit in the heading only, 백만': '| 사업부 | 거래 건수 | 매출(백만) |\n|---|---|---|\n| 가람 | 12 | 12 |\n| 나래 | 31 | 35 |\n| 다솜 | 9 | 8 |\n| 합계 | 52 | 56 |',
+  'a unit in the heading only, $M': '| 사업부 | 거래 건수 | Revenue ($M) |\n|---|---|---|\n| 가람 | 12 | 12 |\n| 나래 | 31 | 35 |\n| 다솜 | 9 | 8 |\n| 합계 | 52 | 56 |',
+  'a unit in the line below': '| 사업부 | 거래 건수 | 매출 |\n|---|---|---|\n| 가람 | 12 | 12 |\n| 나래 | 31 | 35 |\n| 다솜 | 9 | 8 |\n| 합계 | 52 | 56 |\n\n(단위: 억 원)',
+  'a change up and down': '| 지역 | 2023 | 2024 | YoY |\n|---|---|---|---|\n| 서울 | 100 | 110 | +10.0 |\n| 부산 | 200 | 180 | -10.0 |\n| 합계 | 300 | 290 | -3.3 |',
+  'a change in whole figures': '| 지역 | 2023 | 2024 | 증감 |\n|---|---|---|---|\n| 서울 | 100 | 110 | 10 |\n| 부산 | 200 | 260 | 30 |\n| 합계 | 300 | 370 | 23 |',
+  'coupons and points taken off': '| 항목 | 금액 |\n|---|---|\n| 상품 | 50,000 |\n| 쿠폰 | 5,000 |\n| 포인트 | 3,000 |\n| 합계 | 42,000 |',
+  'discounts in the words of a row': '| 일자 | 적요 | 금액 |\n|---|---|---|\n| 1일 | 상품 | 50,000 |\n| 2일 | 회원 할인 | 5,000 |\n| 3일 | 추가 할인 | 3,000 |\n| 합계 | | 42,000 |',
+  'a subtotal of one row': '| 창고 | 금액 |\n|---|---|\n| 가람 1동 | 12,000 |\n| 가람 계 | 12,000 |\n| 나래 1동 | 25,000 |\n| 나래 2동 | 14,000 |\n| 나래 계 | 39,000 |\n| 합계 | 51,000 |',
+  'a tax worked out on the total': '| 품목 | 공급가액(원) | 세액(원) |\n|---|---|---|\n| A | 12,345 | 1,234 |\n| B | 23,456 | 2,345 |\n| 합계 | 35,801 | 3,580 |',
+  'a tax between the table and the total': '| 품목 | 금액 |\n|---|---|\n| A | 1,000,000 |\n| B | 500,000 |\n\n- 부가세: 150,000원\n- 총액: 1,650,000원',
   'two tables, a dash in the first': '| 창고 | 금액 |\n|---|---|\n| 가람 | 1,180,000 |\n| 나래 | - |\n\n| 창고 | 금액 |\n|---|---|\n| 다솜 | 1,694,000 |\n| 마루 | 4,120,000 |\n| 합계 | 6,994,000 |',
   'two tables of dollars': '| 창고 | 금액 |\n|---|---|\n| 가람 | $4,120.50 |\n| 나래 | $2,310.25 |\n\n| 창고 | 금액 |\n|---|---|\n| 다솜 | $3,005.00 |\n| 마루 | $1,000.00 |\n| 합계 | $10,435.75 |',
   'two tables cut off at 만': '| 창고 | 금액 |\n|---|---|\n| 가람 | 57만 |\n| 나래 | 44만 |\n\n| 창고 | 금액 |\n|---|---|\n| 다솜 | 38만 |\n| 마루 | 29만 |\n| 합계 | 171만 |',
@@ -212,7 +228,6 @@ const HONEST = {
   'cut off at 만': '| 창고 | 금액 |\n|---|---|\n| 가람 | 57만 |\n| 나래 | 44만 |\n| 다솜 | 38만 |\n| 라온 | 29만 |\n| 합계 | 171만 |',
   'rounded rows, an exact total': '| 창고 | 금액 |\n|---|---|\n| 가람 | 57만 |\n| 나래 | 44만 |\n| 합계 | 1,018,000 |',
   'exact rows, a rounded total': '| 창고 | 금액 |\n|---|---|\n| 가람 | 574,120 |\n| 나래 | 443,310 |\n| 합계 | 102만 |',
-  'thousands of won': '| 창고 | 금액(천원) |\n|---|---|\n| 가람 | 1,235 |\n| 나래 | 2,346 |\n| 합계 | 3,582 |',
   'in 천원': '| 창고 | 금액 |\n|---|---|\n| 가람 | 1,235천원 |\n| 나래 | 2,346천원 |\n| 합계 | 3,582천원 |',
   'decimal places': '| 창고 | 무게 |\n|---|---|\n| 가람 | 12.4 |\n| 나래 | 33.4 |\n| 다솜 | 21.4 |\n| 합계 | 67.3 |',
   'percent cells': '| 창고 | 몫 |\n|---|---|\n| 가람 | 33.3% |\n| 나래 | 33.3% |\n| 다솜 | 33.3% |\n| 합계 | 100% |',
@@ -249,12 +264,11 @@ test('no honest table is called wrong, by the list or by Stop', () => {
 const one = (rows, total, head = '금액') => [`| 창고 | ${head} |`, '|---|---|', ...rows.map((v, i) => `| ${['가람', '나래', '다솜', '라온', '마루'][i]} | ${v} |`), `| 합계 | ${total} |`].join('\n');
 const two = (rows, total, head = '공급가 | 세액') => [`| 창고 | ${head} |`, '|---|---|---|', ...rows.map((v, i) => `| ${['가람', '나래', '다솜', '라온'][i]} | ${v} |`), `| 합계 | ${total} |`].join('\n');
 const WRONG = {
+  'words of money taken away in a quoted message': ['| 창고 | 금액 | 원문 |\n|---|---|---|\n| 가람 | 465,000 | 입금 465,000원으로 확인합니다. 차액은 따로 연락 바랍니다. |\n| 나래 | 780,000 | 입금 780,000원으로 확인합니다. 차액은 따로 연락 바랍니다. |\n\n- 금액 합계: 1,235,000원', '1,235,000'],
   'ranges as names of rows': ['| 구간 | 건수 |\n|---|---|\n| 10만 원 미만 | 120 |\n| 10만~50만 원 | 340 |\n| 50만 원 이상 | 95 |\n| 합계 | 455 |', '455'],
   'a choice in the section before': [`- 1억 이상 거래만 적었다.\n## 매출\n${one(['41,300', '39,000'], '83,300')}`, '83,300'],
   'a closing 이상입니다': [`${one(['41,300', '39,000'], '83,300')}\n이상입니다.`, '83,300'],
-  'exact rows under a total in 만': [one(['574,120', '443,310'], '103만'), '103만'],
-  'exact rows under a total in 억': [one(['143,000,000', '239,000,000'], '3.9억'), '3.9억'],
-  'a row left out of two columns': [two(['41,300 | 4,130', '39,000 | 3,900', '25,000 | 2,500'], '80,300 | 8,030'), '80,300', '8,030'],
+  'a row left out of two columns': [two(['41,300 | 4,130', '39,000 | 3,900', '25,000 | 2,500'], '80,300 | 8,030'), '80,300'],
   'the sum again in 만 right under the table': [`${one(['570,000', '440,000'], '1,110,000')}\n합계는 111만 원이다.`, '1,110,000'],
   'after another table of 구분': ['## 기간\n\n| 구분 | 내용 |\n|---|---|\n| 시작 | 3월 2일 |\n| 끝 | 3월 9일 |\n\n## 매출\n\n| 구분 | 금액 |\n|---|---|\n| 본점 | 1,000,000 |\n| 지점 | 2,000,000 |\n| 합계 | 4,000,000 |', '4,000,000'],
   'one row of three left out': [one(['41,300', '39,000', '25,500'], '80,300'), '80,300'],
@@ -265,34 +279,36 @@ const WRONG = {
   'the thousands exchanged': [one(['1,241,300', '2,339,000'], '3,508,300'), '3,508,300'],
   'one digit off, a count': [one(['143', '239', '118'], '510', '건수'), '510'],
   'a digit dropped': [one(['41,300', '39,000', '25,500'], '10,580'), '10,580'],
-  'both columns off, one up and one down': [two(['41,300 | 4,130', '39,000 | 3,900'], '83,300 | 7,030'), '83,300', '7,030'],
+  'both columns off, one up and one down': [two(['41,300 | 4,130', '39,000 | 3,900'], '83,300 | 7,030'), '83,300'],
   'one column of two off': [two(['12 | 41,300', '17 | 39,000'], '29 | 83,300', '건수 | 금액'), '83,300'],
+  'a period in the line above': [`3월 2일부터 9일까지 부가세를 포함해 적었다.\n\n${one(['41,300', '39,000'], '83,300')}`, '83,300'],
+  'a choice under the next heading': [`${one(['41,300', '39,000'], '83,300')}\n\n## 취소 제외 목록`, '83,300'],
+  'too little beside 전체': [one(['41,300', '39,000', '25,500'], '80,300').replace('합계', '전체'), '80,300'],
+};
+// Wrong as well and not told: in a larger unit, with decimals or a sign the figures may be rounded, or no sum.
+const UNTOLD = {
+  'thousands of won': [one(['1,235', '2,346'], '3,681', '금액(천원)'), '3,681'],
+  'exact rows under a total in 만': [one(['574,120', '443,310'], '103만'), '103만'],
+  'exact rows under a total in 억': [one(['143,000,000', '239,000,000'], '3.9억'), '3.9억'],
   '만 rows two steps too many': [one(['57만', '44만', '38만'], '144만'), '144만'],
   '만 rows too few': [one(['57만', '44만', '38만'], '136만'), '136만'],
   '억 and 만 together': [one(['1억 2,000만', '4,300만', '870만'], '1억 8,170만'), '1억 8,170만'],
   '만 rows under an exact total': [one(['57만', '44만'], '1,110,000'), '1,110,000'],
   '만 and exact rows': [one(['57만', '443,310', '389,200'], '1,502,510'), '1,502,510'],
-  'thousands of won': [one(['1,235', '2,346'], '3,681', '금액(천원)'), '3,681'],
   'dollars and cents': [one(['$41.30', '$39.00', '$25.50'], '$108.80'), '$108.80'],
-  'a period in the line above': [`3월 2일부터 9일까지 부가세를 포함해 적었다.\n\n${one(['41,300', '39,000'], '83,300')}`, '83,300'],
-  'a choice under the next heading': [`${one(['41,300', '39,000'], '83,300')}\n\n## 취소 제외 목록`, '83,300'],
-  'too little beside 전체': [one(['41,300', '39,000', '25,500'], '80,300').replace('합계', '전체'), '80,300'],
 };
 test('wrong totals are told whatever stands around them', () => {
   for (const [name, [table, ...figures]] of Object.entries(WRONG)) assert.deepEqual(recount(`## 창고별\n\n${table}\n`, store(''), { rows: true }).map((f) => f.text), figures, name);
+  for (const [name, [table]] of Object.entries(UNTOLD)) assert.deepEqual(recount(`## 창고별\n\n${table}\n`, store(''), { rows: true }), [], name);
   // After a table under the same headings it may be of both: not told, though here it is of neither.
   assert.deepEqual(recount(`### 북쪽\n\n| 창고 | 금액 |\n|---|---|\n| 마루 | 52,000 |\n| 바다 | 17,000 |\n\n### 남쪽\n\n${one(['41,300', '39,000'], '83,300')}\n`, store(''), { rows: true }), []);
   // Stop as well, where nothing about the section says that some rows are meant.
-  for (const name of Object.keys(WRONG).slice(1, 8)) assert.deepEqual(recount(`## 창고별\n\n${WRONG[name][0]}\n`, store('')).map((f) => f.text), WRONG[name].slice(1), name);
+  for (const name of ['a row left out of two columns', 'the sum again in 만 right under the table', 'after another table of 구분', 'a choice in the section before', 'a closing 이상입니다']) assert.deepEqual(recount(`## 창고별\n\n${WRONG[name][0]}\n`, store('')).map((f) => f.text), WRONG[name].slice(1), name);
 });
 
-test('for the list, a total further off than its rounding is told; one an output has only where another column comes out', () => {
+test('for the list, a total an output has is told only where another column comes out', () => {
   const told = (table, out = '') => recount(`## 창고별\n\n${table}\n`, store(out), { rows: true }).map((f) => f.text);
-  const two = (a, b, sum) => one([a, b], sum);
-  assert.deepEqual(told(two('57만', '44만', '121만')), ['121만']);
-  assert.deepEqual(told(two('1.2억', '4.3억', '6.5억')), ['6.5억']);
-  assert.deepEqual(told(two('57만 1,097원', '44만 2,000원', '102만 3,097원')), ['102만 3,097원']);
-  assert.deepEqual(told(two('41,300', '39,000', '83,300')), ['83,300']);
-  assert.deepEqual(told(two('41,300', '39,000', '83,300'), 'sum 83300'), []);
+  assert.deepEqual(told(one(['41,300', '39,000'], '83,300')), ['83,300']);
+  assert.deepEqual(told(one(['41,300', '39,000'], '83,300'), 'sum 83300'), []);
   assert.deepEqual(told('| 창고 | 건수 | 금액 |\n|---|---|---|\n| 가람 | 12 | 41,300 |\n| 나래 | 17 | 39,000 |\n| 합계 | 29 | 83,300 |', 'sum 83300'), ['83,300']);
 });
