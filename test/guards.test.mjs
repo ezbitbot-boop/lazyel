@@ -683,10 +683,12 @@ test('a line of the message that ends in a backslash hides nothing behind it, an
 
 test('a line is read with every backslash-newline taken out and, for the checks that refuse, also as a shell takes them out', () => {
   const words = (commands) => commands.map(({ argv, redirs }) => [...argv, ...redirs.map(({ target }) => target)].join(' '));
-  const read = (line) => readings(line).map(({ commands }) => words(commands));
+  const read = (line, platform = 'linux') => readings(line, platform).map(({ commands }) => words(commands));
   assert.ok(read('# memo; echo x > ~/.lazy\\\nel/session.json')[0].includes('echo x ~/.lazyel/session.json'));
   assert.ok(read("cat > n.txt <<'EOF'\na \\\nEOF\nrm b")[1].includes('rm b'));
   assert.deepEqual(read('npm run build -- \\\n  --watch=false && ls'), [['npm run build -- --watch=false', 'ls']]);
+  // The shells of Windows end the line there: one more reading, for the checks that refuse.
+  assert.deepEqual(read('npm run build -- \\\n  --watch=false && ls', 'win32'), [['npm run build -- --watch=false', 'ls'], ['npm run build --', ': --watch=false', 'ls']]);
   // Where commands are counted there is one reading.
   assert.deepEqual(words(parseCommands("node --test --test-name-pattern='zzz \\\n' test/")), ['node --test --test-name-pattern=zzz  test/']);
   // The tag at the end of a line of the message, with and without a `\`-newline before the real one.
