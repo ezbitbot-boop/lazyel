@@ -136,7 +136,7 @@ test('outputs: an empty first cell, two results a blank line apart, an emoji at 
   assert.deepEqual(rows(outputTables([' a | b ', '---+---', ' 1 | x', '   | y', '(2 rows)', ''].join('\n'), {})), [[['1', 'x'], ['', 'y']]]);
   assert.deepEqual(rows(outputTables('id  name\n--  ----\n1   bob\n\nid  name\n--  ----\n2   amy', { column: true })), [[['1', 'bob']], [['2', 'amy']]]);
   const wrapped = (name) => rows(outputTables(['name  created_at', '----  ----------', `${name}  2026-01-02`, '      03:04:05', '', 'ab    2026-01-03', '      04:05:06'].join('\n'), { column: true }));
-  assert.deepEqual(wrapped('가😀'), [[['가😀', '2026-01-02 03:04:05'], ['ab', '2026-01-03 04:05:06']]]);
+  assert.deepEqual(wrapped('가\u{1F600}'), [[['가\u{1F600}', '2026-01-02 03:04:05'], ['ab', '2026-01-03 04:05:06']]]);
 
   const block = (head, list) => [head, '----  ------------', ...list].join('\n');
   const out = [block('size  name', Array.from({ length: 60 }, (_, i) => `${1000 + i}  각각각각각각${i}.txt`)), block('qty   code', ['21    bravo1', '22    bravo2', '<truncated 500 of 9000 bytes>', '23    bravo3']), block('num   tag', ['31    delta1', '32    delta2'])].join('\n\n');
