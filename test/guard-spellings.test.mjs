@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
-import { assessCommand } from '../lib/guards/destructive.mjs';
+import { asShellReads, assessCommand } from '../lib/guards/destructive.mjs';
 import { overwrites } from '../lib/guards/overwrites.mjs';
 import { findFiles } from '../lib/find-files.mjs';
 import { globOf } from '../lib/glob.mjs';
@@ -237,4 +237,29 @@ test('a name given to another command is found however the word that gives it is
   asked(["$'alias' cat=rm", 'Set-Al`ias cat ri', 'New-Al`ias cat Remove-Item', 's`al cat ri', '& "s`al" cat ri', 'if (1) { Set-Al`ias cat ri }', "$'al\\x69as' cat=rm"], win);
   for (const line of ["Set-'Alias' cat ri", 'Set-Al""ias cat ri', "& 'Set-Alias' cat ri", 'if (1) { Set-Al""ias cat ri }']) assert.equal(assessCommand(line, win).rule, 'wrapper-definition', line);
   allowed(["echo 'al\\ias cat=rm'", 'git commit -m "alias cat=rm"', "alias ll='ls -l'", 'grep hash a.txt']);
+});
+
+test('a backslash in the name of an option or a subcommand hides neither, and one in a path of Windows stays', () => {
+  const lines = ['git pu\\sh --force', 'git push --f\\orce', 'git \\push -\\f', 'git res\\et --hard', 'git reset --h\\ard', 'git cle\\an -fdx', 'git clean -\\fdx', "git rebase -\\ix 'git reset --hard' main", "git difftool --ext\\cmd='rm -rf ~'", 'sudo git -C sub pu\\sh -f', 'npm pub\\lish', 'docker p\\ush x/y', 'cryptsetup luks\\Format /dev/sdb', 'rm -\\rf ~', 'cd a && git pu\\sh -f', "bash -\\c 'rm -rf ~'"];
+  for (const context of [ctx, win]) asked(lines, context);
+  // Only names are read so on Windows. What is a path there is the same path as before.
+  const same = ['C:\\w\\proj\\push', 'del C:\\work\\dist\\a.txt', 'git add src\\push.js', 'git -C C:\\work\\sub status', 'git -C ..\\sub push', 'copy .\\a.txt ..\\b.txt', 'type \\\\server\\share\\force.txt', 'npm run build --prefix C:\\work\\app', 'npm run build -- --out=dist\\reset', 'node scripts\\clean.mjs', '.\\tools\\git.exe status', 'cl -IC:\\inc -Fo:C:\\out\\ a.c'];
+  for (const line of same.filter((line) => line !== 'git add src\\push.js')) assert.equal(asShellReads(line, 'win32'), line);
+  assert.equal(asShellReads('rm r\\m C:\\w\\p', 'linux'), 'rm rm C:wp');
+  allowed(['del dist\\a.txt', 'git add src\\push.js', 'git add src\\reset\\hard.js docs\\a.md', 'git -C C:\\work\\sub status', 'git diff -- lib\\guards\\push.mjs', 'git checkout -b feature\\push', 'git commit -m "C:\\work\\push --force"', 'npm run build --prefix C:\\work\\app', 'npm run build -- --out=dist\\reset', 'npx tsc -p C:\\work\\tsconfig.json', 'node scripts\\clean.mjs --out=C:\\work\\dist',
+    'cd packages\\app && npm test', 'copy src\\a.js dist\\a.js', 'robocopy src dist\\src /E', 'Get-Content -Path C:\\work\\src\\a.txt', 'docker build -f docker\\Dockerfile .', 'docker run -v C:\\work\\data:/data img', 'dotnet build src\\App\\App.csproj -o out\\publish', 'cargo build --manifest-path crates\\push\\Cargo.toml', 'kubectl apply -f k8s\\delete.yaml', 'pip install -r requirements\\dev.txt', 'python scripts\\reset.py', 'gh pr create -F notes\\merge.md'], win);
+});
+
+test('a completion check is read with the backslashes its shell drops', () => {
+  const done = (line, platform = 'linux') => screenDoneCommand(line, platform === 'win32' ? win : ctx, { platform });
+  for (const line of ['python3 -\\c pass', 'node -\\e 0', 'python3 -c p\\ass', 'tr\\ue', 'e\\cho ok', 'bash -\\c true', 'bash -c "tr\\ue"', 'git pu\\sh', 'npm test | c\\at', 'bash -euo pipefail -\\c "git push"']) assert.throws(() => done(line), undefined, line);
+  for (const line of ['git pu\\sh', 'python -\\c pass', 'npm pub\\lish']) assert.throws(() => done(line, 'win32'), undefined, line);
+  for (const line of ['node --test test/a\\ b.mjs', 'grep -c "a\\.b" x.txt', 'python3 -m pytest -k "a\\b"']) assert.doesNotThrow(() => done(line), line);
+  for (const line of ['node scripts\\verify.mjs', 'C:\\work\\tools\\check.exe', 'node C:\\work\\test\\echo.mjs', 'npm test --prefix C:\\work\\app', 'python tests\\pass.py', 'dotnet test src\\App.Tests\\App.Tests.csproj']) assert.doesNotThrow(() => done(line, 'win32'), line);
+});
+
+test('the hook: a guarded file is found behind backslashes in the names around it', async (t) => {
+  const decide = box(t, { 'ws/evil.sh': EVIL, 'ws/fine.sh': 'echo hello\n', 'ws/.lazyel/runs/r1/run.json': '{}\n' });
+  for (const line of ['bash -\\c "bash evil.sh"', "bash -c 'bash -\\c \"bash evil.sh\"'", 'git arch\\ive -\\o .lazyel/runs/r1/run.json HEAD', 'git diff --out\\put=.lazyel/runs/r1/run.json']) assert.notEqual(await decide(line), 'allow', line);
+  for (const line of ['bash -\\c "bash fine.sh"', 'git diff --out\\put=notes.txt']) assert.equal(await decide(line), 'allow', line);
 });
