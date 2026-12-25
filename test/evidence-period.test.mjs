@@ -142,6 +142,7 @@ test('the process that reads the database ends by itself when the hook is killed
   const gone = once(hook, 'exit');
   hook.kill('SIGKILL');
   await gone;
-  assert.ok(locked(path), 'its reader is still there');
+  // Windows ends the reader together with the hook.
+  if (process.platform !== 'win32') assert.ok(locked(path), 'its reader is still there');
   assert.ok(await until(() => !locked(path), 8000), 'and ends when its time is up');
 });
