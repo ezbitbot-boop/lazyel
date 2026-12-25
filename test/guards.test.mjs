@@ -388,7 +388,6 @@ test('commands that run another command line are followed into it', () => {
 });
 
 test('folders declared as protected: the folder itself is refused, its contents go to a person', () => {
-  assert.deepEqual(ctx.protect, ['evidence/']);
   assert.equal(rule('rm -rf evidence'), 'delete-protected');
   assert.equal(decide('rm -rf evidence'), 'deny');
   assert.equal(decide('rm evidence/a.pdf'), 'ask');

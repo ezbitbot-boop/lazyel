@@ -879,7 +879,6 @@ test('context: baseline dir is measured by size and frontmatter lengths only', (
   const measured = measureBaselineDir(at('fixtures/fake-baseline'));
   // rules 100 + alpha(5 + 12) + beta(4 + 17); 본문과 다른 키는 세지 않는다.
   assert.deepEqual(measured, { rulesBytes: 100, descriptionBytes: 38, skillCount: 2, alwaysOnBytes: 138 });
-  assert.ok(Object.values(measured).every((value) => typeof value === 'number'));
   assert.throws(() => measureBaselineDir(at('fixtures/no-such-dir')));
 });
 

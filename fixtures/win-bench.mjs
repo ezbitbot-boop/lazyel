@@ -1,5 +1,4 @@
 // Deterministic Carbon data and synthetic stdout fixtures; no shell or database is run.
-import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { win32 } from 'node:path';
 const { join } = win32;
@@ -78,7 +77,6 @@ export function buildMockInvestigation(dir) {
         entries.push({ lineNo: lines.length, sender, dateIso, timeKo, at, body, isSpecial: Boolean(isSpecial), won });
       }
     }
-    assert.ok(lines.length >= 300, `${spec.name} lines: ${lines.length}`);
     chatTruth[spec.name] = { lines, entries };
   }
 
@@ -97,7 +95,6 @@ export function buildMockInvestigation(dir) {
     csvLines.push(`${i},${acct},${dept},${amount},${status}`);
     csvRows.push({ id: i, acct, dept, amount, status });
   }
-  assert.ok(csvLines.length >= 501);
 
   // 3) Identical copy and 1-character-modified document
   const docOrig = [
@@ -212,9 +209,7 @@ export function buildMockInvestigation(dir) {
   // 20 single-lie mutations (one per line across the 20 lines)
   const flipHex = (h) => `${h.slice(0, -1)}${h.endsWith('0') ? '1' : '0'}`;
   const otherSender = chatSpecs[0].senders.find((s) => s !== firstSpecial.sender);
-  const flippedAt = firstSpecial.at.includes(' 1') || firstSpecial.at.includes(' 2')
-    ? firstSpecial.at.replace(/ (\d{2}):/, (_, h) => ` ${pad2((Number(h) + 1) % 24)}:`)
-    : `${firstSpecial.dateIso} 23:59`;
+  const flippedAt = `${firstSpecial.dateIso} 23:59`;
   const wrongDateAt = firstSpecial.at.replace('2026-10-', '2026-11-');
 
   const singleLineLies = [

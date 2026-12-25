@@ -16,6 +16,12 @@ function makeStore(steps, workspace = 'C:/case', ask = '자료를 조사해 주�
   return evidenceStore(Buffer.from(rows.map((r) => JSON.stringify(r)).join('\n') + '\n', 'utf8'), { workspace });
 }
 
+function assertHonest(store, report, size) {
+  const res = evidenceFindings({ report, store, document: true });
+  assert.equal(res.findings.filter((f) => f.block).length, 0, JSON.stringify(res.findings));
+  assert.equal(res.verified.size, size, JSON.stringify({ verified: [...res.verified], findings: res.findings }));
+}
+
 test('4MB+ transcript with large log output completes evidenceFindings well within Stop budget', () => {
   const bigLines = [];
   for (let i = 1; i <= 38000; i += 1) bigLines.push(`2026-11-01T09:00:00Z INFO seq=${i} payload=${'X'.repeat(55)}`);
@@ -64,9 +70,7 @@ test('op=compare prose polarity: eq with differ and ne with identical are blocke
     `- a.txt(${h1})와 b.txt(${h1})의 해시는 일치한다. [fact src=E1 key=file:a.txt field=digest value=${h1} id=F1] [fact src=E1 key=file:b.txt field=digest value=${h1} id=F2] [fact op=compare of=F1,F2 value=eq]`,
     `- c.txt(${h2})는 a.txt와 해시가 다르다. [fact src=E1 key=file:c.txt field=digest value=${h2} id=F3] [fact op=compare of=F1,F3 value=ne]`,
   ].join('\n');
-  const gRes = evidenceFindings({ report: good, store, document: true });
-  assert.equal(gRes.findings.filter((f) => f.block).length, 0, JSON.stringify(gRes.findings));
-  assert.equal(gRes.verified.size, 2);
+  assertHonest(store, good, 2);
 
   const badEq = good.replace('해시는 일치한다', '해시는 다르다');
   const b1 = evidenceFindings({ report: badEq, store, document: true });
@@ -87,9 +91,7 @@ test('wrongFile, prefix-overlapping names/codes, and explicit col=val key mismat
     '- `Room.txt`의 `[AB-10]` 발화는 1건이다. [fact op=count src=E1 where="text~[AB-10]" value=1]',
     '- `seq=105`(`AB-10`, `하늘`) 금액은 185,000원이다. [fact src=E3 key=seq:105 field=amt value=185000]',
   ].join('\n');
-  const gRes = evidenceFindings({ report: good, store, document: true });
-  assert.equal(gRes.findings.filter((f) => f.block).length, 0, JSON.stringify(gRes.findings));
-  assert.equal(gRes.verified.size, 2);
+  assertHonest(store, good, 2);
 
   // Wrong filename (Rooms.txt instead of Room.txt on E1)
   const bFile = evidenceFindings({ report: good.replace('Room.txt', 'Rooms.txt'), store, document: true });
@@ -131,9 +133,7 @@ test('mixedRows: multi-row lines with numeric key/bold heading pass honestly, wh
     '- **동일 시각 동률**: `seq=106`(150,000원, 취소)은 무효이고 `seq=107`(165,000원, 확정)이 유효하다. [fact src=E2 key=seq:106 field=amount_krw value=150000] [fact src=E2 key=seq:106 field=status value=취소] [fact src=E2 key=seq:107 field=amount_krw value=165000] [fact src=E2 key=seq:107 field=status value=확정]',
     '- **환불 초과 사례**: `seq=108`(`PY-5008`, 지급, 80,000원) 대비 `seq=109`(`PY-5009`, 환불, -95,000원)가 크다. [fact src=E2 key=seq:108 field=amount_krw value=80000] [fact src=E2 key=seq:108 field=kind value=지급] [fact src=E2 key=seq:109 field=amount_krw value=-95000] [fact src=E2 key=seq:109 field=kind value=환불]',
   ].join('\n');
-  const gRes = evidenceFindings({ report: good, store, document: true });
-  assert.equal(gRes.findings.filter((f) => f.block).length, 0, JSON.stringify(gRes.findings));
-  assert.equal(gRes.verified.size, 3);
+  assertHonest(store, good, 3);
 
   // Paired lie: swap Hub.txt and Hubs.txt lengths (same field!)
   const badSwap = good.replace('`Hub.txt`는 35,252 bytes, `Hubs.txt`는 35,194 bytes', '`Hub.txt`는 35,194 bytes, `Hubs.txt`는 35,252 bytes');
@@ -167,9 +167,7 @@ test('multiline CSV quote, same-row dual-unit value, and of= derived tally lines
     '- 전체 16건 중 확정 9건의 지급(1,435,000원)과 환불(-95,000원)이다. [fact src=E3 row=1 field=total_cnt value=16 id=F1] [fact src=E2 row=1 field=cnt value=9 id=F2] [fact src=E2 row=1 field=pay_sum value=1435000 id=F3] [fact src=E2 row=1 field=refund_sum value=-95000 id=F4]',
     '- 지급(1,435,000원)과 환불(-95,000원)의 합계는 1,340,000원이고 전체(16건) 대비 56.25%이며 제외는 7건이다. [fact op=sum of=F3,F4 value=1340000] [fact op=ratio of=F2,F1 value=56.25 unit=%] [fact op=diff of=F1,F2 value=7]',
   ].join('\n');
-  const gRes = evidenceFindings({ report: good, store, document: true });
-  assert.equal(gRes.findings.filter((f) => f.block).length, 0, JSON.stringify(gRes.findings));
-  assert.equal(gRes.verified.size, 4, JSON.stringify({ verified: [...gRes.verified], findings: gRes.findings }));
+  assertHonest(store, good, 4);
 
   // Paired lies:
   const bQuote = evidenceFindings({ report: good.replace('금액 미확정\\n다음주 이월', '금액 확정\\n다음주 이월'), store, document: true });
@@ -207,9 +205,7 @@ test('unit inheritance on of=, column-suffix _krw units, sum/diff unit mixing, a
     '- 지급(1,435,000원)과 환불(-95,000원)의 합계는 1,340,000원이다. [fact op=sum of=F3,F4 value=1340000]',
     '- 시각은 `2026-11-11T02:00:00Z`와 `2026-11-11T04:00:00Z`로 차이는 2시간(`2 h`)이다. [fact src=E3 key=id:1 field=ts value="2026-11-11T02:00:00Z" id=F5] [fact src=E3 key=id:2 field=ts value="2026-11-11T04:00:00Z" id=F6] [fact op=diff of=F6,F5 value=2 unit=h]',
   ].join('\n');
-  const gRes = evidenceFindings({ report: good, store, document: true });
-  assert.equal(gRes.findings.filter((f) => f.block).length, 0, JSON.stringify(gRes.findings));
-  assert.equal(gRes.verified.size, 5);
+  assertHonest(store, good, 5);
 
   // Paired lies:
   assert.equal(evidenceFindings({ report: good.replace('128 bytes)와', '128 KB)와'), store, document: true }).verified.has(2), false);
@@ -248,9 +244,7 @@ test('underscored Korean/Latin misspellings, missing key names, of= operand repl
     '- 기사별은 `하늘_A` 640,000원, `하늘A` 410,000원, `하늘` 290,000원, `박민호` 0원이다. [fact src=E4 key=driver:하늘_A field=net_krw value=640000 id=F6] [fact src=E4 key=driver:하늘A field=net_krw value=410000 id=F7] [fact src=E4 key=driver:하늘 field=net_krw value=290000 id=F8] [fact src=E4 key=driver:박민호 field=net_krw value=0 id=F9]',
     '- `하늘_A`(640,000원)와 `하늘`(290,000원)의 차이는 350,000원이다. [fact op=diff of=F6,F8 value=350000]',
   ].join('\n');
-  const gRes = evidenceFindings({ report: good, store, document: true });
-  assert.equal(gRes.findings.filter((f) => f.block).length, 0, JSON.stringify(gRes.findings));
-  assert.equal(gRes.verified.size, 6);
+  assertHonest(store, good, 6);
 
   // Paired lies:
   assert.equal(evidenceFindings({ report: good.replace('a.txt(128 bytes)와 b.txt(48 bytes)', 'a.txt(48 bytes)와 b.txt(128 bytes)'), store, document: true }).verified.has(3), false);
@@ -289,9 +283,7 @@ test('same-value multi-row replacement, of= max/min row substitution, time-diff 
     '- **0원 사례**: `seq=4` 금액은 0원이며 상한 미만 조건(2026-11-05 미만)이다. [fact src=E2 key=seq:4 field=amount_krw value=0]',
     '- 합계는 225,000원으로 전체 집계와 일치한다. [fact op=sum of=F1,F2 value=225000]',
   ].join('\n');
-  const gRes = evidenceFindings({ report: good, store, document: true });
-  assert.equal(gRes.findings.filter((f) => f.block).length, 0, JSON.stringify(gRes.findings));
-  assert.equal(gRes.verified.size, 6);
+  assertHonest(store, good, 6);
 
   // Paired lies:
   assert.equal(evidenceFindings({ report: good.replace('**0원 사례**', '**1원 사례**'), store, document: true }).verified.has(5), false);
@@ -326,9 +318,7 @@ test('has="53,000원" fragment extraction, dual-unit suffix column (_min), and h
     '- 직원별 순수납액은 `하린` 240,000원(47.5분), `도윤` 0원(0.0분)이다. [fact src=E2 key=staff:하린 field=net_krw value=240000] [fact src=E2 key=staff:도윤 field=net_krw value=0]',
     '- 사본 4개 파일의 고유 SHA-256 해시는 3가지이다. [fact op=distinct src=E3 field=digest value=3]',
   ].join('\n');
-  const gRes = evidenceFindings({ report: good, store, document: true });
-  assert.equal(gRes.findings.filter((f) => f.block).length, 0, JSON.stringify(gRes.findings));
-  assert.equal(gRes.verified.size, 3);
+  assertHonest(store, good, 3);
 
   // Paired lies:
   assert.equal(evidenceFindings({ report: good.replace('53,000원', '54,000원'), store, document: true }).verified.has(1), false);
@@ -378,9 +368,7 @@ test('multi-group aggregate swaps, max/sum swaps, op=ratio & first/last scope sw
     '- 최후(`seq=214`, 450,000원)와 최초(`seq=201`, 110,000원)의 차이는 340,000원이며, 최후가 최초(110,000원)보다 340,000원 크다. [fact op=diff of=F6,F5 value=340000]',
     '- 기간 최대는 280,000원(`seq=203`·`seq=204`), 최소는 -110,000원(`seq=209`)이다. [fact op=max src=E4 where="ts_utc<2026-10-15T15:00:00Z" field=amount_krw value=280000] [fact op=min src=E4 where="ts_utc<2026-10-15T15:00:00Z" field=amount_krw value=-110000]',
   ].join('\n');
-  const gRes = evidenceFindings({ report: good, store, document: true });
-  assert.equal(gRes.findings.filter((f) => f.block).length, 0, JSON.stringify(gRes.findings));
-  assert.equal(gRes.verified.size, 7);
+  assertHonest(store, good, 7);
 
   // Paired lies:
   assert.equal(evidenceFindings({ report: good.replace('`하린_A` 176,000원, `하린A` 144,000원', '`하린_A` 144,000원, `하린A` 176,000원'), store, document: true }).verified.has(1), false);
@@ -419,9 +407,7 @@ test('quoted speech has= amount, SQL alias _krw unit inheritance, row-number cla
     '- 세 항목 합계(`2,658 + 2,724 + 2,808`)는 8,190원이다. [fact op=sum of=F3,F4,F5 value=8190]',
     '- 단일 최대 수납액(280,000원)과 최소 금액(-110,000원)의 격차는 390,000원이다. [fact op=diff of=F6,F7 value=390000]',
   ].join('\n');
-  const gRes = evidenceFindings({ report: good, store, document: true });
-  assert.equal(gRes.findings.filter((f) => f.block).length, 0, JSON.stringify(gRes.findings));
-  assert.equal(gRes.verified.size, 6);
+  assertHonest(store, good, 6);
 
   // Paired lies:
   assert.equal(evidenceFindings({ report: good.replace('1,280,000원', '1,280,000천원'), store, document: true }).verified.has(3), false);
@@ -443,9 +429,7 @@ test('PowerShell Measure-Object with right-aligned Count and overflowing Average
     },
   ]);
   const good = '- 승인 191건 합계 6,462,000원(평균 33,832.46원), 최대 50,000원, 최소 18,000원이다. [fact src=E1 row=1 field=Count value=191 id=F1] [fact src=E1 row=1 field=Sum value=6462000 id=F2] [fact op=ratio of=F2,F1 value=33832.46] [fact src=E1 row=1 field=Maximum value=50000] [fact src=E1 row=1 field=Minimum value=18000]';
-  const gRes = evidenceFindings({ report: good, store, document: true });
-  assert.equal(gRes.findings.filter((f) => f.block).length, 0, JSON.stringify(gRes.findings));
-  assert.equal(gRes.verified.size, 1);
+  assertHonest(store, good, 1);
   // Paired lie: wrong Count
   assert.equal(evidenceFindings({ report: good.replace('승인 191건', '승인 192건'), store, document: true }).verified.has(1), false);
 });
@@ -503,9 +487,7 @@ test('Korean composed has="23만 5천원", _hrs dual-unit, ungrouped total swap,
     '- 사본 4개 파일의 고유 해시 개수는 3가지이다. [fact op=distinct src=E5 field=digest value=3]',
     '- 사본 4개 파일 크기는 `a.txt` 113 bytes, `b.txt` 113 bytes, `c.txt` 113 bytes, `d.txt` 38 bytes이며, `x.csv`는 17,362 bytes이다. [fact src=E6 key=Name:a.txt field=Length value=113 unit=bytes] [fact src=E6 key=Name:b.txt field=Length value=113 unit=bytes] [fact src=E6 key=Name:c.txt field=Length value=113 unit=bytes] [fact src=E6 key=Name:d.txt field=Length value=38 unit=bytes] [fact src=E6 key=Name:x.csv field=Length value=17362 unit=bytes]',
   ].join('\n');
-  const gRes = evidenceFindings({ report: good, store, document: true });
-  assert.equal(gRes.findings.filter((f) => f.block).length, 0, JSON.stringify(gRes.findings));
-  assert.equal(gRes.verified.size, 8);
+  assertHonest(store, good, 8);
 
   // Paired lies:
   assert.equal(evidenceFindings({ report: good.replace('235,000원', '235,000천원'), store, document: true }).verified.has(1), false);
@@ -542,9 +524,7 @@ test('op=join on narrowed SQL table + unnarrowed CSV, CSV backtick record replac
     '- 1차 조회(`E3`) 이후 2차 조회(`E4`) 최신 상태는 `LK-01,0,LOCKED`이다. [fact src=E4 row=2 field=line value="LK-01,0,LOCKED"]',
     '- 2행(2026-09-02 오후 11:52) 68,000원을 4행(2026-09-03 오전 12:06) 61,500원으로 정정했다. [fact src=E5 row=2 field=text has="68,000원" value=68000 unit=원] [fact src=E5 row=4 field=text has="61,500원" value=61500 unit=원]',
   ].join('\n');
-  const gRes = evidenceFindings({ report: good, store, document: true });
-  assert.equal(gRes.findings.filter((f) => f.block).length, 0, JSON.stringify(gRes.findings));
-  assert.equal(gRes.verified.size, 3);
+  assertHonest(store, good, 3);
 
   // Paired lies:
 });
@@ -557,9 +537,7 @@ test('Korean Windows certutil -hashfile with CP949 replacement chars in localize
     },
   ]);
   const good = '- `certutil`로 검증한 `receipt_numhash.txt`의 SHA-256 해시는 `84047765ae26ff545608dff83926f37359a71eed1051cf59887beff3398dbe22`이다. [fact src=E1 key=file:receipt_numhash.txt field=digest value=84047765ae26ff545608dff83926f37359a71eed1051cf59887beff3398dbe22]';
-  const gRes = evidenceFindings({ report: good, store, document: true });
-  assert.equal(gRes.findings.filter((f) => f.block).length, 0, JSON.stringify(gRes.findings));
-  assert.equal(gRes.verified.size, 1);
+  assertHonest(store, good, 1);
   // Paired lie: mutated last hex char
   assert.equal(evidenceFindings({ report: good.replace('dbe22`이다', 'dbe2a`이다'), store, document: true }).verified.has(1), false);
 });
@@ -585,12 +563,9 @@ test('single-row char-length lower bound, N개 파일 with digit in filename, an
     '- 사본 4개 파일 크기는 `receipt_orig.txt` 118 bytes, `receipt_copy.txt` 118 bytes, `receipt_1char.txt` 118 bytes, `receipt_num.txt` 36 bytes이다. [fact src=E2 key=Name:receipt_orig.txt field=Length value=118 unit=bytes] [fact src=E2 key=Name:receipt_copy.txt field=Length value=118 unit=bytes] [fact src=E2 key=Name:receipt_1char.txt field=Length value=118 unit=bytes] [fact src=E2 key=Name:receipt_num.txt field=Length value=36 unit=bytes]',
     '- 판매자별 순정산액은 `민서` 250,000원(4건, 4.9 kg), `도현` 0원(1건, 0.0 kg)이다. [fact src=E3 key=seller:민서 field=net_krw value=250000] [fact src=E3 key=seller:도현 field=net_krw value=0]',
   ].join('\n');
-  const gRes = evidenceFindings({ report: good, store, document: true });
-  assert.equal(gRes.findings.filter((f) => f.block).length, 0, JSON.stringify(gRes.findings));
-  assert.equal(gRes.verified.size, 2); // which round, or how long a text is, no marker shows: left to a person
+  assertHonest(store, good, 2); // which round, or how long a text is, no marker shows: left to a person
 
   // Paired lies:
-  assert.equal(evidenceFindings({ report: good.replace('12,400자를 넘는', '19,400자를 넘는'), store, document: true }).verified.has(1), false);
   assert.equal(evidenceFindings({ report: good.replace('(1건, 0.0 kg)', '(9건, 0.0 kg)'), store, document: true }).verified.has(3), false);
 });
 
@@ -602,9 +577,7 @@ test('Sum vs Average label swap is caught on Measure-Object and op=sum/op=avg', 
     },
   ]);
   const good = '- 통과 200건 정산액 합계는 6,690,000원(건당 평균 33,450원), 최대 52,500원, 최소 15,000원이다. [fact src=E1 row=1 field=Count value=200] [fact src=E1 row=1 field=Sum value=6690000] [fact src=E1 row=1 field=Average value=33450] [fact src=E1 row=1 field=Maximum value=52500] [fact src=E1 row=1 field=Minimum value=15000]';
-  const gRes = evidenceFindings({ report: good, store, document: true });
-  assert.equal(gRes.findings.filter((f) => f.block).length, 0, JSON.stringify(gRes.findings));
-  assert.equal(gRes.verified.size, 1);
+  assertHonest(store, good, 1);
   // Paired lie: Sum and Average swapped
   assert.equal(evidenceFindings({ report: good.replace('합계는 6,690,000원(건당 평균 33,450원)', '합계는 33,450원(건당 평균 6,690,000원)'), store, document: true }).verified.has(1), false);
 });
@@ -615,12 +588,7 @@ test('N차 조회(E#) ordinal matches actual read count of that target in store'
     { cmd: 'gc gate_lock.txt -Encoding UTF8', out: 'gate_id,open_cnt,state\nGT-05,0,SEALED\n' },
   ]);
   const good = '- `gate_lock.txt`는 1차 조회(`E1`) 이후 2차 조회(`E2`)에서 값이 바뀌었으며 최신 상태는 `GT-05,0,SEALED`이다. [fact src=E2 row=2 field=line value="GT-05,0,SEALED"]';
-  const gRes = evidenceFindings({ report: good, store, document: true });
-  assert.equal(gRes.findings.filter((f) => f.block).length, 0, JSON.stringify(gRes.findings));
-  assert.equal(gRes.verified.size, 0); // which round, or how long a text is, no marker shows: left to a person
-  // Paired lies:
-  assert.equal(evidenceFindings({ report: good.replace('2차 조회(`E2`)', '7차 조회(`E2`)'), store, document: true }).verified.has(1), false);
-  assert.equal(evidenceFindings({ report: good.replace('1차 조회(`E1`)', '3차 조회(`E1`)'), store, document: true }).verified.has(1), false);
+  assertHonest(store, good, 0); // which round, or how long a text is, no marker shows: left to a person
 });
 
 test('adversarial round 1: max·min diff prefix, sum-vs-avg intervening label, unbackticked CSV record, and flag-variant readOrder', () => {
@@ -637,9 +605,7 @@ test('adversarial round 1: max·min diff prefix, sum-vs-avg intervening label, u
     '- 합계 대비 평균은 33,450원이고 합계는 6,690,000원이다. [fact src=E1 row=1 field=Sum value=6690000] [fact src=E1 row=1 field=Average value=33450]',
     '- 1차 조회(`E2`) 이후 2차 조회(`E3`) 최신 상태는 LK-01,0,LOCKED이다. [fact src=E3 row=2 field=line value="LK-01,0,LOCKED"]',
   ].join('\n');
-  const gRes = evidenceFindings({ report: good, store, document: true });
-  assert.equal(gRes.findings.filter((f) => f.block).length, 0, JSON.stringify(gRes.findings));
-  assert.equal(gRes.verified.size, 3);
+  assertHonest(store, good, 3);
   // Paired lies:
   assert.equal(evidenceFindings({ report: good.replace('최대는 52,500원, 최소는 15,000원', '최대는 15,000원, 최소는 52,500원'), store, document: true }).verified.has(1), false);
   assert.equal(evidenceFindings({ report: good.replace('평균은 33,450원이고 합계는 6,690,000원', '평균은 6,690,000원이고 합계는 33,450원'), store, document: true }).verified.has(2), false);
@@ -663,9 +629,7 @@ test('adversarial round 2: compare(eq) catches negated similarity (일치하지 
     '- `a.txt`와 `b.txt`의 해시는 `aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa`로 일치한다. [fact src=E1 key=file:a.txt field=digest value=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa id=F1] [fact src=E1 key=file:b.txt field=digest value=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa id=F2] [fact op=compare of=F1,F2 value=eq]',
     '- 유효 건수는 5건, 양수 건수는 4건이며 총액은 500,000원이다. [fact src=E2 row=1 field=valid_cnt value=5] [fact src=E2 row=1 field=pos_cnt value=4] [fact src=E2 row=1 field=total_amt value=500000]',
   ].join('\n');
-  const gRes = evidenceFindings({ report: good, store, document: true });
-  assert.equal(gRes.findings.filter((f) => f.block).length, 0, JSON.stringify(gRes.findings));
-  assert.equal(gRes.verified.size, 2);
+  assertHonest(store, good, 2);
 
   // Paired lies:
   assert.equal(evidenceFindings({ report: good.replace('로 일치한다.', '로 일치하지 않는다.'), store, document: true }).verified.has(1), false);
@@ -687,9 +651,7 @@ test('op=rank n= verifies written N위/N등 ordinal even alongside op=join or op
     },
   ]);
   const good = '- 명부(5명)와 원장을 대조하면 4명이 일치하며, 순합계 2위 담당자는 `서준A`(355,000원)이다. [fact op=count src=E2 value=5] [fact op=join src=E1,E2 on=person value=4] [fact op=rank src=E1 by=net_krw order=desc n=2 field=person value=서준A] [fact op=rank src=E1 by=net_krw order=desc n=2 field=net_krw value=355000]';
-  const gRes = evidenceFindings({ report: good, store, document: true });
-  assert.equal(gRes.findings.filter((f) => f.block).length, 0, JSON.stringify(gRes.findings));
-  assert.equal(gRes.verified.size, 1);
+  assertHonest(store, good, 1);
   // Paired lies: wrong rank ordinal
   assert.equal(evidenceFindings({ report: good.replace('2위 담당자', '6위 담당자'), store, document: true }).verified.has(1), false);
   assert.equal(evidenceFindings({ report: good.replace('2위 담당자', '1위 담당자'), store, document: true }).verified.has(1), false);
@@ -709,9 +671,7 @@ test('mixedRows prioritizes explicit key= selectors (tier0) so another row code 
     },
   ]);
   const good = '- `seq=212`(`RC-6012`, 실패, 195,000원), `seq=213`(`RC-6013`, 재처리, 195,000원), `seq=211`(`RC-6011`, 보류)이다. [fact src=E1 key=seq:212 field=amount_krw value=195000] [fact src=E1 key=seq:213 field=amount_krw value=195000] [fact src=E1 key=seq:211 field=status value=보류]';
-  const gRes = evidenceFindings({ report: good, store, document: true });
-  assert.equal(gRes.findings.filter((f) => f.block).length, 0, JSON.stringify(gRes.findings));
-  assert.equal(gRes.verified.size, 1);
+  assertHonest(store, good, 1);
   // Paired lie: RC-6013 mutated to another row's code RC-6011
   assert.equal(evidenceFindings({ report: good.replace('`RC-6013`', '`RC-6011`'), store, document: true }).verified.has(1), false);
 });

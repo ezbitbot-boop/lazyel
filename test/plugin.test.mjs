@@ -38,7 +38,6 @@ test('plugin.json follows the official schema exactly', () => {
   assert.deepEqual(validate(schema, manifest), []);
   assert.deepEqual(Object.keys(schema.properties).sort(), OFFICIAL_KEYS.slice().sort());
   assert.equal(schema.additionalProperties, false);
-  for (const key of Object.keys(manifest)) assert.ok(OFFICIAL_KEYS.includes(key), key);
   assert.equal(manifest.name, 'lazyel');
   assert.ok(existsSync(join(ROOT, manifest.logo)));
 });

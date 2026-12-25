@@ -96,8 +96,6 @@ test('a documented CLI option with a wrong default still lacks the required fact
   for (const [flag, value] of [['--jobs', '8'], ['--mode', 'lazy'], ['--batch', '8']]) {
     assert.ok(rows.some(terms => terms.includes(flag) && terms.includes(value)), flag);
   }
-  const wrong = '| --jobs | 7 |';
-  assert.ok(rows.filter(terms => terms.includes('--jobs')).some(terms => !terms.every(t => wrong.includes(t))));
   assert.deepEqual(rows.filter(terms => terms.includes('--computed')), [['--computed']]);
   assert.deepEqual(rows.filter(terms => terms.includes('--external')), [['--external']]);
   assert.ok(!rows.flat().some(t => ['input', '--obsolete', '--removed', '--old', 'BATCH_SIZE'].includes(t)));

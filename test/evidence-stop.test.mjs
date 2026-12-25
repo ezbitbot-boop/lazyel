@@ -299,8 +299,7 @@ test('lazyel evidence lines gives each report line its verdict, also when Stop s
       '- 수수료는 모두 3,500원이었다.',
       '- 담당자에게 물어볼 일이 남았다.',
     ].join('\n') }]);
-  const run = (...args) => lines(c, ...args);
-  const json = await run('report.md', '--json');
+  const json = await lines(c, 'report.md', '--json');
   assert.equal(json.code, 1, 'a line Stop sends back ends 1');
   const { reports: [report] } = JSON.parse(json.out);
   assert.equal(report.report, 'report.md');
@@ -308,12 +307,12 @@ test('lazyel evidence lines gives each report line its verdict, also when Stop s
     ['1:none:', '2:verified:', '3:block:fact-mismatch', '4:unverifiable:evidence-processed', '5:advisory:value-or-unit', '6:none:']);
   assert.deepEqual(report.lines.filter((entry) => entry.reason).map(({ line, excerpt, reason }) => `${line}:${excerpt}:${reason}`),
     ['3:2번 이체는 210,000원이다:원본과 다름(막음)', '4:합계는 261,000원이다:출처가 가공 출력', '5:수수료는 모두 3,500원이었다.:원문과 직접 대조 못 함']);
-  const text = await run();
+  const text = await lines(c);
   assert.match(text.out, /report\.md \(6줄\): 막기 1 · 판정불가 1 · 참고 1 · 근거 미표시 0 · 표지 확인 1\n {2}L3 2번 이체는 210,000원이다 — 원본과 다름\(막음\) · 출력에 없음: 210,000 \(fact-mismatch\)\n {2}L4 합계는 261,000원이다 — 출처가 가공 출력 · 출력에 없음: 261,000 \(evidence-processed\)\n {2}L5 수수료는 모두 3,500원이었다\. — 원문과 직접 대조 못 함 · 출력에 없음: 3,500 \(value-or-unit\)\n/);
   // With the Stop check off nothing is said at Stop, and the lines are still there to read.
   writeFileSync(join(c.box.home, 'config.json'), JSON.stringify({ claims: { stop: 'off' } }));
   assert.deepEqual(c.stop(), {});
-  assert.equal((await run('report.md', '--json')).out, json.out);
+  assert.equal((await lines(c, 'report.md', '--json')).out, json.out);
 });
 
 test('the /lz receipt lists what a person has to judge: sent back first, three lines a reason, machine-backed lines only counted', async (t) => {
@@ -359,8 +358,7 @@ test('the judge list takes off a line whose values stand in one output row, and 
       '| 2 | 2032-10-21 00:09 | LK-730 | 3,275,000 |',
       '| 3 | 2032-10-21 15:47 | LK-773 | 3,275,000 |',
       '- 두 건 합계: 6,335,000원 (3,275,000 + 3,060,000)', ''].join('\n') }], { ask: 'Pier.txt의 최종신고를 정리해 줘' });
-  let out = '';
-  await main(['evidence', 'lines', '--summary'], { cwd: c.box.workspace, env: c.env, stdout: { write: (s) => { out += s; } } });
+  const { out } = await lines(c, '--summary');
   // Line 3: the 24-hour time, the line number from `rg -n` and the amount stand in one row (오전
   // 12:09). Line 5 is worked out from 3,275,000 and 306만. Line 4 took line 3's amount.
   assert.equal(out, ['근거 확인 — 기계 확인 2줄 · 판단 필요 1줄 · 막음 0줄',
@@ -370,8 +368,7 @@ test('the judge list takes off a line whose values stand in one output row, and 
 
 test('a line that gives one row’s figure to the name of another stays with a person', async (t) => {
   const c = session(t, [{ read: 's.csv', out: 'branch,amount\n강남,100\n서초,250\n' }, { write: 'report.md', content: '- 강남 매출은 100원\n- 서초 매출은 100원\n' }], { ask: 's.csv를 정리해 줘' });
-  let out = '';
-  await main(['evidence', 'lines', '--summary'], { cwd: c.box.workspace, env: c.env, stdout: { write: (s) => { out += s; } } });
+  const { out } = await lines(c, '--summary');
   assert.match(out, /기계 확인 1줄 · 판단 필요 1줄/);
   assert.match(out, /L2 /);
 });
@@ -386,9 +383,8 @@ test('lazyel evidence lines --summary, without --conversation, gives the convers
   session(t, [{ read: 'transfers.csv', out: TRANSFERS }, { write: 'b-report.md', content: '- 1번 이체는 96,000원이다.\n' }], { box, id: OTHER, pending: true });
   // The hook sees the call that runs the command.
   handle('PreToolUse', mine.input({ toolCall: { name: 'run_command', args: { CommandLine: 'lazyel evidence lines --summary', Cwd: box.workspace } } }), mine.env);
-  const run = (...args) => lines(mine, ...args);
-  assert.equal(JSON.parse((await run('--json')).out).conversation, ID);
-  assert.deepEqual(await run('--summary'), { code: 0, out: [
+  assert.equal(JSON.parse((await lines(mine, '--json')).out).conversation, ID);
+  assert.deepEqual(await lines(mine, '--summary'), { code: 0, out: [
     '근거 확인 — 기계 확인 1줄 · 판단 필요 1줄 · 막음 0줄',
     '- L3 3번 이체는 54,000원이다. — 원문과 직접 대조 못 함 · 출력에 없음: 54,000',
     '(사람이 판단할 목록이다. 보고서는 고치지 않는다. 전체: lazyel evidence lines)', ''].join('\n') });

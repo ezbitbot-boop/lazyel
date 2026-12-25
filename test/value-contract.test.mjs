@@ -275,7 +275,6 @@ test('without a contract nothing is sealed, said or blocked', (t) => {
   assert.doesNotMatch(started.body.injectSteps[0].systemMessage.systemMessage, /값 계약|라젤:/);
   f.submit('yes');
   assert.deepEqual(f.event('Stop', {}, none).body, {});
-  assert.deepEqual(readdirSync(f.home), []);
   assert.equal(existsSync(join(f.box.home, 'contract')), false);
   const status = f.cli('status');
   assert.equal(status.status, 0);

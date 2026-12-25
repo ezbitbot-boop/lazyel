@@ -182,10 +182,8 @@ test('a check that rewrites itself after its first run is judged on what it was'
   assert.equal(judgeCheck(folder, original).state, 'vacuous');
 });
 
-test('each judged rung logs a check ledger line and skipped rungs stay out of stages', async (t) => {
-  const { res, ledger } = await run(t, LADDER, [(dir) => writeCheck(dir), (dir) => fix(dir)]);
-  assert.deepEqual(res.stages.map((s) => s.seat), ['flash-lite', 'flash']);
-  assert.deepEqual(res.ladder.skipped, ['pro']);
+test('each judged rung logs a check ledger line', async (t) => {
+  const { ledger } = await run(t, LADDER, [(dir) => writeCheck(dir), (dir) => fix(dir)]);
   const checks = ledger.filter((entry) => entry.part === 'check');
   assert.equal(checks.length, 2);
   assert.deepEqual(

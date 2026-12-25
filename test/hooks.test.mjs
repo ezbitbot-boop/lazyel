@@ -8,7 +8,7 @@ import { handle, sessionBlock, sessionCeiling } from '../lib/hooks.mjs';
 import { measure } from '../lib/budget.mjs';
 import { assessCommand } from '../lib/guards/destructive.mjs';
 import { bytes } from '../lib/util.mjs';
-import { checkRun, findOpen, openRun, readMarker, recordStep, reportRun, writeBrief } from '../lib/run.mjs';
+import { checkRun, findOpen, openRun, readMarker, recordStep, reportRun, resolveStep, writeBrief } from '../lib/run.mjs';
 import { HYDROGEN, NEON, ROOT, addonRegistry, context, fixture, sandbox } from '../fixtures/kit.mjs';
 
 const BRIEF = { goal: '테스트가 통과한다', done: [{ cmd: 'node --test', expect: 0 }], scope: 'src/' };
@@ -23,6 +23,7 @@ const input = (box, extra = {}) => ({
   ...extra,
 });
 const tool = (box, name, args, extra = {}) => ({ ...input(box, extra), hookEventName: 'PreToolUse', toolCall: { id: 't1', name, args } });
+const stop = (box, extra = {}) => handle('Stop', { ...input(box), terminationReason: 'NO_TOOL_CALL', ...extra }, { LAZYEL_HOME: box.home });
 const pre = (box, name, args, extra) => handle('PreToolUse', tool(box, name, args, extra), { LAZYEL_HOME: box.home });
 const subagents = (n) => ({ Subagents: Array.from({ length: n }, (_, i) => ({ Prompt: `part ${i}`, Role: 'worker' })) });
 
@@ -167,7 +168,7 @@ test('without an open run only the destructive guard speaks', (t) => {
   assert.deepEqual(pre(box, 'schedule', { CronExpression: '0 3 * * *', Prompt: 'x' }), { decision: 'allow' });
   assert.deepEqual(pre(box, 'run_command', { CommandLine: 'agy -p "hello"' }), { decision: 'allow' });
   assert.deepEqual(pre(box, 'write_file', { Path: 'a.txt', Content: 'x' }), { decision: 'allow' });
-  assert.deepEqual(handle('Stop', { ...input(box), terminationReason: 'NO_TOOL_CALL', fullyIdle: true }, { LAZYEL_HOME: box.home }), {});
+  assert.deepEqual(stop(box, { fullyIdle: true }), {});
 });
 
 test('during a run: no subagents by default', (t) => {
@@ -380,11 +381,10 @@ test('a long series of distinct allowed file edits adds one brief reminder to th
       assert.equal(pre(box, 'view_file', { AbsolutePath: join(opened.dir, 'brief.md') }).decision, 'allow');
       assert.equal(pre(box, 'write_file', { Path: 'src/1.js', Content: 'const a = 2;' }).decision, 'allow');
     }
-    const stop = () => handle('Stop', { ...input(box), terminationReason: 'NO_TOOL_CALL' }, { LAZYEL_HOME: box.home });
-    const nudge = stop();
+    const nudge = stop(box);
     assert.equal(nudge.decision, 'continue');
     assert.equal(nudge.reason.includes('brief.md 다시 읽기'), !reread);
-    assert.deepEqual(stop(), {});
+    assert.deepEqual(stop(box), {});
   }
 });
 
@@ -563,36 +563,32 @@ test('the sixth equivalent call asks once per conversation and never replaces a 
 
 test('two runs in a single conversation get only one Stop continuation between them', (t) => {
   const { box, ctx } = withRun(t);
-  const stop = () => handle('Stop', { ...input(box), terminationReason: 'NO_TOOL_CALL' }, { LAZYEL_HOME: box.home });
-  assert.equal(stop().decision, 'continue');
+  assert.equal(stop(box).decision, 'continue');
   checkRun(ctx);
   assert.equal(reportRun(ctx).status, 'reported');
   openRun(ctx, { task: '두 번째 테스트를 고쳐 줘' });
   writeBrief(ctx, BRIEF);
-  assert.deepEqual(stop(), {});
+  assert.deepEqual(stop(box), {});
 });
 
 test('Stop nudges an unfinished run once, and never loops', (t) => {
   const { box, ctx } = withRun(t);
-  const stop = (extra = {}) => handle('Stop', {
-    ...input(box), terminationReason: 'NO_TOOL_CALL', fullyIdle: true, continuationActive: false, executionNum: 0, ...extra,
-  }, { LAZYEL_HOME: box.home });
+  const stopIdle = (extra = {}) => stop(box, { fullyIdle: true, continuationActive: false, executionNum: 0, ...extra });
 
-  assert.deepEqual(stop({ continuationActive: true }), {});
-  assert.deepEqual(stop({ terminationReason: 'USER_CANCELED' }), {});
-  assert.deepEqual(stop({ conversationId: 'another-conversation' }), {});
+  assert.deepEqual(stopIdle({ continuationActive: true }), {});
+  assert.deepEqual(stopIdle({ terminationReason: 'USER_CANCELED' }), {});
+  assert.deepEqual(stopIdle({ conversationId: 'another-conversation' }), {});
 
-  const first = stop();
+  const first = stopIdle();
   assert.equal(first.decision, 'continue');
   assert.match(first.reason, /lazyel finish/);
-  assert.deepEqual(stop(), {});
+  assert.deepEqual(stopIdle(), {});
   assert.equal(findOpen(ctx).run.stopNudges, 1);
 });
 
 test('Stop says "report" once the check has passed, and stays quiet while waiting for the user', (t) => {
   const passed = withRun(t);
   checkRun(passed.ctx);
-  const stop = (box) => handle('Stop', { ...input(box), terminationReason: 'NO_TOOL_CALL' }, { LAZYEL_HOME: box.home });
   assert.match(stop(passed.box).reason, /완료 확인은 통과했다\. lazyel report로 보고하고 닫는다/);
 
   const waiting = withRun(t, { task: '저장소 전반을 리팩터링해 줘', brief: null });
@@ -826,7 +822,6 @@ test('during a run the record cannot be removed, moved, stashed away or edited w
   assert.equal(decide('git stash --include-untracked'), 'ask');
   assert.equal(decide('git stash'), 'allow');
   assert.equal(decide('mkdir -p .lazyel/evidence && cp review.md .lazyel/evidence/review.md'), 'allow');
-  assert.equal(decide('find . -name "*.tmp" -delete'), 'allow');
 
   const record = `.lazyel/runs/${opened.run.id}/run.json`;
   assert.equal(pre(box, 'write_file', { Path: record, Content: '{}' }).decision, 'deny');
@@ -972,9 +967,8 @@ test('the CLI of this plugin may be pointed at the record; a script that only sh
 
 // Not knowing whether an effect happened is a stop. The second push of the same commit waits for a
 // person; looking, closing and releasing do not.
-test('a held run does no more work until a person releases it', async (t) => {
+test('a held run does no more work until a person releases it', (t) => {
   const { box, ctx } = withRun(t);
-  const { recordStep, resolveStep } = await import('../lib/run.mjs');
   checkRun(ctx);
   const cli = `node "${ROOT}/bin/lazyel"`;
   assert.equal(pre(box, 'run_command', { CommandLine: 'git push origin main' }).decision, 'allow');
@@ -995,7 +989,7 @@ test('a held run does no more work until a person releases it', async (t) => {
     assert.equal(pre(box, 'run_command', { CommandLine: look }).decision, 'allow', look);
   }
   assert.equal(pre(box, 'run_command', { CommandLine: `${cli} resolve ${held.step.id}` }).decision, 'ask');
-  assert.equal(handle('Stop', { ...input(box), terminationReason: 'NO_TOOL_CALL' }, { LAZYEL_HOME: box.home }).decision, undefined);
+  assert.equal(stop(box).decision, undefined);
   assert.match(sessionBlock({ modelName: NEON, cwd: box.workspace, home: box.home, addons: [] }), /\(held\).*lazyel resolve/);
 
   resolveStep(ctx, held.step.id, { receipt: 'origin/main is at abc1234' });

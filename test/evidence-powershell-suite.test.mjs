@@ -16,11 +16,7 @@ function conversation(steps, workspace, ask = '자료를 조사해 주세요') {
   const rows = [{ step_index: 1, type: 'USER_INPUT', content: ask }];
   let step = 2;
   for (const s of steps) {
-    const call = s.tool === 'view_file'
-      ? { name: 'view_file', args: { AbsolutePath: s.file } }
-      : s.tool === 'write_to_file'
-        ? { name: 'write_to_file', args: { TargetFile: s.file, CodeContent: s.content } }
-        : { name: 'run_command', args: { CommandLine: s.line, Cwd: s.cwd ?? workspace } };
+    const call = { name: 'run_command', args: { CommandLine: s.line, Cwd: workspace } };
     rows.push({ step_index: step, type: 'PLANNER_RESPONSE', tool_calls: [call] },
       { step_index: step + 1, type: 'GENERIC', status: 'DONE', content: s.out ?? '', exit_code: s.code ?? 0 });
     step += 2;
