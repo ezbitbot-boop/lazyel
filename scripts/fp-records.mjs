@@ -66,7 +66,7 @@ function* replay(rows, id, workspace, task, diskReport) {
       let text = decode(args.Content ?? args.CodeContent);
       // Some hosts replace the tail of a long JSON string with a truncation
       // notice. Never score that notice as prose written by the model.
-      if (typeof text === 'string' && text.startsWith('"') && text === args.Content) continue;
+      if (typeof text === 'string' && text.startsWith('"') && text === (args.Content ?? args.CodeContent)) continue;
       if (call.name === 'edit_file') {
         const old = files.get(key), target = decode(args.Target), replacement = decode(args.Replacement);
         if (!old || !target || !old.includes(target) || typeof replacement !== 'string') continue;
@@ -99,8 +99,9 @@ export function* observed(stats, home) {
     }
   }
   stats.reports = reports.size;
-  if (!['.gemini', '.gemini/antigravity-cli'].every(p => lstatSync(join(home, p), { throwIfNoEntry: false })?.isDirectory())) return;
-  for (const id of entries(brain)) {
+  // A home without conversations still has its reports.
+  const talks = ['.gemini', '.gemini/antigravity-cli'].every(p => lstatSync(join(home, p), { throwIfNoEntry: false })?.isDirectory());
+  for (const id of talks ? entries(brain) : []) {
     stats.scanned++;
     let rows;
     try { rows = rowsOf(snapshot(home, id) ?? Buffer.alloc(0)); } catch { continue; }
