@@ -50,6 +50,18 @@ test('a column no condition explains and a figure another record of the same nam
   assert.deepEqual(look(rows((i) => comma(price(i, i === 3 ? 1 : 0)))), []);
 });
 
+test('a cell in 만 or 억 is held to what it is written in', (t) => {
+  const { workspace } = sandbox(t), amounts = [1180000, 8370000, 1690000, 4120000, 2200000, 571097], names = ['가람', '나래', '다솜', '라온', '마루', '바다'];
+  writeFileSync(join(workspace, 'pay.csv'), `창고,금액\n${names.map((name, i) => `${name},${amounts[i]}`).join('\n')}\n`);
+  const told = (last) => {
+    const text = ['| 창고 | 금액 |', '|---|---|', ...names.map((name, i) => `| ${name} | ${i === 5 ? last : comma(amounts[i])} |`), ''].join('\n'), entries = text.split('\n').map((_, i) => ({ line: i + 1, verdict: 'none', rules: [] }));
+    return reworkEntries({ text, entries, store: { items: [], writes: [], request: '' }, workspace, statOf: (path) => statSync(path, { throwIfNoEntry: false }), excerptOf: (line) => line });
+  };
+  for (const right of ['57만', '57만 원', '0.6백만', '57만 1,097원', '571,097']) assert.deepEqual(told(right), [], right);
+  const [wrong] = told('75만');
+  assert.deepEqual([wrong?.said, wrong?.off], ['75만', [750000 - 571097]]);
+});
+
 test('files the conversation wrote, made after it began or kept from it are not read; a verified line keeps its verdict', (t) => {
   const look = place(t), wrong = edit([ROWS[3], `| \`${LOTS[3].id}\` | ${LOTS[3].sold} | ${comma(sum(3) + 2000)} |`]);
   const line = wrong.split('\n').findIndex((l) => l.startsWith(`| \`${LOTS[3].id}`)) + 1;
