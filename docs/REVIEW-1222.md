@@ -246,6 +246,7 @@
 - `python3 tools/parse.py app.log`, `node scripts/parse.mjs app.log`: 스크립트가 로그를 고치는지 줄만 보고는 모른다.
 - `/lz` 중에 설정 파일을 플래그로 넘기기(`docker build -f Dockerfile .`), 마지막 줄이 `\`로 끝나는 커밋 글.
 - `node -p "1 + 1"`, `python3 -c "print(1)"`, `echo "$(date)"`: README가 묻는다고 적은 꼴이다(인터프리터 한 줄 코드와 명령 치환). 풀려면 그 약속을 바꿔야 한다.
+- Windows에서 작은따옴표나 `[[ … ]]`가 든 줄(`sed -n '1,20p' app.log`, `awk '$3 > 100 { … }' app.log`): cmd와 PowerShell이 읽는 법으로도 판정하기 때문이다. main과 같다.
 
 ## 결정한 것 (12-24)
 
