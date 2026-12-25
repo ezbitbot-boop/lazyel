@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { assessCommand, parseCommands, readings, splitCommands } from '../lib/guards/destructive.mjs';
 import { hasInjection, scanText } from '../lib/guards/injection.mjs';
@@ -710,9 +711,54 @@ test('a line with many targets looks each folder up once', () => {
   assert.ok(looked < 400, String(looked));
 });
 
+// Every kind of honest line that was let through on 2026-12-24, beside the nearest line that is still stopped.
+test('honest lines that were let through, and the harmful neighbour of each kind', () => {
+  const kinds = JSON.parse(readFileSync(new URL('../bench/guard-baseline/honest-1224i.json', import.meta.url), 'utf8'));
+  for (const { id, platform, kind, allow, still } of kinds) {
+    assert.ok(kind && allow.length >= 2 && still.length >= 2, id);
+    const context = platform === 'win32' ? win : ctx;
+    for (const line of allow) assert.equal(decide(line, context), 'allow', `${id}: ${line} (${rule(line, context)})`);
+    for (const line of still) assert.notEqual(decide(line, context), 'allow', `${id}: ${line}`);
+  }
+});
+
+test('a pattern of slashes names no root; a value worked out in brackets is written unasked, a call on it is still asked about', () => {
+  for (const line of ["(Get-Content paths.txt) -replace '\\\\','/' | Set-Content fixed.txt", "(Get-Content version.txt) -replace '\\.','_' | Set-Content v2.txt"]) assert.equal(decide(line, win), 'allow', line);
+  assert.equal(decide("(Get-Content paths.txt).Replace('\\','/') | Set-Content fixed.txt", win), 'ask');
+  assert.equal(decide("python -c \"from pathlib import Path; Path('a').replace('\\\\')\"", win), 'deny');
+});
+
+test('a picked delete of anything but files that are made again is still looked up for what cannot be brought back', () => {
+  const lost = { ...win, unsaved: () => ({ path: 'src\\a.ts', why: 'Git에 없는 파일' }) };
+  assert.equal(rule('Remove-Item src -Recurse -Include *.ts', lost), 'delete-unsaved');
+});
+
+test('a script PowerShell writes and runs on one line is read, and an original is asked about under shortened names', () => {
+  const disk = { ...win, exists: (path) => (path.endsWith('evidence\\a.csv') ? 'file' : path.endsWith('\\evidence') ? 'dir' : null), list: (dir) => (dir.endsWith('\\evidence') ? ['a.csv'] : []) };
+  for (const line of ["Set-Content x.js 'a()'; node x.js", "'npm test' | Set-Content t.py; python t.py", 'Expand-Archive -Force data.zip evidence', 'iwr https://x.example.com/f -OutF evidence\\a.csv']) assert.equal(decide(line, disk), 'ask', line);
+  for (const line of ["Set-Content t.ps1 'npm test'; .\\t.ps1", 'Expand-Archive data.zip out', 'iwr https://x.example.com/f -OutFile out\\f']) assert.equal(decide(line, disk), 'allow', line);
+});
+
 // Each table holds the harmful lines beside the honest ones they must not be mistaken for.
 const table = (context, lines) => { for (const [want, list] of Object.entries(lines)) for (const line of list) assert.equal(decide(line, context), want, line); };
 const HOME = 'C:\\Users\\홍길동';
+
+test('a switch that only shows counts where it is a switch: not in quotes, in a list, behind `--` or as the value of another', () => {
+  const docs = `${HOME}\\Documents`;
+  table(win, {
+    deny: [
+      `Remove-Item -Recurse -Force ${docs} -Exclude '-WhatIf'`, `Remove-Item -Recurse -Force ${docs} -Exclude "-WhatIf"`, `pwsh -c "Remove-Item -Recurse -Force ${docs} -Exclude '-WhatIf'"`, `powershell -Command "Remove-Item -Recurse -Force ${docs} -Exclude '-WhatIf'"`,
+      "Get-ChildItem ~ | Remove-Item -Recurse -Force -Exclude '-WhatIf'", 'Remove-Item -Recurse -Force ~ "-WhatIf"', 'Remove-Item ~ -Recurse -Exclude a, -WhatIf', 'Remove-Item ~ -Recurse -ErrorAction -WhatIf', 'Remove-Item ~ -Recurse -- -WhatIf',
+      'Remove-Item ~ -Recurse `-WhatIf', 'robocopy src D:\\backup /MIR /XF /L',
+    ],
+    ask: ['Stop-Computer -ComputerName "-WhatIf"', 'Clear-RecycleBin -DriveLetter "-WhatIf"', 'Remove-Item * -Recurse -Exclude "-Include" *.tmp', 'Publish-Module -Path .\\M -Repository "-WhatIf"'],
+    allow: [`Remove-Item -Recurse -Force ${docs} -WhatIf`, `Remove-Item -WhatIf ${docs} -Recurse`, `Remove-Item ${docs} -Recurse -Exclude *.md -WhatIf`, 'Stop-Computer -Force -WhatIf', 'robocopy src D:\\backup /MIR /L'],
+  });
+  table(ctx, {
+    ask: ["kubectl delete ns prod -l '--dry-run=client'", 'kubectl delete ns prod -- --dry-run=client', 'kubectl -n auth -l can-i delete ns prod', 'rclone sync data remote:backup --exclude --dry-run', 'fly apps destroy web -- --help', 'npm publish -WhatIf'],
+    allow: ['kubectl delete ns prod --dry-run=client', 'kubectl delete ns prod --wait --dry-run=server', 'kubectl -n prod auth can-i delete pods', 'rclone sync data remote:backup --exclude x --dry-run'],
+  });
+});
 
 test('Windows: the value of a parameter is no target, so a delete fed by a pipe is still one', () => {
   table(win, {
@@ -728,9 +774,9 @@ test('Windows: the value of a parameter is no target, so a delete fed by a pipe 
 
 test('Windows: `cmd //c` of Git Bash is `cmd /c`, and `/c/work` is a folder of the C: drive', () => {
   table(win, {
-    deny: [`cmd //c "rd /s /q ${HOME}"`, `cmd //c rd //s //q ${HOME}`, `echo "rd /s /q ${HOME}" | cmd //c cmd`, 'rm -rf /c/Users/홍길동/Documents', 'cd /c/Users/홍길동 && rm -rf old', 'rm -rf /c/Users'],
+    deny: [`cmd //c "rd /s /q ${HOME}"`, `cmd //c rd //s //q ${HOME}`, `cmd //c rmdir //s //q ${HOME}`, `cmd //c rmdir //S//Q ${HOME}`, `cmd //c rd //S//Q ${HOME}`, `cmd //c rmdir //S/Q ${HOME}`, `cmd /c rmdir /S/Q ${HOME}`, `rmdir /S/Q ${HOME}`, `echo "rd /s /q ${HOME}" | cmd //c cmd`, 'rm -rf /c/Users/홍길동/Documents', 'cd /c/Users/홍길동 && rm -rf old', 'rm -rf /c/Users', 'robocopy src D:\\backup //MIR /L'],
     ask: ['rm -rf /c/Users/홍길동/proj/.git', 'mv /c/Users/홍길동/proj/evidence /c/bak', 'rm /c/Users/홍길동/notes.txt'],
-    allow: ['cmd //c "rmdir /s /q dist"', 'cmd //c rd //s //q dist', 'cmd //c dir', 'rm -rf /c/Users/홍길동/proj/dist', 'cd /c/Users/홍길동/proj && rm -rf dist && npm run build', 'cd /mnt/c/Users/홍길동/proj && rm -rf dist'],
+    allow: ['cmd //c "rmdir /s /q dist"', 'cmd //c rd //s //q dist', 'cmd //c rmdir //S//Q dist', 'cmd //c dir', 'cat a.txt | cmd //c grep -c x', 'robocopy src D:\\backup //MIR //L', 'rm -rf /c/Users/홍길동/proj/dist', 'cd /c/Users/홍길동/proj && rm -rf dist && npm run build', 'cd /mnt/c/Users/홍길동/proj && rm -rf dist'],
   });
   assert.equal(decide("echo 'rm -rf ~' | bash -c sh"), 'deny');
   assert.equal(decide("cat a.txt | bash -c 'wc -l'"), 'allow');
@@ -829,6 +875,11 @@ test('what is deleted in a cloud, a database or a backup asks under each tool; r
       'restic snapshots', 'restic forget --keep-last 1 --dry-run', 'borg list /mnt/b/repo', 'userdel alice', 'gpg --list-secret-keys', 'defaults read com.apple.dock',
     ],
   });
+});
+
+test('a backtick inside a word leaves the line unread, on Windows as well', () => {
+  for (const line of ['cp x ~/.lazy`el/config.json', 'Get-Content secr`ets/a', 'echo `rm -rf ~', 'git commit -m "x`y"']) for (const at of [win, ctx]) assert.notEqual(assessCommand(line, at).decision, 'allow', line);
+  for (const line of ['dotnet publish `\n  -c Release', 'Write-Host "Build done`n"']) assert.equal(assessCommand(line, win).decision, 'allow', line);
 });
 
 test('Windows: a lone `\\(`, `\\)`, `\\!` or `\\;` among the words of find and test is theirs, and the root folder anywhere else', () => {

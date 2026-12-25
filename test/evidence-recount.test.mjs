@@ -87,14 +87,9 @@ test('money in and out, rows left out and rounded figures: a right total is not 
   assert.deepEqual(found(table('일자 | 금액(원)', '1일 | 1,235', '2일 | 2,346', '합계 | 3,580')), [[5, '3,580', 3581]]);
 });
 
-test('a total row beside words about a part is asked about where its other columns come out', () => {
+test('a total row beside words about a part is left alone, whatever its other columns come to', () => {
   const rows = (total) => ['기간 외 기록은 제외했다.', '', ...table('방 | 전체 줄 | 발화 | 1개 이상 포함', '가 | 1,635 | 327 | 38', '나 | 1,425 | 281 | 40', '다 | 1,532 | 320 | 34', `방별 합계 | ${total}`)];
-  assert.deepEqual(found(rows('4,592 | 928 | 112')), []);
-  assert.deepEqual(found(rows('4,692 | 928 | 112')), [[8, '4,692', 4592]]);
-  // Counted once each they may be fewer than the sum, and never more.
-  assert.deepEqual(found(rows('4,592 | 928 | 109')), []);
-  assert.deepEqual(found(rows('4,592 | 928 | 122')), [[8, '122', 112]]);
-  // No other column vouches for the row.
+  for (const total of ['4,592 | 928 | 112', '4,692 | 928 | 112', '4,592 | 928 | 109', '4,592 | 928 | 122']) assert.deepEqual(found(rows(total)), [], total);
   assert.deepEqual(found(['상위 방만 옮긴다.', '', ...table('방 | 줄', '가 | 1,635', '나 | 1,425', '합계 | 9,060')]), []);
 });
 
@@ -201,6 +196,15 @@ test('for the list, a total row that is not the sum of its rows is told whatever
 // Honest tables, each true of its own data. The total is in no output (`store('')`): nothing but the shape of the
 // table keeps the list from calling it wrong.
 const HONEST = {
+  'two tables, a dash in the first': '| 창고 | 금액 |\n|---|---|\n| 가람 | 1,180,000 |\n| 나래 | - |\n\n| 창고 | 금액 |\n|---|---|\n| 다솜 | 1,694,000 |\n| 마루 | 4,120,000 |\n| 합계 | 6,994,000 |',
+  'two tables of dollars': '| 창고 | 금액 |\n|---|---|\n| 가람 | $4,120.50 |\n| 나래 | $2,310.25 |\n\n| 창고 | 금액 |\n|---|---|\n| 다솜 | $3,005.00 |\n| 마루 | $1,000.00 |\n| 합계 | $10,435.75 |',
+  'two tables cut off at 만': '| 창고 | 금액 |\n|---|---|\n| 가람 | 57만 |\n| 나래 | 44만 |\n\n| 창고 | 금액 |\n|---|---|\n| 다솜 | 38만 |\n| 마루 | 29만 |\n| 합계 | 171만 |',
+  'a list that goes on, by its words': '앞 표에서 이어진다.\n\n| 이름 | 금액 |\n|---|---|\n| 다솜 | 1,694,000 |\n| 마루 | 4,120,000 |\n| 합계 | 15,369,000 |',
+  'a cell not known': '| 창고 | 금액 |\n|---|---|\n| 가람 | 41,300 |\n| 나래 | 확인 중 |\n| 다솜 | 25,500 |\n| 합계 | 105,800 |',
+  'a dash for what is not told': '| 창고 | 금액 |\n|---|---|\n| 가람 | 41,300 |\n| 나래 | - |\n| 다솜 | 25,500 |\n| 합계 | 105,800 |',
+  'about a figure': '| 창고 | 금액 |\n|---|---|\n| 가람 | 41,300 |\n| 나래 | 약 39,000 |\n| 다솜 | 25,500 |\n| 합계 | 105,800 |',
+  'chosen by the heading above': '## 1억 이상 거래\n\n### 북쪽\n\n| 창고 | 금액 |\n|---|---|\n| 가람 | 143,000,000 |\n| 나래 | 239,000,000 |\n| 합계 | 420,500,000 |',
+  'a line under two tables': '### 북쪽\n\n| 창고 | 금액 |\n|---|---|\n| 가람 | 1,180,000 |\n| 나래 | 8,375,000 |\n\n### 남쪽\n\n| 창고 | 금액 |\n|---|---|\n| 다솜 | 1,694,000 |\n| 마루 | 4,120,000 |\n\n- 금액 합계: 15,369,000원',
   'an exact sum cut off to 만': '| 창고 | 금액 |\n|---|---|\n| 가람 | 574,120 |\n| 나래 | 443,310 |\n| 합계 | 101만 |',
   'rounded to 만': '| 창고 | 금액 |\n|---|---|\n| 가람 | 57만 |\n| 나래 | 44만 |\n| 합계 | 102만 |',
   'rounded to 만 원': '| 창고 | 금액 |\n|---|---|\n| 가람 | 57만 원 |\n| 나래 | 44만 원 |\n| 다솜 | 33만 원 |\n| 합계 | 136만 원 |',
@@ -245,12 +249,14 @@ test('no honest table is called wrong, by the list or by Stop', () => {
 const one = (rows, total, head = '금액') => [`| 창고 | ${head} |`, '|---|---|', ...rows.map((v, i) => `| ${['가람', '나래', '다솜', '라온', '마루'][i]} | ${v} |`), `| 합계 | ${total} |`].join('\n');
 const two = (rows, total, head = '공급가 | 세액') => [`| 창고 | ${head} |`, '|---|---|---|', ...rows.map((v, i) => `| ${['가람', '나래', '다솜', '라온'][i]} | ${v} |`), `| 합계 | ${total} |`].join('\n');
 const WRONG = {
+  'ranges as names of rows': ['| 구간 | 건수 |\n|---|---|\n| 10만 원 미만 | 120 |\n| 10만~50만 원 | 340 |\n| 50만 원 이상 | 95 |\n| 합계 | 455 |', '455'],
+  'a choice in the section before': [`- 1억 이상 거래만 적었다.\n## 매출\n${one(['41,300', '39,000'], '83,300')}`, '83,300'],
+  'a closing 이상입니다': [`${one(['41,300', '39,000'], '83,300')}\n이상입니다.`, '83,300'],
   'exact rows under a total in 만': [one(['574,120', '443,310'], '103만'), '103만'],
   'exact rows under a total in 억': [one(['143,000,000', '239,000,000'], '3.9억'), '3.9억'],
   'a row left out of two columns': [two(['41,300 | 4,130', '39,000 | 3,900', '25,000 | 2,500'], '80,300 | 8,030'), '80,300', '8,030'],
   'the sum again in 만 right under the table': [`${one(['570,000', '440,000'], '1,110,000')}\n합계는 111만 원이다.`, '1,110,000'],
   'after another table of 구분': ['## 기간\n\n| 구분 | 내용 |\n|---|---|\n| 시작 | 3월 2일 |\n| 끝 | 3월 9일 |\n\n## 매출\n\n| 구분 | 금액 |\n|---|---|\n| 본점 | 1,000,000 |\n| 지점 | 2,000,000 |\n| 합계 | 4,000,000 |', '4,000,000'],
-  'after a table under the same headings': [`### 북쪽\n\n| 창고 | 금액 |\n|---|---|\n| 마루 | 52,000 |\n| 바다 | 17,000 |\n\n### 남쪽\n\n${one(['41,300', '39,000'], '83,300')}`, '83,300'],
   'one row of three left out': [one(['41,300', '39,000', '25,500'], '80,300'), '80,300'],
   'one row of two left out': [one(['41,300', '39,000'], '41,300'), '41,300'],
   'the last row of five left out': [one(['12건', '31건', '18건', '27건', '16건'], '88건', '건수'), '88건'],
@@ -274,8 +280,10 @@ const WRONG = {
 };
 test('wrong totals are told whatever stands around them', () => {
   for (const [name, [table, ...figures]] of Object.entries(WRONG)) assert.deepEqual(recount(`## 창고별\n\n${table}\n`, store(''), { rows: true }).map((f) => f.text), figures, name);
+  // After a table under the same headings it may be of both: not told, though here it is of neither.
+  assert.deepEqual(recount(`### 북쪽\n\n| 창고 | 금액 |\n|---|---|\n| 마루 | 52,000 |\n| 바다 | 17,000 |\n\n### 남쪽\n\n${one(['41,300', '39,000'], '83,300')}\n`, store(''), { rows: true }), []);
   // Stop as well, where nothing about the section says that some rows are meant.
-  for (const name of Object.keys(WRONG).slice(0, 5)) assert.deepEqual(recount(`## 창고별\n\n${WRONG[name][0]}\n`, store('')).map((f) => f.text), WRONG[name].slice(1), name);
+  for (const name of Object.keys(WRONG).slice(1, 8)) assert.deepEqual(recount(`## 창고별\n\n${WRONG[name][0]}\n`, store('')).map((f) => f.text), WRONG[name].slice(1), name);
 });
 
 test('for the list, a total further off than its rounding is told; one an output has only where another column comes out', () => {
