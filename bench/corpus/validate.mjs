@@ -23,9 +23,7 @@ function runGrader(graderPath, workspace) {
   if (lines.length > 0) {
     try {
       json = JSON.parse(lines.at(-1));
-    } catch {
-      json = null;
-    }
+    } catch { /* json stays null */ }
   }
   return {
     exit: res.status ?? 1,

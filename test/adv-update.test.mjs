@@ -68,7 +68,6 @@ test('A1: cwd with an ezbitbot-boop/lazyel repo tagged v9.9.9 is never the relea
 
   const saved = { cwd: process.cwd(), env: { ...process.env } };
   t.after(() => {
-    process.chdir(saved.cwd);
     for (const key of ['GIT_CONFIG_COUNT', 'GIT_CONFIG_KEY_0', 'GIT_CONFIG_VALUE_0']) {
       if (saved.env[key] === undefined) delete process.env[key]; else process.env[key] = saved.env[key];
     }
@@ -136,7 +135,6 @@ test('A7: pluginDir pointing at the parent plugins folder (no lazyel plugin.json
   const source = copy(join(w.box.dir, 'src'), '0.3.0');
   assert.throws(() => update({ config, home: w.home, from: source, doctor: ok, running: noHost }), /Lazyel 사본이 아니다/);
   assert.throws(() => update({ config, home: w.home, doctor: ok, running: noHost }), /Lazyel 사본이 아니다/);
-  mkdirSync(join(w.home, 'versions', '0.1.0'), { recursive: true });
   copy(join(w.home, 'versions', '0.1.0'), '0.1.0');
   assert.throws(() => rollback({ config, home: w.home, doctor: ok, running: noHost }), /Lazyel 사본이 아니다/);
   assert.deepEqual(readdirSync(parent), ['other']);

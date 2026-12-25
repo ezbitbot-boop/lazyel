@@ -30,7 +30,6 @@ const t = (ev, line, pre = [], ask) => third.push({ group, evidence: ev, line, p
 const g = (src, key, field, value, m = '') => `[fact src=${src} key=${key} field=${field} value=${/\s/.test(value) ? `"${value}"` : value}${m}]`;
 const cnt = (src, value, ...w) => `[fact op=count src=${src}${w.map((x) => ` where="${x}"`).join('')} value=${value}]`;
 const sum = (src, field, value, ...w) => `[fact op=sum src=${src} field=${field}${w.map((x) => ` where="${x}"`).join('')} value=${value}]`;
-const abs = (src, ...w) => `[fact op=absence src=${src}${w.map((x) => ` where="${x}"`).join('')}]`;
 const c = (src, row, field, v, how = 'value') => `[fact src=${src} row=${row} field=${field} ${how}="${v}"]`;
 
 G('cashbook');

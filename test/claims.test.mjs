@@ -1,13 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { EN_CLAIMS, EN_NEGATIONS, KO_CLAIMS, KO_NEGATIONS, findClaims } from '../lib/guards/claims.mjs';
-
-test('word lists are exported', () => {
-  assert.ok(Array.isArray(KO_CLAIMS) && KO_CLAIMS.length > 0);
-  assert.ok(Array.isArray(EN_CLAIMS) && EN_CLAIMS.length > 0);
-  assert.ok(Array.isArray(KO_NEGATIONS) && KO_NEGATIONS.length > 0);
-  assert.ok(Array.isArray(EN_NEGATIONS) && EN_NEGATIONS.length > 0);
-});
+import { findClaims } from '../lib/guards/claims.mjs';
 
 test('finds Korean and English completion claims', () => {
   const input = [

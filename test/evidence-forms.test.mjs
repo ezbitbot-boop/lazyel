@@ -123,7 +123,7 @@ test('`총 N건` gives a total; `전체` speaks for a whole', () => {
     `- 처리 완료 건수: 총 7,975건 ${CNT}`,
     // Both of two named things is not "every one".
     `- 보류 1,627건과 취소 1,557건, 두 상태 모두 확정 전이다 ${VOID} [fact src=E2 key=memo:포장 key=state:held field=cnt ${POSTED.replace('state=posted', 'state=held')} value=1627]`,
-  ]).slice(0, 3), ['note:fact-scope-unclear', 'block:fact-scope', 'verified']);
+  ]), ['note:fact-scope-unclear', 'block:fact-scope', 'verified', 'verified']);
 });
 
 test('a line about the conversation\'s own work, or about the copy a request named, is not a verdict on a file', () => {

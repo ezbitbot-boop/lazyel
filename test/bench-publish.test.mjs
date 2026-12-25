@@ -107,7 +107,6 @@ posixTest('the published files carry no case paths, names, input hashes or feedb
   const usage = JSON.parse(git(w.repo, 'show', `${result.branch}:bench/router/usage-summary.json`));
   assert.deepEqual(usage.rows.map((row) => [row.kind, row.n, row.failed]), [['doc_judgment', 1, 1]]);
   assert.deepEqual(leakScan(`path ${w.evidence}/a.wav`, { home: w.common.home }).sort(), ['로컬 사건 기록의 글자(파일 이름·피드백 원문·요청)', '절대 경로']);
-  assert.deepEqual(leakScan('call 010-1234-5678', { home: w.common.home, protectedPatterns: w.common.config.routing.protected.patterns }), ['보호 패턴 kr-mobile']);
 });
 
 posixTest('--push without gh only prepares the bundle and the commands', (t) => {

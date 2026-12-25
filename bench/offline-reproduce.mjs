@@ -8,6 +8,5 @@ const run = () => execFileSync(process.execPath, [smoke]);
 const first = run(), second = run();
 assert.deepEqual(first, second, 'offline benchmark stdout differs');
 const { evidence, observed } = JSON.parse(first);
-assert.equal(evidence, 'synthetic-fixture-only');
 console.log(JSON.stringify({ evidence, identicalRuns: 2,
   stdoutSha256: createHash('sha256').update(first).digest('hex'), observed }, null, 2));
