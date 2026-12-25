@@ -29,7 +29,8 @@ export function sandbox(t, { userConfig = null } = {}) {
   if (userConfig !== null) {
     writeFileSync(join(home, 'config.json'), typeof userConfig === 'string' ? userConfig : JSON.stringify(userConfig));
   }
-  t?.after(() => rmSync(dir, { recursive: true, force: true }));
+  // On Windows a program that has just ended may hold its folder a moment longer.
+  t?.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
   return { dir, workspace, home };
 }
 
