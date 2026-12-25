@@ -191,7 +191,8 @@ test('Windows: no text of 60 KB makes a pattern of the guard search it over and 
   const { stdout, error, stderr } = spawnSync(process.execPath, ['--input-type=module', '-e', code], { encoding: 'utf8', timeout: 240000 });
   const took = stdout.trim().split('\n').filter(Boolean).map((row) => JSON.parse(row));
   assert.equal(took.length, shapes.length, `stopped at ${JSON.stringify(shapes[took.length])} ${error ?? ''} ${stderr}`);
-  assert.deepEqual(took.filter(([ms]) => ms > 4000), []);
+  // The slowest shape is linear (2.6 s here, 5.4 s on a CI Windows machine); one searched over and over takes minutes.
+  assert.deepEqual(took.filter(([ms]) => ms > 15000), []);
 });
 
 test('PowerShell: an alias is judged as the cmdlet it stands for', () => {
