@@ -44,9 +44,9 @@ describe('hook stdin timeout and size contract', { concurrency: true }, () => {
       runHook(t, 'Stop', () => {}),
     ]);
     assert.equal(silent.code, 0);
-    assert.equal(silent.json.decision, 'ask');
+    assert.equal(silent.json.decision, 'force_ask');
     assert.match(silent.json.reason, /훅 입력이 1\.5초 안에 끝나지 않았다/);
-    assert.equal(huge.json.decision, 'ask');
+    assert.equal(huge.json.decision, 'force_ask');
     assert.match(huge.json.reason, /8 MiB를 넘었다/);
     assert.deepEqual([stop.code, stop.json], [0, {}]);
   });
@@ -56,7 +56,7 @@ describe('hook stdin timeout and size contract', { concurrency: true }, () => {
   test('a PreToolUse whose input never arrives is asked about, not allowed', async (t) => {
     const quiet = await runHook(t, 'PreToolUse', () => {});
     assert.equal(quiet.code, 0);
-    assert.equal(quiet.json.decision, 'ask');
+    assert.equal(quiet.json.decision, 'force_ask');
     assert.match(quiet.json.reason, /훅 입력이 1\.5초 안에 끝나지 않았다/);
   });
 });

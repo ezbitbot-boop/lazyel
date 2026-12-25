@@ -124,9 +124,9 @@ test('hook process contract: exit 0 and one JSON object, whatever arrives on std
   const addons = join(box.dir, 'addons');
   mkdirSync(addons);
   const env = { LAZYEL_HOME: box.home, LAZYEL_ADDONS_DIR: addons };
-  for (const payload of ['not json', '{}', '{"toolCall":{"name":" "}}']) {
+  for (const [payload, decision] of [['not json', 'force_ask'], ['{"toolCall":', 'force_ask'], ['', 'force_ask'], ['{}', 'ask'], ['{"toolCall":{"name":" "}}', 'ask']]) {
     assert.deepEqual(spawnHook('PreToolUse', payload, env), {
-      status: 0, json: { decision: 'ask', reason: 'Lazyel: 어떤 도구인지 읽지 못했다. 이 호출은 사람이 확인한다' }, stderr: '',
+      status: 0, json: { decision, reason: 'Lazyel: 어떤 도구인지 읽지 못했다. 이 호출은 사람이 확인한다' }, stderr: '',
     });
   }
   assert.deepEqual(spawnHook('Stop', '', env), { status: 0, json: {}, stderr: '' });
@@ -159,7 +159,7 @@ test('LAZYEL_ADDONS_DIR points add-on discovery at the given folder', (t) => {
 test('without an open run only the destructive guard speaks', (t) => {
   const box = sandbox(t);
   assert.equal(pre(box, 'run_command', { CommandLine: 'npm test' }).decision, 'allow');
-  assert.equal(pre(box, 'run_command', { CommandLine: 'git push --force origin main' }).decision, 'ask');
+  assert.equal(pre(box, 'run_command', { CommandLine: 'git push --force origin main' }).decision, 'force_ask');
   const denied = pre(box, 'run_command', { CommandLine: `rm -rf ${box.workspace}/..` });
   assert.equal(denied.decision, 'deny');
   assert.match(denied.reason, /^Lazyel 삭제 방지: /);
@@ -647,7 +647,7 @@ test('no host input takes the session block past the ceiling the doctor budgets 
 test('a guard that cannot decide asks the human instead of failing open', (t) => {
   const box = sandbox(t);
   const got = handle('PreToolUse', { toolCall: { name: 'run_command', args: { CommandLine: 'node bin/lazyel status' } }, cwd: 42 }, { LAZYEL_HOME: box.home });
-  assert.equal(got.decision, 'ask');
+  assert.equal(got.decision, 'force_ask');
   assert.match(got.reason, /^Lazyel 가드 오류: /);
   assert.deepEqual(handle('NoSuchEvent', {}, {}), {});
 });
@@ -976,7 +976,7 @@ test('a held run does no more work until a person releases it', (t) => {
 
   for (const work of ['git push origin main', 'git push origin HEAD:main', `${cli} check`, `${cli} step "again" --receipt x`, 'npm publish', `git status && git push`]) {
     const got = pre(box, 'run_command', { CommandLine: work });
-    assert.equal(got.decision, 'ask', work);
+    assert.equal(got.decision, work === 'npm publish' ? 'force_ask' : 'ask', work);
     assert.match(got.reason, /보류 중이다/, work);
   }
   assert.equal(pre(box, 'run_command', { CommandLine: 'git -c core.fsmonitor=x status' }).decision, 'ask');
@@ -1379,7 +1379,7 @@ test('a shell line is judged in the folder its `Cwd` names, not in the workspace
   assert.equal(at('cat config.json', box.home).decision, 'allow');
   assert.equal(at('mkdir agents && echo x > agents/a.md', join(box.workspace, '.agents')).decision, 'ask');
   assert.equal(at('rm -rf *', join(box.workspace, 'sub')).decision, 'allow');
-  assert.equal(at('rm -rf *', box.workspace).decision, 'ask');
+  assert.equal(at('rm -rf *', box.workspace).decision, 'force_ask');
 });
 
 test('a message names no file, a search pattern opens none, and `find` reaches only what it walks', (t) => {
@@ -1417,11 +1417,12 @@ test('an original already in a protected folder and the files of ~/.ssh are show
   writeFileSync(join(box.workspace, 'secrets/a.csv'), 'a,b\n');
   const shell = (CommandLine) => pre(box, 'run_command', { CommandLine }).decision;
   const write = (TargetFile) => pre(box, 'write_to_file', { TargetFile, CodeContent: 'c,d\n' }).decision;
-  for (const line of ['echo x > secrets/a.csv', 'cp x secrets/a.csv', 'echo k >> ~/.ssh/authorized_keys']) assert.equal(shell(line), 'ask', line);
+  for (const line of ['echo x > secrets/a.csv', 'cp x secrets/a.csv']) assert.equal(shell(line), 'force_ask', line);
+  assert.equal(shell('echo k >> ~/.ssh/authorized_keys'), 'ask');
   for (const line of ['echo x > secrets/new.csv', 'cp secrets/a.csv out.csv']) assert.equal(shell(line), 'allow', line);
-  assert.equal(write('secrets/a.csv'), 'ask');
+  assert.equal(write('secrets/a.csv'), 'force_ask');
   assert.equal(write(join(homedir(), '.ssh', 'authorized_keys')), 'ask');
-  assert.equal(pre(box, 'edit_file', { Path: 'secrets/a.csv', Target: 'a', Replacement: 'z' }).decision, 'ask');
+  assert.equal(pre(box, 'edit_file', { Path: 'secrets/a.csv', Target: 'a', Replacement: 'z' }).decision, 'force_ask');
   assert.equal(write('secrets/new.csv'), 'allow');
 });
 
@@ -1431,7 +1432,7 @@ test('a file:// URL is decoded before it is judged, a plain path is not', (t) =>
   mkdirSync(join(box.workspace, 'secrets'));
   writeFileSync(join(box.workspace, 'secrets/원본 표.csv'), 'a\n');
   const write = (TargetFile) => pre(box, 'write_to_file', { TargetFile, CodeContent: 'x\n' }).decision;
-  assert.equal(write(url(join(box.workspace, 'secrets/원본 표.csv'))), 'ask');
+  assert.equal(write(url(join(box.workspace, 'secrets/원본 표.csv'))), 'force_ask');
   assert.equal(write(`file://${box.home}/%63onfig.json`), 'deny');
   assert.equal(write(url(join(box.workspace, '한글 폴더/a b.md'))), 'allow');
   assert.equal(write(join(box.workspace, '%63onfig.json')), 'allow');
