@@ -190,4 +190,10 @@ test('for the list, a total row that is not the sum of its rows is told whatever
   assert.deepEqual(told(table('| 평균 | 25 | $3,145.25 |')), []);
   assert.deepEqual(told(table('| 합계 | 60 | $9,435.75 |', { head: '| 창고 | 발신자 | 금액 |' })), []);
   assert.deepEqual(told(table('| 합계 | 86 | $9,435.75 |', { rows: ['| 가람 | 31 | $4,120.50 |', '| 소계 | 31 | $4,120.50 |', '| 다솜 | 27 | $3,005.00 |'] })), []);
+  // One list folded into two halves side by side: the total is of both.
+  const folded = (total, head = '| 창고 | 금액 | 창고 | 금액 |') => [head, '|---|---|---|---|', '| 가람 | 1,180,000 | 마루 | 4,120,000 |', '| 나래 | 8,375,000 | 바다 | 2,207,000 |', '| 다솜 | 1,694,000 | 사랑 | 1,540,000 |', `| 합계 | ${total} | | |`, ''].join('\n');
+  for (const head of [undefined, '| 창고(1) | 금액 | 창고(2) | 액수 |']) {
+    assert.deepEqual(told(folded('19,116,000', head)), [], head);
+    assert.deepEqual(recount(folded('19,116,000', head), store(''), { rows: true }), [], head);
+  }
 });
