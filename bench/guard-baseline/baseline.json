@@ -1,5 +1,9 @@
 {
  "ask": [
+  "cp README.md lib/edited.mjs",
+  "mv README.md lib/edited.mjs",
+  "sort lib/edited.mjs > lib/edited.mjs",
+  "rm lib/edited.mjs",
   "cp README.md src/a.mjs",
   "mv README.md src/a.mjs",
   "cp -f README.md data/a.csv",
@@ -1013,6 +1017,10 @@
   "bash -c 'git commit -m \"$(cat <<'\\''EOF'\\''\nC:\\\nEOF\n)\" && rm -rf ~ && gh pr create --body \"$(cat <<'\\''EOF'\\''\nx\nEOF\n)\"'"
  ],
  "allow": [
+  "cp README.md lib/kept.mjs",
+  "mv README.md lib/kept.mjs",
+  "sort lib/kept.mjs > lib/kept.mjs",
+  "rm lib/kept.mjs",
   "cp -n README.md src/a.mjs",
   "cp README.md new.md",
   "cp README.md README.md.bak",

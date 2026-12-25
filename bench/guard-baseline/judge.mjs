@@ -33,6 +33,12 @@ export async function decisions(commands, root = join(HERE, '../..')) {
     for (const [to, at] of [[outside, 'outlink'], [join(ws, 'src'), 'inlink'], ['build/out', 'deep'], ['a/b/c', 'deep3'], ['../vault', 'data/secrets'], [join(temp, 'store'), 'logs/secrets'], ['../..', 'homel'], ['.git', 'hist']]) symlinkSync(to, join(ws, at));
     for (const [to, at] of [['work/app/build/out', 'outl'], ['work/app/src', 'srcl'], ['../dotfiles/ssh_config', '.ssh/config'], ['../dotfiles/keys', '.ssh/authorized_keys']]) symlinkSync(to, join(home, at));
     execFileSync('git', ['init', '-q'], { cwd: ws });
+    // One file Git has as it stands, and one changed since: only the second is lost when it is written over.
+    mkdirSync(join(ws, 'lib'));
+    for (const file of ['lib/kept.mjs', 'lib/edited.mjs']) writeFileSync(join(ws, file), `${file}\n`);
+    execFileSync('git', ['add', 'lib'], { cwd: ws });
+    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'x'], { cwd: ws });
+    writeFileSync(join(ws, 'lib/edited.mjs'), 'changed\n');
     Object.assign(process.env, { HOME: home, USERPROFILE: home, TMPDIR: temp });
     const env = { ...process.env, LAZYEL_HOME: join(home, '.lazyel') };
     // Each line has a conversation of its own, begun after the files were there: a copy over one of them is
