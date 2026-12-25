@@ -185,8 +185,8 @@ test('sound in an MP4 is sound, and a zip with a folder named password is a zip'
 test('a count in front of failed is its own', (t) => {
   const box = sandbox(t);
   const failures = (text) => { put(box.workspace, { 'a.log': `${text}\n` }); return excerptLog(context(box), 'a.log').failures.count; };
-  assert.deepEqual(['0 failed 12 passed', '0 FAILED 12 passed', '0 errors 3 files'].map(failures), [0, 0, 0]);
-  assert.deepEqual(['3 failed 12 passed', '10 failed 12 passed', 'failed 12', 'errors: 3'].map(failures), [1, 1, 1, 1]);
+  assert.deepEqual(['0 failed 12 passed', '0 FAILED 12 passed', '0 errors 3 files', '\u2716 0 failing'].map(failures), [0, 0, 0, 0]);
+  assert.deepEqual(['3 failed 12 passed', '10 failed 12 passed', 'failed 12', 'errors: 3', '\u2716 2 failing', '\u2716 adds'].map(failures), [1, 1, 1, 1, 1, 1]);
 });
 
 test('the line break that ends a file starts no line', () => {
@@ -243,7 +243,8 @@ test('a skipped check is noted wherever it stands among the settings', () => {
   const flags = (line) => bypassFlags(line, [{ argv: ['npm', 'test'] }]).sort();
   for (const line of ['CI=1 SKIP_TESTS=1 npm test', 'SKIP_TESTS=1 CI=1 npm test', 'cd a && CI=1 SKIP_TESTS=1 npm test', 'export A="b c" SKIP_TESTS=1', 'env A=1 SKIP_TESTS="1" npm test']) assert.deepEqual(flags(line), ['SKIP_TESTS=1'], line);
   assert.deepEqual(flags('SKIP_A=1 SKIP_B=1 npm test'), ['SKIP_A=1', 'SKIP_B=1']);
-  for (const line of ['CI=1 npm test', 'echo SKIP_TESTS=1', 'MSG="a SKIP_X=1 b" npm test', 'SKIP_TESTS=10 npm test']) assert.deepEqual(flags(line), [], line);
+  for (const line of ['env -i SKIP_X=1 make', 'env -u A SKIP_X=1 make', 'if true; then SKIP_X=1 npm t; fi', '(SKIP_X=1 npm t)', '{ SKIP_X=1 npm t; }', 'time SKIP_X=1 npm t', 'sudo SKIP_X=1 make', "SKIP_X='1' npm t", 'set SKIP_X=1 && npm t', '$env:SKIP_X=1; npm t', '$ENV:SKIP_X=1; npm t', 'cross-env SKIP_X=1 npm t', 'npx cross-env A=1 SKIP_X=1 jest', 'ls | xargs env SKIP_X=1 make', 'docker exec c env SKIP_X=1 npm t', 'bash -c "env SKIP_X=1 npm t"', "docker exec c sh -c 'A=1 SKIP_X=1 npm t'", "ssh h 'env SKIP_X=1 make'", "eval 'SKIP_X=1 make'", "$env:SKIP_X = '1'; npm t"]) assert.deepEqual(flags(line), ['SKIP_X=1'], line);
+  for (const line of ['CI=1 npm test', 'echo "a;SKIP_X=1 b"', 'git commit -m "env SKIP_X=1 make is gone"', 'grep -r "env SKIP_X=1" .', 'echo SKIP_TESTS=1', 'MSG="a SKIP_X=1 b" npm test', 'SKIP_TESTS=10 npm test']) assert.deepEqual(flags(line), [], line);
 });
 
 test('the choices of a decision may be paths', () => {
