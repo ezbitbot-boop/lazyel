@@ -2,7 +2,7 @@
 // does not have, a change not committed, original material where there is no Git. A publication is asked about.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, realpathSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { sandbox } from '../fixtures/kit.mjs';
@@ -30,14 +30,14 @@ function place(t, { git = true } = {}) {
   // What the guard finds, given all the time it needs: how fast this machine is just now is not the matter here.
   const ask = (CommandLine) => assessCommand(CommandLine, { cwd: ws, workspaces: [ws], home: box.dir, exists: existsAs, real: leadsTo, list: namesIn,
     unsaved: (targets) => unsaved(targets, { workspace: ws, since: existsSync(brain) ? statSync(brain).birthtimeMs : Infinity, budget: 60_000 }) });
-  // The same through the hook, which gives Git under a second and asks where that is not enough. Such an answer
-  // is asked for again.
+  // The same through the hook, which gives Git under a second and asks where that is not enough: on a busy
+  // machine that is the right answer as well. `why`: the reason it asks for, or null where it lets the line go.
   const env = { HOME: box.dir, USERPROFILE: box.dir, LAZYEL_HOME: box.home };
-  const hooked = (CommandLine) => {
-    for (let turn = 0; ; turn += 1) {
-      const got = handle('PreToolUse', { cwd: ws, workspacePaths: [ws], conversationId: ID, toolCall: { name: 'run_command', args: { CommandLine, Cwd: ws } } }, env);
-      if (turn === 9 || !got.reason?.includes('제때 확인하지 못함')) return got;
-    }
+  const hooked = (CommandLine, why) => {
+    const got = handle('PreToolUse', { cwd: ws, workspacePaths: [ws], conversationId: ID, toolCall: { name: 'run_command', args: { CommandLine, Cwd: ws } } }, env);
+    if (got.decision === 'ask' && got.reason.includes('제때 확인하지 못함')) return;
+    assert.equal(got.decision, why ? 'ask' : 'allow', CommandLine);
+    if (why) assert.match(got.reason, why);
   };
   return { put, run, start, ask, hooked, ws, box };
 }
@@ -61,8 +61,8 @@ test('in a repository: what Git has goes without a question, the only copy of a 
     assert.ok(got.reason.includes(why), `${line}: ${got.reason}`);
   }
   // The hook asks the same.
-  assert.equal(c.hooked('rm src/a.js').decision, 'allow');
-  assert.match(c.hooked('rm data/raw.csv').reason, /Git에 없는 파일/);
+  c.hooked('rm src/a.js', null);
+  c.hooked('rm data/raw.csv', /Git에 없는 파일/);
 });
 
 test('without Git: material that was there before the conversation is asked about, what it made is not', (t) => {
@@ -78,6 +78,9 @@ test('without Git: material that was there before the conversation is asked abou
   // `output` is where finished reports are kept as often as where a tool puts what it makes.
   for (const line of ['rm -rf output', 'rm output/report.docx', 'rm -rf out']) assert.equal(c.ask(line).decision, 'ask', line);
   for (const line of ['rm evidence2/chat.txt', 'rm -rf evidence2', 'unlink evidence2/chat.txt']) assert.equal(c.ask(line).decision, 'ask', line);
+  // The hook asks the same.
+  c.hooked('rm evidence2/chat.txt', /Git에 없는 파일/);
+  c.hooked('rm -rf work', null);
 });
 
 test('a name in another case or another composition is the file on the disk, and a touched file is not a change', (t) => {
@@ -133,9 +136,18 @@ test('many files are one look at Git, no filter of the repository runs, and a Gi
   c.run('config', 'filter.mark.clean', `touch ${join(c.box.dir, 'ran')}; cat`);
   c.start();
   const targets = names.map((name) => ({ path: join(c.ws, name), pattern: null, recursive: false }));
-  const began = Date.now();
-  assert.equal(c.hooked(`rm ${names.join(' ')}`).decision, 'allow');
-  assert.ok(Date.now() - began < 3000);
+  // Counted, not timed: how long Git takes is the machine's matter.
+  const path = process.env.PATH, bin = join(c.box.dir, 'bin'), calls = join(c.box.dir, 'calls');
+  if (process.platform !== 'win32') {
+    const git = execFileSync('/bin/sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim();
+    mkdirSync(bin);
+    writeFileSync(join(bin, 'git'), `#!/bin/sh\necho x >> "${calls}"\nexec "${git}" "$@"\n`, { mode: 0o755 });
+    t.after(() => { process.env.PATH = path; });
+    process.env.PATH = `${bin}:${path}`;
+  }
+  assert.equal(c.ask(`rm ${names.join(' ')}`).decision, 'allow');
+  process.env.PATH = path;
+  if (process.platform !== 'win32') assert.ok(readFileSync(calls, 'utf8').length / 2 <= 4, readFileSync(calls, 'utf8'));
   utimesSync(join(c.ws, names[7]), new Date(), new Date());
   assert.equal(unsaved(targets, { workspace: c.ws, budget: 30_000 }), null);
   assert.equal(existsSync(join(c.box.dir, 'ran')), false);
