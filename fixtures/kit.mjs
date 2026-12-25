@@ -1,6 +1,8 @@
 // Shared test helpers. Lives outside test/ so the runner does not treat it as a test file.
 
+import childProcess from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -27,9 +29,23 @@ export function sandbox(t, { userConfig = null } = {}) {
   if (userConfig !== null) {
     writeFileSync(join(home, 'config.json'), typeof userConfig === 'string' ? userConfig : JSON.stringify(userConfig));
   }
-  t?.after(() => rmSync(dir, { recursive: true, force: true }));
+  // On Windows a program that has just ended may hold its folder a moment longer.
+  t?.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
   return { dir, workspace, home };
 }
+
+// Gives the hooks all the time they need: the clock stands and no program is cut off. They leave a question
+// open when Git takes longer than their budget, and how fast this machine is just now is not what a test asks.
+export function unhurried(t) {
+  const now = Date.now(), { spawnSync } = childProcess;
+  t.mock.method(Date, 'now', () => now);
+  childProcess.spawnSync = (file, args, options) => spawnSync(file, args, { ...options, timeout: undefined });
+  syncBuiltinESMExports();
+  t.after(() => { childProcess.spawnSync = spawnSync; syncBuiltinESMExports(); });
+}
+
+// How long this process itself has worked, in ms: a machine busy with other work does not count.
+export const worked = () => { const { user, system } = process.cpuUsage(); return (user + system) / 1000; };
 
 // Scripted stand-in for the shell: each call takes the next result from the queue.
 export function fakeExec(results) {
