@@ -1,8 +1,9 @@
 // Writing over a file by `cp`, `mv`, Copy-Item or Move-Item, or by a command that reads the very file it
 // writes: asked about only where what was in the file is nowhere else and nobody made it in this conversation.
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import childProcess, { execFileSync } from 'node:child_process';
 import { mkdirSync, realpathSync, rmSync, truncateSync, writeFileSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { sandbox, unhurried, worked } from '../fixtures/kit.mjs';
@@ -75,6 +76,24 @@ test('what is written over in ordinary work is not', (t) => {
   ]) assert.equal(c.ask(line).decision, 'allow', `${line}: ${c.ask(line).reason}`);
 });
 
+test('where only Git is too slow to answer, a person is asked and told so; where it fails at once, nothing is said', (t) => {
+  const c = project(t), now = Date.now();
+  // What a call of Git takes, on a clock of its own: the one `project` stopped, which it puts back.
+  let passed = 0, takes = 1000;
+  Date.now.mock.mockImplementation(() => now + passed);
+  childProcess.spawnSync = () => { passed += takes; return { status: takes ? null : 128, stdout: '' }; };
+  syncBuiltinESMExports();
+  for (const line of ['cp template.csv data/raw.csv', 'mv data/other.csv data/raw.csv', 'sort data/raw.csv > data/raw.csv']) {
+    const got = c.ask(line);
+    assert.equal(got.decision, 'ask', line);
+    assert.match(got.reason, /확인하지 못했다 \(Git 응답 늦음\)/, line);
+  }
+  // The same content, made again, a backup, or of this conversation: Git is not needed to let these go.
+  for (const line of ['cp template.csv data/same.csv', 'cp template.csv dist/app.js', 'cp template.csv made.csv', 'cp new.csv data/raw.csv', 'cp data/raw.csv data/raw.csv.bak', 'cp template.csv data/none.csv']) assert.equal(c.ask(line).decision, 'allow', line);
+  takes = 0;
+  assert.equal(c.ask('cp template.csv data/raw.csv').decision, 'allow');
+});
+
 test('without Git an old file is the only copy; without a known start of the conversation nothing is said', (t) => {
   const c = place(t, { git: false });
   rmSync(join(c.ws, '.git'), { recursive: true, force: true });
@@ -108,5 +127,7 @@ test('looking for a copy of the file stops when the time is up', (t) => {
   wait(20);
   const began = Date.now(), start = worked();
   assert.equal(overwritten([{ path: join(c.ws, 'frames/part'), by: [join(c.ws, 'src.bin')] }], { workspace: c.ws, since: began, budget: 100 }), null);
+  // Given up when the time was up, not passed over at once as a file of the conversation.
+  assert.ok(Date.now() - began >= 100, `${Date.now() - began}ms`);
   assert.ok(worked() - start < 700, `${worked() - start}ms`);
 });
