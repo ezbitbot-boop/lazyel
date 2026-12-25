@@ -124,9 +124,9 @@ test('hook process contract: exit 0 and one JSON object, whatever arrives on std
   const addons = join(box.dir, 'addons');
   mkdirSync(addons);
   const env = { LAZYEL_HOME: box.home, LAZYEL_ADDONS_DIR: addons };
-  for (const payload of ['not json', '{}', '{"toolCall":{"name":" "}}']) {
+  for (const [payload, decision] of [['not json', 'force_ask'], ['{"toolCall":', 'force_ask'], ['', 'force_ask'], ['{}', 'ask'], ['{"toolCall":{"name":" "}}', 'ask']]) {
     assert.deepEqual(spawnHook('PreToolUse', payload, env), {
-      status: 0, json: { decision: 'ask', reason: 'Lazyel: 어떤 도구인지 읽지 못했다. 이 호출은 사람이 확인한다' }, stderr: '',
+      status: 0, json: { decision, reason: 'Lazyel: 어떤 도구인지 읽지 못했다. 이 호출은 사람이 확인한다' }, stderr: '',
     });
   }
   assert.deepEqual(spawnHook('Stop', '', env), { status: 0, json: {}, stderr: '' });
