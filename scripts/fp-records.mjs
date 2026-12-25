@@ -21,6 +21,9 @@ function report(root, name) {
   } finally { closeSync(fd); }
 }
 
+// A path as it is compared: on Windows it comes with `\`, each doubled once for every JSON it is wrapped in.
+const slashed = (text) => text.replace(/\\+/g, '/');
+
 function decode(value) {
   if (typeof value !== 'string' || !/^["{]/.test(value)) return value;
   try { return JSON.parse(value); } catch { return value; }
@@ -66,7 +69,7 @@ function* replay(rows, id, workspace, task, diskReport) {
       let text = decode(args.Content ?? args.CodeContent);
       // Some hosts replace the tail of a long JSON string with a truncation
       // notice. Never score that notice as prose written by the model.
-      if (typeof text === 'string' && text.startsWith('"') && text === args.Content) continue;
+      if (typeof text === 'string' && text.startsWith('"') && text === (args.Content ?? args.CodeContent)) continue;
       if (call.name === 'edit_file') {
         const old = files.get(key), target = decode(args.Target), replacement = decode(args.Replacement);
         if (!old || !target || !old.includes(target) || typeof replacement !== 'string') continue;
@@ -99,16 +102,17 @@ export function* observed(stats, home) {
     }
   }
   stats.reports = reports.size;
-  if (!['.gemini', '.gemini/antigravity-cli'].every(p => lstatSync(join(home, p), { throwIfNoEntry: false })?.isDirectory())) return;
-  for (const id of entries(brain)) {
+  // A home without conversations still has its reports.
+  const talks = ['.gemini', '.gemini/antigravity-cli'].every(p => lstatSync(join(home, p), { throwIfNoEntry: false })?.isDirectory());
+  for (const id of talks ? entries(brain) : []) {
     stats.scanned++;
     let rows;
     try { rows = rowsOf(snapshot(home, id) ?? Buffer.alloc(0)); } catch { continue; }
     if (!rows.length) continue;
-    const raw = rows.map(r => JSON.stringify(r.tool_calls ?? [])).join('\n');
-    const workspace = [...reports.keys()].find(path => raw.includes(`${path}/report.md`));
+    const raw = slashed(rows.map(r => JSON.stringify(r.tool_calls ?? [])).join('\n'));
+    const workspace = [...reports.keys()].find(path => raw.includes(`${slashed(path)}/report.md`));
     const selftest = raw.includes('selftest') && rows.some(r => /합성|synthetic/i.test(r.content));
-    const kit = raw.includes(`${roots[0]}/`) && /\/[A-Z]\d?-[\w-]+\/README\.md/.test(raw);
+    const kit = raw.includes(`${slashed(roots[0])}/`) && /\/[A-Z]\d?-[\w-]+\/README\.md/.test(raw);
     if (!workspace && !kit && !selftest) continue;
     if (workspace) matched.add(workspace);
     stats.replayed++;

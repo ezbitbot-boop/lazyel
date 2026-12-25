@@ -3,7 +3,36 @@ on: [push, pull_request]
 permissions:
   contents: read
 jobs:
+  # A same-repo pull request already gets a push run on its head commit. When the
+  # merge commit has the same tree as that head (the branch already contains main),
+  # the pull_request run would test identical files again, so it is skipped.
+  # Fork pull requests, and branches behind main, still run every test.
+  dedupe:
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      duplicate: ${{ steps.tree.outputs.duplicate }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - id: tree
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          merge_tree=$(git rev-parse 'HEAD^{tree}') || merge_tree=
+          head_tree=$(git rev-parse "${HEAD_SHA}^{tree}") || head_tree=
+          duplicate=false
+          if [ -n "$merge_tree" ] && [ "$merge_tree" = "$head_tree" ]; then duplicate=true; fi
+          echo "merge tree '$merge_tree', head tree '$head_tree', duplicate=$duplicate"
+          echo "duplicate=$duplicate" >> "$GITHUB_OUTPUT"
   test:
+    needs: dedupe
+    # Runs on push, on fork or behind-main pull requests, and whenever dedupe is skipped or fails.
+    if: ${{ !cancelled() && needs.dedupe.outputs.duplicate != 'true' }}
+    name: test (${{ matrix.os }}, ${{ matrix.node }}${{ matrix.shards && format(', shard {0}/{1}', matrix.shard, matrix.shards) || '' }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
@@ -11,6 +40,17 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
         node: ['22', '24', '26']
+        shard: [1, 2]
+        # Windows takes about 7 min of tests against 1.5 on Ubuntu and 3-4 on macOS, so
+        # only Windows is split. macOS stays whole: the account runs at most 5 macOS jobs at once.
+        exclude:
+          - os: ubuntu-latest
+            shard: 2
+          - os: macos-latest
+            shard: 2
+        include:
+          - os: windows-latest
+            shards: 2
     env:
       npm_config_update_notifier: 'false'
     steps:
@@ -21,7 +61,12 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
           package-manager-cache: false
-      - run: npm test
-      - run: node bin/lazyel budget
+      # `npm test` is `node --test`; node is called directly because PowerShell's npm.ps1
+      # can drop the `--` that would forward the shard flag. Shards split the same
+      # discovered file list, so every test file runs exactly once per OS and Node.
+      - run: node --test --test-shard=${{ matrix.shard }}/${{ matrix.shards || 1 }}
+      - if: matrix.shard == 1
+        run: node bin/lazyel budget
       # Doctor enforces the budget caps and returns nonzero on any FAIL.
-      - run: node bin/lazyel doctor
+      - if: matrix.shard == 1
+        run: node bin/lazyel doctor

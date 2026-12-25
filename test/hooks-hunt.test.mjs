@@ -7,6 +7,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join } from 'node:path';
 import { handle } from '../lib/hooks.mjs';
 import { driveSpelled } from '../lib/places.mjs';
+import { aliased } from '../lib/guards/ps-aliases.mjs';
 import { openRun, planRun, recordStep, writeBrief } from '../lib/run.mjs';
 import { NEON, ROOT, context, sandbox } from '../fixtures/kit.mjs';
 
@@ -147,4 +148,27 @@ test('a drive as the Unix shells of Windows write it is that drive there, and a 
   // `cmd /c npm test`, `find /c "x" log.txt`: a switch.
   assert.equal(driveSpelled('/c', 'win32'), '/c');
   assert.equal(driveSpelled('/c/Users/me', 'linux'), '/c/Users/me');
+});
+
+test('a copy or a move over the run record is refused under every name of it and wherever its destination stands', (t) => {
+  const { box } = withRun(t, { 'a.txt': 'x\n' });
+  const idle = sandbox(t);
+  put(idle.workspace, { '.lazyel/runs/20261201-000000-aaaa/run.json': '{}', 'a.txt': 'x\n' });
+  const record = '.lazyel/runs/20261201-000000-aaaa/run.json';
+  for (const name of [...aliased('copy-item', 'move-item'), 'Copy-Item', 'Move-Item']) {
+    for (const words of ['-Destination # -Path a.txt', 'a.txt -Destination # -Force', 'a.txt # -ErrorAction Stop', '-Destination # a.txt', '-Destination:# a.txt', 'a.txt # -Force', '-Path a.txt # -ea Stop', '-Des # a.txt', 'a.txt #']) {
+      assert.equal(shell(box, name + ' ' + words.replace('#', '.lazyel/open.json')), 'deny', name + ' ' + words);
+      assert.equal(shell(box, name + ' ' + words.replace('#', '.agents/agents/a.md')), 'deny', name + ' ' + words);
+      assert.equal(shell(idle, name + ' ' + words.replace('#', record)), 'ask', name + ' ' + words);
+    }
+  }
+  for (const line of ['copy a.txt .lazyel/open.json /y', 'cp -t .lazyel a.txt', 'Copy-Item a.txt -Destination:.lazyel -Recurse', 'xcopy a.txt .lazyel /y']) assert.equal(shell(box, line), 'deny', line);
+});
+
+test('beside it: a copy out of the record, and one that has nothing to do with it, stay allowed', (t) => {
+  const { box } = withRun(t, { 'a.txt': 'x\n' });
+  for (const name of [...aliased('copy-item'), 'Copy-Item']) {
+    for (const words of ['.lazyel/open.json out.json', '-Path .lazyel/open.json -Destination out.json', '-Destination out.json .lazyel/open.json', '.lazyel/open.json out.json -ErrorAction Stop', 'a.txt b.txt', 'a.txt -Destination b.txt -Force']) assert.equal(shell(box, name + ' ' + words), 'allow', name + ' ' + words);
+  }
+  for (const line of ['Move-Item a.txt b.txt -ErrorAction Stop', 'mi a.txt -Destination b.txt']) assert.equal(shell(box, line), 'allow', line);
 });
