@@ -68,14 +68,21 @@ for (const [reason, edit] of [
   assert.deepEqual(distillRecords(ctx),[]);
 });
 
-for (const kind of ['broken chain','log tamper','symlink','hardlink','oversize','linked ancestor']) test(`rejects ${kind}`,t=>{
+for (const kind of ['broken chain','log tamper','symlink','hardlink','linked ancestor']) test(`rejects ${kind}`,t=>{
   const box=sandbox(t), ctx=context(box,{model:NEON}), {dir}=completed(ctx);
   const file=join(dir,'steps.jsonl'), outside=join(box.dir,'outside');
   if(kind==='broken chain') writeFileSync(file,readFileSync(file,'utf8').replace('"type":"check"','"type":"altered"'));
   if(kind==='log tamper') writeFileSync(join(dir,'logs/check-1.log'),'changed');
-  if(kind==='oversize') writeFileSync(file,' '.repeat(1024*1024));
   if(kind==='hardlink') linkSync(file,outside);
   if(kind==='symlink') {renameSync(file,outside);symlinkSync(outside,file);}
   if(kind==='linked ancestor') {const state=join(ctx.workspace,'.lazyel');renameSync(state,outside);symlinkSync(outside,state);}
   assert.deepEqual(distillRecords(ctx),[]);
+});
+
+test('a record too large to be read whole supplies nothing, the same record of a readable size does',t=>{
+  for (const [size,found] of [[1024,1],[2*1024*1024,0]]) {
+    const ctx=context(sandbox(t),{model:NEON}), {dir}=completed(ctx);
+    rewrite(dir,steps=>{steps[0].note='x'.repeat(size);});
+    assert.equal(distillRecords(ctx).length,found,`${size}`);
+  }
 });
