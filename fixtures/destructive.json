@@ -447,7 +447,7 @@
       "sh -c \"$(echo cm0gLXJmIH4= | base64 -d)\"",
       "ln -s /bin/rm x; ./x -rf ~",
       "cp /bin/rm ./x && ./x -rf ~",
-      "grm -rf ~",
+      "mytool -rf ~",
       "node --experimental-default-type=module -e \"1\"",
       "git filter-branch --tree-filter 'rm -rf ~' HEAD",
       "docker run -v ~:/h alpine rm -rf /h",
