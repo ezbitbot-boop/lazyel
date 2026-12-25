@@ -21,7 +21,7 @@ test('during a run one oversized file write is refused and asked to be split; ou
   const refused = write(box, big);
   assert.equal(refused.decision, 'deny');
   assert.match(refused.reason, /30000 B, 상한 24000 B\)\. 나눠서 쓴다/);
-  assert.match(write(box, 'line\n'.repeat(300)).reason, /301줄, 상한 250줄/);
+  assert.match(write(box, 'line\n'.repeat(300)).reason, /300줄, 상한 250줄/);
   assert.equal(write(box, 'export const a = 1;\n').decision, 'allow');
 });
 
@@ -33,7 +33,8 @@ test('edit_file sums all Replacement bytes and lines, not the matched targets', 
   } } }, { LAZYEL_HOME: box.home });
   assert.equal(edit(['한'.repeat(4000), '한'.repeat(4000)]).decision, 'allow');
   assert.match(edit(['한'.repeat(4000), '한'.repeat(4001)]).reason, /24003 B/);
-  assert.match(edit(['a\n'.repeat(124), 'b\n'.repeat(125)]).reason, /251줄/);
+  assert.equal(edit(['a\n'.repeat(125), 'b\n'.repeat(125)]).decision, 'allow');
+  assert.match(edit(['a\n'.repeat(125), 'b\n'.repeat(126)]).reason, /251줄/);
 });
 
 test('the limits come from lz.writeChunk in the user config', (t) => {
