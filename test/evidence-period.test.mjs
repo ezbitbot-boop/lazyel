@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { sandbox } from '../fixtures/kit.mjs';
-import { onlyClaims } from '../lib/evidence/only.mjs';
+import { askDatabase } from '../lib/evidence/ask-database.mjs';
 import { outsidePeriod, requestPeriod } from '../lib/evidence/period.mjs';
 import { evidenceStore } from '../lib/evidence/store.mjs';
 import { handle, noteConversation } from '../lib/hooks.mjs';
@@ -68,7 +68,7 @@ test('one state only, where the database has others of the entry: asked about on
   const rows = (asked) => [{ step_index: 1, type: 'USER_INPUT', content: asked },
     { step_index: 2, type: 'PLANNER_RESPONSE', tool_calls: [{ name: 'run_command', args: { CommandLine: 'sqlite3 case.db "SELECT * FROM ledger"', Cwd: workspace } }] },
     { step_index: 3, type: 'GENERIC', status: 'DONE', content: 'T-1|1\n', exit_code: 0 }];
-  const check = (line, asked = ask, more = {}) => onlyClaims(line, evidenceStore(rows(asked), { workspace }), { workspace, ...more }).map(({ code, state, others }) => [code, state, ...others.flat()]);
+  const check = (line, asked = ask) => askDatabase(line, evidenceStore(rows(asked), { workspace }), { workspace, timeout: 60_000 }).only.map(({ code, state, others }) => [code, state, ...others.flat()]);
   for (const line of ['| 1 | `LK-7` | 500 | 기간 내 반환 `보류` 1건만 존재 |', '- LK-7은 보류 1건 500원만 있다', '- LK-7: 반환이 보류 상태 1건뿐이다', '- LK-7 (보류 T-2만 존재, 반환 보류만 존재)']) {
     assert.deepEqual(check(line), [['LK-7', '보류', '실패', 1]], line);
   }
@@ -78,13 +78,9 @@ test('one state only, where the database has others of the entry: asked about on
   const only = '- LK-8은 보류 1건만 존재', book = '/lz-evidence label이 QUAY-7인 접수만 본다.';
   assert.deepEqual(check(only, book), [['LK-8', '보류', '확정', 1]]);
   for (const words of ['2034년 2월 기록만', '3분기 기록만', '지난주 기록만', '2월분만', 'February only', '2034-02-20부터 2034-02-25까지와 2034-03-01부터 2034-03-05까지']) assert.deepEqual(check(only, `${book} ${words}`), [], words);
-  // No database is read once the time is over, and the tables of one only while there is time.
-  let reads = 0;
-  const now = Date.now;
-  t.mock.method(Date, 'now', () => now() + (reads += 1) * 1000);
-  assert.deepEqual(check(only, book, { deadline: now() + 8000 }), []);
-  assert.ok(reads < 14, `${reads} looks at the clock`);
-  t.mock.restoreAll();
+  // The line, or the one beside it, names the other state, tells of one time, or repeats what somebody said.
+  for (const line of ['- LK-7은 실패 1건이 있고, 나머지는 보류만 있다', '- LK-7의 실패 1건은 재처리되었다. 현재는 보류만 있다', '| LK-7 | 실패 1건 | 이후 보류만 존재 |', '- LK-7은 보류만 존재한다는 회의록의 말은 틀렸다',
+    '- LK-7은 보류만 있는 줄 알았으나 실패도 1건 있다', '- LK-7은 보류만 있는 줄 알았다', '- LK-7은 보류만 있다고 들었다', '- LK-7은 3월 5일에는 보류만 있다', '- LK-7: 실패한 뒤 다시 신청해 보류만 존재', '- LK-7의 실패 1건은 재처리됨\n- LK-7은 보류만 존재']) assert.deepEqual(check(line), [], line);
 });
 
 // The marker, the row and the figures are all what the query printed; only the period of the second table is missing.
@@ -131,4 +127,56 @@ test('a row that counts what lies outside the period is asked about once, unless
     'no period was given': { request: '/lz-evidence case.db를 조사해 줘' },
     'not work asked for as evidence': { request: ask.replace('/lz-evidence ', '') },
   })) assert.equal(stop(given)().decision, undefined, why);
+});
+
+// `orders` holds what is counted and is held to the period; when a customer signed up is another matter.
+test('the date of a joined table, of a customer or of a query that is not certain is not taken for the period', { skip: !sqlite && 'node:sqlite is not in this Node' }, (t) => {
+  const { workspace } = sandbox(t);
+  const db = new sqlite.DatabaseSync(join(workspace, 'shop.db'));
+  db.exec(`CREATE TABLE users(id INTEGER PRIMARY KEY, region TEXT, points INTEGER, joined_kst TEXT); CREATE TABLE orders(id INTEGER PRIMARY KEY, user_id INTEGER, at_kst TEXT, won INTEGER, state TEXT);
+    CREATE TABLE visits(id INTEGER PRIMARY KEY, region TEXT, seen_kst TEXT, won INTEGER, kind TEXT);
+    INSERT INTO users VALUES (1,'서울',10,'2025-01-05 09:00:00'), (2,'서울',20,'2026-03-05 09:00:00'), (3,'부산',30,'2025-02-05 09:00:00'), (4,'부산',40,'2026-03-06 09:00:00');
+    INSERT INTO orders VALUES (1,1,'2026-03-02 09:00:00',600,'ok'), (2,1,'2026-03-03 09:00:00',600,'ok'), (3,2,'2026-03-04 09:00:00',300,'ok'), (4,3,'2026-03-05 09:00:00',700,'ok'), (5,4,'2026-03-06 09:00:00',300,'ok'), (6,4,'2026-04-06 09:00:00',300,'ok');
+    INSERT INTO visits VALUES (1,'서울','2026-03-02 09:00:00',5,'a'), (2,'서울','2026-02-02 09:00:00',6,'a'), (3,'부산','2026-03-02 09:00:00',7,'a');`);
+  db.close();
+  const check = (sql, table) => askDatabase(table, evidenceStore([{ step_index: 1, type: 'USER_INPUT', content: '/lz-evidence shop.db에서 2026-03-01 00:00 이상 2026-04-01 00:00 미만 주문만 집계해 줘. 한국 시각이다' },
+    { step_index: 2, type: 'PLANNER_RESPONSE', tool_calls: [{ name: 'run_command', args: { CommandLine: `sqlite3 -header shop.db "${sql}"`, Cwd: workspace } }] },
+    { step_index: 3, type: 'GENERIC', status: 'DONE', content: 'region|n|won\n서울|3|1500\n', exit_code: 0 }], { workspace }), { workspace, timeout: 60_000 }).outside.map(({ line, column, was, now }) => [line, column, was, now]);
+  const table = (seoul, busan) => `| 지역 | 건수 | 합계 |\n|---|---|---|\n| 서울 | ${seoul} |\n| 부산 | ${busan} |\n`;
+  const MARCH = "o.at_kst >= '2026-03-01 00:00' AND o.at_kst < '2026-04-01 00:00'", SUMS = 'SELECT u.region, COUNT(o.id) AS n, SUM(o.won) AS won';
+  const right = table('3 | 1500', '2 | 1000');
+  for (const sql of [`${SUMS} FROM orders o JOIN users u ON u.id = o.user_id WHERE ${MARCH} GROUP BY u.region`, `${SUMS} FROM users u LEFT JOIN orders o ON o.user_id = u.id AND ${MARCH} WHERE u.id > 0 GROUP BY u.region`,
+    `${SUMS} FROM orders o JOIN users u ON u.id = o.user_id WHERE substr(o.at_kst,1,7) = '2026-03' GROUP BY u.region`, `SELECT u.region, COUNT(*) AS n, SUM(won) AS won FROM orders o JOIN users u ON u.id = o.user_id WHERE ${MARCH} GROUP BY u.region`,
+    `WITH m AS (SELECT * FROM orders o WHERE ${MARCH}) SELECT u.region, COUNT(m.id) AS n, SUM(m.won) AS won FROM m JOIN users u ON u.id = m.user_id GROUP BY u.region`]) assert.deepEqual(check(sql, right), [], sql);
+  // Customers, by themselves or beside the orders of the period: how many there are and what they hold.
+  for (const sql of ["SELECT region, COUNT(id) AS n, SUM(points) AS won FROM users WHERE points > 0 GROUP BY region", `WITH m AS (SELECT DISTINCT user_id FROM orders o WHERE ${MARCH}) SELECT u.region, COUNT(u.id) AS n, SUM(u.points) AS won FROM users u JOIN m ON m.user_id = u.id GROUP BY u.region`,
+    `SELECT u.region, COUNT(DISTINCT u.id) AS n, SUM(DISTINCT u.points) AS won FROM users u JOIN orders o ON o.user_id = u.id WHERE ${MARCH} GROUP BY u.region`]) assert.deepEqual(check(sql, table('2 | 30', '2 | 70')), [], sql);
+  assert.deepEqual(check("SELECT u.region, COUNT(o.id) AS n, SUM(o.won) AS won FROM orders o JOIN users u ON u.id = o.user_id WHERE o.state = 'ok' GROUP BY u.region", table('3 | 1500', '3 | 1300')), [[4, 'orders.at_kst', [3, 1300], [2, 1000]]]);
+  assert.deepEqual(check(`WITH u2 AS (SELECT id, region FROM users) SELECT u2.region, COUNT(o.id) AS n, SUM(CASE WHEN length(o.state) > 1 THEN o.won END) AS won FROM u2 LEFT JOIN orders o ON o.user_id = u2.id WHERE u2.id > 0 GROUP BY u2.region`, table('3 | 1500', '3 | 1300')), [[4, 'orders.at_kst', [3, 1300], [2, 1000]]]);
+  assert.deepEqual(check("SELECT region, COUNT(*) AS n, SUM(won) AS won FROM visits WHERE kind = 'a' GROUP BY region", table('2 | 11', '1 | 7')), [[3, 'visits.seen_kst', [2, 11], [1, 5]]]);
+});
+
+test('a query that takes long does not hold back the wrong line already found', { skip: !sqlite && 'node:sqlite is not in this Node' }, (t) => {
+  const { workspace, dir, home } = sandbox(t);
+  const db = new sqlite.DatabaseSync(join(workspace, 'case.db'));
+  db.exec(`CREATE TABLE marks(id INTEGER, name TEXT, at_kst TEXT, v INTEGER); WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 30000) INSERT INTO marks SELECT i, 'K' || (i % 3), '2026-02-01 00:00:00', i FROM n; CREATE TABLE other AS SELECT 1 AS id, name, v FROM marks;`);
+  db.close();
+  const id = '00000000-0000-4000-8000-0000000000aa', env = { HOME: dir, USERPROFILE: dir, LAZYEL_HOME: home };
+  const input = (extra) => ({ cwd: workspace, workspacePaths: [workspace], conversationId: id, ...extra });
+  const report = '- 1번은 8이다 [fact src=E1 key=id:1 field=v value=8]\n\n| 이름 | 수 | 합 |\n|---|---|---|\n| K1 | 5 | 6 |\n';
+  const write = { name: 'write_to_file', args: { TargetFile: join(workspace, 'report.md'), CodeContent: report } };
+  writeFileSync(join(workspace, 'report.md'), report);
+  noteConversation(input({ toolCall: write }), env, handle('PreToolUse', input({ toolCall: write }), env));
+  const run = (sql, out, at) => [{ step_index: at, type: 'PLANNER_RESPONSE', tool_calls: [{ name: 'run_command', args: { CommandLine: `sqlite3 -header case.db "${sql}"`, Cwd: workspace } }] }, { step_index: at + 1, type: 'GENERIC', status: 'DONE', content: out, exit_code: 0 }];
+  const rows = [{ step_index: 1, type: 'USER_INPUT', content: '/lz-evidence case.db에서 2026-03-01부터 2026-03-31까지만 본다' }, ...run('SELECT id, v FROM marks WHERE id = 1', 'id|v\n1|7\n', 2),
+    // 300 million pairs.
+    ...run('SELECT m.name, COUNT(m.id) AS n, SUM(m.v) AS s FROM marks m JOIN other k ON m.name = k.name WHERE abs(m.v - k.v) < 9 GROUP BY m.name', 'name|n|s\nK1|5|6\n', 4),
+    { step_index: 8, type: 'PLANNER_RESPONSE', tool_calls: [write] }, { step_index: 9, type: 'GENERIC', status: 'DONE', content: '' }, { step_index: 10, type: 'PLANNER_RESPONSE', content: 'report.md에 썼습니다.' }];
+  const logs = join(dir, '.gemini', 'antigravity-cli', 'brain', id, '.system_generated', 'logs');
+  mkdirSync(logs, { recursive: true });
+  writeFileSync(join(logs, 'transcript.jsonl'), rows.map((row) => JSON.stringify(row)).join('\n') + '\n');
+  const began = Date.now(), reply = handle('Stop', input({ terminationReason: 'NO_TOOL_CALL' }), env);
+  assert.match(reply.reason ?? '', /report\.md 1행/);
+  // It was asked, and ended.
+  assert.ok(Date.now() - began > 1900 && Date.now() - began < 10_000, `${Date.now() - began} ms`);
 });
