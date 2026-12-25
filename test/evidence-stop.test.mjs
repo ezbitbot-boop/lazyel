@@ -666,6 +666,20 @@ test('/lz-evidence: a worked-out figure no output shows is asked about once, wit
   assert.equal(run(report('271,000'), 'transfers.csv를 조사해 줘').stop().decision, undefined, 'only work asked for as evidence');
 });
 
+test('a total row that is not the sum of its rows is told as wrong, and not where a cell above it is what is wrong', async (t) => {
+  const rows = Array.from({ length: 6 }, (_, i) => [`WH-${41 + i * 3}`, 21350 + i * 1730]), sum = rows.reduce((a, [, n]) => a + n, 0), source = ['창고,금액', ...rows.map((r) => r.join()), ''].join('\n');
+  const told = async (list, total) => {
+    const report = ['| 창고 | 금액 |', '|---|---|', ...list.map(([k, n]) => `| ${k} | ${n.toLocaleString('en-US')} |`), `| 합계 | ${total.toLocaleString('en-US')} |`, ''].join('\n');
+    const c = session(t, [{ read: 'stock.csv', out: source }, { write: 'report.md', content: report }], { ask: 'stock.csv를 창고별로 정리해 줘' });
+    writeFileSync(join(c.box.workspace, "stock.csv"), source);
+    const { reports: [{ lines: all }] } = JSON.parse((await lines(c, 'report.md', '--json', '--conversation', ID)).out);
+    return all.filter((l) => l.unseenKind === 'differs').map((l) => l.line);
+  };
+  assert.deepEqual(await told(rows, sum), []);
+  assert.deepEqual(await told(rows, sum + 3000), [9]);
+  assert.deepEqual(await told(rows.map(([k, n], i) => [k, i === 2 ? n + 3000 : n]), sum), [5]);
+});
+
 test('a line whose figures hold but which concludes what no evidence shows is counted apart, for a person', async (t) => {
   const mark = '[fact src=E1 key=id:2 field=amount value=120000]';
   const report = [`- 2번 이체는 120,000원 ${mark}`, `- 2번 이체 120,000원은 횡령이다 ${mark}`, `- 120,000원은 담당자가 일부러 보냈다 ${mark}`,
