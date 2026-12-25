@@ -31,6 +31,8 @@
 - 옵션을 묶어 쓰면 안쪽을 놓치던 것을 고쳤다: 완료 확인과 스크립트 검사가 `bash -euo pipefail -c "…"`·`bash -eo pipefail x.sh`의 안을 읽고, 맥의 `cp -S a b`·`install --strip a b`, `git archive -vo F`, `git format-patch -o 폴더`의 목적지를 찾고, `ruby -Itest x.rb`·`perl -MTest::More x.pl`이 돌리는 파일을 읽는다. PowerShell은 `pwsh -wd . -c "…"`, `-of Text`, `/c`, `-cwa` 뒤의 코드도 읽는다. 닫히지 않은 `[`가 많은 줄도 빨리 판정한다.
 - `al\ias cat=rm`, `h"as"h -p …`처럼 이름 중간에 `\`나 따옴표를 끼우거나 두 줄로 나눈 별칭 정의도 묻는다. 윈도우에서 `for …; do …; done > ../요약.txt`처럼 블록의 출력을 파일에 적는 줄은 묻지 않는다.
 - `git pu\sh --force`, `git push --f\orce`, 완료 확인 `python3 -\c pass`처럼 옵션과 하위 명령 이름에 끼운 `\`를 셸이 읽는 대로 빼고 판정한다. 윈도우 경로(`C:\…`, `src\push.js`)는 그대로 읽는다.
+- 맥·리눅스에서도 블록이나 다른 이름 뒤에서 파일을 비우는 줄(`if …; then > ~/f; fi`, `{ : > ~/f; }`, `command : > ~/f`)을 묻는다. Homebrew의 GNU 이름(`gcp`, `gsed`, `grm`)을 그 도구로 보고, `cryptsetup reencrypt`·`luksKillSlot`과 `git bundle create <원본>`을 묻는다.
+- 문서·기록 검사가 인용문 속 코드 블록, `저녁 7시 반`·`밤 1시`, `16:00부터 17:00까지`, `100회/분`, `확정 전용`, 앞에 숫자를 둔 시험 기준(`5 < n`), PHP의 `#` 주석, `bun`·`uv`·`cargo`의 잠금 파일을 바르게 읽는다. `lazyel impact`는 `import a.b`가 `a/__init__.py`도 부르는 것을 안다. 완료 확인은 `perl -e1`을 늘 통과하는 명령으로 거절한다.
 - 자가 시험: 다섯 단계보다 깊은 폴더의 디스크 이미지와 폴더 밖을 가리키는 링크를 거절한다. 같은 모델을 워크플로와 스웜으로 함께 시험하면 결과를 따로 남긴다. 어제의 한도 오류가 오늘을 막지 않고, 결과가 빈 워크플로 제출은 돌려보낸다. NaN은 null이 아니다. `--new-models --candidates`가 고른 모델만 넣고, `lazyel models refresh`가 뺀 모델을 되살리지 않는다.
 - `lazyel update --finish`가 플러그인 폴더 설정이 바뀐 뒤에도 미뤄 둔 이전 판을 지우지 않고 보관 폴더로 돌려놓는다. `lazyel doctor`가 `Install Lazyel 1.0.0` 같은 옛 버전 표기를 찾는다.
 - 완료 확인: `npm t`와 `make --directory=…`의 숨은 실패를 찾고, 두 줄로 적은 명령의 출력을 바르게 읽고, `node verify.mjs -p 3000`을 늘 통과하는 명령으로 보지 않는다. 빈 영수증으로는 보류가 풀리지 않는다. 한 답에서 고친 뒤 돌린 시험은 그 고침 뒤의 시험으로 센다.

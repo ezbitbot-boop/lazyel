@@ -249,7 +249,7 @@ test('a delete behind an unknown command is refused at a root and shown to a per
 });
 
 test('an unknown program handed the home folder or a root goes to a person; readers do not', () => {
-  for (const command of ['grm -rf ~', 'mytool /', 'x -Recurse ~', 'ln -s ~ link', 'python3 tool.py ~']) {
+  for (const command of ['mytool -rf ~', 'mytool /', 'x -Recurse ~', 'ln -s ~ link', 'python3 tool.py ~']) {
     assert.deepEqual([decide(command), rule(command)], ['ask', 'unknown-at-root'], command);
   }
   for (const command of ['ls ~', 'du -sh ~', 'cp -r ~/templates ./templates', 'mytool ~/notes.txt', 'find ~ -name "*.md"']) {
