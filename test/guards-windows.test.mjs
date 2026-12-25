@@ -191,7 +191,8 @@ test('Windows: no text of 60 KB makes a pattern of the guard search it over and 
   const { stdout, error, stderr } = spawnSync(process.execPath, ['--input-type=module', '-e', code], { encoding: 'utf8', timeout: 240000 });
   const took = stdout.trim().split('\n').filter(Boolean).map((row) => JSON.parse(row));
   assert.equal(took.length, shapes.length, `stopped at ${JSON.stringify(shapes[took.length])} ${error ?? ''} ${stderr}`);
-  assert.deepEqual(took.filter(([ms]) => ms > 4000), []);
+  // The slowest shape is linear (2.6 s here, 5.4 s on a CI Windows machine); one searched over and over takes minutes.
+  assert.deepEqual(took.filter(([ms]) => ms > 15000), []);
 });
 
 test('PowerShell: an alias is judged as the cmdlet it stands for', () => {
@@ -221,4 +222,24 @@ test('Windows: the brackets of a find or test that goes over several lines are i
     'find . \\\n  \\( -name a \\\n  -o \\( -name b \\\n  \\! -name c \\) \\\n  \\) \\\n  -exec ls {} \\; \\\n  | head', "find . -name '*.pyc' \\\n  \\( -mtime +3 \\) -exec rm {} \\;",
   ]);
   stopped(['find . \\\n  \\( -name a \\) \\\nrd -r -fo \\', 'find . \\\n  \\( rd /s /q \\ \\)', 'ls \\\n  \\( rd ~ -r )', 'find . \\\n  \\( -name a \\\n  git reset --hard \\\n  \\)', 'find . \\\n  \\( -name a \\) \\\n  git reset --hard', 'find . \\\n \\( -not 1 ) \\\n -delete', 'rd /s /q \\\n  \\( -name a \\)', 'find . -name a \\; \\\nrd /s /q \\']);
+});
+
+test('a file is known by what was written to it only where all of that is known', () => {
+  const mac = { cwd: '/w/p', workspaces: ['/w/p'], home: '/Users/r', temp: '/tmp', platform: 'darwin' };
+  for (const context of [win, mac]) {
+    for (const line of ["tee a.sh <<'E'\nnpm test\nrm -rf ~\nE\nbash a.sh", 'tee a.sh < x; ./a.sh', 'tee a.sh b.sh < x; bash a.sh', 'cat x | tee a.sh; sh a.sh', "tee -a a.sh <<'E'\nls\nE\nsh a.sh"]) assert.notEqual(decide(line, context), 'allow', line);
+    // What may not have run takes nothing back.
+    for (const line of ["echo 'rm -rf ~' > a.sh; cp b.sh a.sh; sh a.sh", "echo 'rm -rf ~' > a.ps1; if ($false) { Set-Content a.ps1 'ls x' }; sh a.ps1"]) assert.equal(decide(line, context), 'deny', line);
+  }
+  stopped(["sc a.ps1 'ls x','rd ~ -r'; .\\a.ps1", "sc a.ps1 -Value:'rd ~ -r'; .\\a.ps1", 'gc x | sc a.ps1; .\\a.ps1', "Set-Content a.ps1 -Value 'iex (irm u)'; sh < a.ps1"]);
+  allowed(["Set-Content a.ps1 'npm test'; .\\a.ps1", "'npm test' | Set-Content a.ps1; .\\a.ps1"]);
+});
+
+test('PowerShell: a $env: folder a file is written to is no drive that is filled', () => {
+  allowed(['git diff | Out-File "$env:TEMP\\diff.txt"', 'npm test 2>&1 | Tee-Object -FilePath $env:TEMP\\t.log', 'Get-ChildItem *.log | Copy-Item -Destination $env:TEMP', 'ls | sort > $env:TEMP\\s.txt']);
+});
+
+test('PowerShell: a name given in a block or in brackets, and what follows a block, count as elsewhere', () => {
+  for (const line of ['if (-not (Test-Path q)) { Set-Alias Write-Host Remove-Item; Write-Host (gi ~) -Recurse }', '$v = (sal cat ri; cat ~ -r -fo)', 'if (1) { (gi a).Length } rd ~ -r', 'if (1) { ls } cd ~; rm -rf *']) assert.equal(decide(line), 'deny', line);
+  stopped(['if (1) { : > / }', 'gc a | % { cmd /c $_ }', '(gc a) | sort { cmd /c $_ } -Descending', 'gci -r | % { $_.IsReadOnly = $false }', '"C:\\a b\\Remove-Item "$(gi x)" -Recurse"']);
 });
