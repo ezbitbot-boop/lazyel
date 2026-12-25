@@ -93,7 +93,7 @@ test('a settled folder gets no more than an opened workspace does', (t) => {
   assert.equal(shell(`cd ${ws} && cat .env`).decision, 'deny', 'protected read');
   assert.equal(shell(`cd ${ws} && echo x > "${join(box.home, 'config.json')}"`).decision, 'deny');
   // Only the mention says where a bare line runs: a recursive delete of a relative path is shown to a person.
-  assert.equal(shell('rm -rf build', `@[${ws}] 진행해라`).decision, 'ask');
+  assert.equal(shell('rm -rf build', `@[${ws}] 진행해라`).decision, 'force_ask');
   assert.equal(shell(`cd ${ws} && rm -rf build`).decision, 'allow');
 
   const edit = (Path, input) => pre('edit_file', { Path, Target: 'before', Replacement: 'after' }, input);

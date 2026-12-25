@@ -3,11 +3,12 @@
 // JSON, and always exits 0: the host treats a non-zero exit as "no opinion", which would fail open.
 
 const event = process.argv[2] ?? '';
-const fallback = event === 'PreToolUse' ? { decision: 'ask', reason: 'Lazyel: 가드를 불러오지 못했다. 이 호출은 사람이 확인한다' } : {};
+const fallback = event === 'PreToolUse' ? { decision: 'force_ask', reason: 'Lazyel: 가드를 불러오지 못했다. 이 호출은 사람이 확인한다' } : {};
 
 // A host may leave stdin open after it has written the event (seen with CLI 1.4.12): reading to EOF
 // would hang the tool call. Stop as soon as the bytes form one JSON value, and give up after a
-// bounded wait or size. A PreToolUse that could not be read is asked about, never allowed.
+// bounded wait or size. A PreToolUse that could not be read is asked about, never allowed: `force_ask`, as a host's
+// "always allow" lets an `ask` through.
 const WAIT_MS = 1500;
 const MAX_BYTES = 8 * 1024 * 1024;
 
@@ -58,10 +59,12 @@ try {
   // Cut short, the bytes are not the event: nothing received is not `{}`.
   if (cut) {
     const why = cut === 'size' ? `${MAX_BYTES / 1024 / 1024} MiB를 넘었다` : `${WAIT_MS / 1000}초 안에 끝나지 않았다`;
-    output = event === 'PreToolUse' ? { decision: 'ask', reason: `Lazyel: 훅 입력이 ${why}. 이 호출은 사람이 확인한다` } : {};
+    output = event === 'PreToolUse' ? { decision: 'force_ask', reason: `Lazyel: 훅 입력이 ${why}. 이 호출은 사람이 확인한다` } : {};
   } else {
     hooks = await import('../lib/hooks.mjs');
     output = hooks.handle(event, input ?? {}, process.env, { spent: performance.now() });
+    // No JSON at all: nobody knows what the call is.
+    if ((input === null || !raw) && output.decision === 'ask') output.decision = 'force_ask';
   }
 } catch {
   output = fallback;
