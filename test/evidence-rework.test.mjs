@@ -64,7 +64,7 @@ test('a message is held against the line named beside it, a record against its k
 
 test('a part list, other conditions and a figure another record has are left alone', (t) => {
   const look = place(t), add = (line) => look(`${REPORT}\n${line}\n`);
-  for (const line of ['판매액 상위 3곳만 적으면 다음과 같다.', '전체 기간으로는 GH-317이 한 건 많다.', '미납만 보면 가장 큰 온실은 GH-352이다.', `${LOTS[0].id}의 판매액은 약 ${Math.round(sum(0) / 10000)}만 원이다.`, `${LOTS[0].id}이 ${LOTS[1].id}보다 판매액이 작다.`]) assert.deepEqual(add(line), [], line);
+  for (const line of ['판매액 상위 3곳만 적으면 다음과 같다.', '전체 기간으로는 GH-317이 한 건 많다.', '미납만 보면 가장 큰 온실은 GH-352이다.', `${LOTS[0].id}의 판매액은 약 ${Math.round(sum(0) / 10000)}만 원이다.`, `${LOTS[0].id}이 ${LOTS[1].id}보다 판매액이 작다.`, `건수가 가장 많은 온실은 ${LOTS[3].id}이고 판매액이 가장 작은 온실은 ${LOTS[best.at(-1)].id}이다.`]) assert.deepEqual(add(line), [], line);
   assert.equal(add(`${LOTS[0].id}이 ${LOTS[1].id}보다 판매액이 크다.`).length, 1);
   assert.match(add('GH-310의 상태는 완납뿐이다.').map((e) => e.reason).join(), /원본에 더 있음/);
 });
