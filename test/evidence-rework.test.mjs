@@ -78,3 +78,30 @@ test('files the conversation wrote, made after it began or kept from it are not 
   assert.deepEqual(look(wrong, { allowed: () => false }), []);
   assert.deepEqual(look(wrong, { verdicts: { [line]: 'verified' } }), []);
 });
+
+test('a net total is not held against the column it is taken from, and a total made wrong by a row above is not told again', (t) => {
+  const look = place(t);
+  assert.deepEqual(look(edit([`| ${comma(total)} |\n`, `| ${comma(total)} |\n\n순판매액 합계는 ${comma(total - 12000)}원이다.\n`])), []);
+  const hint = { line: 18, hint: `항목을 더하면 ${comma(total + 2000)}`, unseen: [comma(total)] }, wrong = edit([ROWS[3], `| \`${LOTS[3].id}\` | ${LOTS[3].sold} | ${comma(sum(3) + 2000)} |`]);
+  const at = wrong.split('\n').findIndex((l) => l.startsWith('| 합계')) + 1, { workspace } = sandbox(t);
+  for (const [name, text] of [['sales.csv', `전표,온실,담당,금액,상태,일시\n${SALES.join('\n')}\n`]]) writeFileSync(join(workspace, name), text);
+  const entries = wrong.split('\n').map((_, i) => ({ line: i + 1, verdict: 'none', rules: [], ...(i + 1 === at && { ...hint, line: at }) }));
+  reworkEntries({ text: wrong, entries, store: { items: [], writes: [], request: REQUEST }, workspace, statOf: (path) => statSync(path, { throwIfNoEntry: false }), excerptOf: (l) => l });
+  assert.equal(entries[at - 1].hint, undefined);
+});
+
+test('words of a record, two records on a line, names in a cell and kinds counted in words are held against theirs', (t) => {
+  const look = place(t), add = (line) => look(`${REPORT}\n${line}\n`).map((e) => e.reason).join();
+  const table = (...rows) => `## 5. 붙임\n\n| 전표 | 내용 |\n|---|---|\n${rows.join('\n')}`;
+  assert.equal(add(table('| S-1000 | 미납 / 해오름 |', '| S-1001 | 완납 / 해오름 |')), '');
+  assert.match(add(table('| S-1000 | 완납 / 해오름 |', '| S-1001 | 완납 / 해오름 |')), /S-1000의 상태/);
+  const two = (a, b) => `- \`S-1000\` (2039-09-10 10:20, ${comma(a)}원) + \`S-1001\` (2039-09-11 11:20, ${comma(b)}원)`;
+  assert.equal(add(two(price(0, 0), price(0, 1))), '');
+  assert.match(add(two(price(0, 1), price(0, 0))), /S-1000의 값.*S-1001의 값|의 값이 원본 행과 다름/);
+  const own = (who) => LOTS.filter((l) => l.who === who).map((l) => l.id).join(', '), names = (a, b) => `## 5. 담당\n\n| 담당 | 온실 |\n|---|---|\n| 해오름 | ${own(a)} |\n| 은방울 | ${own(b)} |\n| 들국화 | ${own('들국화')} |`;
+  assert.equal(add(names('해오름', '은방울')), '');
+  assert.match(add(names('은방울', '해오름')), /맞바뀜/);
+  const kinds = (a, b) => `## 5. 대조\n\n| 순 | 결과 |\n|---|---|\n| 가 | 일치 |\n| 나 | 일치 |\n| 다 | 불일치 |\n| 라 | 일치 |\n\n일치 ${a}건, 불일치 ${b}건이다.`;
+  assert.equal(add(kinds(3, 1)), '');
+  assert.match(add(kinds(2, 1)), /표에서 세면 다름/);
+});

@@ -658,6 +658,10 @@ test('/lz-evidence: a worked-out figure no output shows is asked about once, wit
   assert.equal(decisionDescription(first, 'Stop').guard, 'evidenceReminder');
   assert.deepEqual(wrong.stop(), {}, 'asked once');
   assert.match((await lines(wrong, '--summary', '--conversation', ID)).out, /^- L9 .*계산값, 항목과 안 맞음: 271,000 · 항목을 더하면 261,000$/m);
+  // The list tells it whatever the work was asked for as, and a marker that is only written wrong comes after it.
+  const plain = run(`- 이체 3건 [fact src=E1 op=]\n${report('271,000')}`, 'transfers.csv를 조사해 줘'), shown = (await lines(plain, '--summary', '--conversation', ID)).out;
+  assert.match(shown, /271,000/);
+  assert.ok(shown.indexOf('L10 ') > 0 && shown.indexOf('L10 ') < shown.indexOf('표지 형식이 틀림'), shown);
   assert.equal(run(report('261,000'), '/lz-evidence transfers.csv를 조사해 줘').stop().decision, undefined, 'a right sum is not asked about');
   assert.equal(run(report('271,000'), 'transfers.csv를 조사해 줘').stop().decision, undefined, 'only work asked for as evidence');
 });
