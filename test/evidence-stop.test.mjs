@@ -525,13 +525,66 @@ test('a claim timeout is noted without consuming the correction or saying that t
     { write: 'report.md', content: '120,001원 [fact src=E1 row=3 field=amount value=120001]' }]);
   const now = Date.now;
   let clock = now();
-  const mock = t.mock.method(Date, 'now', () => (clock += 2_000));
+  const mock = t.mock.method(Date, 'now', () => (clock += 15_000));
   try {
     const result = c.stop();
     assert.deepEqual(result, {});
     assert.deepEqual(noteDescription(result), { decision: 'note', guard: 'claimTimeout', reason: '라젤 주장 검사: 시간 초과로 검사하지 못함' });
   } finally { mock.mock.restore(); }
   assert.deepEqual(rulesOf(c.stop()), ['1:fact-mismatch']);
+});
+
+// The clock jumps past every limit when the check first looks at the line that starts with `stamp`.
+const outOfTime = (t, stamp) => {
+  const now = Date.now, exec = RegExp.prototype[Symbol.matchAll];
+  let late = 0;
+  t.mock.method(Date, 'now', () => now() + late);
+  RegExp.prototype[Symbol.matchAll] = function matchAll(text) { if (String(text).startsWith(stamp) && !String(text).includes('\n')) late += 100_000; return exec.call(this, text); };
+  return () => { RegExp.prototype[Symbol.matchAll] = exec; late = 0; };
+};
+const wrongFirst = ['- 2번 이체는 120,001원이다 [fact src=E1 key=id:2 field=amount value=120001]', '- 1번 이체는 96,000원이다 [fact src=E1 key=id:1 field=amount value=96000]',
+  '- 3번 이체는 늦은 줄이다 [fact src=E1 key=id:3 field=amount value=45000]', '- 1번 이체는 96,009원이다 [fact src=E1 key=id:1 field=amount value=96009]', ''].join('\n');
+
+test('out of time: the wrong lines found until then are sent back, and work asked for as evidence says that it was not checked', (t) => {
+  for (const [ask, asked] of [['transfers.csv를 조사해 줘', false], ['/lz-evidence transfers.csv를 조사해 줘', true]]) {
+    const c = session(t, [{ read: 'transfers.csv', out: TRANSFERS }, { write: 'report.md', content: wrongFirst }], { ask });
+    const restore = outOfTime(t, '- 3번 이체는 늦은 줄');
+    let reply;
+    try { reply = c.stop(); } finally { restore(); }
+    assert.equal(reply.decision, 'continue');
+    assert.deepEqual(rulesOf(reply), ['1:fact-mismatch']);
+    assert.equal(/근거 검사 못 함: 시간 초과/.test(reply.reason), asked, reply.reason);
+  }
+});
+
+test('out of time with nothing wrong found: said once in work asked for as evidence, and a later Stop still checks', (t) => {
+  const c = session(t, [{ read: 'transfers.csv', out: TRANSFERS }, { write: 'report.md', content: wrongFirst.split('\n').slice(1).join('\n') }], { ask: '/lz-evidence transfers.csv를 조사해 줘' });
+  const stop = () => { const restore = outOfTime(t, '- 3번 이체는 늦은 줄'); try { return c.stop(); } finally { restore(); } };
+  const reply = stop();
+  assert.equal(reply.decision, 'continue');
+  assert.match(reply.reason, /최종 답의 마지막 줄에 “근거 검사 못 함: 시간 초과”/);
+  assert.equal(decisionDescription(reply, 'Stop').guard, 'claimTimeout');
+  assert.equal(stop().decision, undefined, 'said once');
+  // No time even to read the conversation: the process took the whole of it to start.
+  const slow = session(t, [{ write: 'report.md', content: wrongFirst }], { ask: '/lz-evidence transfers.csv를 조사해 줘' });
+  assert.match(handle('Stop', slow.input({ terminationReason: 'NO_TOOL_CALL' }), slow.env, { spent: 14_000 }).reason, /근거 검사 못 함: 시간 초과/);
+  assert.deepEqual(rulesOf(c.stop()), ['3:fact-mismatch']);
+});
+
+test('the list of lines out of time keeps what it found and says so, and does not fail', async (t) => {
+  const c = session(t, [{ read: 'transfers.csv', out: TRANSFERS }, { write: 'report.md', content: wrongFirst }]);
+  const restore = outOfTime(t, '- 3번 이체는 늦은 줄');
+  let list, json;
+  try { list = await lines(c, '--summary', '--conversation', ID); json = await lines(c, 'report.md', '--json', '--conversation', ID); } finally { restore(); }
+  assert.equal(list.code, 0);
+  assert.match(list.out, /막음 1줄 · 시간이 모자라 표지 검사를 끝내지 못함/);
+  assert.match(list.out, /^- L1 /m);
+  assert.equal(JSON.parse(json.out).reports[0].late, '표지 검사');
+  const now = Date.now;
+  let clock = now();
+  const mock = t.mock.method(Date, 'now', () => (clock += 40_000));
+  try { list = await lines(c, '--summary', '--conversation', ID); } finally { mock.mock.restore(); }
+  assert.deepEqual([list.code, list.out.split('\n')[0]], [0, '근거 확인 — 시간이 모자라 검사하지 못했다']);
 });
 
 test('a report that is not UTF-8 is listed as not judged, not passed over', async (t) => {
