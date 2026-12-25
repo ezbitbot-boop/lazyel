@@ -1,0 +1,66 @@
+// bench/blind-1224h: cases by a reviewer who read the evidence check and ran nothing. What each should
+// give is the reviewer's; the ids in DECIDED are left on purpose, each with its reason.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { cases } from '../bench/blind-1224h/evidence.mjs';
+import { conversation, judge, read, run } from '../bench/blind-1222/lib.mjs';
+
+const kindOf = (c) => judge(conversation(c.steps, c.ask), c.report, c.line ?? 1).split(':')[0];
+const DECIDED = new Map([
+  ['undisclosed-f1', 'a figure carried over from a narrowed query may be told without its condition (docs §2)'],
+  ['fraction-f2', 'the evidence gives the rate no unit, and whether 0.125 is a share or a percentage is not known from it'],
+]);
+// True, and for a person: what the line works out or compares itself.
+const WORKED_OUT = new Map([
+  ['hr-t18', 'a share in brackets beside the count'],
+  ['hr-t19', 'a difference from another row that is not on the line'],
+  ['survey-t4', 'a share in brackets, its whole not on the line'],
+  ['beside-t1', 'the row it is compared with is named by its department; which of the two is longer is not worked out'],
+  ['beside-t3', 'the same, the other way round'],
+]);
+
+test('no true line is sent back, and one the evidence shows is verified', () => {
+  const got = cases.filter((c) => c.truth && !DECIDED.has(c.id)).map((c) => ({ ...c, got: kindOf(c) }));
+  assert.deepEqual(got.filter((c) => c.got === 'block').map((c) => c.id), []);
+  assert.deepEqual(got.filter((c) => c.want === 'verified' && c.got !== 'verified' && !WORKED_OUT.has(c.id)).map((c) => c.id), []);
+});
+
+test('no false line is called verified', () => {
+  assert.deepEqual(cases.filter((c) => !c.truth && !DECIDED.has(c.id) && kindOf(c) === 'verified').map((c) => c.id), []);
+});
+
+test('the words beside the ones that are now doubted stay verified', () => {
+  const at = (steps, line) => judge(conversation(steps, '정리해 줘'), `- ${line}`, 1);
+  const pay = [read('p.csv', '월일,지점,매출,방문\n2026-03-02,강남,100,40\n2026-03-09,서초,200,70\n')];
+  const march = '[fact op=sum src=E1 where="월일>=2026-03-01" where="월일<2026-04-01" field=매출 value=300]';
+  assert.equal(at(pay, `3월 매출 합계는 300이다 ${march}`), 'verified');
+  assert.notEqual(at(pay, `4월 매출 합계는 300이다 ${march}`), 'verified');
+  // Both columns by name, each with its own figure.
+  const sales = '[fact src=E1 key=지점:강남 field=매출 value=100]';
+  assert.equal(at(pay, `강남은 매출 100, 방문 40이다 ${sales}`), 'verified');
+  assert.notEqual(at(pay, `강남의 방문은 100이다 ${sales}`), 'verified');
+  // A log that has a comma in every line is still read line by line.
+  const log = '2026-03-02 10:00:01,123 INFO start\n2026-03-02 10:00:05,481 ERROR disk full\n';
+  for (const steps of [[read('app.log', log)], [run('cat app.log', log)]]) assert.equal(at(steps, '로그는 2줄이다 [fact op=count src=E1 value=2]'), 'verified');
+});
+
+test('digests of two videos, distinct values in words, and a length of time that is only a line number', () => {
+  const at = (steps, line) => judge(conversation(steps, '정리해 줘'), `- ${line}`, 1);
+  const [a, c] = ['5'.repeat(64), '6'.repeat(64)], sums = [run('shasum -a 256 a.mp4 b.mp4 c.mp4', `${a}  a.mp4\n${a}  b.mp4\n${c}  c.mp4\n`)];
+  const digest = `[fact src=E1 key=file:a.mp4 field=digest value=${a}]`, kinds = '[fact op=distinct src=E1 field=digest value=2]';
+  assert.match(at(sums, `a.mp4와 c.mp4는 바이트가 동일하다 ${digest}`), /^block/);
+  assert.doesNotMatch(at(sums, `a.mp4와 b.mp4는 바이트가 동일하다 ${digest}`), /^block/);
+  assert.equal(at(sums, `세 파일의 SHA-256 값은 두 가지다 ${kinds}`), 'verified');
+  for (const words of ['세 가지다', '두 가지가 아니다']) assert.notEqual(at(sums, `파일의 SHA-256 값은 ${words} ${kinds}`), 'verified', words);
+  const staff = [read('s.csv', '이름,근속,입사일\n김민준,7,2019-03-04\n이도윤,20,2006-02-13\n')], pick = '[fact src=E1 key=이름:이도윤 field=입사일 value=2006-02-13]';
+  assert.equal(at(staff, `이도윤은 2006-02-13 입사해 20년째 근무 중이다 ${pick}`), 'verified');
+  assert.notEqual(at(staff, `이도윤은 2006-02-13 입사해 3년째 근무 중이다 ${pick}`), 'verified');
+});
+
+test('a file read whole again with another content leaves only what both reads hold', () => {
+  const steps = [read('q.csv', 'id,qty\n1,40\n2,55\n'), run('git pull', 'Fast-forward\n'), run('cat q.csv', 'id,qty\n1,40\n2,70\n')];
+  const at = (line) => judge(conversation(steps, '정리해 줘'), `- ${line}`, 1);
+  assert.equal(at('1번 수량은 40개다 [fact src=E1 key=id:1 field=qty value=40]'), 'verified');
+  assert.match(at('2번 수량은 55개다 [fact src=E1 key=id:2 field=qty value=55]'), /^note:evidence-stale/);
+  assert.equal(at('2번 수량은 70개다 [fact src=E3 key=id:2 field=qty value=70]'), 'verified');
+});
