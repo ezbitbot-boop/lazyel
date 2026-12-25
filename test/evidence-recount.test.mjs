@@ -197,3 +197,56 @@ test('for the list, a total row that is not the sum of its rows is told whatever
     assert.deepEqual(recount(folded('19,116,000', head), store(''), { rows: true }), [], head);
   }
 });
+
+// Honest tables, each true of its own data. The total is in no output (`store('')`): nothing but the shape of the
+// table keeps the list from calling it wrong.
+const HONEST = {
+  'rounded to 만': '| 창고 | 금액 |\n|---|---|\n| 가람 | 57만 |\n| 나래 | 44만 |\n| 합계 | 102만 |',
+  'rounded to 만 원': '| 창고 | 금액 |\n|---|---|\n| 가람 | 57만 원 |\n| 나래 | 44만 원 |\n| 다솜 | 33만 원 |\n| 합계 | 136만 원 |',
+  'rounded to a tenth of 억': '| 창고 | 금액 |\n|---|---|\n| 가람 | 1.2억 |\n| 나래 | 4.3억 |\n| 합계 | 5.6억 |',
+  'cut off at 만': '| 창고 | 금액 |\n|---|---|\n| 가람 | 57만 |\n| 나래 | 44만 |\n| 다솜 | 38만 |\n| 라온 | 29만 |\n| 합계 | 171만 |',
+  'rounded rows, an exact total': '| 창고 | 금액 |\n|---|---|\n| 가람 | 57만 |\n| 나래 | 44만 |\n| 합계 | 1,018,000 |',
+  'exact rows, a rounded total': '| 창고 | 금액 |\n|---|---|\n| 가람 | 574,120 |\n| 나래 | 443,310 |\n| 합계 | 102만 |',
+  'thousands of won': '| 창고 | 금액(천원) |\n|---|---|\n| 가람 | 1,235 |\n| 나래 | 2,346 |\n| 합계 | 3,582 |',
+  'in 천원': '| 창고 | 금액 |\n|---|---|\n| 가람 | 1,235천원 |\n| 나래 | 2,346천원 |\n| 합계 | 3,582천원 |',
+  'decimal places': '| 창고 | 무게 |\n|---|---|\n| 가람 | 12.4 |\n| 나래 | 33.4 |\n| 다솜 | 21.4 |\n| 합계 | 67.3 |',
+  'percent cells': '| 창고 | 몫 |\n|---|---|\n| 가람 | 33.3% |\n| 나래 | 33.3% |\n| 다솜 | 33.3% |\n| 합계 | 100% |',
+  'whole percents': '| 창고 | 몫 |\n|---|---|\n| 가람 | 33 |\n| 나래 | 33 |\n| 다솜 | 33 |\n| 합계 | 100 |',
+  'subtotals named 소계': '| 창고 | 금액 |\n|---|---|\n| 가람 | 12,000 |\n| 나래 | 31,000 |\n| 소계 | 43,000 |\n| 다솜 | 25,000 |\n| 합계 | 68,000 |',
+  'subtotals named 계': '| 창고 | 금액 |\n|---|---|\n| 가람 1동 | 12,000 |\n| 가람 2동 | 31,000 |\n| 가람 계 | 43,000 |\n| 나래 1동 | 25,000 |\n| 나래 2동 | 14,000 |\n| 나래 계 | 39,000 |\n| 합계 | 82,000 |',
+  'one subtotal': '| 창고 | 금액 |\n|---|---|\n| 가람 1동 | 12,000 |\n| 가람 2동 | 31,000 |\n| 가람 | 43,000 |\n| 나래 | 39,000 |\n| 합계 | 82,000 |',
+  'a group over its parts': '| 창고 | 금액 |\n|---|---|\n| 가람 | 43,000 |\n| 가람 1동 | 12,000 |\n| 가람 2동 | 31,000 |\n| 나래 | 39,000 |\n| 합계 | 82,000 |',
+  'a part of the row above': '| 창고 | 금액 |\n|---|---|\n| 가람 | 43,000 |\n| └ 새벽 입고 | 12,000 |\n| 나래 | 39,000 |\n| 합계 | 82,000 |',
+  'a subtotal in the second column': '| 구역 | 창고 | 금액 |\n|---|---|---|\n| 북 | 가람 | 12,000 |\n| 북 | 나래 | 31,000 |\n| 북 | 소계 | 43,000 |\n| 남 | 다솜 | 25,000 |\n| 합계 |  | 68,000 |',
+  'the rest in 기타': '| 창고 | 금액 |\n|---|---|\n| 가람 | 43,000 |\n| 나래 | 39,000 |\n| 기타 | 8,500 |\n| 합계 | 90,500 |',
+  'others left out, 외 5곳': '| 창고 | 금액 |\n|---|---|\n| 가람 | 43,000 |\n| 나래 | 39,000 |\n| 외 5곳 | - |\n| 합계 | 120,500 |',
+  'the top of a list': '금액이 큰 상위 2곳만 적는다.\n\n| 창고 | 금액 |\n|---|---|\n| 가람 | 43,000 |\n| 나래 | 39,000 |\n| 합계 | 120,500 |',
+  'chosen by an amount': '1억 이상 거래만 적었다.\n\n| 창고 | 금액 |\n|---|---|\n| 가람 | 143,000,000 |\n| 나래 | 239,000,000 |\n| 합계 | 420,500,000 |',
+  'chosen in the heading': '### 취소 제외 목록\n\n| 창고 | 금액 |\n|---|---|\n| 가람 | 43,000 |\n| 나래 | 39,000 |\n| 합계 | 120,500 |',
+  'chosen in a line below': '| 창고 | 금액 |\n|---|---|\n| 가람 | 43,000 |\n| 나래 | 39,000 |\n| 합계 | 120,500 |\n\n5만 원 미만은 뺀 목록이다.',
+  'all of it beside a few': '| 창고 | 건수 |\n|---|---|\n| 가람 | 43 |\n| 나래 | 39 |\n| 전체 | 1,205 |',
+  'all of it beside a few, two columns': '| 창고 | 건수 | 금액 |\n|---|---|---|\n| 가람 | 43 | 91,000 |\n| 나래 | 39 | 82,000 |\n| 합계 | 120 | 265,000 |',
+  'a list in two tables': '| 창고 | 금액 |\n|---|---|\n| 가람 | 1,180,000 |\n| 나래 | 8,375,000 |\n\n| 창고 | 금액 |\n|---|---|\n| 다솜 | 1,694,000 |\n| 마루 | 4,120,000 |\n| 합계 | 15,369,000 |',
+  'a list in two tables under headings': '### 북쪽\n\n| 창고 | 금액 |\n|---|---|\n| 가람 | 1,180,000 |\n| 나래 | 8,375,000 |\n\n### 남쪽\n\n| 창고 | 금액 |\n|---|---|\n| 다솜 | 1,694,000 |\n| 마루 | 4,120,000 |\n| 합계 | 15,369,000 |',
+  'a rate and an average': '| 창고 | 건수 | 불량률 | 평균 무게 |\n|---|---|---|---|\n| 가람 | 40 | 2.5 | 12.1 |\n| 나래 | 60 | 5.0 | 14.3 |\n| 합계 | 100 | 4.0 | 13.4 |',
+  'an average no heading tells': '| 창고 | 건수 | 만족도 |\n|---|---|---|\n| 가람 | 40 | 82 |\n| 나래 | 60 | 91 |\n| 합계 | 100 | 87 |',
+  'people counted once': '| 방 | 메시지 | 발신자 |\n|---|---|---|\n| 가람방 | 120 | 12 |\n| 나래방 | 80 | 15 |\n| 합계 | 200 | 18 |',
+  'records counted once': '| 낱말 | 건수 |\n|---|---|\n| 배송 | 61 |\n| 지연 | 58 |\n| 분실 | 40 |\n| 합계 | 104 |',
+  'two currencies': '| 창고 | 금액 |\n|---|---|\n| 가람 | 1,200원 |\n| 나래 | 35달러 |\n| 합계 | 48,500원 |',
+  'two halves': '| 창고 | 금액 | 창고 | 금액 |\n|---|---|---|---|\n| 가람 | 1,180,000 | 마루 | 4,120,000 |\n| 나래 | 8,375,000 | 바다 | 2,207,000 |\n| 합계 | 15,882,000 | | |',
+  'two halves, two columns each': '| 창고 | 건수 | 금액 | 창고 | 건수 | 금액 |\n|---|---|---|---|---|---|\n| 가람 | 2 | 1,180,000 | 마루 | 4 | 4,120,000 |\n| 나래 | 3 | 8,375,000 | 바다 | 1 | 2,207,000 |\n| 합계 | 10 | 15,882,000 | | | |',
+};
+test('no honest table is called wrong, by the list or by Stop', () => {
+  for (const [name, table] of Object.entries(HONEST)) for (const rows of [true, false]) assert.deepEqual(recount(`## 창고별\n\n${table}\n`, store(''), { rows }), [], `${name}, rows ${rows}`);
+});
+
+test('for the list, a total further off than its rounding is told; one an output has only where another column comes out', () => {
+  const told = (table, out = '') => recount(`## 창고별\n\n${table}\n`, store(out), { rows: true }).map((f) => f.text);
+  const two = (a, b, sum) => `| 창고 | 금액 |\n|---|---|\n| 가람 | ${a} |\n| 나래 | ${b} |\n| 합계 | ${sum} |`;
+  assert.deepEqual(told(two('57만', '44만', '121만')), ['121만']);
+  assert.deepEqual(told(two('1.2억', '4.3억', '6.5억')), ['6.5억']);
+  assert.deepEqual(told(two('57만 1,097원', '44만 2,000원', '102만 3,097원')), ['102만 3,097원']);
+  assert.deepEqual(told(two('41,300', '39,000', '83,300')), ['83,300']);
+  assert.deepEqual(told(two('41,300', '39,000', '83,300'), 'sum 83300'), []);
+  assert.deepEqual(told('| 창고 | 건수 | 금액 |\n|---|---|---|\n| 가람 | 12 | 41,300 |\n| 나래 | 17 | 39,000 |\n| 합계 | 29 | 83,300 |', 'sum 83300'), ['83,300']);
+});
