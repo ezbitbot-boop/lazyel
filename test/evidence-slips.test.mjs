@@ -109,6 +109,17 @@ test('a name with a point in it left out, a file name that ends another, a fence
   assert.equal(verdict(`- 건수는 영업팀이 5건, 개발팀은 12건 ${group}`, teams), 'fact-text-differs');
 });
 
+test('the number of a row is no figure of it, beside a verified one in bold or before a colon', () => {
+  const store = conversation([['p.csv', 'seq,name,amount\n1,Kim,320000\n2,Lee,-95000\n3,Park,41000\n4,Choi,0\n5,Han,7\n6,Moon,5\n1002,Seo,58000\n']]);
+  const said = (words, seq, value) => verdict(`- ${words}. [fact src=E1 key=seq:${seq} field=amount value=${value}]`, store);
+  const right = [['`seq=4` 금액은 0원이다', 4, 0], ['**0원 사례**: `seq=4` 금액은 0원이며 상한 미만이다', 4, 0], ['0원 사례: 4번 금액은 0원이다', 4, 0], ['4번 금액: **0원**', 4, 0], ['**4번**: 0원', 4, 0], ['**7원**: 5번 Han', 5, 7], ['**1002번 금액**: 58,000원', 1002, 58000]];
+  for (const [words, seq, value] of right) assert.equal(said(words, seq, value), 'verified', words);
+  // The number of the row, of its line in the file, or a difference with one of them.
+  const wrong = [['**0원 사례**: `seq=4` 금액은 4원이며 상한 미만이다', 4, 0], ['**0원 사례**: seq=4 금액은 4원이다', 4, 0], ['0원 사례: 4번 금액은 4원이다', 4, 0], ['**0원**: 4번 금액 4원', 4, 0], ['금액은 4원이다(0원 사례)', 4, 0], ['**0원 사례**: 금액은 5원이다', 4, 0],
+    ['**7원 사례**: `seq=5` 금액은 5원이다', 5, 7], ['**7원 사례**: `seq=5` 금액은 6원이다', 5, 7], ['**7원 사례**: 5번 금액은 2원이다', 5, 7], ['**-95,000원 사례**: `seq=2` 금액은 2원이다', 2, -95000], ['**41,000원 사례**: 금액은 3건이다', 3, 41000], ['**58,000원 사례**: 1002번 금액은 1,002원이다', 1002, 58000]];
+  for (const [words, seq, value] of wrong) assert.notEqual(said(words, seq, value), 'verified', words);
+});
+
 test('commands: what they write, which options they were given', () => {
   const writes = (line) => [...readCommand(line).writes], has = (line, file = 'transfers.csv') => assert.ok(writes(line).includes(file), `${line}: ${writes(line)}`);
   has('cat fake.csv >& transfers.csv');
