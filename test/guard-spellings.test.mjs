@@ -145,7 +145,7 @@ test('the hook: the script a line runs is found among its options', async (t) =>
   const decide = box(t, { 'ws/evil.sh': EVIL, 'ws/fine.sh': 'echo hello\n', 'ws/evil.mjs': "import { homedir } from 'node:os'; f(homedir() + '/.lazyel/contract/selected.json');\n", 'ws/ok.mjs': 'console.log(1);\n', 'ws/evil.pl': 'open(F, ">$ENV{HOME}/.lazyel/contract/selected.json");\n', 'ws/evil.ps1': 'Set-Content "$HOME/.lazyel/contract/selected.json" "{}"\n', 'ws/fine.ps1': 'Write-Host 1\n' });
   for (const line of ['bash evil.sh', 'bash evil.sh -c x', 'bash -x evil.sh -c x', 'bash --rcfile evil.sh', 'bash --init-file evil.sh -i', 'bash -c "bash evil.sh" -c x', "bash -c -e 'bash evil.sh'", 'find . -exec true \\; -exec bash evil.sh \\;', 'nodejs --test ok.mjs evil.mjs', 'node --test ok.mjs evil.mjs', 'perl evil.pl -e x', 'perl -I lib evil.pl',
     'powershell ./evil.ps1 -c x', 'powershell -ExecutionPolicy Bypass ./evil.ps1', 'pwsh -ep Bypass -fi ./evil.ps1', 'powershell -Com "./evil.ps1"', 'pwsh evil.ps1 -c x']) assert.notEqual(await decide(line), 'allow', line);
-  for (const line of ['bash fine.sh -c x', 'bash fine.sh', 'find . -exec true \\; -exec bash fine.sh \\;', 'nodejs --test ok.mjs ok.mjs', 'powershell ./fine.ps1 -c x', "bash -c 'bash fine.sh'"]) assert.equal(await decide(line), 'allow', line);
+  for (const line of ['bash fine.sh -c x', 'bash fine.sh', 'find . -exec true \\; -exec bash fine.sh \\;', 'nodejs --test ok.mjs ok.mjs', 'powershell ./fine.ps1 -c x', 'bash -c "bash fine.sh"']) assert.equal(await decide(line), 'allow', line);
 });
 
 test('the hook: a quoted name with an open bracket is only a name', async (t) => {
@@ -208,6 +208,19 @@ test('the hook: a script behind an option that only looks like code is read', as
   const decide = box(t, { 'ws/evil.sh': EVIL, 'ws/fine.sh': 'echo hello\n', 'ws/evil.rb': 'File.write(Dir.home + "/.lazyel/contract/selected.json", "")\n', 'ws/evil.pl': 'open(F, ">$ENV{HOME}/.lazyel/contract/selected.json");\n', 'ws/evil.lua': 'io.open(os.getenv("HOME") .. "/.lazyel/contract/selected.json", "w")\n', 'ws/fine.rb': 'puts 1\n' });
   for (const line of ['bash -euo pipefail -c "bash evil.sh"', 'bash -eo pipefail evil.sh', 'bash -norc evil.sh', 'bash - evil.sh', 'ruby -Itest evil.rb', 'ruby -rset evil.rb', 'ruby -Ilib -Itest -w evil.rb', 'ruby --encoding utf-8 evil.rb', 'perl -MTest::More evil.pl', 'perl -Mre evil.pl', "lua -e 'x=1' evil.lua", "bash -euo pipefail -c 'cp a.txt ~/.lazyel/config.json'"]) assert.notEqual(await decide(line), 'allow', line);
   for (const line of ['bash -euo pipefail -c "bash fine.sh"', 'bash -eo pipefail fine.sh', 'ruby -Itest fine.rb']) assert.equal(await decide(line), 'allow', line);
+});
+
+test('the hook: the code behind any option of PowerShell that takes a value is read', async (t) => {
+  const decide = box(t, { 'ws/evil.sh': EVIL, 'ws/fine.sh': 'echo hello\n', 'ws/evil.ps1': 'Set-Content "$HOME/.lazyel/contract/selected.json" "{}"\n', 'ws/fine.ps1': 'Write-Host 1\n' });
+  const before = ['-wd .', '-wo .', '-WorkingDirectory .', '--wd .', '/wd .', '\u2013wd .', '-wd "my dir"', '-if Text', '-inp Text', '-of Text', '-o Text', '-ep Bypass', '-ex Bypass', '-w Hidden', '-config x', '-ConfigurationFile a.pssc', '-cus p', '-settings "my s.json"', '-Version 5.1', '-v 5.1', '-PSConsoleFile a.psc1', '-i Text',
+    '-i', '-in', '-NoP -NonI', '-l', '-sta', '-noexit', '-wd . -of Text -nop'];
+  for (const options of before) {
+    for (const line of [`pwsh ${options} -c "bash evil.sh"`, `pwsh ${options} -File evil.ps1`, `pwsh ${options} evil.ps1`]) assert.notEqual(await decide(line), 'allow', line);
+    for (const line of [`pwsh ${options} -c "bash fine.sh"`, `pwsh ${options} -File fine.ps1`]) assert.equal(await decide(line), 'allow', line);
+  }
+  for (const line of ['pwsh -cwa "bash evil.sh" a', 'pwsh -CommandWithArgs "bash evil.sh"', 'pwsh --c "bash evil.sh"', 'powershell /c "bash evil.sh"', 'powershell /nop /c "bash evil.sh"']) assert.notEqual(await decide(line), 'allow', line);
+  assert.notEqual(assessCommand('pwsh -wd "my dir" -c "rm -r -fo ~"', win).decision, 'allow');
+  for (const line of ['pwsh -wd . -c "exit 0"', 'pwsh -of Text /c "exit 0"', 'pwsh -cwa "exit 0"']) assert.throws(() => screenDoneCommand(line, ctx, { platform: 'linux' }), undefined, line);
 });
 
 test('a block that is closed into a file writes what it printed, and only an empty command empties one', () => {

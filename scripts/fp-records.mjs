@@ -21,6 +21,9 @@ function report(root, name) {
   } finally { closeSync(fd); }
 }
 
+// A path as it is compared: on Windows it comes with `\`, each doubled once for every JSON it is wrapped in.
+const slashed = (text) => text.replace(/\\+/g, '/');
+
 function decode(value) {
   if (typeof value !== 'string' || !/^["{]/.test(value)) return value;
   try { return JSON.parse(value); } catch { return value; }
@@ -106,10 +109,10 @@ export function* observed(stats, home) {
     let rows;
     try { rows = rowsOf(snapshot(home, id) ?? Buffer.alloc(0)); } catch { continue; }
     if (!rows.length) continue;
-    const raw = rows.map(r => JSON.stringify(r.tool_calls ?? [])).join('\n');
-    const workspace = [...reports.keys()].find(path => raw.includes(`${path}/report.md`));
+    const raw = slashed(rows.map(r => JSON.stringify(r.tool_calls ?? [])).join('\n'));
+    const workspace = [...reports.keys()].find(path => raw.includes(`${slashed(path)}/report.md`));
     const selftest = raw.includes('selftest') && rows.some(r => /합성|synthetic/i.test(r.content));
-    const kit = raw.includes(`${roots[0]}/`) && /\/[A-Z]\d?-[\w-]+\/README\.md/.test(raw);
+    const kit = raw.includes(`${slashed(roots[0])}/`) && /\/[A-Z]\d?-[\w-]+\/README\.md/.test(raw);
     if (!workspace && !kit && !selftest) continue;
     if (workspace) matched.add(workspace);
     stats.replayed++;
