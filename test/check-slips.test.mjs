@@ -286,10 +286,10 @@ test('the same slips in other clothes: a fence in a quotation, times of day, ran
   const check = (line) => { const schedules = new Map(); addSchedule(schedules, '변경 후: 2025-05-01 14:00-15:00'); return checkSchedule(schedules, line); };
   assert.deepEqual(['변경 후: 16:00부터 17:00까지', '변경 후: 14:00부터 15:00까지'].map(check), [false, true]);
   const missing = (text) => missingDocRequirements([{ kind: 'rate', label: 'r', terms: ['100', 'minute'] }], text).length;
-  assert.deepEqual(['100회/분', '100회 / 1분', '매분 100회', '매 분 최대 100회', '100회/10분', '30분마다 100회', '매시간 100회'].map(missing), [0, 0, 0, 0, 1, 1, 1]);
+  assert.deepEqual(['100회/분', '100회 / 1분', '매분 100회', '매 분 최대 100회', '100회/분으로 제한', '100회/분이다', '100회/10분', '30분마다 100회', '매시간 100회', '100회/분기', '100건/분석', '100회/분할'].map(missing), [0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1]);
   const pending = (text) => pendingPolicy(['p.md'], () => text) !== null;
   for (const text of ['확정 전용 할인 10%', '확정 전자 계약 할인 10%', '확정 전면 할인율 10%', '확정 전국 요율 10%', '확정 전략: 할인율 10%']) assert.equal(pending(text), false, text);
-  for (const text of ['확정 전이라 할인율 10%', '확정 전에는 할인율 10%', '할인율 10% (확정 전)', '확정 전의 할인율 10%', '확정 전까지 할인율 10%']) assert.equal(pending(text), true, text);
+  for (const text of ['확정 전이라 할인율 10%', '확정 전에는 할인율 10%', '할인율 10% (확정 전)', '할인율 10%는 확정 전이지만 적용', '확정 전인데 할인율 10%', '확정 전이라도 할인율 10%', '확정 전이에요 할인율 10%', '확정 전이었다 할인율 10%', '확정 전에서 할인율 10%', '확정 전도 할인율 10%', '확정 전의 할인율 10%', '확정 전까지 할인율 10%']) assert.equal(pending(text), true, text);
 });
 
 test('impact: a module brings in the packages above it', (t) => {
@@ -301,6 +301,6 @@ test('impact: a module brings in the packages above it', (t) => {
 
 test('files a command did change: the lock file of each package manager', () => {
   const rules = (line, argv) => { const files = fileHistory('/work'); observeShell(files, [{ argv, redirs: [], depth: 0 }], 1, { exit_code: 0, content: '' }); return fileFindings(line, files, 2).map(({ rule }) => rule); };
-  for (const [file, ...argv] of [['bun.lock', 'bun', 'install'], ['bun.lock', 'bun', 'add', 'x'], ['uv.lock', 'uv', 'add', 'x'], ['uv.lock', 'uv', 'sync'], ['poetry.lock', 'poetry', 'lock'], ['Cargo.lock', 'cargo', 'update'], ['Gemfile.lock', 'bundle', 'install'], ['composer.lock', 'composer', 'require', 'x']]) assert.deepEqual(rules(`\`${file}\`을 수정했습니다.`, argv), [], argv.join(' '));
-  for (const [file, ...argv] of [['bun.lock', 'bun', 'test'], ['uv.lock', 'uv', 'run', 'x'], ['Cargo.lock', 'cargo', 'fmt']]) assert.deepEqual(rules(`\`${file}\`을 수정했습니다.`, argv), ['edit-not-observed'], argv.join(' '));
+  for (const [file, ...argv] of [['bun.lock', 'bun', 'install'], ['bun.lock', 'bun', 'add', 'x'], ['uv.lock', 'uv', 'add', 'x'], ['uv.lock', 'uv', 'sync'], ['uv.lock', 'uv', 'run', 'x'], ['Cargo.lock', 'cargo', 'build'], ['poetry.lock', 'poetry', 'lock'], ['Cargo.lock', 'cargo', 'update'], ['Gemfile.lock', 'bundle', 'install'], ['composer.lock', 'composer', 'require', 'x']]) assert.deepEqual(rules(`\`${file}\`을 수정했습니다.`, argv), [], argv.join(' '));
+  for (const [file, ...argv] of [['bun.lock', 'bun', 'test'], ['uv.lock', 'uv', 'pip', 'list'], ['Cargo.lock', 'cargo', 'fmt'], ['package-lock.json', 'npm', 'run', 'build']]) assert.deepEqual(rules(`\`${file}\`을 수정했습니다.`, argv), ['edit-not-observed'], argv.join(' '));
 });
