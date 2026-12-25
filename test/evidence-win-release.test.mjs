@@ -297,7 +297,8 @@ test('same-value multi-row replacement, of= max/min row substitution, time-diff 
   assert.equal(evidenceFindings({ report: good.replace('**0원 사례**', '**1원 사례**'), store, document: true }).verified.has(5), false);
   const diffLie = evidenceFindings({ report: good.replace('전체 집계와 일치한다', '전체 집계와 다르다'), store, document: true });
   assert.equal(diffLie.findings.filter((f) => f.line === 6 && f.block).length, 0, 'unproved inequality stays non-blocking note');
-  // Row line number r.n (row 4) must not justify a currency amount (`4원`) on a 0-amount row
+  // The number of the row is no evidence of `4원` on a row whose amount is 0.
+  assert.equal(evidenceFindings({ report: good.replace('금액은 0원이며', '금액은 4원이며'), store, document: true }).verified.has(5), false);
 });
 
 test('has="53,000원" fragment extraction, dual-unit suffix column (_min), and hex digest digits excluded from part()', () => {

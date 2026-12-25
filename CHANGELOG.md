@@ -11,12 +11,14 @@
 
 - `/lz-evidence`: 도구 한계로 세거나 읽지 못했다고 적은 줄을 Stop이 한 번 되돌려, 파일을 스크립트로 끝까지 세게 한다. 스킬도 개수·합계·기간 거르기는 스크립트로 하라고 안내한다.
 - 근거 표지: 보고서 사실 줄 끝에 `[fact src=E3 key=id:2 field=amount value=120000]`처럼 적으면 Stop이 이 대화가 본 원본에서 값을 다시 계산해 대조한다. 값·개수·합계·최소·최대·순위·부재·묶음·결합과 표(`[fact-table]`)를 지원한다. 모델은 호출하지 않는다.
+- `lazyel evidence lines`와 영수증이 작업 폴더의 원본 표로 보고서의 표를 다시 셈해, 혼자 안 맞는 숫자·맞바뀐 값·기간 밖까지 센 값과 행들의 합과 다른 합계 행을 맨 위에 알린다. 막지는 않는다([docs/claim-checks.md](docs/claim-checks.md)).
 - `lazyel evidence`: 이 대화의 근거 ID, 등급(원본·직접 적은 값·가공·실패), 범위와 필요한 `where=`, 표지 쓰는 법을 보여 준다. 읽기 전용이고 라젤 홈을 건드리지 않는다. `/lz-evidence <업무>` 스킬이 같은 내용을 안내한다.
 - 열린 `/lz` 실행 안에서도 표지 검사는 돈다(시험 주장은 전처럼 실행이 맡는다).
 - `~/.lazyel/config.json`의 `claims.stop`으로 Stop 주장 검사만 끌 수 있다(`off`, 기본 `block`). 현재 값은 `lazyel doctor`에서 확인한다.
 
 ### Fixed
 
+- 근거 검사가 맞는 줄을 틀렸다고 하던 것(`100만 원을 넘지 않는`, `새벽 12시 30분`, `열두 번째`, `Marketing 12`, `Kim(3만원)`, `영업팀이 1위, 12건`)과 틀린 줄을 넘기던 것(`송금 100원, 총 200원`, `3 × 4 = 1,200`, `a.jpg 제외`, 코드 블록 안의 ```` ```js ```` 뒤)을 고쳤다. 금액이 0원인 4번 행을 `**0원 사례**: seq=4 금액은 4원`이라고 적으면 행 번호 4를 근거로 `기계 확인`하던 것도 고쳤다. `curl -o`, `>& 파일`, `sqlite3 --csv`, `mysql -e'…'`가 바꾼 파일과 DB를 알아보고, 보고서가 여럿이어도 `--summary`가 15줄을 넘지 않는다.
 - 삭제 방지와 훅이 정직한 일을 묻거나 거절하던 것을 푼다: PowerShell 줄 잇기·here-string·`foreach`·`-WhatIf`, `zip -r "Report (final).zip"`, `php -l`, `rm -f .git/index.lock`, `fd … ~`, `kubectl … --dry-run`, `/lz` 중의 `.env.example`·`ls .env`, `src/audit.ts` 고치기, 긴 글 덜어 내기, 다른 프로젝트의 대화 등. 푸는 줄과 아직 막히는 이웃의 목록은 `docs/REVIEW-1222.md` 12회차에 있다.
 - 로그나 감사 기록을 읽기만 하는 `sort`·`awk`·`sed`·`cut`·`uniq`·`jq`, `audit` 폴더가 있을 때의 `npm audit`, `expr 10 / 2`, 셸 배열, `[[ … =~ … ]]`, `kubectl logs delete-…`, `make -C "$PWD/web"`를 묻지 않는다. 쓰거나 지우는 꼴은 전처럼 묻는다.
 - Windows에서 승인받은 보호 파일 읽기가 거절되던 것을 고쳤다. 과제에 `secrets/customers.csv`로 적은 파일을 `secrets\customers.csv`로 여는 것을 다른 파일로 보았다.
