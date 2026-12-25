@@ -133,13 +133,15 @@ test('the process that reads the database ends by itself when the hook is killed
   const { workspace } = sandbox(t), path = slowCase(workspace);
   const items = [{ tool: 'command', command: 'sqlite3 case.db .dump', cwd: workspace }];
   const code = `import { askDatabase } from ${JSON.stringify(new URL('../lib/evidence/ask-database.mjs', import.meta.url).href)};
-    askDatabase('- LK-7은 보류 1건만 존재', { items: ${JSON.stringify(items)}, request: '' }, { workspace: ${JSON.stringify(workspace)}, timeout: 3000 });`;
+    askDatabase('- LK-7은 보류 1건만 존재', { items: ${JSON.stringify(items)}, request: '' }, { workspace: ${JSON.stringify(workspace)}, timeout: 5000 });`;
   const hook = spawn(process.execPath, ['--no-warnings', '--input-type=module', '-e', code], { stdio: 'ignore' });
   t.after(() => hook.kill('SIGKILL'));
-  assert.ok(await until(() => locked(path), 2900), 'the database is being read');
+  // The short queries before the slow one hold it for a moment only.
+  let held = 0;
+  assert.ok(await until(() => (held = locked(path) ? held + 1 : 0) >= 6, 4500), 'the database is being read');
   const gone = once(hook, 'exit');
   hook.kill('SIGKILL');
   await gone;
   assert.ok(locked(path), 'its reader is still there');
-  assert.ok(await until(() => !locked(path), 6000), 'and ends when its time is up');
+  assert.ok(await until(() => !locked(path), 8000), 'and ends when its time is up');
 });
