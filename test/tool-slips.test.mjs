@@ -269,3 +269,13 @@ test('replayed reports: a cut one is not prose under either name, and a home wit
   assert.equal(drafts(run('whole', { CodeContent: JSON.stringify('# Report\nbody\n') })), 1);
   assert.deepEqual(run('alone', null).map((record) => record.artifact), ['# On disk\n']);
 });
+
+test('refreshing the models says of a removed one that it was removed, and how to have it back', async (t) => {
+  const { home, config, workspace } = context(sandbox(t));
+  const lines = [], say = (text) => { lines.push(text); return 0; };
+  const models = (positional, flags = {}) => benchCommand('models', positional, flags, { home, config, workspace, env: { LAZYEL_ENV: 'agy-mac' }, say, stderr: { write() {} } });
+  await models(['remove', 'carbon']);
+  writeFileSync(join(workspace, 'rel.json'), JSON.stringify({ releases: [{ product: 'models', isModelLaunch: true, version: 'gemini-4-carbon-high', date: '2026-12-01', description: 'x' }] }));
+  await models(['refresh'], { from: 'rel.json' });
+  assert.match(lines.at(-1), /^gemini-4-carbon-high \(2026-12-01\): 뺀 모델 \(다시 넣으려면 lazyel models add\)$/);
+});
