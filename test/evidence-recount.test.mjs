@@ -177,3 +177,17 @@ test('long lines and long tables of sums take little time', () => {
     assert.ok(Date.now() - began < 1000, `${Date.now() - began} ms: ${text.slice(0, 40)}`);
   }
 });
+
+test('for the list, a total row that is not the sum of its rows is told whatever an output shows; Stop is not told', () => {
+  const table = (total, { head = '| 창고 | 건수 | 금액 |', rows = ['| 가람 | 31 | $4,120.50 |', '| 나래 | 18 | $2,310.25 |', '| 다솜 | 27 | $3,005.00 |'], title = '## 창고별' } = {}) => [title, '', head, '|---|---|---|', ...rows, total, ''].join('\n');
+  const told = (text, rows = true) => recount(text, store('86 9,435.75'), { rows }).filter((f) => f.why === 'row').map((f) => [f.line, f.text, f.right]);
+  assert.deepEqual(told(table('| 합계 | 76 | $9,435.75 |')), []);
+  assert.deepEqual(told(table('| 합계 | 86 | $9,435.75 |')), [[8, '86', 76]]);
+  assert.deepEqual(told(table('| **전체** | 76 | $9,535.75 |')), [[8, '$9,535.75', 9435.75]]);
+  assert.deepEqual(told(table('| 합계 | 86 | $9,435.75 |'), false), []);
+  // Some rows only, an average, a count that may meet one person twice, a total rounded to another unit.
+  assert.deepEqual(told(table('| 합계 | 86 | $9,435.75 |', { title: '## 상위 3곳' })), []);
+  assert.deepEqual(told(table('| 평균 | 25 | $3,145.25 |')), []);
+  assert.deepEqual(told(table('| 합계 | 60 | $9,435.75 |', { head: '| 창고 | 발신자 | 금액 |' })), []);
+  assert.deepEqual(told(table('| 합계 | 86 | $9,435.75 |', { rows: ['| 가람 | 31 | $4,120.50 |', '| 소계 | 31 | $4,120.50 |', '| 다솜 | 27 | $3,005.00 |'] })), []);
+});
