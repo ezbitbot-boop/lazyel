@@ -205,6 +205,7 @@ test('Windows paths: case-insensitive stale/supersede, UNC double-slash preserve
     try {
       mkdirSync(join(dir, 'sub'), { recursive: true });
       writeFileSync(join(dir, 'sub', 'a.md'), 'hello');
+      writeFileSync(join(dir, 'a.md'), 'there to be read');
       assert.equal(readEvidenceFile(dir, 'sub\\a.md').ok, true);
       assert.equal(readEvidenceFile(dir, 'sub\\..\\a.md').ok, false);
     } finally {
@@ -792,4 +793,37 @@ test('deep audit 3c: quoted/negative SQL fallbacks, middot G2, lowercase G3, row
   passes(s, ok);
   blocks(s, ok.replace('+30분', '-30분'), 'fact-text-differs');
   blocks(s, ok.replace('-20분', '+20분'), 'fact-text-differs');
+});
+
+const LEDGER = `id,name,amt,at\n${Array.from({ length: 14 }, (_, i) => `${i + 1},P${String.fromCharCode(65 + i)},${1500000 - i * 100000},2026-03-09 ${String(i).padStart(2, '0')}:30:00`).join('\n')}\n`;
+test('a file written over by a download, `&>`, `>|` or a GNU name is no longer the one that was read', () => {
+  const report = '- 1번은 1500000원 [fact src=E1 key=id:1 field=amt value=1500000]';
+  for (const line of ['wget -O data.csv http://x', 'wget --output-document=data.csv http://x', 'curl http://x -so data.csv', 'curl -Lo data.csv http://x', 'curl -LO http://x/data.csv?v=2', 'curl -odata.csv http://x', 'wget -qOdata.csv http://x', 'wget -N http://x/data.csv', 'curl -O x.com/data.csv', 'wget -N x.com/a/data.csv', 'curl --output-dir . -o data.csv http://x', 'wget -P tmp -O data.csv http://x', 'cat a.csv &> data.csv', 'cat a.csv &>> data.csv', 'cat a.csv >| data.csv', '> data.csv', 'gcp a.csv data.csv']) {
+    assert.deepEqual(rules(conversation([run('cat data.csv', LEDGER, 0), run(line, '', 0)]), report), ['block:evidence-stale@1'], line);
+  }
+  for (const line of ['wget -O other.csv http://x', 'cat data.csv &> copy.txt', 'curl -s http://x', 'wget -qO- http://x/data.csv', 'wget -O- http://x/data.csv', 'wget -O - http://x/data.csv', 'wget --spider http://x/data.csv', 'wget -nc http://x/data.csv', 'wget http://x/data.csv',
+    'wget -P tmp http://x/data.csv', 'wget -N -P tmp http://x/data.csv', 'curl --output-dir out -O http://x/data.csv', 'curl --output-dir out -o data.csv http://x', 'curl -o - http://x/data.csv', 'curl http://x/data.csv', 'curl --no-clobber -O http://x/data.csv', 'sleep 1 & cat a.csv > b.csv']) passes(conversation([run('cat data.csv', LEDGER, 0), run(line, '', 0)]), report);
+});
+
+test('limits said the other way round, places in an order and times of the night', () => {
+  const store = conversation([run('cat data.csv', LEDGER, 0)]);
+  const count = (words, op, n) => `- ${words} ${n}건 [fact op=count src=E1 where="amt${op}1000000" value=${n}]`;
+  for (const [words, op, n] of [['1,000,000원 미만이 아닌 이체', '>=', 6], ['1,000,000원을 넘은 적 없는 이체', '<=', 9], ['Transfers not more than 1,000,000:', '<=', 9], ['Transfers no less than 1,000,000:', '>=', 6]]) passes(store, count(words, op, n));
+  for (const [words, op, n] of [['1,000,000원 미만인 이체', '>=', 6], ['1,000,000원 미만이 아닌 이체', '<', 8], ['Transfers more than 1,000,000:', '<=', 9]]) assert.notDeepEqual(rules(store, count(words, op, n)), [], words);
+  const rank = (words) => `- ${words} 금액은 1400000원 [fact op=rank src=E1 by=amt field=amt n=2 order=desc value=1400000]`;
+  passes(store, rank('2번째로 큰'));
+  assert.notDeepEqual(rules(store, rank('3번째로 큰')), []);
+  const time = (words, id, at) => `- ${id}번은 ${words}에 있었다 [fact src=E1 key=id:${id} field=at value="2026-03-09 ${at}:00"]`;
+  passes(store, time('새벽 12시 30분', 1, '00:30'));
+  passes(store, time('밤 12시 30분', 1, '00:30'));
+  assert.notDeepEqual(rules(store, time('새벽 12시 30분', 13, '12:30')), []);
+});
+
+test('ways of writing a condition, a search and an amount that mean the same', () => {
+  const where = (text) => readCommand(`sqlite3 -header -csv case.db "SELECT a FROM t WHERE ${text}"`).queries[0].narrow.find((n) => n.kind === 'where').conditions;
+  for (const [text, want] of [['(id = 5)', ['id=5']], ['((id = 5) AND (b > 2))', ['id=5', 'b>2']], ['5 = id', ['id=5']], ['5 <= id', ['id>=5']], ["name IS 'x'", ['name=x']], ["name = '(x)'", ['name=(x)']]]) assert.deepEqual(where(text), want, text);
+  for (const text of ['(id = 5 OR id = 6)', 'NOT (id = 5)', '(a = 1) + 1', 'length(a) = 5', 'name IS NULL', 'name IS NOT 5']) assert.equal(where(text), null, text);
+  for (const line of ['rg -nA3 main a.c', 'rg -A3 -n main a.c', 'grep -nC2 main a.c']) assert.deepEqual([readCommand(line).hint.numbered, readCommand(line).hint.context], [true, true], line);
+  assert.equal(readCommand('grep -A3 main a.c').hint.numbered, false);
+  for (const [text, want] of [['3천5백만', 35000000], ['1억 2천5백만 원', 125000000], ['3천2백5십만', 32500000], ['3천만', 30000000], ['12만3천', 123000], ['3천 5백만', null]]) assert.equal(koNumber(text), want, text);
 });
