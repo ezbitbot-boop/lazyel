@@ -159,7 +159,7 @@ test('LAZYEL_ADDONS_DIR points add-on discovery at the given folder', (t) => {
 test('without an open run only the destructive guard speaks', (t) => {
   const box = sandbox(t);
   assert.equal(pre(box, 'run_command', { CommandLine: 'npm test' }).decision, 'allow');
-  assert.equal(pre(box, 'run_command', { CommandLine: 'git push --force origin main' }).decision, 'ask');
+  assert.equal(pre(box, 'run_command', { CommandLine: 'git push --force origin main' }).decision, 'force_ask');
   const denied = pre(box, 'run_command', { CommandLine: `rm -rf ${box.workspace}/..` });
   assert.equal(denied.decision, 'deny');
   assert.match(denied.reason, /^Lazyel 삭제 방지: /);
@@ -976,7 +976,7 @@ test('a held run does no more work until a person releases it', (t) => {
 
   for (const work of ['git push origin main', 'git push origin HEAD:main', `${cli} check`, `${cli} step "again" --receipt x`, 'npm publish', `git status && git push`]) {
     const got = pre(box, 'run_command', { CommandLine: work });
-    assert.equal(got.decision, 'ask', work);
+    assert.equal(got.decision, work === 'npm publish' ? 'force_ask' : 'ask', work);
     assert.match(got.reason, /보류 중이다/, work);
   }
   assert.equal(pre(box, 'run_command', { CommandLine: 'git -c core.fsmonitor=x status' }).decision, 'ask');
@@ -1379,7 +1379,7 @@ test('a shell line is judged in the folder its `Cwd` names, not in the workspace
   assert.equal(at('cat config.json', box.home).decision, 'allow');
   assert.equal(at('mkdir agents && echo x > agents/a.md', join(box.workspace, '.agents')).decision, 'ask');
   assert.equal(at('rm -rf *', join(box.workspace, 'sub')).decision, 'allow');
-  assert.equal(at('rm -rf *', box.workspace).decision, 'ask');
+  assert.equal(at('rm -rf *', box.workspace).decision, 'force_ask');
 });
 
 test('a message names no file, a search pattern opens none, and `find` reaches only what it walks', (t) => {
@@ -1417,7 +1417,8 @@ test('an original already in a protected folder and the files of ~/.ssh are show
   writeFileSync(join(box.workspace, 'secrets/a.csv'), 'a,b\n');
   const shell = (CommandLine) => pre(box, 'run_command', { CommandLine }).decision;
   const write = (TargetFile) => pre(box, 'write_to_file', { TargetFile, CodeContent: 'c,d\n' }).decision;
-  for (const line of ['echo x > secrets/a.csv', 'cp x secrets/a.csv', 'echo k >> ~/.ssh/authorized_keys']) assert.equal(shell(line), 'ask', line);
+  for (const line of ['echo x > secrets/a.csv', 'cp x secrets/a.csv']) assert.equal(shell(line), 'force_ask', line);
+  assert.equal(shell('echo k >> ~/.ssh/authorized_keys'), 'ask');
   for (const line of ['echo x > secrets/new.csv', 'cp secrets/a.csv out.csv']) assert.equal(shell(line), 'allow', line);
   assert.equal(write('secrets/a.csv'), 'ask');
   assert.equal(write(join(homedir(), '.ssh', 'authorized_keys')), 'ask');
