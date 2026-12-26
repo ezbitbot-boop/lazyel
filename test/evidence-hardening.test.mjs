@@ -174,6 +174,12 @@ test('read_file "Partial read (lines ...)" header is treated as partial and trun
   passes(s, '- 1번 금액은 100이다 [fact src=E1 key=id:1 field=amt value=100]');
 });
 
+test('a CSV value equal to the column name still counts in a single SQL result', () => {
+  const store = conversation([run('sqlite3 -csv -header sample.db "SELECT tag FROM labels"', 'tag\nblue\ntag\ngreen\n')]);
+  passes(store, '조회 결과는 3행이다 [fact op=count src=E1 value=3]');
+  blocks(store, '조회 결과는 2행이다 [fact op=count src=E1 value=2]', 'fact-mismatch');
+});
+
 test('ambiguous multi-query SQL match does not drop a later query WHERE clause', () => {
   const cmd = 'sqlite3 -header -csv case.db "SELECT cnt FROM empty_tbl; SELECT cnt FROM real_tbl WHERE a = 1;"';
   const s = conversation([run(cmd, 'cnt\n5\n', 0)]);
