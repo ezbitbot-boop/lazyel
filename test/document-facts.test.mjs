@@ -24,6 +24,17 @@ test('column order is local to each table; sums and rates have named operands', 
   ], [4, 7, 9], [3, 6, 8]);
 });
 
+test('matching CSV summaries still distinguish a correct amount from a wrong one', () => {
+  const sources = ['비용(원)\n15000', '비용(만원)\n1.5'].map((text, i) => ({ name: `summary-${i}.csv`, text }));
+  const lines = ['비용은 15000원', '비용은 15001원'];
+  const check = () => documentFindings({ lines, sources });
+  const { findings, supported } = check();
+  assert.deepEqual(findings.map(f => f.line), [2]);
+  assert.deepEqual([...supported], [1]);
+  sources.push({ name: 'other.csv', text: '비용(원)\n16000' }, sources[0]);
+  assert.deepEqual(check(), { findings: [], supported: new Set() });
+});
+
 test('bilingual controls compare the named setting, condition, status and restricted group', () => {
   check(`공개 공유: 비활성화
 감사 로깅: 활성화
