@@ -14,6 +14,13 @@ test('field checks retain row identity, CSV quoting and integer precision', () =
   assert.deepEqual(queryFindings({ commands: [scan, revised], lines: lines.slice(0, 2) }), []);
 });
 
+test('SQL sums and averages compare decimal values, not displayed precision', () => {
+  const commands = [query('SELECT sum(cost) AS total, avg(cost) AS mean FROM cargo',
+    'total\tmean\n-37.5\t-12.5')];
+  const lines = ['cargo sum: -37.50', 'cargo average: -12.500', 'cargo sum: 37.50', 'cargo average: -12.5000000000000001'];
+  assert.deepEqual(queryFindings({ lines, commands }), [finding(3, 'sql-aggregate'), finding(4, 'sql-aggregate')]);
+});
+
 test('aggregates follow their expression and group, not the order of the numbers', () => {
   const commands = [query('SELECT bin_id, max(weight) AS heavy, sum(weight) AS mass FROM cargo GROUP BY bin_id',
     'bin_id\theavy\tmass\n7\t90\t178\n8\t100\t202')];
