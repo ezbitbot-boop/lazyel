@@ -76,6 +76,11 @@ test('doctor resolves a local link as a URL before looking for its file', (t) =>
   ]);
 });
 
+test('a link written with a backslash is broken even where the slashed file exists', (t) => {
+  const root = copy(t, { 'README.md': '[a](docs\\a.md) [b](docs/a.md)', 'docs/a.md': 'x' });
+  assert.deepEqual(levels(root)['docs.links'], ['WARN', '가리키는 파일이 없는 상대 링크: README.md → docs\\a.md']);
+});
+
 test('a clean copy passes all four', (t) => {
   const root = copy(t, {
     'package.json': '{"version": "0.1.0"}',
