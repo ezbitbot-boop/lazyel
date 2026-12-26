@@ -106,6 +106,13 @@ test('a workflow result without results is sent back, one that says it failed is
   assert.equal(pack(t).submit('workflow', { results: [], error: 'no such tool' }), 'submitted');
 });
 
+test('a stringified workflow result list does not consume the seat', (t) => {
+  const one = pack(t);
+  const results = one.manifest.candidates.workflow.map(tier => ({ tier, answers: one.answers }));
+  assert.throws(() => one.submit('workflow', { results: JSON.stringify(results) }), /results/);
+  assert.equal(one.submit('workflow', { results }), 'submitted');
+});
+
 test('the release feed does not bring back a model that was taken off the list', (t) => {
   const { home, common } = bench(t);
   const feed = { releases: [{ product: 'models', isModelLaunch: true, version: 'gemini-4-lithium', date: '2026-12-01', description: 'x' }] };
