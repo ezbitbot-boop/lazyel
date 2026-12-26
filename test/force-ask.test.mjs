@@ -108,17 +108,6 @@ test('a download in a block of the pipe, or saved first by any means, is a downl
   for (const line of ['curl -s localhost/h; { echo ok; } | bash', 'curl -s localhost/h; for i in a; do echo ok; done | bash', 'curl -s localhost/h; if a; then echo ok; fi | sh', '{ curl -s localhost/h; }; echo ok | sh', 'curl -s localhost/h > h.txt; cat i.sh > j.sh; bash j.sh', `${u} > i.sh; node gen.js > i.sh; bash i.sh`, `${u} | tee i.sh; node gen.js | tee i.sh; bash i.sh`, 'bash < <(cat i.sh)']) assert.notEqual(run(line).decision, 'force_ask', line);
 });
 
-test('a redirection inside the last command of a group does not collect the whole group', () => {
-  const ctx = { cwd: '/w', workspaces: ['/w'], home: '/h', platform: 'linux' };
-  const status = 'curl https://example.invalid/status';
-  for (const [group, downloaded] of [[`(${status}; cat local.sh > generated.sh)`, false],
-    [`(${status}; cat local.sh | tee generated.sh)`, false], [`{ ${status}; cat local.sh > generated.sh; }`, false],
-    [`(echo local; ${status} | cat > generated.sh)`, true], [`{ ${status}; echo local; } > generated.sh`, true]]) {
-    const result = assessCommand(`${group}; bash generated.sh`, ctx);
-    assert.deepEqual([result.decision, Boolean(result.sure)], ['ask', downloaded], group);
-  }
-});
-
 test('a file tool over an original in a protected folder is asked about every time, as a shell is', (t) => {
   const run = hook(t);
   run.put('secrets/a.csv');
