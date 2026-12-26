@@ -96,6 +96,14 @@ test('standalone dropdb help and version options do not drop a database', () => 
   allowed(['cmd /c dropdb --version', 'pwsh -c "dropdb --help"'], win);
 });
 
+test('a Redis GET key is data even when its name is a flush command', () => {
+  for (const context of [ctx, win]) {
+    allowed(['redis-cli GET FLUSHALL', 'redis-cli get flushdb', 'redis-cli MGET flushdb flushall', 'redis-cli EXISTS flushdb'], context);
+    asked(['redis-cli FLUSHALL', 'redis-cli FLUSHDB ASYNC', 'redis-cli -n 2 FLUSHDB'], context);
+  }
+  allowed(['cmd /c redis-cli GET flushdb', 'pwsh -c "redis-cli GET FLUSHALL"'], win);
+});
+
 test('diskpart help does not repartition a disk', () => {
   allowed(['diskpart /?', 'cmd /c diskpart /?'], win);
   asked(['diskpart', 'diskpart /s commands.txt'], win);
