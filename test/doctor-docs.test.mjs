@@ -76,6 +76,15 @@ test('doctor resolves a local link as a URL before looking for its file', (t) =>
   ]);
 });
 
+test('doctor checks angle-bracket link destinations including spaces', (t) => {
+  const root = copy(t, {
+    'README.md': '[guide](<docs/guide.md>) [notes](<docs/my notes.md#intro> "Notes") [missing](<docs/no notes.md>)',
+    'docs/guide.md': '# Guide',
+    'docs/my notes.md': '# Intro',
+  });
+  assert.deepEqual(levels(root)['docs.links'], ['WARN', '가리키는 파일이 없는 상대 링크: README.md → docs/no notes.md']);
+});
+
 test('a link written with a backslash is broken even where the slashed file exists', (t) => {
   const root = copy(t, { 'README.md': '[a](docs\\a.md) [b](docs/a.md)', 'docs/a.md': 'x' });
   assert.deepEqual(levels(root)['docs.links'], ['WARN', '가리키는 파일이 없는 상대 링크: README.md → docs\\a.md']);
