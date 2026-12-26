@@ -55,6 +55,16 @@ test('a colon in a YAML comment does not invalidate a skill description', (t) =>
   assert.doesNotMatch(message, /skills\/good\/SKILL\.md/);
 });
 
+test('doctor resolves a local link as a URL before looking for its file', (t) => {
+  const root = copy(t, {
+    'README.md': '[guide](docs/C%23.md?view=plain#intro) [missing](docs/missing.md?view=plain)',
+    'docs/C#.md': '# Intro',
+  });
+  assert.deepEqual(levels(root)['docs.links'], [
+    'WARN', '가리키는 파일이 없는 상대 링크: README.md → docs/missing.md?view=plain',
+  ]);
+});
+
 test('a clean copy passes all four', (t) => {
   const root = copy(t, {
     'package.json': '{"version": "0.1.0"}',
