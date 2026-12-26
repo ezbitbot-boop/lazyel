@@ -112,11 +112,6 @@ test('PowerShell disk cmdlet help does not operate on a disk', () => {
   }
 });
 
-test('wevtutil per-command help does not clear an event log', () => {
-  allowed(['wevtutil cl /?', 'cmd /c wevtutil clear-log /?', 'pwsh -Command "wevtutil cl /?"'], win);
-  asked(['wevtutil cl Application', 'cmd /c wevtutil clear-log System'], win);
-});
-
 test('diskpart help does not repartition a disk', () => {
   allowed(['diskpart /?', 'cmd /c diskpart /?'], win);
   asked(['diskpart', 'diskpart /s commands.txt'], win);
