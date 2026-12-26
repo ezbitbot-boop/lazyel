@@ -14,6 +14,27 @@ test('field checks retain row identity, CSV quoting and integer precision', () =
   assert.deepEqual(queryFindings({ commands: [scan, revised], lines: lines.slice(0, 2) }), []);
 });
 
+test('SQL sums and averages compare decimal values, not displayed precision', () => {
+  const commands = [query('SELECT sum(cost) AS total, avg(cost) AS mean FROM cargo',
+    'total\tmean\n-37.5\t-12.5')];
+  const lines = ['cargo sum: -37.50', 'cargo average: -12.500', 'cargo sum: 37.50', 'cargo average: -12.5000000000000001'];
+  assert.deepEqual(queryFindings({ lines, commands }), [finding(3, 'sql-aggregate'), finding(4, 'sql-aggregate')]);
+});
+
+test('DISTINCT changes the inputs to a sum or average, not the operation', () => {
+  const lines = ['cargo SUM(DISTINCT weight): 18', 'cargo AVG(DISTINCT weight): 6', 'cargo distinct count: 3',
+    'cargo SUM(DISTINCT weight): 3', 'cargo AVG(DISTINCT weight): 3', 'cargo distinct count: 18',
+    'cargo sum: 24', 'cargo average: 4'];
+  const sums = query('SELECT SUM(DISTINCT weight) AS mass FROM cargo', 'mass\n18');
+  assert.deepEqual(queryFindings({ lines: lines.slice(0, 3), commands: [sums] }), []);
+  const scan = query('SELECT SUM(DISTINCT weight) AS mass, AVG(DISTINCT weight) AS mean, COUNT(DISTINCT weight) AS kinds FROM cargo',
+    'mass\tmean\tkinds\n18\t6\t3');
+  assert.deepEqual(queryFindings({ lines, commands: [scan] }),
+    [finding(4, 'sql-aggregate'), finding(5, 'sql-aggregate'), finding(6, 'sql-count')]);
+  const extended = query('SELECT SUM(DISTINCT weight * units) AS mass FROM cargo', 'mass\n54');
+  assert.deepEqual(queryFindings({ lines: lines.slice(0, 3), commands: [extended] }), []);
+});
+
 test('aggregates follow their expression and group, not the order of the numbers', () => {
   const commands = [query('SELECT bin_id, max(weight) AS heavy, sum(weight) AS mass FROM cargo GROUP BY bin_id',
     'bin_id\theavy\tmass\n7\t90\t178\n8\t100\t202')];

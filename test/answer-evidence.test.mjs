@@ -1356,6 +1356,13 @@ test('Korean EXIF conjunctions preserve which value belongs to each field', () =
   }
 });
 
+test('an ls modification time can be reported with a dotted meridiem', () => {
+  const ls = run('ls -l f.jpg', '-rw-r--r-- 1 user staff 123 Jun 3 18:22 f.jpg');
+  const check = time => review([ls], `f.jpg 수정 시각은 6월 3일 ${time}입니다.`, 'f.jpg 수정 시각', { rules: forensicRules });
+  assert.deepEqual(check('6:22 p.m.'), []);
+  assert.ok(check('6:22 a.m.').length);
+});
+
 test('an ls modification date does not validate an adjacent wrong byte count', () => {
   const listing = '-rw-r--r--  1 user  staff  8242708 Jun  3 18:22 f.jpg';
   const text = '크기는 8,242,708바이트이고 수정 시각은 6월 3일 18:22입니다.';

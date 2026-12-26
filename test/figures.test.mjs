@@ -25,6 +25,12 @@ test('a figure is found only as a number of its own in the logs', () => {
   assert.equal(figureInLogs({ number: '2.5' }, logs), false);
 });
 
+test('a grouped log measurement keeps its full value beside an ASCII unit', () => {
+  const logs = 'elapsed: 1,250ms';
+  assert.equal(figureInLogs({ number: '1250' }, logs), true);
+  assert.equal(figureInLogs({ number: '250' }, logs), false);
+});
+
 test('the report says which stated figures the check logs do not contain', (t) => {
   const box = sandbox(t);
   const ctx = context(box, { exec: fakeExec([{ exit: 0, output: '# tests 42\n# pass 42\n# fail 0\n' }]) });
