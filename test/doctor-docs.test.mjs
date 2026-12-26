@@ -55,6 +55,17 @@ test('a colon in a YAML comment does not invalidate a skill description', (t) =>
   assert.doesNotMatch(message, /skills\/good\/SKILL\.md/);
 });
 
+test('a description YAML reads as a comment, whole or in part, fails doctor', (t) => {
+  for (const description of ['#ops: triage', '# ops triage', 'Fix issue #12: triage the queue', 'Fix issue #12']) {
+    const root = copy(t, { 'skills/s/SKILL.md': `---\nname: s\ndescription: ${description}\nmodel: any\n---\n` });
+    assert.equal(levels(root)['skills.description'][0], 'FAIL', description);
+  }
+  for (const description of ['Works on C# and F#', '"Fix issue #12: triage"', 'Summarize notes # owner: docs', '# owner: docs\n  Summarize notes', '# owner: docs\r\n  Summarize notes', '>-\n  Fix issue #12: triage']) {
+    const root = copy(t, { 'skills/s/SKILL.md': `---\nname: s\ndescription: ${description}\n---\n` });
+    assert.equal(levels(root)['skills.description'][0], 'PASS', description);
+  }
+});
+
 test('doctor resolves a local link as a URL before looking for its file', (t) => {
   const root = copy(t, {
     'README.md': '[guide](docs/C%23.md?view=plain#intro) [missing](docs/missing.md?view=plain)',
