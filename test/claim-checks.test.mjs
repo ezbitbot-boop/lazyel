@@ -356,6 +356,20 @@ test('names in role cells and single-quoted claims match the cited evidence, not
 // Regressions from the independent review of 0.3.1 (shared/lazyel-0.3.1-gpt-review.md), each with
 // the reviewer's reproduction and its honest twin.
 const one = (text) => [{ name: 's.md', text }];
+
+test('a one-won discrepancy is still a discrepancy in a billion-won amount', () => {
+  const source = one('Batch amount: 1,000,000,000원');
+  for (const [amount, wrong] of [['999,999,999', true], ['1,000,000,001', true], ['10억', false], ['1,000,000,000', false]]) {
+    assert.deepEqual(lines(check(`Batch amount: ${amount}원`, source).numbers), wrong ? [1] : [], amount);
+  }
+});
+
+test('decimal kB converts in either direction and is not a KiB', () => {
+  for (const [source, report, wrong] of [['1 kB', '1000 bytes', false], ['1500 bytes', '1.5 kB', false],
+    ['1 kB', '1024 bytes', true], ['1 KiB', '1 kB', true]]) {
+    assert.deepEqual(lines(check(`Archive size: ${report}`, one(`Archive size: ${source}`)).numbers), wrong ? [1] : [], `${source} → ${report}`);
+  }
+});
 test('N1: a table row is matched by its row name, not by the header both tables share', () => {
   const source = one('| 항목 | 건수 |\n|---|---|\n| 경고 | 8 |\n| 실패 | 3 |\n');
   assert.deepEqual(lines(check('| 항목 | 건수 |\n|---|---|\n| 실패 | 8 |\n', source).numbers), [3]);
@@ -389,6 +403,16 @@ test('N4: a conversion is rounded in the unit the report wrote', () => {
   assert.deepEqual(lines(check('무게 약 1,260 g\n', one('무게 1,260 g\n')).numbers), []);
   assert.deepEqual(lines(check('저장량 1 MB\n', one('저장량 1,499,999바이트\n')).numbers), [1], 'no rounding to whole units without 약');
   assert.deepEqual(lines(check('무게 약 1.5 kg\n', one('무게 1,260 g\n')).numbers), [1]);
+});
+
+test('a won remainder after 만 belongs to the same amount', () => {
+  const amounts = ['Budget 2만 350원', 'Budget 20,350원'];
+  for (const [i, report] of amounts.entries()) {
+    const source = one(amounts[1 - i]);
+    assert.deepEqual(check(report, source).numbers, []);
+    assert.deepEqual(lines(check(report.replace('350', '351'), source).numbers), [1]);
+  }
+  assert.deepEqual(check('예산 -1억 2,345만 6,789원', one('예산 -123,456,789원')).numbers, []);
 });
 
 test('N5: a date with its year must match with its year', () => {
@@ -992,4 +1016,10 @@ test('of many reports the last ones written are read, one written again among th
   stopFindings({ rows, rules: RULES, read: (path) => { opened.push(path); return '내용 없음'; } });
   assert.ok(opened.includes('/w/report.md'));
   assert.ok(!opened.includes('/w/a0.txt'));
+});
+
+test('kilobytes written out or as a rate are the same kilobytes', () => {
+  for (const [source, report, wrong] of [['100KBytes', '100 KB', false], ['100KBytes', '100,000 bytes', false], ['10KBps', '10 KB/s', false], ['100kBytes', '100 kB', false], ['100KBytes', '200 KB', true]]) {
+    assert.deepEqual(lines(check(`전송 크기 ${report}`, one(`전송 크기 ${source}`)).numbers), wrong ? [1] : [], `${source} → ${report}`);
+  }
 });

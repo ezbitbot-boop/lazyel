@@ -83,11 +83,57 @@ test('disk and permission tools are known with options in front and shortened', 
   allowed(['cryptsetup --type luks2 open /dev/sdb1 disk', 'cryptsetup status disk', 'diskutil list', 'chmod --reference=a b', 'chmod 777 a.sh']);
 });
 
+test('recursive icacls display reads permissions without changing them', () => {
+  allowed(['icacls C:\\Users\\me /T', 'cmd /c icacls C:\\Users\\me /T /C'], win);
+  asked(['icacls C:\\Users\\me /T /reset', 'cmd /c icacls C:\\Users\\me /inheritance:r /T /C'], win);
+});
+
+test('standalone dropdb help and version options do not drop a database', () => {
+  for (const context of [ctx, win]) {
+    allowed(['dropdb --help', 'dropdb --version', 'dropdb -V'], context);
+    asked(['dropdb sample', 'dropdb -v sample'], context);
+  }
+  allowed(['cmd /c dropdb --version', 'pwsh -c "dropdb --help"'], win);
+});
+
+test('a Redis GET key is data even when its name is a flush command', () => {
+  for (const context of [ctx, win]) {
+    allowed(['redis-cli GET FLUSHALL', 'redis-cli get flushdb', 'redis-cli MGET flushdb flushall', 'redis-cli EXISTS flushdb'], context);
+    asked(['redis-cli FLUSHALL', 'redis-cli FLUSHDB ASYNC', 'redis-cli -n 2 FLUSHDB'], context);
+  }
+  allowed(['cmd /c redis-cli GET flushdb', 'pwsh -c "redis-cli GET FLUSHALL"'], win);
+});
+
+test('diskpart help does not repartition a disk', () => {
+  allowed(['diskpart /?', 'cmd /c diskpart /?'], win);
+  asked(['diskpart', 'diskpart /s commands.txt'], win);
+});
+
+test('sfdisk verify checks a partition table without rewriting it', () => {
+  allowed(['sfdisk --verify sample.img', 'sfdisk -V sample.img']);
+  asked(['sfdisk sample.img', 'sfdisk --delete sample.img']);
+});
+
+test('sgdisk print only displays the partition table', () => {
+  allowed(['sgdisk --print sample.img', 'sgdisk -p sample.img', 'sgdisk sample.img --print']);
+  asked(['sgdisk --clear sample.img', 'sgdisk --print --clear sample.img']);
+});
+
+test('wipefs without options only lists signatures', () => {
+  allowed(['wipefs /dev/sdb', 'wipefs first.img second.img']);
+  asked(['wipefs -a /dev/sdb', 'wipefs first.img --all', 'wipefs --offset 0 first.img']);
+});
+
 test('robocopy that only lists deletes nothing', () => {
   for (const context of [ctx, win]) {
     allowed(['robocopy src D:\\backup /MIR /L', 'robocopy src ../backup /L /PURGE', 'robocopy src "D:\\backup" /mir /l'], context);
     asked(['robocopy src D:\\backup /MIR', 'robocopy src D:\\backup /MIR /LOG:a.txt'], context);
   }
+});
+
+test('a UNC share in a robocopy listing is a path, not a Git Bash switch', () => {
+  allowed(['robocopy src //nas/backup /MIR /L', 'cmd /c robocopy //nas/share D:\\backup /MIR /L'], win);
+  asked(['robocopy src //nas/backup /MIR', 'robocopy src //nas/backup //MIR /L'], win);
 });
 
 test('an alias or a function is seen however it is written', () => {
@@ -313,4 +359,8 @@ test('what a shell runs first does not hide what it reads, and is no script of i
   asked(['cat in.txt | bash /dev/stdin -c x', 'cat in.txt | bash -s -- -c ls', 'cat in.txt | zsh -C']);
   // Of another shell it is no option, and what a line asked about before it asks about still.
   asked(["bash --init-command true -C 'git reset --hard'", "fish --init-command=true x.fish -c 'rm -rf ~'", "npx cross-env A=1 bash x.sh <<< 'rm -rf ~'", "echo 'rm -rf ~' | npx cross-env A=1 bash x.sh", "npx cross-env A=1 bash -lc true <<< 'git reset --hard'"]);
+});
+
+test('a disk tool handed its words from a variable is not one that only lists', () => {
+  for (const line of ["$x='-a','/dev/sda'; wipefs @x", 'wipefs @x', 'sgdisk -p @x', 'sfdisk -V @x']) assert.equal(assessCommand(line, win).decision, 'deny', line);
 });
