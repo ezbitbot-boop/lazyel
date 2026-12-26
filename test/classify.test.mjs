@@ -30,6 +30,13 @@ test('a summary names the whole Korean document path, not an ASCII suffix', () =
   assert.equal(run('`봄.md`와 `guide.md`를 요약해 줘').summarySource, null);
 });
 
+test('a localized README at the workspace root remains the summary source', () => {
+  const result = run('README.en.md를 요약해 줘');
+  assert.equal(result.summarySource, 'README.en.md');
+  assert.equal(result.ask, false);
+  assert.equal(run('`README.en.md`와 `notes.txt`를 요약해 줘').summarySource, null);
+});
+
 test('a Korean word typed against a file name is not part of the name', () => {
   for (const [task, source] of [
     ['첨부한README.md를 요약해 줘', 'README.md'], ['원문은guide.md를 요약해 줘', 'guide.md'], ['올린docs/guide.md를 요약해 줘', 'docs/guide.md'],
