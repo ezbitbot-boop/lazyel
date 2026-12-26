@@ -104,6 +104,14 @@ test('a Redis GET key is data even when its name is a flush command', () => {
   allowed(['cmd /c redis-cli GET flushdb', 'pwsh -c "redis-cli GET FLUSHALL"'], win);
 });
 
+test('PowerShell disk cmdlet help does not operate on a disk', () => {
+  for (const [name, target] of [['Clear-Disk', '-Number 7'], ['Format-Volume', '-DriveLetter X'],
+    ['Initialize-Disk', '-Number 7'], ['Remove-Partition', '-DiskNumber 7 -PartitionNumber 1']]) {
+    allowed([`${name} -?`, `pwsh -Command "${name} -?"`, `cmd /c powershell -Command "${name} -?"`], win);
+    asked([`${name} ${target}`, `${name} '-?'`, `${name}.exe -?`], win);
+  }
+});
+
 test('diskpart help does not repartition a disk', () => {
   allowed(['diskpart /?', 'cmd /c diskpart /?'], win);
   asked(['diskpart', 'diskpart /s commands.txt'], win);
