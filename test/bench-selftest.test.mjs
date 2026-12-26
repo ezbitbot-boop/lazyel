@@ -170,6 +170,24 @@ test('custom truth keys are graded like seat answers and unknown keys are refuse
   assert.equal(gradeItem({ answerType: 'tfu', answer: key }, '참').points, 0);
 });
 
+test('structured answers do not earn text points or interrupt grading the other items', (t) => {
+  const env = setup(t);
+  const made = pack(env, { kinds: ['doc_judgment'] });
+  const answers = hiddenAnswers(env, made);
+  const [first, second] = Object.keys(answers);
+  answers[first] = [answers[first]];
+  answers[second] = { toString: 'not a text answer' };
+  writeResult(made, 'neon-high.json', { track: 'swarm', candidate: 'neon:high', model: 'gemini-4-neon-high', time_s: 30, answers });
+  idle(made, 'workflow', 'helium:high', 'helium:xhigh', 'carbon:medium');
+  const result = ingestPack({ ...made.common, target: made.id, now: NOW + 1 });
+  const [score] = result.decisions[0].ranking;
+  assert.equal(score.score, Object.keys(answers).length - 2);
+  assert.deepEqual(score.wrong, [first, second]);
+  for (const answerType of ['exact', 'exact-cs']) {
+    assert.equal(gradeItem({ answerType, answer: 'AC,BD' }, ['AC', 'BD']).points, 0);
+  }
+});
+
 test('exact answers keep the dots inside a version number', () => {
   const item = { answerType: 'exact', answer: 'v1.23' };
   assert.equal(gradeItem(item, 'V12.3').points, 0);
