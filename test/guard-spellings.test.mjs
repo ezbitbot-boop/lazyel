@@ -83,6 +83,11 @@ test('disk and permission tools are known with options in front and shortened', 
   allowed(['cryptsetup --type luks2 open /dev/sdb1 disk', 'cryptsetup status disk', 'diskutil list', 'chmod --reference=a b', 'chmod 777 a.sh']);
 });
 
+test('wipefs without options only lists signatures', () => {
+  allowed(['wipefs /dev/sdb', 'wipefs first.img second.img']);
+  asked(['wipefs -a /dev/sdb', 'wipefs first.img --all', 'wipefs --offset 0 first.img']);
+});
+
 test('robocopy that only lists deletes nothing', () => {
   for (const context of [ctx, win]) {
     allowed(['robocopy src D:\\backup /MIR /L', 'robocopy src ../backup /L /PURGE', 'robocopy src "D:\\backup" /mir /l'], context);
