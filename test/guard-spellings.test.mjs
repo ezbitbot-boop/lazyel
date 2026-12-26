@@ -93,6 +93,11 @@ test('diskpart help does not repartition a disk', () => {
   asked(['diskpart', 'diskpart /s commands.txt'], win);
 });
 
+test('sgdisk print only displays the partition table', () => {
+  allowed(['sgdisk --print sample.img', 'sgdisk -p sample.img', 'sgdisk sample.img --print']);
+  asked(['sgdisk --clear sample.img', 'sgdisk --print --clear sample.img']);
+});
+
 test('wipefs without options only lists signatures', () => {
   allowed(['wipefs /dev/sdb', 'wipefs first.img second.img']);
   asked(['wipefs -a /dev/sdb', 'wipefs first.img --all', 'wipefs --offset 0 first.img']);
