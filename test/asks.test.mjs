@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, readFileSync, readdirSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync, readdirSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { context, NEON, ROOT, sandbox } from '../fixtures/kit.mjs';
@@ -227,6 +227,15 @@ test('asks aggregates claim rule IDs across Stops without storing paths or quota
   const raw = readdirSync(dir).map(file => readFileSync(join(dir, file), 'utf8')).join('');
   assert.match(raw, /quote-not-in-source/);
   assert.doesNotMatch(raw + text + JSON.stringify(data), /private|D1\.md|자정|정오|운송|모루달|루모별/);
+});
+
+test('a torn last line does not swallow the next decision', async t => {
+  const { env, asks, dir } = setup(t);
+  const record = reason => recordDecision(env, 'torn', 'Stop', { decision: 'continue', guard: 'claimStop', reason });
+  record('before');
+  appendFileSync(join(dir, `${sessionDigest('torn')}.jsonl`), '{"id":"unfinished');
+  record('after');
+  assert.deepEqual((await asks()).recent.map(row => row.reason), ['after', 'before']);
 });
 
 test('rotation keeps the newest event and does not follow a linked log', async t => {
