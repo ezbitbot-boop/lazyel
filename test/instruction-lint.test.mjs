@@ -64,6 +64,12 @@ test('a planted always/never contradiction across the user and workspace files i
   assert.doesNotMatch(check.message, /pnpm|린트/);
 });
 
+test('doctor counts directives after a fenced Markdown example, not inside it', () => {
+  const text = ['````markdown', '```sh', 'Always run tests.', 'Never run tests.', '```', '````',
+    'Always check formatting.', 'Never check formatting.'].join('\n');
+  assert.deepEqual(lintInstructions([{ label: 'AGENTS.md', text }]).conflicts, [['AGENTS.md:7', 'AGENTS.md:8']]);
+});
+
 test('the lint reads a bounded slice and stays quiet on the shipped rules alone', () => {
   const rules = { label: 'rules/AGENTS.md', text: readFileSync(join(ROOT, 'rules', 'AGENTS.md'), 'utf8') };
   assert.deepEqual(lintInstructions([rules]), { duplicates: [], duplicateCount: 0, conflicts: [], conflictCount: 0, truncated: false });
