@@ -44,6 +44,17 @@ test('a CRLF skill with an unquoted colon in its description fails doctor', (t) 
   assert.equal(levels(root)['skills.description'][0], 'FAIL');
 });
 
+test('a colon in a YAML comment does not invalidate a skill description', (t) => {
+  const root = copy(t, {
+    'skills/good/SKILL.md': '---\ndescription: Summarize notes # owner: docs team\n---\n',
+    'skills/bad/SKILL.md': '---\ndescription: Summarize: notes # owner: docs team\n---\n',
+  });
+  const [level, message] = levels(root)['skills.description'];
+  assert.equal(level, 'FAIL');
+  assert.match(message, /skills\/bad\/SKILL\.md/);
+  assert.doesNotMatch(message, /skills\/good\/SKILL\.md/);
+});
+
 test('a clean copy passes all four', (t) => {
   const root = copy(t, {
     'package.json': '{"version": "0.1.0"}',
