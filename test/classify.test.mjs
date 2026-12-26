@@ -22,6 +22,14 @@ test('fixture tasks classify as expected (Korean and English)', () => {
   }
 });
 
+test('a summary names the whole Korean document path, not an ASCII suffix', () => {
+  const source = '안내/봄-guide.md';
+  const result = run(`${source}를 요약해 줘`);
+  assert.equal(result.summarySource, source);
+  assert.equal(result.ask, false);
+  assert.equal(run('`봄.md`와 `guide.md`를 요약해 줘').summarySource, null);
+});
+
 test('flags add kinds and raise risk, and can never lower what the text shows', () => {
   const plain = run('このリポジトリを確認して');
   assert.deepEqual([plain.kinds, plain.risk], [[], 'low']);
