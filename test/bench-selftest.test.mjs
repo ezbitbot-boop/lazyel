@@ -229,6 +229,16 @@ test('common --data choices and digits in the question and source do not invalid
   assert.equal(result.status, 'graded');
 });
 
+test('full marks on custom items do not raise the level of a generator that did not run', t => {
+  const { made, ingest } = mixedPack(t);
+  const result = ingest();
+  assert.equal(result.status, 'graded');
+  const { levels } = readState(made.common.home, 'selftest-state.json');
+  assert.equal(levels.ocr, 2);
+  assert.equal(levels.doc_fact, undefined);
+  assert.equal(result.decisions.find(d => d.kind === 'doc_judgment').ceiling, undefined);
+});
+
 test('a mixed pack still detects labelled answers, item mappings and bare generated secrets', t => {
   const { made, answers, ingest } = mixedPack(t);
   const leaks = {
