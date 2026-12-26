@@ -203,6 +203,14 @@ test('labelled numbered grep binds an unprefixed JSONL quote to its own file, ro
   blocks(mixed, line);
 });
 
+test('a WhatsApp timestamp keeps the seconds printed in the source', () => {
+  const store = conversation([read('sample.txt', '[13/02/2034, 8:15:47 PM] A: first\n[13/02/2034, 8:16 PM] B: second\n')]);
+  const marker = (at) => `- 메시지 시각 [fact src=E1 row=1 field=at value="2034-02-13 ${at}"]`;
+  passes(store, marker('20:15:47'));
+  passes(store, marker('20:15'));
+  blocks(store, marker('20:15:48'), 'fact-mismatch');
+});
+
 test('a time and its chat date can be cited separately, including the host’s partial reads', () => {
   const store = conversation([
     read('a.txt', 'Showing lines 1-2 of 54\n--------------- 2034년 2월 20일 월요일 ---------------\n[이름] [오전 12:10] 첫 메시지\n'),
