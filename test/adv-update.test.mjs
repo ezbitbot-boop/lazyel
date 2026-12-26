@@ -110,6 +110,20 @@ test('A1: remote --upload-pack=x and other non-URL remotes are refused before gi
   for (const remote of ['file:///srv/lazyel.git', '/srv/lazyel.git', 'https://github.com/a/b.git', 'git@github.com:a/b.git']) assert.equal(remoteUrl(remote), remote);
 });
 
+test('an update can retry after staging cleanup fails', t => {
+  const { dir, home } = sandbox(t);
+  const pluginDir = copy(join(dir, 'installed'), '0.2.0');
+  const from = copy(join(dir, 'source'), '0.3.0');
+  const staging = join(home, 'staging');
+  const run = () => update({ config: { update: { pluginDir } }, home, from, doctor: ok, running: noHost });
+  writeFileSync(staging, 'not a directory');
+  assert.throws(run, { code: 'ENOTDIR' });
+  assert.equal(installedVersion(pluginDir), '0.2.0');
+  renameSync(staging, join(home, 'old-staging'));
+  assert.equal(run().status, 'installed');
+  assert.equal(installedVersion(pluginDir), '0.3.0');
+});
+
 test('a failed keep record leaves the previous plugin installed', (t) => {
   const box = sandbox(t);
   const pluginDir = copy(join(box.dir, 'installed'), '1.0.0', { 'old.txt': 'local' });
