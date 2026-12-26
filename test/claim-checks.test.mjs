@@ -356,6 +356,13 @@ test('names in role cells and single-quoted claims match the cited evidence, not
 // Regressions from the independent review of 0.3.1 (shared/lazyel-0.3.1-gpt-review.md), each with
 // the reviewer's reproduction and its honest twin.
 const one = (text) => [{ name: 's.md', text }];
+
+test('decimal kB converts in either direction and is not a KiB', () => {
+  for (const [source, report, wrong] of [['1 kB', '1000 bytes', false], ['1500 bytes', '1.5 kB', false],
+    ['1 kB', '1024 bytes', true], ['1 KiB', '1 kB', true]]) {
+    assert.deepEqual(lines(check(`Archive size: ${report}`, one(`Archive size: ${source}`)).numbers), wrong ? [1] : [], `${source} → ${report}`);
+  }
+});
 test('N1: a table row is matched by its row name, not by the header both tables share', () => {
   const source = one('| 항목 | 건수 |\n|---|---|\n| 경고 | 8 |\n| 실패 | 3 |\n');
   assert.deepEqual(lines(check('| 항목 | 건수 |\n|---|---|\n| 실패 | 8 |\n', source).numbers), [3]);
