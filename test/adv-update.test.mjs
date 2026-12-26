@@ -110,6 +110,18 @@ test('A1: remote --upload-pack=x and other non-URL remotes are refused before gi
   for (const remote of ['file:///srv/lazyel.git', '/srv/lazyel.git', 'https://github.com/a/b.git', 'git@github.com:a/b.git']) assert.equal(remoteUrl(remote), remote);
 });
 
+test('update refuses a doctor that reports OK but exits unsuccessfully', (t) => {
+  const box = sandbox(t);
+  const pluginDir = copy(join(box.dir, 'installed'), '1.0.0');
+  const from = copy(join(box.dir, 'candidate'), '1.1.0');
+  mkdirSync(join(from, 'bin'));
+  writeFileSync(join(from, 'bin', 'lazyel'), 'console.log(JSON.stringify({ok: true, checks: []})); process.exitCode = 1;');
+  const result = update({ config: { update: { pluginDir } }, home: box.home, from, running: noHost });
+  assert.equal(result.status, 'refused');
+  assert.equal(installedVersion(pluginDir), '1.0.0');
+  assert.match(result.failures.join('\n'), /종료 1/);
+});
+
 test('A1: the staged doctor runs with PATH/HOME/LAZYEL_HOME only, never the caller tokens', (t) => {
   const box = sandbox(t);
   const fake = join(box.dir, 'fake');
