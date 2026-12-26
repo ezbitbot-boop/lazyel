@@ -141,7 +141,7 @@ test('--data number accepts integer amounts, grades normalized answers and rejec
     writeFileSync(join(data, 'answers.json'), JSON.stringify({ sale, refund: -1500 }));
     return pack(env, { kinds: ['log_aggregate'], data });
   };
-  for (const invalid of ['1,20원', '12.5', '12원 또는 13원']) assert.throws(() => make(invalid), /answers\.json.*sale.*number/);
+  for (const invalid of ['1,20원', '12.5', '12원 또는 13원', [12, 345]]) assert.throws(() => make(invalid), /answers\.json.*sale.*number/);
   const made = make('12,000원');
   const answers = { 'd1-sale': '012000', 'd2-refund': '-1,500원' };
   writeResult(made, 'neon-high.json', { track: 'swarm', candidate: 'neon:high', model: 'gemini-4-neon-high', time_s: 30, answers, error: null });
@@ -149,6 +149,12 @@ test('--data number accepts integer amounts, grades normalized answers and rejec
   const result = ingestPack({ ...made.common, target: made.id, now: NOW + 1 });
   assert.equal(result.status, 'graded', JSON.stringify(result.audit));
   assert.equal(result.decisions[0].ranking[0].score, 2);
+});
+
+test('a list of integers is not a single numeric answer', () => {
+  const item = { answerType: 'number', answer: 12345 };
+  assert.equal(gradeItem(item, [12, 345]).points, 0);
+  assert.equal(gradeItem(item, '12,345원').points, 1);
 });
 
 function mixedPack(t) {
