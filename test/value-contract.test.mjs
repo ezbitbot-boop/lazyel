@@ -342,6 +342,21 @@ test('lazyel contract use: chosen in the Lazyel home, no relaunch, then status, 
   assert.equal(inCheck.status, 2);
 });
 
+test('clearing the recorded contract does not claim the environment contract is off', t => {
+  const f = kit(t);
+  assert.equal(f.cli('use', f.spec).status, 0);
+  const env = { ...f.baseEnv, ...f.contractEnv };
+  for (const expected of [/지웠다/, /없다/]) {
+    const cleared = spawnSync(process.execPath, [join(ROOT, 'bin', 'lazyel'), 'contract', 'clear'], { cwd: f.root, env, encoding: 'utf8' });
+    assert.equal(cleared.status, 0, cleared.stderr);
+    assert.match(cleared.stdout, expected);
+    assert.match(cleared.stdout, /환경변수/);
+    assert.doesNotMatch(cleared.stdout, /이후 대화는 검사 안 함/);
+  }
+  assert.equal(JSON.parse(f.cli('status', '--json').out).source, null);
+  assert.equal(lastLine(f.event('SessionStart', {}, env).body), SEALED);
+});
+
 test('a conversation without SessionStart is sealed by its first tool call, once, and the guard decides as before', (t) => {
   const f = kit(t);
   const env = { LAZYEL_HOME: f.box.home, ...f.contractEnv };
