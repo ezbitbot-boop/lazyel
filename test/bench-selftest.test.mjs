@@ -258,6 +258,23 @@ test('a workflow tier missing its answers can correct its submission', (t) => {
   assert.deepEqual(result.decisions[0].ranking.map(r => r.score), [full, full]);
 });
 
+test('a workflow tier with a null result is to be reported as a failed run, not edited', (t) => {
+  const env = setup(t);
+  const made = pack(env, { kinds: ['doc_judgment'] });
+  const answers = hiddenAnswers(env, made);
+  const submit = result => writeResult(made, 'workflow.json', { track: 'workflow', results: [
+    { tier: 'flash', time_s: 40, result }, { tier: 'pro', time_s: 40, result: { answers } },
+  ] });
+  let message;
+  assert.throws(() => submit(null), (error) => { message = error.message; return true; });
+  assert.match(message, /flash.*result가 null.*실행 전체를 error로/);
+  assert.doesNotMatch(message, /꼴을 고쳐/);
+  assert.throws(() => submit({}), /꼴을 고쳐 다시 낸다.*답하지 않은 문항/);
+  // The form the message gives is taken.
+  const form = JSON.parse(/\{"pack".*\}/.exec(message)[0]);
+  assert.equal(writeResult(made, 'workflow.json', form).status, 'submitted');
+});
+
 test('workflow results map each tier to its seat element at the host default level', (t) => {
   const env = setup(t);
   const made = pack(env, { kinds: ['coding'] });

@@ -102,7 +102,7 @@ node bin/lazyel selftest ocr doc_judgment coding
 node bin/lazyel bench submit ~/lz-selftest/<팩 ID> <좌석: workflow|모델:단계> ~/lz-selftest/<팩 ID>/results/drafts/<좌석 파일>.json
 ```
 
-`bench submit`은 Lazyel 훅이 사람에게 묻는다(`bench` 명령은 모두 묻는다): 사람은 좌석 이름과 파일이 그 좌석의 것인지 보고 승인한다. submit은 결과를 ingest와 같은 꼴 검사(배정된 좌석, `model`, `track`, `time_s`, 모든 문항에 답함)로 보고, 어긋나면 이유를 보여 주고 받지 않는다(그 좌석은 꼴을 고쳐 다시 낸다). 맞으면 숨은 매니페스트의 그 좌석 표시(nonce)를 붙여 `results/<좌석>.json`에 쓰고, 쓴 파일의 SHA-256을 숨은 폴더 `submissions/`에 남긴다. 좌석마다 **한 번**만 받는다: 이미 낸 좌석을 다시 내면 거절하고, 그 좌석이 낸 적이 없다면 다른 세션이 먼저 낸 것이니 그 팩은 버리고 새 팩을 만든다. 채점한 팩과 submit 이전 형식의 팩(옛 팩)은 받지 않는다. 옛 팩은 ingest도 거절한다: 새 팩을 만든다.
+`bench submit`은 Lazyel 훅이 사람에게 묻는다(`bench` 명령은 모두 묻는다): 사람은 좌석 이름과 파일이 그 좌석의 것인지 보고 승인한다. submit은 결과를 ingest와 같은 꼴 검사(배정된 좌석, `model`, `track`, `time_s`, 모든 문항에 답함)로 보고, 어긋나면 이유를 보여 주고 받지 않는다(그 좌석은 꼴을 고쳐 다시 낸다. run_workflow의 한 등급이 `"result": null`이면 출력을 고치지 말고 실행 전체를 `error`로 낸다). 맞으면 숨은 매니페스트의 그 좌석 표시(nonce)를 붙여 `results/<좌석>.json`에 쓰고, 쓴 파일의 SHA-256을 숨은 폴더 `submissions/`에 남긴다. 좌석마다 **한 번**만 받는다: 이미 낸 좌석을 다시 내면 거절하고, 그 좌석이 낸 적이 없다면 다른 세션이 먼저 낸 것이니 그 팩은 버리고 새 팩을 만든다. 채점한 팩과 submit 이전 형식의 팩(옛 팩)은 받지 않는다. 옛 팩은 ingest도 거절한다: 새 팩을 만든다.
 
 모든 좌석이 내면:
 
