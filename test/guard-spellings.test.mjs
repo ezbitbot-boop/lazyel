@@ -88,6 +88,11 @@ test('recursive icacls display reads permissions without changing them', () => {
   asked(['icacls C:\\Users\\me /T /reset', 'cmd /c icacls C:\\Users\\me /inheritance:r /T /C'], win);
 });
 
+test('diskpart help does not repartition a disk', () => {
+  allowed(['diskpart /?', 'cmd /c diskpart /?'], win);
+  asked(['diskpart', 'diskpart /s commands.txt'], win);
+});
+
 test('wipefs without options only lists signatures', () => {
   allowed(['wipefs /dev/sdb', 'wipefs first.img second.img']);
   asked(['wipefs -a /dev/sdb', 'wipefs first.img --all', 'wipefs --offset 0 first.img']);
