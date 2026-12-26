@@ -684,6 +684,13 @@ test('a partial read does not verify its clipped final CSV cell or quoted record
   }
 });
 
+test('a JSONL range binds nested fields to their physical file lines', () => {
+  const store = conversation([read('stock.jsonl',
+    'Partial read (lines 5-7 of 9).\n{"item":{"qty":20}}\n\n{"item":{"qty":30}}\n')]);
+  passes(store, '- Quantity: 30 [fact src=E1 row=7 field=item.qty value=30]');
+  blocks(store, '- Quantity: 20 [fact src=E1 row=7 field=item.qty value=20]', 'fact-mismatch');
+});
+
 test('a clipped CSV continuation keeps complete rows under the original heading', () => {
   const store = conversation([
     read('stock.csv', 'Partial read (lines 1-2 of 6).\nid,amount\nA,100\n'),
