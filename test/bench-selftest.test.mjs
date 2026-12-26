@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, readdirSync, writeFileSync, existsSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, rmdirSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { sandbox } from '../fixtures/kit.mjs';
 import { loadConfig } from '../lib/config.mjs';
@@ -224,6 +224,23 @@ test('a mixed pack still detects labelled answers, item mappings and bare genera
   const result = ingest();
   assert.equal(result.status, 'audit-fail');
   assert.deepEqual(result.audit.findings.sort(), Object.keys(leaks).map(file => `정답 문자열이 모델이 보는 파일에 있다: ${file}`).sort());
+});
+
+test('a failed result-file rename leaves the seat available for grading', (t) => {
+  const made = pack(setup(t), { kinds: ['doc_judgment'] });
+  const final = join(made.packDir, 'results', 'neon-high.json');
+  const answers = JSON.parse(readFileSync(join(made.hidden, 'answers.json'), 'utf8'));
+  const submit = () => writeResult(made, 'neon-high.json', {
+    candidate: 'neon:high', model: 'gemini-4-neon-high', time_s: 30, answers,
+  });
+  mkdirSync(final);
+  assert.throws(submit, error => error.syscall === 'rename' && error.dest === final);
+  rmdirSync(final);
+  submit();
+  idle(made, 'workflow', 'helium:high', 'helium:xhigh', 'carbon:medium');
+  const result = ingestPack({ ...made.common, target: made.id, now: NOW + 1 });
+  assert.equal(result.decisions[0].ranking[0].score, Object.keys(answers).length);
+  assert.ok(!readdirSync(join(made.packDir, 'results')).some(file => file.endsWith('.tmp')));
 });
 
 test('a workflow tier missing its answers can correct its submission', (t) => {
