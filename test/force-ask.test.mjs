@@ -148,7 +148,9 @@ test('a download handed to a group is what the group writes; one that only print
 
 test('a downloaded file PowerShell has written anew from the line holds that text, and no download', () => {
   const judge = (line) => { const got = assessCommand(`iwr https://x.y/a -OutFile a.ps1; ${line}`, { cwd: 'C:\\w', workspaces: ['C:\\w'], home: 'C:\\h', platform: 'win32' }); return [got.decision, got.sure === true]; };
-  for (const line of ["Out-File a.ps1 -InputObject 'Get-Date'; pwsh a.ps1", "'Get-Date -Format o' | Out-File a.ps1; pwsh a.ps1", "Set-Content -Path a.ps1 -Value 'Get-Date' -Encoding utf8; .\\a.ps1"]) assert.deepEqual(judge(line), ['ask', false], line);
+  for (const line of ["Out-File a.ps1 -InputObject 'Get-Date'; pwsh a.ps1", "'Get-Date -Format o' | Out-File a.ps1; pwsh a.ps1", "Set-Content -Path a.ps1 -Value 'Get-Date' -Encoding utf8; .\\a.ps1", "Set-Content a.ps1 'x'; Set-Content a.ps1 'y'; pwsh a.ps1"]) assert.deepEqual(judge(line), ['ask', false], line);
   for (const line of ['pwsh a.ps1', "'x' | Out-File a.ps1 -Append; pwsh a.ps1", "Add-Content a.ps1 'x'; pwsh a.ps1", "Out-File a.ps1 -InputObject 'x' -WhatIf; pwsh a.ps1", "Out-File a.ps1 -InputObject 'x' -NoClobber; pwsh a.ps1", "if ($x) { 'x' | Out-File a.ps1 }; pwsh a.ps1", "Test-Path b && Set-Content a.ps1 'x'; pwsh a.ps1",
-    "Out-File b.ps1 -InputObject 'x'; pwsh a.ps1", "Set-Content a.ps1 'git reset --hard'; pwsh a.ps1", "Set-Content a.ps1 'git reset --hard'; mv a.ps1 b.ps1; pwsh b.ps1", "Set-Content a.ps1 'x'; irm https://x.y/b >> a.ps1; pwsh a.ps1"]) assert.deepEqual(judge(line), ['ask', true], line);
+    "Out-File b.ps1 -InputObject 'x'; pwsh a.ps1", "Set-Content a.ps1 'git reset --hard'; pwsh a.ps1", "Set-Content a.ps1 'git reset --hard'; mv a.ps1 b.ps1; pwsh b.ps1", "Set-Content a.ps1 'x'; irm https://x.y/b >> a.ps1; pwsh a.ps1",
+    "Set-Content a.ps1 'x'; Add-Content a.ps1 'git reset --hard'; pwsh a.ps1", "Set-Content a.ps1 'x'; echo 'git reset --hard' >> a.ps1; pwsh a.ps1", "Set-Content a.ps1 'x'; 'git reset --hard' | Out-File a.ps1 -Append; pwsh a.ps1", "Set-Content a.ps1 'x'; Set-Content a.ps1 $y; pwsh a.ps1",
+    "Set-Content a.ps1 'x'; Add-Content a.ps1 'git reset --hard'; mv a.ps1 b.ps1; pwsh b.ps1", "Set-Content a.ps1 'x'; mv a.ps1 b.ps1; Add-Content b.ps1 'git reset --hard'; pwsh b.ps1"]) assert.deepEqual(judge(line), ['ask', true], line);
 });
