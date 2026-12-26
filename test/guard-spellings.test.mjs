@@ -88,6 +88,14 @@ test('recursive icacls display reads permissions without changing them', () => {
   asked(['icacls C:\\Users\\me /T /reset', 'cmd /c icacls C:\\Users\\me /inheritance:r /T /C'], win);
 });
 
+test('standalone dropdb help and version options do not drop a database', () => {
+  for (const context of [ctx, win]) {
+    allowed(['dropdb --help', 'dropdb --version', 'dropdb -V'], context);
+    asked(['dropdb sample', 'dropdb -v sample'], context);
+  }
+  allowed(['cmd /c dropdb --version', 'pwsh -c "dropdb --help"'], win);
+});
+
 test('diskpart help does not repartition a disk', () => {
   allowed(['diskpart /?', 'cmd /c diskpart /?'], win);
   asked(['diskpart', 'diskpart /s commands.txt'], win);
