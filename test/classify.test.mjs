@@ -30,6 +30,15 @@ test('a summary names the whole Korean document path, not an ASCII suffix', () =
   assert.equal(run('`봄.md`와 `guide.md`를 요약해 줘').summarySource, null);
 });
 
+test('a Korean word typed against a file name is not part of the name', () => {
+  for (const [task, source] of [
+    ['첨부한README.md를 요약해 줘', 'README.md'], ['원문은guide.md를 요약해 줘', 'guide.md'], ['올린docs/guide.md를 요약해 줘', 'docs/guide.md'],
+    ['회의록.md를 요약해 줘', '회의록.md'], ['회의록2026.md를 요약해 줘', '회의록2026.md'], ['기획안v2.md를 요약해 줘', '기획안v2.md'],
+    ['우리마을guide.md를 요약해 줘', '우리마을guide.md'], ['첨부한-목록.md를 요약해 줘', '첨부한-목록.md'],
+    ['첨부파일1.txt를 요약해 줘', '첨부파일1.txt'], ['첨부파일A.txt를 요약해 줘', '첨부파일A.txt'],
+  ]) assert.equal(run(task).summarySource, source, task);
+});
+
 test('flags add kinds and raise risk, and can never lower what the text shows', () => {
   const plain = run('このリポジトリを確認して');
   assert.deepEqual([plain.kinds, plain.risk], [[], 'low']);
