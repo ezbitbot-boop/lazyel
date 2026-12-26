@@ -59,6 +59,11 @@ Deadline: 2031-04-12 22:45`, [
   check('Updated: 2031-05-04 23:30–00:10', ['Updated duration: 40 minutes', 'Updated duration: 50 minutes', 'Updated: 23:30 UTC'], [2], [1]);
 });
 
+test('a decimal mass is the same measurement in kilograms, grams and milligrams', () => {
+  check('중량: 1.005 kg', ['무게: 1005 g', '무게: 1005000 mg', '무게: 1004 g'], [3], [1, 2]);
+  check('중량: 1005 g', ['무게: 1.005 kg', '무게: 1.004 kg'], [2], [1]);
+});
+
 test('estimate proofs require all operands and never join two sections', () => {
   const estimate = `수량: 4개
 단가: 45,000원
