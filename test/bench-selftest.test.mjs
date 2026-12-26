@@ -247,6 +247,11 @@ test('self-test data must be synthetic: evidence-looking paths, disk images and 
   assert.ok(assertSynthetic(clean, env.box.home));
 });
 
+test('a fenced code answer with CRLF earns its hidden-test points', () => {
+  const task = { answerType: 'code', answer: { name: 'add', tests: [[1, 2], [2, 3]] } };
+  assert.deepEqual(gradeItem(task, '```js\r\nfunction add(x){return x+1}\r\n```'), { points: 2, max: 2 });
+});
+
 test('the grader runs model code without file access and with a time limit', () => {
   const task = { name: 'add', tests: [[1, 2], [2, 3]] };
   assert.deepEqual(runHiddenTests('function add(x){return x+1}', task), { passed: 2, total: 2 });
