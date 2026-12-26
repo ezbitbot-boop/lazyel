@@ -697,6 +697,17 @@ test('a JSONL range binds nested fields to their physical file lines', () => {
   blocks(store, '- Quantity: 20 [fact src=E1 row=7 field=item.qty value=20]', 'fact-mismatch');
 });
 
+test('a JSONL line can be quoted as text, in a range and in the whole file', () => {
+  const rows = '{"lvl":"error","m":"disk full"}\n{"lvl":"info","m":"ok"}\n{"lvl":"error","m":"net"}\n';
+  for (const [first, store] of [[4, conversation([read('app.jsonl', `Partial read (lines 4-6 of 9).\n${rows}`)])], [1, conversation([read('app.jsonl', rows)])]]) {
+    passes(store, `- 로그 ${first}행에 "disk full"이 있다 [fact src=E1 row=${first} field=line has="disk full"]`);
+    blocks(store, `- 로그 ${first + 1}행에 "disk full"이 있다 [fact src=E1 row=${first + 1} field=line has="disk full"]`, 'fact-mismatch');
+    passes(store, `- 로그 ${first}행의 m은 "disk full"이다 [fact src=E1 row=${first} field=m value="disk full"]`);
+  }
+  // Quoting a line does not make a part of the file the whole of it.
+  blocks(conversation([read('app.jsonl', `Partial read (lines 4-6 of 9).\n${rows}`)]), '- error는 2건이다 [fact op=count src=E1 where="line~error" value=2]', 'fact-scope');
+});
+
 test('a clipped CSV continuation keeps complete rows under the original heading', () => {
   const store = conversation([
     read('stock.csv', 'Partial read (lines 1-2 of 6).\nid,amount\nA,100\n'),
