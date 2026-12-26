@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { appendFileSync, mkdirSync, readFileSync, readdirSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, mkdirSync, readFileSync, readdirSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { context, NEON, ROOT, sandbox } from '../fixtures/kit.mjs';
@@ -227,6 +227,25 @@ test('asks aggregates claim rule IDs across Stops without storing paths or quota
   const raw = readdirSync(dir).map(file => readFileSync(join(dir, file), 'utf8')).join('');
   assert.match(raw, /quote-not-in-source/);
   assert.doesNotMatch(raw + text + JSON.stringify(data), /private|D1\.md|자정|정오|운송|모루달|루모별/);
+});
+
+test('an unreadable conversation leaves other decisions visible and markable', {
+  skip: process.platform === 'win32' || process.getuid?.() === 0,
+}, async t => {
+  const { env, asks, cli, dir } = setup(t);
+  const record = session => recordDecision(env, session, 'define_subagent', { decision: 'ask', guard: 'onSubagent', reason: 'fixture' });
+  record('readable');
+  const [{ id }] = (await asks()).recent;
+  record('unreadable');
+  chmodSync(join(dir, `${sessionDigest('unreadable')}.jsonl`), 0);
+  const partial = await asks();
+  assert.deepEqual(partial.recent.map(row => row.id), [id]);
+  assert.equal(partial.unreadable, 1);
+  assert.match((await cli('asks')).text, /읽지 못한 기록 1개/);
+  const doctor = JSON.parse((await cli('doctor', '--json')).text);
+  assert.match(doctor.checks.find(c => c.id === 'hooks.asks').message, /확인 요청 1건.*읽지 못한 기록 1개/);
+  assert.equal((await cli('asks', 'mark', id, 'fp')).code, 0);
+  assert.equal((await asks()).recent[0].mark, 'fp');
 });
 
 test('a torn last line does not swallow the next decision', async t => {
