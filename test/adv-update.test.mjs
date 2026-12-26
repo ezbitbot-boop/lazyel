@@ -110,6 +110,17 @@ test('A1: remote --upload-pack=x and other non-URL remotes are refused before gi
   for (const remote of ['file:///srv/lazyel.git', '/srv/lazyel.git', 'https://github.com/a/b.git', 'git@github.com:a/b.git']) assert.equal(remoteUrl(remote), remote);
 });
 
+test('a failed keep record leaves the previous plugin installed', (t) => {
+  const box = sandbox(t);
+  const pluginDir = copy(join(box.dir, 'installed'), '1.0.0', { 'old.txt': 'local' });
+  const from = copy(join(box.dir, 'candidate'), '1.1.0');
+  mkdirSync(join(box.home, 'versions.json'));
+  assert.throws(() => update({ config: { update: { pluginDir } }, home: box.home, from, doctor: ok, running: noHost }),
+    error => error.path?.includes('versions.json') || error.dest?.endsWith('versions.json'));
+  assert.equal(installedVersion(pluginDir), '1.0.0');
+  assert.equal(readFileSync(join(pluginDir, 'old.txt'), 'utf8'), 'local');
+});
+
 test('update refuses a doctor that reports OK but exits unsuccessfully', (t) => {
   const box = sandbox(t);
   const pluginDir = copy(join(box.dir, 'installed'), '1.0.0');
