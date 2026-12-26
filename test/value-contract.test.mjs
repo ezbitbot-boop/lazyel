@@ -579,6 +579,15 @@ test('B1: a selection recorded without a pin is 검사 안 함, and a forged sea
   assert.notEqual(JSON.parse(f.cli('status', '--json').out).sealed[0].status, '확인');
 });
 
+test('contract use cannot report success with an array of workspaces', (t) => {
+  const f = kit(t);
+  const dir = join(f.box.home, 'contract');
+  mkdirSync(dir);
+  writeFileSync(join(dir, 'selected.json'), JSON.stringify({ version: 1, workspaces: [] }));
+  assert.notEqual(f.cli('use', f.spec).status, 0);
+  assert.match(f.cli('status').out, /값 계약 선택 기록 형식 오류/);
+});
+
 test('a selection record that cannot be read is said as 검사 안 함, never as no contract chosen', (t) => {
   const f = kit(t);
   assert.equal(f.cli('use', f.spec).status, 0);
