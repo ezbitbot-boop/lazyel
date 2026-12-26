@@ -37,6 +37,37 @@ test('a localized README at the workspace root remains the summary source', () =
   assert.equal(run('`README.en.md`와 `notes.txt`를 요약해 줘').summarySource, null);
 });
 
+test('a summary of several documents has no single source, whatever joins their names', () => {
+  for (const second of ['README.md', 'README.en.md', 'docs/api.txt']) {
+    for (const join of ['와 ', '과 ', '랑 ', '이랑 ', '하고 ', ' 하고 ', '및 ', ' 및 ', ', ', ',', '·', '/', ' + ', '&', ' and ', ' or ', '와', '~', '\n- ', '도 ', '는 물론 ', '에 이어 ', '를 읽고 ', '부터 ']) {
+      const task = `guide.md${join}${second}를 요약해 줘`;
+      assert.equal(run(task).summarySource, null, task);
+    }
+  }
+  for (const task of [
+    '“guide.md”와 README.md를 요약해 줘', './guide.md와 README.md를 요약해 줘', '/tmp/guide.md와 README.md를 요약해 줘', '대상:guide.md, README.md 요약해 줘',
+    'report.pdf와 guide.md를 요약해 줘', 'guide.md를 요약하고 report.pdf도 요약해 줘', '회의록과 guide.md를 요약해 줘', 'guide.md 및 회의록을 요약해 줘', 'README와 guide.md를 요약해 줘',
+    'guide.md 외 2개를 요약해 줘', 'docs/*.md, guide.md를 요약해 줘', 'ch1.md-ch3.md를 요약해 줘', 'README.md/guide.md를 요약해 줘',
+    'https://example.com/README.md와 guide.md를 요약해 줘', 'guide.md를 요약해 줘. example.com/README.md도 요약해 줘',
+    'guide.md만 읽지 말고 README.md를 요약해 줘', 'guide.md 말고도 README.md를 요약해 줘', 'Summarize guide.md and the meeting notes',
+  ]) assert.equal(run(task).summarySource, null, task);
+});
+
+test('a web address is no local source and does not take the place of the one document', () => {
+  for (const address of ['example.com/docs/guide.md', 'github.com/foo/bar/blob/main/README.md', 'https://example.com/README.en.md']) {
+    assert.equal(run(`${address}를 요약해 줘`).summarySource, null, address);
+    for (const task of [`guide.md를 요약해 줘. 참고: ${address}`, `guide.md를 요약해 줘 (${address})`]) assert.equal(run(task).summarySource, 'guide.md', task);
+  }
+});
+
+test('one document stays the source beside words that only look like another', () => {
+  for (const task of [
+    '안녕하세요, guide.md를 요약해 줘', '회의 결과 guide.md를 요약해 줘', 'guide.md 과제 부분을 요약해 줘', 'guide.md를 표와 글로 요약해 줘', 'guide.md, 세 줄로 요약해 줘',
+    'Summarize guide.md and extract the rules', 'guide.md를 요약해 줘. guide.md는 안내문이다.', 'guide.md를 건드리지 말고 요약해 줘', 'guide.md를 요약해 줘. config.json은 건드리지 마',
+    'README.md는 빼고 guide.md를 요약해 줘', '[guide.md](guide.md)를 요약해 줘', 'Node.js 안내인 guide.md를 요약해 줘',
+  ]) assert.equal(run(task).summarySource, 'guide.md', task);
+});
+
 test('a Korean word typed against a file name is not part of the name', () => {
   for (const [task, source] of [
     ['첨부한README.md를 요약해 줘', 'README.md'], ['원문은guide.md를 요약해 줘', 'guide.md'], ['올린docs/guide.md를 요약해 줘', 'docs/guide.md'],
@@ -44,8 +75,9 @@ test('a Korean word typed against a file name is not part of the name', () => {
     ['우리마을guide.md를 요약해 줘', '우리마을guide.md'], ['첨부한-목록.md를 요약해 줘', '첨부한-목록.md'],
     ['첨부파일1.txt를 요약해 줘', '첨부파일1.txt'], ['첨부파일A.txt를 요약해 줘', '첨부파일A.txt'],
     ['첨부한2024-report.md를 요약해 줘', '2024-report.md'], ['첨부한_notes.md를 요약해 줘', '_notes.md'], ['원문은2024.md를 요약해 줘', '2024.md'],
+    ['방금받은README.md를 요약해 줘', 'README.md'], ['아까올린README.md를 요약해 줘', 'README.md'], ['내가만든guide.md를 요약해 줘', 'guide.md'], ['보내드린guide.md를 요약해 줘', 'guide.md'],
     ['해당README.md를 요약해 줘', 'README.md'], ['원문의guide.md를 요약해 줘', 'guide.md'], ['원문이guide.md를 요약해 줘', 'guide.md'],
-    ...['이력서.md', '가이드.md', '이력서2024.md', '가이드v2.md', '해당없음.md', '원문의역.md', '회의notes.md', '평가2024.md', '김지은2024.md', '김지은resume.md', '받은_목록.md', '이2024.md']
+    ...['이력서.md', '가이드.md', '이력서2024.md', '가이드v2.md', '해당없음.md', '원문의역.md', '회의notes.md', '평가2024.md', '김지은2024.md', '김지은resume.md', '받은_목록.md', '이2024.md', '방금받은_목록.md', '만든이.md']
       .map((name) => [`${name}를 요약해 줘`, name]),
   ]) assert.equal(run(task).summarySource, source, task);
 });
