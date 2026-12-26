@@ -59,6 +59,14 @@ test('what could not be read, and a delete only guessed at, stays an ask', (t) =
   for (const line of ['rm -rf ~', 'mkfs.ext4 /dev/sdb', 'rm -rf /etc', '& $tool; rm -rf ~']) assert.equal(run(line).decision, 'deny', line);
 });
 
+test('a PowerShell filter abbreviation is not a Unix force flag when Git is late', () => {
+  const ctx = { cwd: '/w', workspaces: ['/w'], home: '/h', exists: () => 'file', unsaved: () => ({ path: '/w/sample', why: 'late', unsure: true }) };
+  for (const [command, forced] of [['Remove-Item sample -Fi *.txt', false], ['ri sample -fi *.txt -Fo', true], ['rm -vf sample', true]]) {
+    const result = assessCommand(command, ctx);
+    assert.deepEqual([result.decision, Boolean(result.sure)], ['ask', forced], command);
+  }
+});
+
 test('a delete whose target is not known and a download run at once are asked about every time, in each shell', (t) => {
   const run = hook(t);
   for (const line of ['rm -rf $X', 'find "$X" -delete', 'cat list | xargs rm -rf', 'bash -c "rm -rf $X"', 'Remove-Item -Recurse -Force $dir', 'pwsh -c "Remove-Item $dir -Recurse"', 'Get-Content list.txt | Remove-Item', 'Get-ChildItem *.csv | ForEach-Object { Remove-Item $_ }', 'rm @opts', '& $tool; rm -rf $X',
