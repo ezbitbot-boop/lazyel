@@ -360,3 +360,7 @@ test('what a shell runs first does not hide what it reads, and is no script of i
   // Of another shell it is no option, and what a line asked about before it asks about still.
   asked(["bash --init-command true -C 'git reset --hard'", "fish --init-command=true x.fish -c 'rm -rf ~'", "npx cross-env A=1 bash x.sh <<< 'rm -rf ~'", "echo 'rm -rf ~' | npx cross-env A=1 bash x.sh", "npx cross-env A=1 bash -lc true <<< 'git reset --hard'"]);
 });
+
+test('a disk tool handed its words from a variable is not one that only lists', () => {
+  for (const line of ["$x='-a','/dev/sda'; wipefs @x", 'wipefs @x', 'sgdisk -p @x', 'sfdisk -V @x']) assert.equal(assessCommand(line, win).decision, 'deny', line);
+});

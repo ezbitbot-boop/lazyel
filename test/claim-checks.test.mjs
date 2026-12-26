@@ -1017,3 +1017,9 @@ test('of many reports the last ones written are read, one written again among th
   assert.ok(opened.includes('/w/report.md'));
   assert.ok(!opened.includes('/w/a0.txt'));
 });
+
+test('kilobytes written out or as a rate are the same kilobytes', () => {
+  for (const [source, report, wrong] of [['100KBytes', '100 KB', false], ['100KBytes', '100,000 bytes', false], ['10KBps', '10 KB/s', false], ['100kBytes', '100 kB', false], ['100KBytes', '200 KB', true]]) {
+    assert.deepEqual(lines(check(`전송 크기 ${report}`, one(`전송 크기 ${source}`)).numbers), wrong ? [1] : [], `${source} → ${report}`);
+  }
+});
