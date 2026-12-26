@@ -106,6 +106,16 @@ test('value evidence comes from sealed physical CSV lines; structure is separate
   assert.equal(f.checkJson().body.tasks[0].value.fields[0].status, OFF);
 });
 
+test('contract status shows the latest receipt when another conversation has only sealed', (t) => {
+  const f = kit(t);
+  assert.equal(f.cli('use', f.spec).status, 0);
+  for (const id of ['finished', 'waiting']) f.event('SessionStart', {}, {}, id);
+  f.submit('no');
+  f.put('report.md', 'done');
+  f.event('Stop', {}, {}, 'finished');
+  assert.match(f.cli('status').out, /봉인된 대화: 2개\. 최근 영수증: 확인/);
+});
+
 test('Stop permits one value correction, keeps the final state outside and ignores other domains', (t) => {
   const f = kit(t);
   const started = f.event('SessionStart');
@@ -437,6 +447,14 @@ test('a session asks a person before it picks, clears or runs the value contract
   assert.equal(shell(`node "${cli}" contract status`).decision, 'allow');
 });
 
+test('one long JSON pointer cannot exceed the Stop correction byte budget', () => {
+  const mismatch = { file: '일일보고서/검사결과.json', pointer: '/' + '값'.repeat(380) };
+  const { decision, reason } = correction({ s4: { status: '정상' }, mismatches: [mismatch] }, false);
+  assert.equal(decision, 'continue');
+  assert.ok(Buffer.byteLength(reason) <= 1200, `${Buffer.byteLength(reason)} B`);
+  assert.match(reason, /1개/);
+});
+
 test('the correction names files and pointers within a bounded reason', () => {
   const mismatches = Array.from({ length: 96 }, (_, i) => ({ file: `case/${'x'.repeat(40)}.json`, pointer: `/${'p'.repeat(60)}/${i}` }));
   const { decision, reason } = correction({ s4: { status: '정상' }, mismatches }, false);
@@ -567,6 +585,15 @@ test('B1: a selection recorded without a pin is 검사 안 함, and a forged sea
   assert.deepEqual(f.event('Stop', {}, none, 'C').body, {});
   assert.notEqual(f.receipt(receipts).status, '확인');
   assert.notEqual(JSON.parse(f.cli('status', '--json').out).sealed[0].status, '확인');
+});
+
+test('contract use cannot report success with an array of workspaces', (t) => {
+  const f = kit(t);
+  const dir = join(f.box.home, 'contract');
+  mkdirSync(dir);
+  writeFileSync(join(dir, 'selected.json'), JSON.stringify({ version: 1, workspaces: [] }));
+  assert.notEqual(f.cli('use', f.spec).status, 0);
+  assert.match(f.cli('status').out, /값 계약 선택 기록 형식 오류/);
 });
 
 test('a selection record that cannot be read is said as 검사 안 함, never as no contract chosen', (t) => {

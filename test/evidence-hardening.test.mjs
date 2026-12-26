@@ -174,6 +174,12 @@ test('read_file "Partial read (lines ...)" header is treated as partial and trun
   passes(s, '- 1번 금액은 100이다 [fact src=E1 key=id:1 field=amt value=100]');
 });
 
+test('a CSV value equal to the column name still counts in a single SQL result', () => {
+  const store = conversation([run('sqlite3 -csv -header sample.db "SELECT tag FROM labels"', 'tag\nblue\ntag\ngreen\n')]);
+  passes(store, '조회 결과는 3행이다 [fact op=count src=E1 value=3]');
+  blocks(store, '조회 결과는 2행이다 [fact op=count src=E1 value=2]', 'fact-mismatch');
+});
+
 test('ambiguous multi-query SQL match does not drop a later query WHERE clause', () => {
   const cmd = 'sqlite3 -header -csv case.db "SELECT cnt FROM empty_tbl; SELECT cnt FROM real_tbl WHERE a = 1;"';
   const s = conversation([run(cmd, 'cnt\n5\n', 0)]);
@@ -682,6 +688,34 @@ test('a partial read does not verify its clipped final CSV cell or quoted record
     passes(store, '- Amount: 100 [fact src=E1 row=2 field=amount value=100]');
     blocks(store, '- Amount: 500 [fact src=E1 row=3 field=amount value=500]', 'fact-no-row');
   }
+});
+
+test('a JSONL range binds nested fields to their physical file lines', () => {
+  const store = conversation([read('stock.jsonl',
+    'Partial read (lines 5-7 of 9).\n{"item":{"qty":20}}\n\n{"item":{"qty":30}}\n')]);
+  passes(store, '- Quantity: 30 [fact src=E1 row=7 field=item.qty value=30]');
+  blocks(store, '- Quantity: 20 [fact src=E1 row=7 field=item.qty value=20]', 'fact-mismatch');
+});
+
+test('a JSONL line can be quoted as text, in a range and in the whole file', () => {
+  const rows = '{"lvl":"error","m":"disk full"}\n{"lvl":"info","m":"ok"}\n{"lvl":"error","m":"net"}\n';
+  for (const [first, store] of [[4, conversation([read('app.jsonl', `Partial read (lines 4-6 of 9).\n${rows}`)])], [1, conversation([read('app.jsonl', rows)])]]) {
+    passes(store, `- 로그 ${first}행에 "disk full"이 있다 [fact src=E1 row=${first} field=line has="disk full"]`);
+    blocks(store, `- 로그 ${first + 1}행에 "disk full"이 있다 [fact src=E1 row=${first + 1} field=line has="disk full"]`, 'fact-mismatch');
+    passes(store, `- 로그 ${first}행의 m은 "disk full"이다 [fact src=E1 row=${first} field=m value="disk full"]`);
+  }
+  // Quoting a line does not make a part of the file the whole of it.
+  blocks(conversation([read('app.jsonl', `Partial read (lines 4-6 of 9).\n${rows}`)]), '- error는 2건이다 [fact op=count src=E1 where="line~error" value=2]', 'fact-scope');
+});
+
+test('a clipped CSV continuation keeps complete rows under the original heading', () => {
+  const store = conversation([
+    read('stock.csv', 'Partial read (lines 1-2 of 6).\nid,amount\nA,100\n'),
+    read('stock.csv', 'Partial read (lines 3-6 of 6). Showing bytes 0-12 of 21 in this line range, truncated at the 12-byte limit.\nB,200\nC,"3\n00'),
+  ]);
+  passes(store, '- Amount: 200 [fact src=E2 row=3 field=amount value=200]');
+  blocks(store, '- Amount: 201 [fact src=E2 row=3 field=amount value=201]', 'fact-mismatch');
+  blocks(store, '- Amount: 3 [fact src=E2 row=4 field=amount value=3]', 'fact-no-row');
 });
 
 test('POSIX slash aliases and exiftool imports stale the actual write destination', () => {

@@ -203,6 +203,49 @@ test('labelled numbered grep binds an unprefixed JSONL quote to its own file, ro
   blocks(mixed, line);
 });
 
+test('a WhatsApp timestamp keeps the seconds printed in the source', () => {
+  const store = conversation([read('sample.txt', '[13/02/2034, 8:15:47 PM] A: first\n[13/02/2034, 8:16 PM] B: second\n')]);
+  const marker = (at) => `- 메시지 시각 [fact src=E1 row=1 field=at value="2034-02-13 ${at}"]`;
+  passes(store, marker('20:15:47'));
+  passes(store, marker('20:15'));
+  blocks(store, marker('20:15:48'), 'fact-mismatch');
+});
+
+test('a time window written to the minute is judged against rows that also give the seconds', () => {
+  const chat = conversation([read('chat.txt', '[13/02/2034, 8:15:47 PM] A: first\n[13/02/2034, 8:16:10 PM] B: second\n[13/02/2034, 8:17:20 PM] A: third\n')]);
+  const count = (where, value) => `- ${where.split(/[<>=]+/)[1]} 기준 메시지는 ${value}건이다 [fact op=count src=E1 where="${where}" value=${value}]`;
+  for (const [where, value] of [['at>=2034-02-13 20:16', 2], ['at<2034-02-13 20:16', 1], ['at>2034-02-13 20:15', 2], ['at<=2034-02-13 20:16', 2], ['at>=2034-02-13 20:16:11', 1]]) {
+    passes(chat, count(where, value));
+    blocks(chat, count(where, value + 2), 'fact-mismatch');
+  }
+  blocks(chat, '- 2034-02-13 20:16 이후 A의 메시지는 없다 [fact op=absence src=E1 where="sender=A" where="at>=2034-02-13 20:16"]', 'fact-mismatch');
+  // 20:15:47 is after 20:15:00: a count that holds in that reading alone is not called false.
+  assert.deepEqual(rules(chat, count('at>2034-02-13 20:15', 3)), ['note:fact-undecidable']);
+});
+
+test('a row found only after the start of the named minute is left to a person', () => {
+  const store = conversation([read('orders.csv', 'id,at,amount\n1,2034-02-13 20:15:00,3000\n2,2034-02-13 20:16:30,5000\n')]);
+  const where = 'where="at>2034-02-13 20:16"';
+  const marker = (body, value) => `- 2034-02-13 20:16 이후 주문 금액은 ${value}원이다 [fact ${body} src=E1 ${where} field=amount value=${value}]`;
+  for (const body of ['op=first by=at', 'op=last by=at', 'op=min', 'op=max', 'op=rank by=at n=1', 'key=id:2']) {
+    assert.deepEqual(rules(store, marker(body, 5000)), ['note:fact-undecidable'], body);
+    // 3,000 is the other row's: wrong however the minute is read.
+    blocks(store, marker(body, 3000), 'fact-no-row');
+  }
+  blocks(store, marker('op=first by=at', 5000).replaceAll('20:16', '20:17'), 'fact-no-row');
+});
+
+test('rows with and without seconds are ordered as far as both tell', () => {
+  const chat = conversation([read('chat.txt', '[13/02/2034, 8:15:47 PM] A: first\n[13/02/2034, 8:16 PM] B: second\n')]);
+  passes(chat, '- 첫 메시지는 A가 보냈다 [fact op=first src=E1 by=at field=sender value=A]');
+  blocks(chat, '- 첫 메시지는 B가 보냈다 [fact op=first src=E1 by=at field=sender value=B]', 'fact-mismatch');
+  passes(chat, '- 첫 시각은 2034-02-13 20:15이다 [fact op=min src=E1 field=at value="2034-02-13 20:15"]');
+  // Which side of 20:16:30 the second message is on is not in the file.
+  assert.deepEqual(rules(chat, '- 2034-02-13 20:16:30 이후 메시지는 1건이다 [fact op=count src=E1 where="at>=2034-02-13 20:16:30" value=1]'), ['note:fact-undecidable']);
+  const tied = conversation([read('chat.txt', '[13/02/2034, 8:16:47 PM] A: first\n[13/02/2034, 8:16 PM] B: second\n')]);
+  assert.deepEqual(rules(tied, '- 첫 메시지는 A가 보냈다 [fact op=first src=E1 by=at field=sender value=A]'), ['note:fact-ambiguous-row']);
+});
+
 test('a time and its chat date can be cited separately, including the host’s partial reads', () => {
   const store = conversation([
     read('a.txt', 'Showing lines 1-2 of 54\n--------------- 2034년 2월 20일 월요일 ---------------\n[이름] [오전 12:10] 첫 메시지\n'),
