@@ -106,6 +106,16 @@ test('value evidence comes from sealed physical CSV lines; structure is separate
   assert.equal(f.checkJson().body.tasks[0].value.fields[0].status, OFF);
 });
 
+test('contract status shows the latest receipt when another conversation has only sealed', (t) => {
+  const f = kit(t);
+  assert.equal(f.cli('use', f.spec).status, 0);
+  for (const id of ['finished', 'waiting']) f.event('SessionStart', {}, {}, id);
+  f.submit('no');
+  f.put('report.md', 'done');
+  f.event('Stop', {}, {}, 'finished');
+  assert.match(f.cli('status').out, /봉인된 대화: 2개\. 최근 영수증: 확인/);
+});
+
 test('Stop permits one value correction, keeps the final state outside and ignores other domains', (t) => {
   const f = kit(t);
   const started = f.event('SessionStart');
