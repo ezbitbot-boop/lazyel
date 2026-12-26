@@ -545,6 +545,21 @@ const outOfTime = (t, stamp) => {
 const wrongFirst = ['- 2번 이체는 120,001원이다 [fact src=E1 key=id:2 field=amount value=120001]', '- 1번 이체는 96,000원이다 [fact src=E1 key=id:1 field=amount value=96000]',
   '- 3번 이체는 늦은 줄이다 [fact src=E1 key=id:3 field=amount value=45000]', '- 1번 이체는 96,009원이다 [fact src=E1 key=id:1 field=amount value=96009]', ''].join('\n');
 
+test('a silent Stop timeout retains the earlier marker note in the asks record', (t) => {
+  const c = session(t, [
+    { read: 'stock.csv', out: 'item,qty\nA,7\nB,unknown\n' },
+    { write: 'report.md', content: '- A 항목을 확인했다 [fact src=E1 row=2 field=qty value=7]' },
+    { write: 'notes.md', content: '- 남은 항목의 수량은 7개다 [fact src=E1 row=2 field=qty value=7]' },
+  ]);
+  const restore = outOfTime(t, '- 남은 항목');
+  let reply;
+  try { reply = c.stop(); } finally { restore(); }
+  assert.equal(reply.decision, undefined);
+  const note = noteDescription(reply);
+  assert.equal(note.guard, 'claimTimeout');
+  assert.deepEqual(Array.from(note.findings ?? []), [{ line: 1, rule: 'fact-value-not-written' }]);
+});
+
 test('out of time: the wrong lines found until then are sent back, and work asked for as evidence says that it was not checked', (t) => {
   for (const [ask, asked] of [['transfers.csv를 조사해 줘', false], ['/lz-evidence transfers.csv를 조사해 줘', true]]) {
     const c = session(t, [{ read: 'transfers.csv', out: TRANSFERS }, { write: 'report.md', content: wrongFirst }], { ask });
