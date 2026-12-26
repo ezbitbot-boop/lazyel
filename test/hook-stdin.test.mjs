@@ -33,6 +33,11 @@ describe('hook stdin timeout and size contract', { concurrency: true }, () => {
     assert.deepEqual([res.code, res.json.decision], [0, 'deny']);
   });
 
+  test('trailing JSON whitespace does not make a complete read-only call time out', async (t) => {
+    const res = await runHook(t, 'PreToolUse', (stdin, box) => stdin.write(call(box, 'pwd') + ' \t\r\n'.repeat(32)));
+    assert.deepEqual([res.code, res.json.decision], [0, 'allow']);
+  });
+
   test('a PreToolUse whose input never completes, or is too large, is asked about', async (t) => {
     const [silent, huge, stop] = await Promise.all([
       runHook(t, 'PreToolUse', (stdin) => stdin.write('{"toolCall": {"name": "run_')),
