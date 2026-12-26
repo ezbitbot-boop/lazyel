@@ -37,6 +37,18 @@ test('a localized README at the workspace root remains the summary source', () =
   assert.equal(run('`README.en.md`와 `notes.txt`를 요약해 줘').summarySource, null);
 });
 
+test('a workspace-relative summary source may start with ./', () => {
+  for (const name of ['README.md', 'docs/안내.txt', '첨부한README.md']) {
+    const result = run(`\`./${name}\`를 요약해 줘`);
+    assert.equal(result.summarySource, name);
+    assert.equal(result.ask, false);
+  }
+  assert.equal(run('./README.md와 README.md를 요약해 줘').summarySource, 'README.md');
+  for (const source of ['../README.md', '/README.md', './README.md와 notes.txt']) {
+    assert.equal(run(`${source}를 요약해 줘`).summarySource, null);
+  }
+});
+
 test('a summary of several documents has no single source, whatever joins their names', () => {
   for (const second of ['README.md', 'README.en.md', 'docs/api.txt']) {
     for (const join of ['와 ', '과 ', '랑 ', '이랑 ', '하고 ', ' 하고 ', '및 ', ' 및 ', ', ', ',', '·', '/', ' + ', '&', ' and ', ' or ', '와', '~', '\n- ', '도 ', '는 물론 ', '에 이어 ', '를 읽고 ', '부터 ']) {
