@@ -405,6 +405,16 @@ test('N4: a conversion is rounded in the unit the report wrote', () => {
   assert.deepEqual(lines(check('무게 약 1.5 kg\n', one('무게 1,260 g\n')).numbers), [1]);
 });
 
+test('a won remainder after 만 belongs to the same amount', () => {
+  const amounts = ['Budget 2만 350원', 'Budget 20,350원'];
+  for (const [i, report] of amounts.entries()) {
+    const source = one(amounts[1 - i]);
+    assert.deepEqual(check(report, source).numbers, []);
+    assert.deepEqual(lines(check(report.replace('350', '351'), source).numbers), [1]);
+  }
+  assert.deepEqual(check('예산 -1억 2,345만 6,789원', one('예산 -123,456,789원')).numbers, []);
+});
+
 test('N5: a date with its year must match with its year', () => {
   assert.deepEqual(lines(check('감사 2026-12-19\n', one('감사 2024-12-19\n')).numbers), [1]);
   assert.deepEqual(lines(check('감사 12월 19일\n', one('감사 2024-12-19\n')).numbers), [], 'no year written, any year');
