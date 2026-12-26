@@ -213,6 +213,16 @@ test('A9: prune keeps the copy just kept even when its folder is the oldest', (t
   assert.deepEqual(listKept(w.home).map((e) => e.version), ['0.2.0']);
 });
 
+test('a failed local source copy leaves no partial update in staging', { skip: process.platform === 'win32' }, (t) => {
+  const { dir, home } = sandbox(t);
+  const pluginDir = copy(join(dir, 'installed'), '0.2.0');
+  const source = copy(join(dir, 'source'), '0.3.0');
+  execFileSync('mkfifo', [join(source, 'local.pipe')]);
+  assert.throws(() => update({ config: { update: { pluginDir } }, home, from: source, doctor: ok, running: noHost }));
+  assert.equal(installedVersion(pluginDir), '0.2.0');
+  assert.deepEqual(readdirSync(join(home, 'staging')), []);
+});
+
 test('A10: staging lives in the Lazyel home, never beside pluginDir, and is cleaned on doctor failure', (t) => {
   const w = world(t);
   update({ ...w.o, tag: 'v0.2.0' });
