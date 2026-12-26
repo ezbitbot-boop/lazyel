@@ -37,9 +37,18 @@ test('a border at the end of every line of an open table is not an empty column'
   for (const rule of ['----+-------', '----+-------+']) {
     assert.deepEqual(queryFindings({ commands: [scan(` id | stock |\n${rule}\n 51 |     7 |\n(1 row)\n`)], lines }), [finding(2, 'sql-row')], rule);
   }
+  // An empty first cell keeps its place inside the border.
+  const empty = ' id | stock |\n----+-------+\n    |     7 |\n 53 |    12 |\n(2 rows)\n';
+  assert.deepEqual(queryFindings({ commands: [scan(empty)], lines: ['id=53 stock=12', 'id=53 stock=7'] }), [finding(2, 'sql-row')]);
   // Under a rule of three columns the last bar parts an empty cell.
   const three = { ...scan(' id | stock | bin\n----+-------+-----\n 51 |     7 |\n(1 row)\n'), command: 'psql -d lab -c "select id, stock, bin from harvest;"' };
   assert.deepEqual(queryFindings({ commands: [three], lines }), [finding(2, 'sql-row')]);
+});
+
+test('a framed result cut after its first border is no result', () => {
+  for (const stdout of ['+----+\n', '+----+\n1 row in set (0.00 sec)\n']) {
+    assert.deepEqual(queryFindings({ commands: [{ command: 'mysql -t lab -e "select id from harvest;"', stdout, exit: 0 }], lines: ['id=1'] }), []);
+  }
 });
 
 test('blank lines after a SQL result do not hide a wrong value', () => {
