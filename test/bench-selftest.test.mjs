@@ -151,6 +151,25 @@ test('--data number accepts integer amounts, grades normalized answers and rejec
   assert.equal(result.decisions[0].ranking[0].score, 2);
 });
 
+test('custom truth keys are graded like seat answers and unknown keys are refused', t => {
+  const env = setup(t);
+  const data = join(env.box.dir, 'truth');
+  mkdirSync(data);
+  writeFileSync(join(data, 'SYNTHETIC'), '');
+  writeFileSync(join(data, 'items.json'), JSON.stringify({ items: [
+    { id: 'open', kind: 'doc_judgment', prompt: 'The shop is open. True or false?', answerType: 'tfu' },
+  ] }));
+  const make = key => {
+    writeFileSync(join(data, 'answers.json'), JSON.stringify({ open: key }));
+    return pack(env, { kinds: ['doc_judgment'], data });
+  };
+  assert.throws(() => make(null), /answers\.json.*open.*tfu/);
+  const made = make(false);
+  const key = hiddenAnswers(env, made)['d1-open'];
+  assert.equal(gradeItem({ answerType: 'tfu', answer: key }, '거짓').points, 1);
+  assert.equal(gradeItem({ answerType: 'tfu', answer: key }, '참').points, 0);
+});
+
 test('a list of integers is not a single numeric answer', () => {
   const item = { answerType: 'number', answer: 12345 };
   assert.equal(gradeItem(item, [12, 345]).points, 0);
