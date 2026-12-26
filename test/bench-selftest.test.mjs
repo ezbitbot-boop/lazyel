@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chmodSync, mkdirSync, readFileSync, readdirSync, renameSync, rmdirSync, writeFileSync, existsSync } from 'node:fs';
+import { chmodSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, rmdirSync, symlinkSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { sandbox } from '../fixtures/kit.mjs';
 import { loadConfig } from '../lib/config.mjs';
@@ -263,6 +263,37 @@ test('a submitted file that cannot be read for now leaves the pack to be graded 
   const result = ingest();
   assert.equal(result.status, 'graded');
   assert.equal(result.decisions[0].ranking[0].score, Object.keys(answers).length);
+});
+
+test('an unreadable submitted file does not hide missing seats or a limit another seat reported', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, t => {
+  const env = setup(t);
+  const made = pack(env, { kinds: ['doc_judgment'] });
+  writeResult(made, 'neon-high.json', { candidate: 'neon:high', model: 'gemini-4-neon-high', time_s: 30, answers: hiddenAnswers(env, made) });
+  const file = join(made.packDir, 'results', 'neon-high.json');
+  chmodSync(file, 0);
+  t.after(() => existsSync(file) && chmodSync(file, 0o600));
+  const ingest = () => ingestPack({ ...made.common, target: made.id, now: NOW + 1 });
+  const waiting = ingest();
+  assert.equal(waiting.status, 'waiting');
+  assert.deepEqual(waiting.missing.map((entry) => entry.seat).sort(), ['carbon:medium', 'helium:high', 'helium:xhigh', 'workflow']);
+  assert.match(waiting.unreadable.join(), /neon-high\.json.*EACCES/);
+  writeResult(made, 'workflow.json', { track: 'workflow', error: '402 quota exceeded' });
+  assert.equal(ingest().status, 'quota');
+});
+
+test('a link in the place of a submitted file fails the audit though it leads to an unreadable one', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, t => {
+  const env = setup(t);
+  const made = pack(env, { kinds: ['doc_judgment'] });
+  writeResult(made, 'neon-high.json', { candidate: 'neon:high', model: 'gemini-4-neon-high', time_s: 30, answers: hiddenAnswers(env, made) });
+  idle(made, 'workflow', 'helium:high', 'helium:xhigh', 'carbon:medium');
+  const file = join(made.packDir, 'results', 'neon-high.json'), other = join(env.box.dir, 'other.json');
+  writeFileSync(other, '{}');
+  chmodSync(other, 0);
+  rmSync(file);
+  symlinkSync(other, file);
+  const result = ingestPack({ ...made.common, target: made.id, now: NOW + 1 });
+  assert.equal(result.status, 'audit-fail');
+  assert.match(result.audit.findings.join('\n'), /neon-high\.json/);
 });
 
 test('a failed result-file rename leaves the seat available for grading', (t) => {
