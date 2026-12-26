@@ -24,6 +24,13 @@ test('column order is local to each table; sums and rates have named operands', 
   ], [4, 7, 9], [3, 6, 8]);
 });
 
+test('arrival counts are not compared with departures keyed by the same city', () => {
+  check('| 출발지 | 운행 |\n|---|---|\n| 서울 | 8건 |', [
+    '| 도착지 | 운행 |', '|---|---|', '| 서울 | 5건 |',
+    '', '| 출발지 | 운행 |', '|---|---|', '| 서울 | 5건 |', '| 서울 | 8건 |',
+  ], [7], [8]);
+});
+
 test('bilingual controls compare the named setting, condition, status and restricted group', () => {
   check(`공개 공유: 비활성화
 감사 로깅: 활성화
