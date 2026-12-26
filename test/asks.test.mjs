@@ -256,6 +256,15 @@ test('rotation keeps the newest event and does not follow a linked log', async t
   assert.equal(readFileSync(outside, 'utf8'), 'unchanged');
 });
 
+test('doctor counts a check timeout or unreadable evidence only when Stop notified the user', async t => {
+  const { env, cli } = setup(t);
+  for (const guard of ['claimTimeout', 'claimUnchecked']) {
+    for (const decision of ['continue', 'note']) recordDecision(env, 'checks', 'Stop', { guard, decision, reason: '검사 못 함' });
+  }
+  const doctor = JSON.parse((await cli('doctor', '--json')).text);
+  assert.match(doctor.checks.find(c => c.id === 'hooks.asks').message, /확인 요청 0건.*주장 검사 알림 2건/);
+});
+
 test('doctor counts the claim notices of the last day beside the confirmation requests', async t => {
   const { env, cli } = setup(t);
   for (const n of [1, 2]) {
