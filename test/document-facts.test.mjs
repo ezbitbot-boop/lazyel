@@ -24,6 +24,14 @@ test('column order is local to each table; sums and rates have named operands', 
   ], [4, 7, 9], [3, 6, 8]);
 });
 
+test('subtotals are not counted a second time in a column total', () => {
+  for (const subtotal of ['소계', 'Subtotal']) {
+    check(`| 지점 | 발송 |\n|---|---|\n| 북부 | 40건 |\n| 남부 | 30건 |\n| ${subtotal} | 70건 |`, [
+      '발송 합계는 70건', '발송 합계는 140건', '북부 발송은 40건', '남부 발송은 31건',
+    ], [4], [3]);
+  }
+});
+
 test('arrival counts are not compared with departures keyed by the same city', () => {
   check('| 출발지 | 운행 |\n|---|---|\n| 서울 | 8건 |', [
     '| 도착지 | 운행 |', '|---|---|', '| 서울 | 5건 |',
