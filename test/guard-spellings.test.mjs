@@ -109,6 +109,11 @@ test('diskpart help does not repartition a disk', () => {
   asked(['diskpart', 'diskpart /s commands.txt'], win);
 });
 
+test('sfdisk verify checks a partition table without rewriting it', () => {
+  allowed(['sfdisk --verify sample.img', 'sfdisk -V sample.img']);
+  asked(['sfdisk sample.img', 'sfdisk --delete sample.img']);
+});
+
 test('sgdisk print only displays the partition table', () => {
   allowed(['sgdisk --print sample.img', 'sgdisk -p sample.img', 'sgdisk sample.img --print']);
   asked(['sgdisk --clear sample.img', 'sgdisk --print --clear sample.img']);
