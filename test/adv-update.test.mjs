@@ -5,7 +5,7 @@ import test from 'node:test';
 import { pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { sandbox } from '../fixtures/kit.mjs';
 import { loadConfig } from '../lib/config.mjs';
@@ -211,6 +211,19 @@ test('A9: prune keeps the copy just kept even when its folder is the oldest', (t
   assert.equal(result.status, 'installed');
   assert.equal(installedVersion(join(w.home, 'versions', '0.2.0')), '0.2.0');
   assert.deepEqual(listKept(w.home).map((e) => e.version), ['0.2.0']);
+});
+
+test('relative links stay inside the installed and kept copies', { skip: process.platform === 'win32' }, (t) => {
+  const { dir, home } = sandbox(t);
+  const pluginDir = copy(join(dir, 'installed'), '0.2.0', { 'guide.md': 'old guide' });
+  const source = copy(join(dir, 'source'), '0.3.0', { 'guide.md': 'new guide' });
+  for (const folder of [source, pluginDir]) symlinkSync('guide.md', join(folder, 'latest.md'));
+  const crossVolume = () => { throw Object.assign(new Error('cross-volume rename'), { code: 'EXDEV' }); };
+  const result = update({ config: { update: { pluginDir } }, home, from: source, doctor: ok, running: noHost, rename: crossVolume });
+  assert.equal(result.status, 'installed');
+  renameSync(source, join(dir, 'moved-source'));
+  assert.equal(readFileSync(join(pluginDir, 'latest.md'), 'utf8'), 'new guide');
+  assert.equal(readFileSync(join(result.kept, 'latest.md'), 'utf8'), 'old guide');
 });
 
 test('a failed local source copy leaves no partial update in staging', { skip: process.platform === 'win32' }, (t) => {
