@@ -31,6 +31,17 @@ test('empty edge cells in an aligned psql result keep the other columns', () => 
   assert.deepEqual(queryFindings({ commands: [scan], lines }), [finding(3, 'sql-row'), finding(4, 'sql-row')]);
 });
 
+test('a border at the end of every line of an open table is not an empty column', () => {
+  const scan = (stdout) => ({ command: 'psql -d lab -c "select id, stock from harvest;"', stdout, exit: 0 });
+  const lines = ['id=51 stock=7', 'id=51 stock=12'];
+  for (const rule of ['----+-------', '----+-------+']) {
+    assert.deepEqual(queryFindings({ commands: [scan(` id | stock |\n${rule}\n 51 |     7 |\n(1 row)\n`)], lines }), [finding(2, 'sql-row')], rule);
+  }
+  // Under a rule of three columns the last bar parts an empty cell.
+  const three = { ...scan(' id | stock | bin\n----+-------+-----\n 51 |     7 |\n(1 row)\n'), command: 'psql -d lab -c "select id, stock, bin from harvest;"' };
+  assert.deepEqual(queryFindings({ commands: [three], lines }), [finding(2, 'sql-row')]);
+});
+
 test('blank lines after a SQL result do not hide a wrong value', () => {
   const lines = ['id=53 stock=12', 'id=53 stock=21'], sql = 'select id, stock from harvest';
   const outputs = [
