@@ -83,6 +83,11 @@ test('disk and permission tools are known with options in front and shortened', 
   allowed(['cryptsetup --type luks2 open /dev/sdb1 disk', 'cryptsetup status disk', 'diskutil list', 'chmod --reference=a b', 'chmod 777 a.sh']);
 });
 
+test('recursive icacls display reads permissions without changing them', () => {
+  allowed(['icacls C:\\Users\\me /T', 'cmd /c icacls C:\\Users\\me /T /C'], win);
+  asked(['icacls C:\\Users\\me /T /reset', 'cmd /c icacls C:\\Users\\me /inheritance:r /T /C'], win);
+});
+
 test('wipefs without options only lists signatures', () => {
   allowed(['wipefs /dev/sdb', 'wipefs first.img second.img']);
   asked(['wipefs -a /dev/sdb', 'wipefs first.img --all', 'wipefs --offset 0 first.img']);
