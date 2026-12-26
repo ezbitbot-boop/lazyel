@@ -315,6 +315,19 @@ test('a fence inside a JavaScript string does not end the code answer', () => {
   assert.equal(gradeItem(item, '```js\nfunction marker() { return "```"; }\n```').points, 1);
 });
 
+test('a correct code answer earns its points however its fence is laid out', () => {
+  const add = { answerType: 'code', answer: { name: 'add', tests: [[1, 2], [2, 3]] } };
+  const code = 'function add(x){return x+1}';
+  for (const answer of [
+    `\`\`\`js\n${code}\`\`\``, `답: \`\`\`js\n${code}\n\`\`\``, `\`\`\`js\n${code}\n\`\`\` 끝`, `- \`\`\`js\n  ${code}\n  \`\`\``,
+    `\`\`\`js\n// 답은 \`\`\` 안에 적는다\n${code}\n\`\`\``, `\`\`\`js\n/* \`\`\` */ ${code}\n\`\`\``,
+    `\`\`\`js\n${code}\`\`\`\n쓰는 법:\n\`\`\`js\nadd(1)\n\`\`\``, `\`\`\`\n${code}\n\`\`\`\n결과\n\`\`\`\n2\n\`\`\``,
+  ]) assert.deepEqual(gradeItem(add, answer), { points: 2, max: 2 }, answer);
+  assert.equal(gradeItem(add, `\`\`\`js\nfunction add(x){return x+2}\`\`\``).points, 0);
+  const marker = { answerType: 'code', answer: { name: 'marker', tests: [[0, '```']] } };
+  assert.equal(gradeItem(marker, '답: ```js\nfunction marker() { return "```"; }``` 끝').points, 1);
+});
+
 test('a fenced code answer with CRLF earns its hidden-test points', () => {
   const task = { answerType: 'code', answer: { name: 'add', tests: [[1, 2], [2, 3]] } };
   assert.deepEqual(gradeItem(task, '```js\r\nfunction add(x){return x+1}\r\n```'), { points: 2, max: 2 });
