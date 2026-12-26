@@ -106,6 +106,20 @@ test('value evidence comes from sealed physical CSV lines; structure is separate
   assert.equal(f.checkJson().body.tasks[0].value.fields[0].status, OFF);
 });
 
+test('an unreadable Stop receipt does not erase its conversation seal from status', (t) => {
+  const f = kit(t);
+  assert.equal(f.cli('use', f.spec).status, 0);
+  for (const id of ['finished', 'damaged', 'waiting']) f.event('SessionStart', {}, {}, id);
+  f.submit('no');
+  f.put('report.md', 'done');
+  for (const id of ['finished', 'damaged']) f.event('Stop', {}, {}, id);
+  const receipts = join(f.box.home, 'contract', 'receipts');
+  f.write(join(receipts, `${digest(JSON.stringify([f.root, 'damaged']))}.json`), '{"receipt":');
+  const { sealed } = JSON.parse(f.cli('status', '--json').out);
+  assert.deepEqual(sealed.map(s => s.status).sort(), [null, OFF, '확인'].sort());
+  assert.match(sealed.find(s => s.status === OFF).note, /영수증/);
+});
+
 test('contract status shows the latest receipt when another conversation has only sealed', (t) => {
   const f = kit(t);
   assert.equal(f.cli('use', f.spec).status, 0);
