@@ -46,10 +46,10 @@ test('a summary of several documents has no single source, whatever joins their 
   }
   for (const task of [
     '“guide.md”와 README.md를 요약해 줘', './guide.md와 README.md를 요약해 줘', '/tmp/guide.md와 README.md를 요약해 줘', '대상:guide.md, README.md 요약해 줘',
-    'report.pdf와 guide.md를 요약해 줘', 'guide.md를 요약하고 report.pdf도 요약해 줘', '회의록과 guide.md를 요약해 줘', 'guide.md 및 회의록을 요약해 줘', 'README와 guide.md를 요약해 줘',
-    'guide.md 외 2개를 요약해 줘', 'docs/*.md, guide.md를 요약해 줘', 'ch1.md-ch3.md를 요약해 줘', 'README.md/guide.md를 요약해 줘',
+    'report.pdf와 guide.md를 요약해 줘', 'guide.md를 요약하고 report.pdf도 요약해 줘', 'guide.md를 요약해 줘. main.py도 요약해 줘', 'guide.md를 요약해 줘. notes.org도 요약해 줘',
+    'guide.md를 읽고 report.pdf를 세 줄로 요약해 줘', 'docs/*.md, guide.md를 요약해 줘', 'ch1.md-ch3.md를 요약해 줘', 'README.md/guide.md를 요약해 줘',
     'https://example.com/README.md와 guide.md를 요약해 줘', 'guide.md를 요약해 줘. example.com/README.md도 요약해 줘',
-    'guide.md만 읽지 말고 README.md를 요약해 줘', 'guide.md 말고도 README.md를 요약해 줘', 'Summarize guide.md and the meeting notes',
+    'guide.md만 읽지 말고 README.md를 요약해 줘', 'guide.md 말고도 README.md를 요약해 줘', 'Summarize guide.md and notes.org', 'Summarize report.pdf, guide.md',
   ]) assert.equal(run(task).summarySource, null, task);
 });
 
@@ -65,6 +65,8 @@ test('one document stays the source beside words that only look like another', (
     '안녕하세요, guide.md를 요약해 줘', '회의 결과 guide.md를 요약해 줘', 'guide.md 과제 부분을 요약해 줘', 'guide.md를 표와 글로 요약해 줘', 'guide.md, 세 줄로 요약해 줘',
     'Summarize guide.md and extract the rules', 'guide.md를 요약해 줘. guide.md는 안내문이다.', 'guide.md를 건드리지 말고 요약해 줘', 'guide.md를 요약해 줘. config.json은 건드리지 마',
     'README.md는 빼고 guide.md를 요약해 줘', '[guide.md](guide.md)를 요약해 줘', 'Node.js 안내인 guide.md를 요약해 줘',
+    'guide.md를 요약해 줘. LICENSE는 MIT다', 'guide.md를 요약해 줘 (README 형식으로)', 'guide.md를 요약해 줘. 메모도 남겨 줘', 'guide.md를 요약해 줘. 참고: 회의록도 있다',
+    'guide.md의 package.json 설정 부분을 요약해 줘', 'report.pdf에서 만든 guide.md를 요약해 줘', 'package.json을 설명하는 guide.md를 요약해 줘', 'guide.md를 요약해 줘. 참고: report.pdf',
   ]) assert.equal(run(task).summarySource, 'guide.md', task);
 });
 
@@ -77,7 +79,7 @@ test('a Korean word typed against a file name is not part of the name', () => {
     ['첨부한2024-report.md를 요약해 줘', '2024-report.md'], ['첨부한_notes.md를 요약해 줘', '_notes.md'], ['원문은2024.md를 요약해 줘', '2024.md'],
     ['방금받은README.md를 요약해 줘', 'README.md'], ['아까올린README.md를 요약해 줘', 'README.md'], ['내가만든guide.md를 요약해 줘', 'guide.md'], ['보내드린guide.md를 요약해 줘', 'guide.md'],
     ['해당README.md를 요약해 줘', 'README.md'], ['원문의guide.md를 요약해 줘', 'guide.md'], ['원문이guide.md를 요약해 줘', 'guide.md'],
-    ...['이력서.md', '가이드.md', '이력서2024.md', '가이드v2.md', '해당없음.md', '원문의역.md', '회의notes.md', '평가2024.md', '김지은2024.md', '김지은resume.md', '받은_목록.md', '이2024.md', '방금받은_목록.md', '만든이.md']
+    ...['이력서.md', '가이드.md', '이력서2024.md', '가이드v2.md', '해당없음.md', '원문의역.md', '회의notes.md', '평가2024.md', '김지은2024.md', '김지은resume.md', '받은_목록.md', '이2024.md', '방금받은_목록.md', '만든이.md', '선물받은2024.md', '수상작만든_notes.md', '감사드린v2.md']
       .map((name) => [`${name}를 요약해 줘`, name]),
   ]) assert.equal(run(task).summarySource, source, task);
 });

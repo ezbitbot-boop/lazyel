@@ -740,6 +740,21 @@ test('agy: a local read-only table is small and only source-backed rows get a do
   }
 });
 
+test('a document comparison says which file it covers and that nothing else was checked', (t) => {
+  // The second request asks for a paper no file name gives away; the first asks for one document only.
+  for (const task of ['guide.md를 요약해 줘', 'guide.md를 요약하고 회의록도 요약해 줘']) {
+    const box = sandbox(t);
+    writeFileSync(join(box.workspace, 'guide.md'), '# 안내\n첫 규칙\n둘째 규칙\n');
+    open(box, task);
+    assert.equal(cli(box, ['brief', '--goal', '요약', '--scope', 'guide.md']).code, 0);
+    const finish = cli(box, ['finish', '--did', '첫 규칙', '--did', '둘째 규칙']);
+    assert.equal(finish.code, 0, finish.out);
+    assert.match(finish.out, /결과: 확인됨/);
+    assert.match(finish.out, /확인하지 못한 것:\n- 문서 대조 범위: 대조한 것은 guide\.md에서 옮긴 2줄뿐이다\. 요청에 다른 문서나 내용이 더 있었다면 확인하지 않았다/);
+    assert.doesNotMatch(finish.out, /확인하지 못한 것: 없음/);
+  }
+});
+
 test('an ordinary run cannot grant a later protected read under an unrelated task', (t) => {
   const box = sandbox(t);
   open(box, '오타를 고쳐줘');
