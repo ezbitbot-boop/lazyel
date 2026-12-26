@@ -90,6 +90,11 @@ test('robocopy that only lists deletes nothing', () => {
   }
 });
 
+test('a UNC share in a robocopy listing is a path, not a Git Bash switch', () => {
+  allowed(['robocopy src //nas/backup /MIR /L', 'cmd /c robocopy //nas/share D:\\backup /MIR /L'], win);
+  asked(['robocopy src //nas/backup /MIR', 'robocopy src //nas/backup //MIR /L'], win);
+});
+
 test('an alias or a function is seen however it is written', () => {
   asked(['Set-Alias -Name:cat -Value:Remove-Item; cat notes.txt', 'Set-Alias -Na cat -Va Remove-Item; cat notes.txt', 'Set-Alias -Scope Global cat ri; cat notes.txt', 'sal -Option AllScope -Name cat -Value ri; cat a', 'New-Alias cat ri -Force; cat a']);
   asked(["echo don\\'t; cat() { rm \"$@\"; }; cat x", 'echo a\\"b; cat() { rm "$@"; }; cat x', 'echo don\\\'t; function cat { rm "$@"; }; cat x']);
