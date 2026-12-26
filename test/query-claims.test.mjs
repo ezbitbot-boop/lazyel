@@ -14,6 +14,14 @@ test('field checks retain row identity, CSV quoting and integer precision', () =
   assert.deepEqual(queryFindings({ commands: [scan, revised], lines: lines.slice(0, 2) }), []);
 });
 
+test('a final empty TSV field preserves the other values of a SQL result', () => {
+  const lines = ['id=53 stock=12', 'id=53 stock=21'];
+  for (const end of ['', '\n', '\r\n']) {
+    const scan = query('select id, stock, note from harvest', `id\tstock\tnote\n51\t7\tready\n53\t12\t${end}`);
+    assert.deepEqual(queryFindings({ commands: [scan], lines }), [finding(2, 'sql-row')]);
+  }
+});
+
 test('SQL sums and averages compare decimal values, not displayed precision', () => {
   const commands = [query('SELECT sum(cost) AS total, avg(cost) AS mean FROM cargo',
     'total\tmean\n-37.5\t-12.5')];
