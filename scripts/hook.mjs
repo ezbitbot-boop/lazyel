@@ -32,7 +32,9 @@ function readInput() {
       chunks.push(chunk);
       // Try a parse only when the chunk could end a JSON object, so a large input is not re-parsed
       // on every chunk.
-      if (!/[}\]]\s*$/.test(chunk.toString('utf8', Math.max(0, chunk.length - 64)))) return;
+      let end = chunk.length - 1;
+      while (end >= 0 && chunk[end] <= 0x20) end--;
+      if (chunk[end] !== 0x7d && chunk[end] !== 0x5d) return; // } or ]
       try {
         JSON.parse(Buffer.concat(chunks).toString('utf8'));
         finish(null);
