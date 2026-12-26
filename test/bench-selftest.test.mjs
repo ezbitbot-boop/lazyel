@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, readdirSync, renameSync, rmdirSync, writeFileSync, existsSync } from 'node:fs';
+import { chmodSync, mkdirSync, readFileSync, readdirSync, renameSync, rmdirSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { sandbox } from '../fixtures/kit.mjs';
 import { loadConfig } from '../lib/config.mjs';
@@ -247,6 +247,22 @@ test('an unreadable result does not hide other seats or pass as a submitted scor
       assert.ok(result.skipped.some(entry => entry.file === 'scratch.json' && entry.error));
     }
   }
+});
+
+test('a submitted file that cannot be read for now leaves the pack to be graded later', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, t => {
+  const env = setup(t);
+  const made = pack(env, { kinds: ['doc_judgment'] });
+  const answers = hiddenAnswers(env, made);
+  writeResult(made, 'neon-high.json', { candidate: 'neon:high', model: 'gemini-4-neon-high', time_s: 30, answers });
+  idle(made, 'workflow', 'helium:high', 'helium:xhigh', 'carbon:medium');
+  const file = join(made.packDir, 'results', 'neon-high.json');
+  const ingest = () => ingestPack({ ...made.common, target: made.id, now: NOW + 1 });
+  chmodSync(file, 0);
+  assert.throws(ingest, /neon-high\.json.*EACCES.*채점하지 않고 그대로/);
+  chmodSync(file, 0o600);
+  const result = ingest();
+  assert.equal(result.status, 'graded');
+  assert.equal(result.decisions[0].ranking[0].score, Object.keys(answers).length);
 });
 
 test('a failed result-file rename leaves the seat available for grading', (t) => {
