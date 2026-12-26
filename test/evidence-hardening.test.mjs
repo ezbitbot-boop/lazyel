@@ -684,6 +684,16 @@ test('a partial read does not verify its clipped final CSV cell or quoted record
   }
 });
 
+test('a clipped CSV continuation keeps complete rows under the original heading', () => {
+  const store = conversation([
+    read('stock.csv', 'Partial read (lines 1-2 of 6).\nid,amount\nA,100\n'),
+    read('stock.csv', 'Partial read (lines 3-6 of 6). Showing bytes 0-12 of 21 in this line range, truncated at the 12-byte limit.\nB,200\nC,"3\n00'),
+  ]);
+  passes(store, '- Amount: 200 [fact src=E2 row=3 field=amount value=200]');
+  blocks(store, '- Amount: 201 [fact src=E2 row=3 field=amount value=201]', 'fact-mismatch');
+  blocks(store, '- Amount: 3 [fact src=E2 row=4 field=amount value=3]', 'fact-no-row');
+});
+
 test('POSIX slash aliases and exiftool imports stale the actual write destination', () => {
   if (process.platform !== 'win32') {
     const store = conversation([{ ...read('a.csv', 'id,amount\nA,100\n'), abs: '//case/a.csv' }, write('a.csv', 'id,amount\nA,200\n')]);
