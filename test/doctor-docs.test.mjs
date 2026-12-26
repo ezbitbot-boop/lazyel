@@ -37,6 +37,13 @@ test('broken links, missing skill paths, an unquoted colon description and a str
   assert.deepEqual(got['version.places'], ['FAIL', 'package.json 0.2.0과 다른 버전 표기: README.md: Lazyel 0.1.0']);
 });
 
+test('a CRLF skill with an unquoted colon in its description fails doctor', (t) => {
+  const root = copy(t, {
+    'skills/sample/SKILL.md': '---\r\nname: sample\r\ndescription: Sample: one task\r\n---\r\n',
+  });
+  assert.equal(levels(root)['skills.description'][0], 'FAIL');
+});
+
 test('a clean copy passes all four', (t) => {
   const root = copy(t, {
     'package.json': '{"version": "0.1.0"}',
