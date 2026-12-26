@@ -447,6 +447,14 @@ test('a session asks a person before it picks, clears or runs the value contract
   assert.equal(shell(`node "${cli}" contract status`).decision, 'allow');
 });
 
+test('one long JSON pointer cannot exceed the Stop correction byte budget', () => {
+  const mismatch = { file: '일일보고서/검사결과.json', pointer: '/' + '값'.repeat(380) };
+  const { decision, reason } = correction({ s4: { status: '정상' }, mismatches: [mismatch] }, false);
+  assert.equal(decision, 'continue');
+  assert.ok(Buffer.byteLength(reason) <= 1200, `${Buffer.byteLength(reason)} B`);
+  assert.match(reason, /1개/);
+});
+
 test('the correction names files and pointers within a bounded reason', () => {
   const mismatches = Array.from({ length: 96 }, (_, i) => ({ file: `case/${'x'.repeat(40)}.json`, pointer: `/${'p'.repeat(60)}/${i}` }));
   const { decision, reason } = correction({ s4: { status: '정상' }, mismatches }, false);
