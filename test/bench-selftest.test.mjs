@@ -253,6 +253,11 @@ test('self-test data must be synthetic: evidence-looking paths, disk images and 
   assert.ok(assertSynthetic(clean, env.box.home));
 });
 
+test('a fence inside a JavaScript string does not end the code answer', () => {
+  const item = { answerType: 'code', answer: { name: 'marker', tests: [[0, '```']] } };
+  assert.equal(gradeItem(item, '```js\nfunction marker() { return "```"; }\n```').points, 1);
+});
+
 test('a fenced code answer with CRLF earns its hidden-test points', () => {
   const task = { answerType: 'code', answer: { name: 'add', tests: [[1, 2], [2, 3]] } };
   assert.deepEqual(gradeItem(task, '```js\r\nfunction add(x){return x+1}\r\n```'), { points: 2, max: 2 });
