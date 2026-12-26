@@ -25,11 +25,15 @@ test('column order is local to each table; sums and rates have named operands', 
 });
 
 test('subtotals are not counted a second time in a column total', () => {
-  for (const subtotal of ['소계', 'Subtotal']) {
+  for (const subtotal of ['소계', 'Subtotal', '북부소계', '소계(북부)', '소계금액']) {
     check(`| 지점 | 발송 |\n|---|---|\n| 북부 | 40건 |\n| 남부 | 30건 |\n| ${subtotal} | 70건 |`, [
       '발송 합계는 70건', '발송 합계는 140건', '북부 발송은 40건', '남부 발송은 31건',
     ], [4], [3]);
   }
+});
+
+test('a name that only holds the letters of 소계 is an ordinary row of the total', () => {
+  check('| 구분 | 발송 |\n|---|---|\n| 대기업 | 40건 |\n| 중소계열사 | 30건 |', ['발송 합계는 70건', '발송 합계는 140건'], [2], [1]);
 });
 
 test('arrival counts are not compared with departures keyed by the same city', () => {
