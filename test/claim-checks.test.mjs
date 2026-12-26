@@ -357,6 +357,13 @@ test('names in role cells and single-quoted claims match the cited evidence, not
 // the reviewer's reproduction and its honest twin.
 const one = (text) => [{ name: 's.md', text }];
 
+test('a one-won discrepancy is still a discrepancy in a billion-won amount', () => {
+  const source = one('Batch amount: 1,000,000,000원');
+  for (const [amount, wrong] of [['999,999,999', true], ['1,000,000,001', true], ['10억', false], ['1,000,000,000', false]]) {
+    assert.deepEqual(lines(check(`Batch amount: ${amount}원`, source).numbers), wrong ? [1] : [], amount);
+  }
+});
+
 test('decimal kB converts in either direction and is not a KiB', () => {
   for (const [source, report, wrong] of [['1 kB', '1000 bytes', false], ['1500 bytes', '1.5 kB', false],
     ['1 kB', '1024 bytes', true], ['1 KiB', '1 kB', true]]) {
