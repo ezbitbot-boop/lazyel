@@ -22,6 +22,27 @@ test('fixture tasks classify as expected (Korean and English)', () => {
   }
 });
 
+test('a summary names the whole Korean document path, not an ASCII suffix', () => {
+  const source = '안내/봄-guide.md';
+  const result = run(`${source}를 요약해 줘`);
+  assert.equal(result.summarySource, source);
+  assert.equal(result.ask, false);
+  assert.equal(run('`봄.md`와 `guide.md`를 요약해 줘').summarySource, null);
+});
+
+test('a Korean word typed against a file name is not part of the name', () => {
+  for (const [task, source] of [
+    ['첨부한README.md를 요약해 줘', 'README.md'], ['원문은guide.md를 요약해 줘', 'guide.md'], ['올린docs/guide.md를 요약해 줘', 'docs/guide.md'],
+    ['회의록.md를 요약해 줘', '회의록.md'], ['회의록2026.md를 요약해 줘', '회의록2026.md'], ['기획안v2.md를 요약해 줘', '기획안v2.md'],
+    ['우리마을guide.md를 요약해 줘', '우리마을guide.md'], ['첨부한-목록.md를 요약해 줘', '첨부한-목록.md'],
+    ['첨부파일1.txt를 요약해 줘', '첨부파일1.txt'], ['첨부파일A.txt를 요약해 줘', '첨부파일A.txt'],
+    ['첨부한2024-report.md를 요약해 줘', '2024-report.md'], ['첨부한_notes.md를 요약해 줘', '_notes.md'], ['원문은2024.md를 요약해 줘', '2024.md'],
+    ['해당README.md를 요약해 줘', 'README.md'], ['원문의guide.md를 요약해 줘', 'guide.md'], ['원문이guide.md를 요약해 줘', 'guide.md'],
+    ...['이력서.md', '가이드.md', '이력서2024.md', '가이드v2.md', '해당없음.md', '원문의역.md', '회의notes.md', '평가2024.md', '김지은2024.md', '김지은resume.md', '받은_목록.md', '이2024.md']
+      .map((name) => [`${name}를 요약해 줘`, name]),
+  ]) assert.equal(run(task).summarySource, source, task);
+});
+
 test('flags add kinds and raise risk, and can never lower what the text shows', () => {
   const plain = run('このリポジトリを確認して');
   assert.deepEqual([plain.kinds, plain.risk], [[], 'low']);

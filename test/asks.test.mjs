@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, readFileSync, readdirSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync, readdirSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { context, NEON, ROOT, sandbox } from '../fixtures/kit.mjs';
@@ -229,6 +229,15 @@ test('asks aggregates claim rule IDs across Stops without storing paths or quota
   assert.doesNotMatch(raw + text + JSON.stringify(data), /private|D1\.md|자정|정오|운송|모루달|루모별/);
 });
 
+test('a torn last line does not swallow the next decision', async t => {
+  const { env, asks, dir } = setup(t);
+  const record = reason => recordDecision(env, 'torn', 'Stop', { decision: 'continue', guard: 'claimStop', reason });
+  record('before');
+  appendFileSync(join(dir, `${sessionDigest('torn')}.jsonl`), '{"id":"unfinished');
+  record('after');
+  assert.deepEqual((await asks()).recent.map(row => row.reason), ['after', 'before']);
+});
+
 test('rotation keeps the newest event and does not follow a linked log', async t => {
   const { box, hook, asks, dir } = setup(t);
   mkdirSync(dir);
@@ -245,6 +254,15 @@ test('rotation keeps the newest event and does not follow a linked log', async t
   catch (e) { if (process.platform === 'win32' && e.code === 'EPERM') return; throw e; }
   assert.equal(hook('linked', agent).decision, 'ask');
   assert.equal(readFileSync(outside, 'utf8'), 'unchanged');
+});
+
+test('doctor counts a check timeout or unreadable evidence only when Stop notified the user', async t => {
+  const { env, cli } = setup(t);
+  for (const guard of ['claimTimeout', 'claimUnchecked']) {
+    for (const decision of ['continue', 'note']) recordDecision(env, 'checks', 'Stop', { guard, decision, reason: '검사 못 함' });
+  }
+  const doctor = JSON.parse((await cli('doctor', '--json')).text);
+  assert.match(doctor.checks.find(c => c.id === 'hooks.asks').message, /확인 요청 0건.*주장 검사 알림 2건/);
 });
 
 test('doctor counts the claim notices of the last day beside the confirmation requests', async t => {

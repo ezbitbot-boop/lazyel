@@ -14,6 +14,31 @@ test('field checks retain row identity, CSV quoting and integer precision', () =
   assert.deepEqual(queryFindings({ commands: [scan, revised], lines: lines.slice(0, 2) }), []);
 });
 
+test('a final empty TSV field preserves the other values of a SQL result', () => {
+  const lines = ['id=53 stock=12', 'id=53 stock=21'];
+  for (const end of ['', '\n', '\r\n']) {
+    const scan = query('select id, stock, note from harvest', `id\tstock\tnote\n51\t7\tready\n53\t12\t${end}`);
+    assert.deepEqual(queryFindings({ commands: [scan], lines }), [finding(2, 'sql-row')]);
+  }
+});
+
+test('blank lines after a SQL result do not hide a wrong value', () => {
+  const lines = ['id=53 stock=12', 'id=53 stock=21'], sql = 'select id, stock from harvest';
+  const outputs = [
+    [`psql -d lab -c "${sql};"`, ' id | stock \n----+-------\n 51 |     7\n 53 |    12\n(2 rows)\n\n'],
+    [`psql -d lab -c "${sql};"`, ' id | stock \r\n----+-------\r\n 51 |     7\r\n 53 |    12\r\n(2 rows)\r\n\r\n'],
+    [`psql -t -d lab -c "${sql};"`, ' 51 |     7\n 53 |    12\n\n'],
+    [`mysql -t lab -e "${sql};"`, '+----+-------+\n| id | stock |\n+----+-------+\n| 53 |    12 |\n+----+-------+\n1 row in set (0.00 sec)\n\n'],
+    [`sqlite3 -header -csv lab.db "${sql};"`, 'id,stock\n51,7\n53,12\n\n'],
+    [`sqlite3 -header -column lab.db "${sql};"`, 'id  stock\n--  -----\n51  7    \n53  12   \n\n'],
+  ];
+  for (const [command, stdout] of outputs) assert.deepEqual(queryFindings({ commands: [{ command, stdout, exit: 0 }], lines }), [finding(2, 'sql-row')], command);
+  for (const [flags, stdout] of [['', ' count \n-------\n    42\n(1 row)\n\n'], ['-t ', '    42\n\n']]) {
+    const scan = { command: `psql ${flags}-d lab -c "select count(*) from harvest;"`, stdout, exit: 0 };
+    assert.deepEqual(queryFindings({ commands: [scan], lines: ['harvest 행 수: 42건', 'harvest 행 수: 43건'] }), [finding(2, 'sql-count')], flags);
+  }
+});
+
 test('SQL sums and averages compare decimal values, not displayed precision', () => {
   const commands = [query('SELECT sum(cost) AS total, avg(cost) AS mean FROM cargo',
     'total\tmean\n-37.5\t-12.5')];

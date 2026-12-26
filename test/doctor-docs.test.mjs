@@ -37,6 +37,50 @@ test('broken links, missing skill paths, an unquoted colon description and a str
   assert.deepEqual(got['version.places'], ['FAIL', 'package.json 0.2.0과 다른 버전 표기: README.md: Lazyel 0.1.0']);
 });
 
+test('a CRLF skill with an unquoted colon in its description fails doctor', (t) => {
+  const root = copy(t, {
+    'skills/sample/SKILL.md': '---\r\nname: sample\r\ndescription: Sample: one task\r\n---\r\n',
+  });
+  assert.equal(levels(root)['skills.description'][0], 'FAIL');
+});
+
+test('a colon in a YAML comment does not invalidate a skill description', (t) => {
+  const root = copy(t, {
+    'skills/good/SKILL.md': '---\ndescription: Summarize notes # owner: docs team\n---\n',
+    'skills/bad/SKILL.md': '---\ndescription: Summarize: notes # owner: docs team\n---\n',
+  });
+  const [level, message] = levels(root)['skills.description'];
+  assert.equal(level, 'FAIL');
+  assert.match(message, /skills\/bad\/SKILL\.md/);
+  assert.doesNotMatch(message, /skills\/good\/SKILL\.md/);
+});
+
+test('a description YAML reads as a comment, whole or in part, fails doctor', (t) => {
+  for (const description of ['#ops: triage', '# ops triage', 'Fix issue #12: triage the queue', 'Fix issue #12']) {
+    const root = copy(t, { 'skills/s/SKILL.md': `---\nname: s\ndescription: ${description}\nmodel: any\n---\n` });
+    assert.equal(levels(root)['skills.description'][0], 'FAIL', description);
+  }
+  for (const description of ['Works on C# and F#', '"Fix issue #12: triage"', 'Summarize notes # owner: docs', '# owner: docs\n  Summarize notes', '# owner: docs\r\n  Summarize notes', '>-\n  Fix issue #12: triage']) {
+    const root = copy(t, { 'skills/s/SKILL.md': `---\nname: s\ndescription: ${description}\n---\n` });
+    assert.equal(levels(root)['skills.description'][0], 'PASS', description);
+  }
+});
+
+test('doctor resolves a local link as a URL before looking for its file', (t) => {
+  const root = copy(t, {
+    'README.md': '[guide](docs/C%23.md?view=plain#intro) [missing](docs/missing.md?view=plain)',
+    'docs/C#.md': '# Intro',
+  });
+  assert.deepEqual(levels(root)['docs.links'], [
+    'WARN', '가리키는 파일이 없는 상대 링크: README.md → docs/missing.md?view=plain',
+  ]);
+});
+
+test('a link written with a backslash is broken even where the slashed file exists', (t) => {
+  const root = copy(t, { 'README.md': '[a](docs\\a.md) [b](docs/a.md)', 'docs/a.md': 'x' });
+  assert.deepEqual(levels(root)['docs.links'], ['WARN', '가리키는 파일이 없는 상대 링크: README.md → docs\\a.md']);
+});
+
 test('a clean copy passes all four', (t) => {
   const root = copy(t, {
     'package.json': '{"version": "0.1.0"}',

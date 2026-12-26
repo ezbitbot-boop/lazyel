@@ -5,7 +5,7 @@ import test from 'node:test';
 import { pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { sandbox } from '../fixtures/kit.mjs';
 import { loadConfig } from '../lib/config.mjs';
@@ -110,6 +110,29 @@ test('A1: remote --upload-pack=x and other non-URL remotes are refused before gi
   for (const remote of ['file:///srv/lazyel.git', '/srv/lazyel.git', 'https://github.com/a/b.git', 'git@github.com:a/b.git']) assert.equal(remoteUrl(remote), remote);
 });
 
+test('a failed keep record leaves the previous plugin installed', (t) => {
+  const box = sandbox(t);
+  const pluginDir = copy(join(box.dir, 'installed'), '1.0.0', { 'old.txt': 'local' });
+  const from = copy(join(box.dir, 'candidate'), '1.1.0');
+  mkdirSync(join(box.home, 'versions.json'));
+  assert.throws(() => update({ config: { update: { pluginDir } }, home: box.home, from, doctor: ok, running: noHost }),
+    error => error.path?.includes('versions.json') || error.dest?.endsWith('versions.json'));
+  assert.equal(installedVersion(pluginDir), '1.0.0');
+  assert.equal(readFileSync(join(pluginDir, 'old.txt'), 'utf8'), 'local');
+});
+
+test('update refuses a doctor that reports OK but exits unsuccessfully', (t) => {
+  const box = sandbox(t);
+  const pluginDir = copy(join(box.dir, 'installed'), '1.0.0');
+  const from = copy(join(box.dir, 'candidate'), '1.1.0');
+  mkdirSync(join(from, 'bin'));
+  writeFileSync(join(from, 'bin', 'lazyel'), 'console.log(JSON.stringify({ok: true, checks: []})); process.exitCode = 1;');
+  const result = update({ config: { update: { pluginDir } }, home: box.home, from, running: noHost });
+  assert.equal(result.status, 'refused');
+  assert.equal(installedVersion(pluginDir), '1.0.0');
+  assert.match(result.failures.join('\n'), /종료 1/);
+});
+
 test('A1: the staged doctor runs with PATH/HOME/LAZYEL_HOME only, never the caller tokens', (t) => {
   const box = sandbox(t);
   const fake = join(box.dir, 'fake');
@@ -199,6 +222,53 @@ test('A9: prune keeps the copy just kept even when its folder is the oldest', (t
   assert.equal(result.status, 'installed');
   assert.equal(installedVersion(join(w.home, 'versions', '0.2.0')), '0.2.0');
   assert.deepEqual(listKept(w.home).map((e) => e.version), ['0.2.0']);
+});
+
+test('relative links stay inside the installed and kept copies', { skip: process.platform === 'win32' }, (t) => {
+  const { dir, home } = sandbox(t);
+  const pluginDir = copy(join(dir, 'installed'), '0.2.0', { 'guide.md': 'old guide' });
+  const source = copy(join(dir, 'source'), '0.3.0', { 'guide.md': 'new guide' });
+  for (const folder of [source, pluginDir]) symlinkSync('guide.md', join(folder, 'latest.md'));
+  const crossVolume = () => { throw Object.assign(new Error('cross-volume rename'), { code: 'EXDEV' }); };
+  const result = update({ config: { update: { pluginDir } }, home, from: source, doctor: ok, running: noHost, rename: crossVolume });
+  assert.equal(result.status, 'installed');
+  renameSync(source, join(dir, 'moved-source'));
+  assert.equal(readFileSync(join(pluginDir, 'latest.md'), 'utf8'), 'new guide');
+  assert.equal(readFileSync(join(result.kept, 'latest.md'), 'utf8'), 'old guide');
+});
+
+test('what a link names outside the source folder is installed as files', { skip: process.platform === 'win32' }, (t) => {
+  const { dir, home } = sandbox(t);
+  const pluginDir = copy(join(dir, 'installed'), '0.2.0');
+  const source = copy(join(dir, 'mono', 'plugin'), '0.3.0', { 'guide.md': 'new guide' });
+  mkdirSync(join(dir, 'mono', 'shared', 'node_modules'), { recursive: true });
+  writeFileSync(join(dir, 'mono', 'LICENSE'), 'MIT License');
+  writeFileSync(join(dir, 'mono', 'shared', 'rules.md'), 'rules');
+  symlinkSync('rules.md', join(dir, 'mono', 'shared', 'latest.md'));
+  for (const [target, name] of [['../LICENSE', 'LICENSE'], ['../shared', 'shared'], [join(source, 'guide.md'), 'absolute.md'], ['../gone.md', 'gone.md']]) symlinkSync(target, join(source, name));
+  const run = () => update({ config: { update: { pluginDir } }, home, from: source, doctor: ok, running: noHost });
+  assert.equal(run().status, 'installed');
+  renameSync(join(dir, 'mono'), join(dir, 'moved'));
+  assert.equal(readFileSync(join(pluginDir, 'LICENSE'), 'utf8'), 'MIT License');
+  assert.equal(readFileSync(join(pluginDir, 'shared', 'latest.md'), 'utf8'), 'rules');
+  assert.equal(readFileSync(join(pluginDir, 'absolute.md'), 'utf8'), 'new guide');
+  assert.deepEqual(readdirSync(join(pluginDir, 'shared')).sort(), ['latest.md', 'rules.md']);
+
+  renameSync(join(dir, 'moved'), join(dir, 'mono'));
+  symlinkSync('../plugin', join(dir, 'mono', 'shared', 'plugin'));
+  assert.throws(run, /링크가 서로 돌고 돌아/);
+  assert.equal(readFileSync(join(pluginDir, 'LICENSE'), 'utf8'), 'MIT License');
+  assert.deepEqual(readdirSync(join(home, 'staging')), []);
+});
+
+test('a failed local source copy leaves no partial update in staging', { skip: process.platform === 'win32' }, (t) => {
+  const { dir, home } = sandbox(t);
+  const pluginDir = copy(join(dir, 'installed'), '0.2.0');
+  const source = copy(join(dir, 'source'), '0.3.0');
+  execFileSync('mkfifo', [join(source, 'local.pipe')]);
+  assert.throws(() => update({ config: { update: { pluginDir } }, home, from: source, doctor: ok, running: noHost }));
+  assert.equal(installedVersion(pluginDir), '0.2.0');
+  assert.deepEqual(readdirSync(join(home, 'staging')), []);
 });
 
 test('A10: staging lives in the Lazyel home, never beside pluginDir, and is cleaned on doctor failure', (t) => {

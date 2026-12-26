@@ -24,6 +24,41 @@ test('column order is local to each table; sums and rates have named operands', 
   ], [4, 7, 9], [3, 6, 8]);
 });
 
+test('subtotals are not counted a second time in a column total', () => {
+  for (const subtotal of ['소계', 'Subtotal', '북부소계', '소계(북부)', '소계금액']) {
+    check(`| 지점 | 발송 |\n|---|---|\n| 북부 | 40건 |\n| 남부 | 30건 |\n| ${subtotal} | 70건 |`, [
+      '발송 합계는 70건', '발송 합계는 140건', '북부 발송은 40건', '남부 발송은 31건',
+    ], [4], [3]);
+  }
+});
+
+test('a name that only holds the letters of 소계 is an ordinary row of the total', () => {
+  check('| 구분 | 발송 |\n|---|---|\n| 대기업 | 40건 |\n| 중소계열사 | 30건 |', ['발송 합계는 70건', '발송 합계는 140건'], [2], [1]);
+});
+
+test('arrival counts are not compared with departures keyed by the same city', () => {
+  check('| 출발지 | 운행 |\n|---|---|\n| 서울 | 8건 |', [
+    '| 도착지 | 운행 |', '|---|---|', '| 서울 | 5건 |',
+    '', '| 출발지 | 운행 |', '|---|---|', '| 서울 | 5건 |', '| 서울 | 8건 |',
+  ], [7], [8]);
+});
+
+test('a reworded or translated key heading does not hide a wrong row', () => {
+  const source = '| 지점 | 발송 |\n|---|---|\n| 북부 | 40건 |\n| 남부 | 30건 |';
+  for (const key of ['지점명', 'Branch', '영업소']) {
+    check(source, [`| ${key} | 발송 |`, '|---|---|', '| 북부 | 40건 |', '| 남부 | 31건 |'], [4], [3]);
+  }
+  check(source, ['| 지점명 | 발송 |', '|---|---|', '| 남부 | 31건 |'], [3], []);
+  // Nothing ties a table of other things to the source.
+  check(source, ['| 담당자 | 발송 |', '|---|---|', '| 남부 | 31건 |'], [], []);
+});
+
+test('opposite ends of a trip stay apart when one of their counts is equal', () => {
+  const source = '| 출발지 | 운행 |\n|---|---|\n| 서울 | 8건 |\n| 부산 | 3건 |';
+  check(source, ['| 도착지 | 운행 |', '|---|---|', '| 서울 | 5건 |', '| 부산 | 3건 |'], [], []);
+  check(source, ['| 출발 도시 | 운행 |', '|---|---|', '| 서울 | 5건 |', '| 부산 | 3건 |'], [3], [4]);
+});
+
 test('bilingual controls compare the named setting, condition, status and restricted group', () => {
   check(`공개 공유: 비활성화
 감사 로깅: 활성화

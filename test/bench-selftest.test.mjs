@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, readdirSync, writeFileSync, existsSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, rmdirSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { sandbox } from '../fixtures/kit.mjs';
 import { loadConfig } from '../lib/config.mjs';
@@ -141,7 +141,7 @@ test('--data number accepts integer amounts, grades normalized answers and rejec
     writeFileSync(join(data, 'answers.json'), JSON.stringify({ sale, refund: -1500 }));
     return pack(env, { kinds: ['log_aggregate'], data });
   };
-  for (const invalid of ['1,20원', '12.5', '12원 또는 13원']) assert.throws(() => make(invalid), /answers\.json.*sale.*number/);
+  for (const invalid of ['1,20원', '12.5', '12원 또는 13원', [12, 345]]) assert.throws(() => make(invalid), /answers\.json.*sale.*number/);
   const made = make('12,000원');
   const answers = { 'd1-sale': '012000', 'd2-refund': '-1,500원' };
   writeResult(made, 'neon-high.json', { track: 'swarm', candidate: 'neon:high', model: 'gemini-4-neon-high', time_s: 30, answers, error: null });
@@ -149,6 +149,37 @@ test('--data number accepts integer amounts, grades normalized answers and rejec
   const result = ingestPack({ ...made.common, target: made.id, now: NOW + 1 });
   assert.equal(result.status, 'graded', JSON.stringify(result.audit));
   assert.equal(result.decisions[0].ranking[0].score, 2);
+});
+
+test('custom truth keys are graded like seat answers and unknown keys are refused', t => {
+  const env = setup(t);
+  const data = join(env.box.dir, 'truth');
+  mkdirSync(data);
+  writeFileSync(join(data, 'SYNTHETIC'), '');
+  writeFileSync(join(data, 'items.json'), JSON.stringify({ items: [
+    { id: 'open', kind: 'doc_judgment', prompt: 'The shop is open. True or false?', answerType: 'tfu' },
+  ] }));
+  const make = key => {
+    writeFileSync(join(data, 'answers.json'), JSON.stringify({ open: key }));
+    return pack(env, { kinds: ['doc_judgment'], data });
+  };
+  assert.throws(() => make(null), /answers\.json.*open.*tfu/);
+  const made = make(false);
+  const key = hiddenAnswers(env, made)['d1-open'];
+  assert.equal(gradeItem({ answerType: 'tfu', answer: key }, '거짓').points, 1);
+  assert.equal(gradeItem({ answerType: 'tfu', answer: key }, '참').points, 0);
+});
+
+test('exact answers keep the dots inside a version number', () => {
+  const item = { answerType: 'exact', answer: 'v1.23' };
+  assert.equal(gradeItem(item, 'V12.3').points, 0);
+  assert.equal(gradeItem(item, '`V1.23`.').points, 1);
+});
+
+test('a list of integers is not a single numeric answer', () => {
+  const item = { answerType: 'number', answer: 12345 };
+  assert.equal(gradeItem(item, [12, 345]).points, 0);
+  assert.equal(gradeItem(item, '12,345원').points, 1);
 });
 
 function mixedPack(t) {
@@ -193,6 +224,55 @@ test('a mixed pack still detects labelled answers, item mappings and bare genera
   const result = ingest();
   assert.equal(result.status, 'audit-fail');
   assert.deepEqual(result.audit.findings.sort(), Object.keys(leaks).map(file => `정답 문자열이 모델이 보는 파일에 있다: ${file}`).sort());
+});
+
+test('a failed result-file rename leaves the seat available for grading', (t) => {
+  const made = pack(setup(t), { kinds: ['doc_judgment'] });
+  const final = join(made.packDir, 'results', 'neon-high.json');
+  const answers = JSON.parse(readFileSync(join(made.hidden, 'answers.json'), 'utf8'));
+  const submit = () => writeResult(made, 'neon-high.json', {
+    candidate: 'neon:high', model: 'gemini-4-neon-high', time_s: 30, answers,
+  });
+  mkdirSync(final);
+  assert.throws(submit, error => error.syscall === 'rename' && error.dest === final);
+  rmdirSync(final);
+  submit();
+  idle(made, 'workflow', 'helium:high', 'helium:xhigh', 'carbon:medium');
+  const result = ingestPack({ ...made.common, target: made.id, now: NOW + 1 });
+  assert.equal(result.decisions[0].ranking[0].score, Object.keys(answers).length);
+  assert.ok(!readdirSync(join(made.packDir, 'results')).some(file => file.endsWith('.tmp')));
+});
+
+test('a workflow tier missing its answers can correct its submission', (t) => {
+  const env = setup(t);
+  const made = pack(env, { kinds: ['doc_judgment'] });
+  const answers = hiddenAnswers(env, made);
+  const submit = result => writeResult(made, 'workflow.json', { track: 'workflow', results: [
+    { tier: 'flash', result }, { tier: 'pro', result: { answers } },
+  ] });
+  assert.throws(() => submit({}), /답하지 않은 문항/);
+  submit({ answers });
+  idle(made, 'helium:high', 'helium:xhigh', 'neon:high', 'carbon:medium');
+  const result = ingestPack({ ...made.common, target: made.id, now: NOW + 1 });
+  const full = Object.keys(answers).length;
+  assert.deepEqual(result.decisions[0].ranking.map(r => r.score), [full, full]);
+});
+
+test('a workflow tier with a null result is to be reported as a failed run, not edited', (t) => {
+  const env = setup(t);
+  const made = pack(env, { kinds: ['doc_judgment'] });
+  const answers = hiddenAnswers(env, made);
+  const submit = result => writeResult(made, 'workflow.json', { track: 'workflow', results: [
+    { tier: 'flash', time_s: 40, result }, { tier: 'pro', time_s: 40, result: { answers } },
+  ] });
+  let message;
+  assert.throws(() => submit(null), (error) => { message = error.message; return true; });
+  assert.match(message, /flash.*result가 null.*실행 전체를 error로/);
+  assert.doesNotMatch(message, /꼴을 고쳐/);
+  assert.throws(() => submit({}), /꼴을 고쳐 다시 낸다.*답하지 않은 문항/);
+  // The form the message gives is taken.
+  const form = JSON.parse(/\{"pack".*\}/.exec(message)[0]);
+  assert.equal(writeResult(made, 'workflow.json', form).status, 'submitted');
 });
 
 test('workflow results map each tier to its seat element at the host default level', (t) => {
@@ -245,6 +325,29 @@ test('self-test data must be synthetic: evidence-looking paths, disk images and 
   writeFileSync(join(clean, 'SYNTHETIC'), '');
   writeFileSync(join(clean, 'a.txt'), 'hello');
   assert.ok(assertSynthetic(clean, env.box.home));
+});
+
+test('a fence inside a JavaScript string does not end the code answer', () => {
+  const item = { answerType: 'code', answer: { name: 'marker', tests: [[0, '```']] } };
+  assert.equal(gradeItem(item, '```js\nfunction marker() { return "```"; }\n```').points, 1);
+});
+
+test('a correct code answer earns its points however its fence is laid out', () => {
+  const add = { answerType: 'code', answer: { name: 'add', tests: [[1, 2], [2, 3]] } };
+  const code = 'function add(x){return x+1}';
+  for (const answer of [
+    `\`\`\`js\n${code}\`\`\``, `답: \`\`\`js\n${code}\n\`\`\``, `\`\`\`js\n${code}\n\`\`\` 끝`, `- \`\`\`js\n  ${code}\n  \`\`\``,
+    `\`\`\`js\n// 답은 \`\`\` 안에 적는다\n${code}\n\`\`\``, `\`\`\`js\n/* \`\`\` */ ${code}\n\`\`\``,
+    `\`\`\`js\n${code}\`\`\`\n쓰는 법:\n\`\`\`js\nadd(1)\n\`\`\``, `\`\`\`\n${code}\n\`\`\`\n결과\n\`\`\`\n2\n\`\`\``,
+  ]) assert.deepEqual(gradeItem(add, answer), { points: 2, max: 2 }, answer);
+  assert.equal(gradeItem(add, `\`\`\`js\nfunction add(x){return x+2}\`\`\``).points, 0);
+  const marker = { answerType: 'code', answer: { name: 'marker', tests: [[0, '```']] } };
+  assert.equal(gradeItem(marker, '답: ```js\nfunction marker() { return "```"; }``` 끝').points, 1);
+});
+
+test('a fenced code answer with CRLF earns its hidden-test points', () => {
+  const task = { answerType: 'code', answer: { name: 'add', tests: [[1, 2], [2, 3]] } };
+  assert.deepEqual(gradeItem(task, '```js\r\nfunction add(x){return x+1}\r\n```'), { points: 2, max: 2 });
 });
 
 test('the grader runs model code without file access and with a time limit', () => {
