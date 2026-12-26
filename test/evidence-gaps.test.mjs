@@ -223,6 +223,18 @@ test('a time window written to the minute is judged against rows that also give 
   assert.deepEqual(rules(chat, count('at>2034-02-13 20:15', 3)), ['note:fact-undecidable']);
 });
 
+test('a row found only after the start of the named minute is left to a person', () => {
+  const store = conversation([read('orders.csv', 'id,at,amount\n1,2034-02-13 20:15:00,3000\n2,2034-02-13 20:16:30,5000\n')]);
+  const where = 'where="at>2034-02-13 20:16"';
+  const marker = (body, value) => `- 2034-02-13 20:16 이후 주문 금액은 ${value}원이다 [fact ${body} src=E1 ${where} field=amount value=${value}]`;
+  for (const body of ['op=first by=at', 'op=last by=at', 'op=min', 'op=max', 'op=rank by=at n=1', 'key=id:2']) {
+    assert.deepEqual(rules(store, marker(body, 5000)), ['note:fact-undecidable'], body);
+    // 3,000 is the other row's: wrong however the minute is read.
+    blocks(store, marker(body, 3000), 'fact-no-row');
+  }
+  blocks(store, marker('op=first by=at', 5000).replaceAll('20:16', '20:17'), 'fact-no-row');
+});
+
 test('rows with and without seconds are ordered as far as both tell', () => {
   const chat = conversation([read('chat.txt', '[13/02/2034, 8:15:47 PM] A: first\n[13/02/2034, 8:16 PM] B: second\n')]);
   passes(chat, '- 첫 메시지는 A가 보냈다 [fact op=first src=E1 by=at field=sender value=A]');
