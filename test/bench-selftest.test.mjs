@@ -170,6 +170,12 @@ test('custom truth keys are graded like seat answers and unknown keys are refuse
   assert.equal(gradeItem({ answerType: 'tfu', answer: key }, '참').points, 0);
 });
 
+test('exact answers keep the dots inside a version number', () => {
+  const item = { answerType: 'exact', answer: 'v1.23' };
+  assert.equal(gradeItem(item, 'V12.3').points, 0);
+  assert.equal(gradeItem(item, '`V1.23`.').points, 1);
+});
+
 test('a list of integers is not a single numeric answer', () => {
   const item = { answerType: 'number', answer: 12345 };
   assert.equal(gradeItem(item, [12, 345]).points, 0);
