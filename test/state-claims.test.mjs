@@ -36,6 +36,13 @@ test('different workspaces and failed retries do not overwrite successful artifa
   ]);
 });
 
+test('a grouped byte count is the entire size of the named artifact or upload', () => {
+  const commands = [run('npm run build', 'Generated out/frame.css 2,048 B')];
+  const pages = [{ url: 'https://orbit.invalid/news', text: '## Stable v8.4\nUpload quota: 2 KiB' }];
+  const lines = ['out/frame.css: 2 KiB', 'out/frame.css: 48 B', 'Orbit stable upload: 2,048 B', 'Orbit stable upload: 2,049 B'];
+  assert.deepEqual(stateFindings({ commands, pages, lines }), [finding(2, 'artifact-size'), finding(4, 'release-field')]);
+});
+
 test('a release note supports facts only under the corresponding channel and product', () => {
   const pages = [{ url: 'https://orbit.invalid/news', text: [
     '## Stable v8.4 (2031-02-14)', 'Region: north', 'Upload quota: 1 GiB', 'Monthly fee: ₩900',
