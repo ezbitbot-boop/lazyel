@@ -237,6 +237,30 @@ test('relative links stay inside the installed and kept copies', { skip: process
   assert.equal(readFileSync(join(result.kept, 'latest.md'), 'utf8'), 'old guide');
 });
 
+test('what a link names outside the source folder is installed as files', { skip: process.platform === 'win32' }, (t) => {
+  const { dir, home } = sandbox(t);
+  const pluginDir = copy(join(dir, 'installed'), '0.2.0');
+  const source = copy(join(dir, 'mono', 'plugin'), '0.3.0', { 'guide.md': 'new guide' });
+  mkdirSync(join(dir, 'mono', 'shared', 'node_modules'), { recursive: true });
+  writeFileSync(join(dir, 'mono', 'LICENSE'), 'MIT License');
+  writeFileSync(join(dir, 'mono', 'shared', 'rules.md'), 'rules');
+  symlinkSync('rules.md', join(dir, 'mono', 'shared', 'latest.md'));
+  for (const [target, name] of [['../LICENSE', 'LICENSE'], ['../shared', 'shared'], [join(source, 'guide.md'), 'absolute.md'], ['../gone.md', 'gone.md']]) symlinkSync(target, join(source, name));
+  const run = () => update({ config: { update: { pluginDir } }, home, from: source, doctor: ok, running: noHost });
+  assert.equal(run().status, 'installed');
+  renameSync(join(dir, 'mono'), join(dir, 'moved'));
+  assert.equal(readFileSync(join(pluginDir, 'LICENSE'), 'utf8'), 'MIT License');
+  assert.equal(readFileSync(join(pluginDir, 'shared', 'latest.md'), 'utf8'), 'rules');
+  assert.equal(readFileSync(join(pluginDir, 'absolute.md'), 'utf8'), 'new guide');
+  assert.deepEqual(readdirSync(join(pluginDir, 'shared')).sort(), ['latest.md', 'rules.md']);
+
+  renameSync(join(dir, 'moved'), join(dir, 'mono'));
+  symlinkSync('../plugin', join(dir, 'mono', 'shared', 'plugin'));
+  assert.throws(run, /링크가 서로 돌고 돌아/);
+  assert.equal(readFileSync(join(pluginDir, 'LICENSE'), 'utf8'), 'MIT License');
+  assert.deepEqual(readdirSync(join(home, 'staging')), []);
+});
+
 test('a failed local source copy leaves no partial update in staging', { skip: process.platform === 'win32' }, (t) => {
   const { dir, home } = sandbox(t);
   const pluginDir = copy(join(dir, 'installed'), '0.2.0');
