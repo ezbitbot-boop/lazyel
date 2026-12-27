@@ -274,3 +274,9 @@ test('round 3: git options before its command do not hide a move of a typed file
   }
   for (const command of ['git add fake.csv real.csv', 'git -C . status fake.csv real.csv']) verifies(conversation([write('fake.csv', FAKE), run(command), read('real.csv', FAKE)]), line);
 });
+
+test('round 3: four places in a short code span are a setting or a name, not money', () => {
+  const s = transfers(), count = '[fact op=count src=E1 value=5]';
+  for (const code of ['`port 8080`', '`Windows 2019`', '`offset 4096`', '`inode 131077`', '`build 19045`', '`limit 1000`', '`user 1001`']) verifies(s, `- ${code} 기준으로 본 이체는 5건이다 ${count}`);
+  for (const fee of ['`fee 7000`', '`금액 7000`', '`fee=7000`', '`7_000`']) blocks(s, `- 2번 이체는 120,000원, 수수료 ${fee} ${M2}`);
+});
