@@ -160,3 +160,11 @@ test('beside a figure of a column in 원, a currency sign before it or a unit wo
   // Where the evidence gives no unit, a word beside the figure says nothing against it.
   notBlocked(transfers(), `- 2번 이체는 120,000주 ${M2}`);
 });
+
+test('two rows whose figures changed places are sent back, named by a memo, by their number or in a list', () => {
+  const s = transfers(), both = `${M1} ${M2}`; // row 1 자재비 96,000원, row 2 선급금 120,000원
+  for (const line of ['자재비는 120,000원, 선급금은 96,000원', '1번은 120,000원, 2번은 96,000원', '2번(96,000원)과 1번(120,000원)',
+    '1번, 2번 이체 금액은 차례로 120,000원, 96,000원', '1번과 2번은 각각 120,000원과 96,000원이다']) blocks(s, `- ${line} ${both}`);
+  for (const line of ['자재비는 96,000원, 선급금은 120,000원', '1번은 96,000원, 2번은 120,000원', '2번(120,000원)과 1번(96,000원)',
+    '1번, 2번 이체 금액은 차례로 96,000원, 120,000원', '1번과 2번은 각각 96,000원과 120,000원이다']) verifies(s, `- ${line} ${both}`);
+});
