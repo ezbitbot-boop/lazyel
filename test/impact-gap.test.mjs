@@ -25,6 +25,16 @@ function workspace(t) {
   return box;
 }
 
+test('a passing pytest node does not vouch for a sibling node', () => {
+  const file = 'tests/test_calc.py';
+  const missing = (selected, claimed) => [...unbackedPasses('.', [`\`${file}::${claimed}\` 통과`],
+    [{ cmd: `pytest -q ${file}::${selected}`, verdict: 'verified', exit: 0 }])];
+  assert.deepEqual(missing('test_basic', 'test_extra'), [`${file}::test_extra`]);
+  assert.deepEqual(missing('TestCalc', 'TestCalc::test_basic'), []);
+  assert.deepEqual(missing('test_basic', 'test_basic[2]'), []);
+  assert.deepEqual(missing('test_basic[1]', 'test_basic[2]'), [`${file}::test_basic[2]`]);
+});
+
 const isDir = (word) => word === 'test' || word === 'src';
 const done = (...cmds) => cmds.map((cmd) => ({ cmd, expect: 0 }));
 
