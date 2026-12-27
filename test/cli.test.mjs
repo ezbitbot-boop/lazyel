@@ -749,6 +749,16 @@ test('agy: a local read-only table is small and only source-backed rows get a do
   }
 });
 
+test('a document comparison reads the UTF-16 byte order mark', t => {
+  for (const bigEndian of [false, true]) {
+    const box = sandbox(t), raw = Buffer.from('\uFEFF수요일 휴무\r\n', 'utf16le');
+    writeFileSync(join(box.workspace, 'guide.txt'), bigEndian ? raw.swap16() : raw);
+    open(box, 'guide.txt를 요약해 줘');
+    assert.equal(cli(box, ['brief', '--goal', '요약', '--scope', 'guide.txt']).code, 0);
+    assert.match(cli(box, ['finish', '--did', '수요일 휴무']).out, /guide\.txt:1 원문 행 일치/);
+  }
+});
+
 test('a backticked document path with spaces is not its last word', (t) => {
   for (const [line, verdict] of [['월요일 휴무', '판정불가'], ['수요일 휴무', '봄 안내.md만 대조됨']]) {
     const box = sandbox(t);
