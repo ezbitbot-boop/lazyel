@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
@@ -893,6 +893,43 @@ test('a receipt is tied to the tree it checked: a later change voids it', (t) =>
   const damaged = readReport(box.workspace, opened.run.id).report.json;
   assert.equal(damaged.chainOk, false);
   assert.ok(damaged.unverified.some(item => item.name === '실행 기록'));
+});
+
+test('renaming an empty output directory invalidates the check that required it', (t) => {
+  const box = sandbox(t);
+  git(box.workspace, 'init', '-q');
+  const folder = '내보낼 폴더';
+  mkdirSync(join(box.workspace, folder));
+  writeFileSync(join(box.workspace, 'verify.mjs'),
+    `import { existsSync } from 'node:fs'; process.exitCode = existsSync('${folder}') ? 0 : 1;\n`);
+  const ctx = context(box, { model: NEON, realTree: true, exec: null });
+  openRun(ctx, { task: `${folder} 검증` });
+  writeBrief(ctx, { goal: `${folder} 검사`, scope: folder, done: [{ cmd: 'node verify.mjs' }] });
+  assert.equal(checkRun(ctx).run.state, 'verified');
+  renameSync(join(box.workspace, folder), join(box.workspace, '다음 폴더'));
+  assert.equal(spawnSync(process.execPath, ['verify.mjs'], { cwd: box.workspace }).status, 1);
+  assert.equal(reportRun(ctx).status, 'stale');
+  assert.equal(reportRun(ctx).report.outcome.word, '판정불가');
+});
+
+test('staging the last file deletion does not change the checked empty folder', t => {
+  const box = sandbox(t);
+  git(box.workspace, 'init', '-q');
+  const dir = join(box.workspace, 'out', 'nested');
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, 'note.txt'), 'ready');
+  writeFileSync(join(box.workspace, '.gitignore'), 'cache/\n');
+  git(box.workspace, 'add', '.');
+  rmSync(join(dir, 'note.txt'));
+  const ctx = context(box, { model: NEON, realTree: true });
+  openRun(ctx, { task: LIGHT });
+  writeBrief(ctx, BRIEF);
+  assert.equal(checkRun(ctx).run.state, 'verified');
+  git(box.workspace, 'add', '-u');
+  mkdirSync(join(dir, 'cache'));
+  assert.equal(status(ctx).open.moved, false);
+  rmSync(dir, { recursive: true });
+  assert.equal(reportRun(ctx).status, 'stale');
 });
 
 test('no folder is left out of the tree by its name: build, dist and target count like any other', (t) => {
