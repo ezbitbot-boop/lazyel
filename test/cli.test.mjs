@@ -29,7 +29,7 @@ function cli(box, args, env = {}) {
 function reportText(box, result) {
   const link = /\.lazyel\/runs\/([\w-]+)\/report\.md/.exec(result.out);
   if (!link || !/^◆.+확인됨 ✓/m.test(result.out) || /\n결과:/.test(result.out)) return result.out;
-  assert.match(result.out, /영수증: [1-9]\d*개 확인/);
+  assert.match(result.out, /확인 기록: [1-9]\d*개 확인/);
   const archive = cli(box, ['report', link[1]]);
   assert.equal(archive.code, 0, archive.out);
   return archive.out;
@@ -459,7 +459,7 @@ test('a failing test cannot come out as 확인됨: not through a pipe, || true, 
   writeFileSync(join(box.workspace, 'v.txt'), 'bad\n');
   const stale = cli(box, ['report']);
   assert.equal(stale.code, 4);
-  assert.match(stale.out, /^보고하지 않았다\. 완료 확인 뒤에 작업 폴더가 바뀌어 영수증이 지금 상태를 증명하지 못한다\. 바뀐 곳: v\.txt\.\n다음: lazyel check를 다시 돌린 뒤 보고한다/);
+  assert.match(stale.out, /^보고하지 않았다\. 완료 확인 뒤에 작업 폴더가 바뀌어 확인 기록이 지금 상태를 증명하지 못한다\. 바뀐 곳: v\.txt\.\n다음: lazyel check를 다시 돌린 뒤 보고한다/);
   assert.match(cli(box, ['status']).out, /^열린 실행 \S+ \(working\)/);
 
   const closed = cli(box, ['report']);
@@ -518,7 +518,7 @@ test('completion claim without a passing receipt is rejected once, then marked',
   assert.equal(first.code, 4);
   assert.equal(
     first.out,
-    '보고하지 않았다. 완료 주장에 영수증이 없다 (결과: 실패): 테스트 통과했다.\n'
+    '보고하지 않았다. 완료 주장에 확인 기록이 없다 (결과: 실패): 테스트 통과했다.\n'
     + '다음: lazyel check로 확인하거나, 주장을 사실대로 고쳐 다시 보고한다\n',
   );
   assert.match(cli(box, ['status']).out, /^열린 실행 \S+ \(working\)/);
@@ -526,7 +526,7 @@ test('completion claim without a passing receipt is rejected once, then marked',
   const second = cli(box, ['report', '--did', '테스트 통과했다']);
   assert.equal(second.code, 1, 'a run closed as 실패');
   assert.match(second.out, /\n결과: 실패\n/);
-  assert.match(second.out, /- 테스트 통과했다 \[영수증 없음\]/);
+  assert.match(second.out, /- 테스트 통과했다 \[확인 기록 없음\]/);
 });
 
 test('implement task with no file changed ends 판정불가', (t) => {
@@ -581,6 +581,14 @@ test('agy heavy cases 31–33 request test or comparison evidence and never bypa
     const opened = cli(box, ['open', '--plain-small', task]);
     assert.match(opened.out, /^실행 \S+ 열림/, task);
     assert.ok(existsSync(join(box.workspace, '.lazyel/open.json')));
+  }
+});
+
+test('a small task that asks for the record it leaves gets a run, in the old word and the new', t => {
+  assert.match(cli(sandbox(t), ['open', '--plain-small', 'README의 오타 하나를 고쳐 줘']).out, /맨 실행/);
+  for (const word of ['영수증', '확인 기록']) {
+    const opened = cli(sandbox(t), ['open', '--plain-small', `README의 오타 하나를 고치고 ${word}을 남겨 줘`]);
+    assert.match(opened.out, /^실행 \S+ 열림/, word);
   }
 });
 

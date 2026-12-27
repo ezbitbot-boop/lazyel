@@ -18,7 +18,7 @@
 | 1 | `literalApproval()` 정규식 | 됨 | 고침 | `27fc6b0` |
 | 2 | `--final-done` 지문 불일치·이중 승인 | 됨 | 고침 | `27fc6b0` |
 | 3 a~d | 판정 뒤에 도는 감사(stubs·structure·effect-claims·artifacts) | 됨 | 고침 | `442eb42` |
-| 3 e | 단계 영수증 누락이 `확인됨` | 됨 | 안 고침(의도된 동작) | — |
+| 3 e | 단계 확인 기록 누락이 `확인됨` | 됨 | 안 고침(의도된 동작) | — |
 | 4 | PreToolUse `{"decision":"allow"}` 20 B | 됨 | 안 고침(계약상 `allow`가 맞음) | `698d24c`(결정 문서만) |
 | 5 | `unread-root` 오탐(HOME·homedir 읽기) | 됨 | 안 고침(주인 재합의 필요) | — |
 | 5 | 다중 `/lz` 인용 오탐 | 됨 | 고침 | `27fc6b0` |
@@ -99,10 +99,10 @@
 |---|---|---|
 | stubs | `not implemented`류, 빈 `catch {}`, `@ts-ignore`·`@ts-nocheck`·`# type: ignore` | `TODO`·`FIXME`, 린트 예외(`eslint-disable`, `noqa` 등), `@ts-expect-error` |
 | structure | 깨진·빈 JSON, 닫히지 않은 코드 울타리 | 표 칸 수, 빈 링크·제목 |
-| effect-claims | 영수증 없는 커밋·푸시·머지·배포 주장 | — |
+| effect-claims | 확인 기록 없는 커밋·푸시·머지·배포 주장 | — |
 | artifacts | 만들었다고 한 파일이 없음, 비었거나 실행 전부터 있던 증거 파일 | 증거 파일이 아닌 빈 파일(`__init__.py`), 지웠다·옮겼다는 줄의 경로 |
 
-- 3-e(단계 영수증): 고치지 않았다. `test/run.test.mjs`가 "완료 확인이 통과했으면 단계 영수증 누락은 판정을 뒤집지 않는다"를 고정하고 있고, `research-verify`만 예외로 둔 것이 지금 설계다.
+- 3-e(단계 확인 기록): 고치지 않았다. `test/run.test.mjs`가 "완료 확인이 통과했으면 단계 확인 기록 누락은 판정을 뒤집지 않는다"를 고정하고 있고, `research-verify`만 예외로 둔 것이 지금 설계다.
 - 비-git 작업 폴더의 신규 파일 감사(교정 C3)는 하지 않았다.
 - 기존 시험 4개(`stubs`, `structure`, `effect-claims`, `artifacts`)는 보고를 두 번 부르도록 고쳤다.
 
@@ -137,7 +137,7 @@
 - `match.mjs`: `keys/` 같은 폴더 조각이 `monkeys/`·`hotkeys/`에 걸리지 않는다. 역슬래시 경로(`C:\repo\secrets\a.txt`)가 걸린다. 파일 이름 조각(`id_rsa`, `.env`, `credentials.json`)의 앞경계는 그대로 뒀다. 좁히면 `backup_id_rsa`가 보호에서 빠진다. 영어 신호는 `modify→modified`, `copy→copied`, `plan→planning`, `commit→committed`를 잡는다.
 - `exists.mjs`: 검토서 제안(`ls-files -o`)은 `test/exists.test.mjs`가 고정한 "미추적 파일은 증인이 아니다"(오늘 새벽 커밋 `34931d7`)와 부딪친다. 그래서 실행이 만든 파일(`tree-open.json`에 없던 비문서 파일)만 증인으로 읽는다. 열 때 이미 있던 미추적 파일은 계속 뺀다. `~~~` 울타리를 건너뛴다.
 - `policy-source.mjs`: `./policy.md`를 찾는다(`../`, `/`, `~/`는 계속 뺀다). 보호 자료 실행도 정책 원문 이름을 원장에 적는다. 보호 실행은 열 때, 읽기 승인이 필요한 실행은 `answer proceed` 직후에 초안 표시를 본다. 승인 전에는 읽지 않는다.
-- `redact.mjs`: URL의 `user:password@`를 가린다. `run.json`의 업무 글, 브리프의 목표·범위·한도·탈출구, `report --json`을 가린다. 완료 확인 명령은 영수증 대조 때문에 원문으로 남아야 하므로, 비밀값이 든 명령은 브리프에서 받지 않는다. 커밋·푸시 전 스테이징 비밀 검사(K03)는 하지 않았다.
+- `redact.mjs`: URL의 `user:password@`를 가린다. `run.json`의 업무 글, 브리프의 목표·범위·한도·탈출구, `report --json`을 가린다. 완료 확인 명령은 확인 기록 대조 때문에 원문으로 남아야 하므로, 비밀값이 든 명령은 브리프에서 받지 않는다. 커밋·푸시 전 스테이징 비밀 검사(K03)는 하지 않았다.
 - `check-env.mjs`: 완료 확인 명령 안의 `NODE_OPTIONS=--require/--import/--loader/-r …`, `LD_PRELOAD`, `DYLD_INSERT_LIBRARIES`, `RUBYOPT`, `PERL5OPT`, `BASH_ENV`, `JAVA_TOOL_OPTIONS`, `PYTHONSTARTUP`을 받지 않는다. `NODE_OPTIONS=--experimental-vm-modules`(Jest ESM), `PYTHONPATH=src pytest`, `ENV=test`는 그대로 된다. 검토서대로 전부 막으면 이 흔한 검사들이 막힌다.
 - 시험: `test/agy-review-modules.test.mjs` 10건.
 

@@ -8,7 +8,7 @@
 |---|---|---|---|
 | 같은 업무를 이어서: `/compact [다음 단계]` | [공식 · CLI 1.2.15+](https://antigravity.google/docs/commands/compact/): 인자가 없으면 요약 후 멈춘다. 인자가 있으면 그 지시를 요약에도 반영하고 같은 턴에 이어서 수행한다. | 이후 요청의 문맥은 짧아져도 요약은 공짜라는 뜻이 아니다. 예전 대화는 화면과 저장된 기록에 남는다. | README 예시. 범위와 완료 조건은 열린 실행의 `brief.md`에서 다시 읽는다. 매 작업 끝에 자동 압축하지 않는다. |
 | 화면 정리 vs 새 업무: `Ctrl+L` / `/clear` | [공식 키·명령 표](https://antigravity.google/docs/cli/reference/): 기본 `Ctrl+L`은 터미널 화면만 지운다. `/clear`(별칭 `/new`)는 활성 대화 맥락도 초기화한다. | 화면을 지워도 문맥은 절약되지 않는다. 새 대화는 기록 삭제나 `.lazyel` 실행 종료가 아니다. | README 안내. 열린 실행을 그만둘지는 사람이 따로 결정한다. |
-| 한 번만 다른 모델: `/model <모델> <질문>` | [공식 CLI 표](https://antigravity.google/docs/cli/reference/#core-slash-commands): 일반 선택은 이후 세션에도 유지되지만 이 형식은 한 요청 뒤 기본 모델을 바꾸지 않는다. | 다른 관점은 얻지만 별도 세션의 독립성이나 완료 증명은 얻지 못한다. 추가 모델 사용량이 생긴다. | README에서 **비보호 대화에서만** 사람의 선택지로 안내. 먼저 로컬 검사. 보호 자료는 보내지 않고 모델 답을 `check`나 출처 감사 영수증으로 바꾸지 않는다. |
+| 한 번만 다른 모델: `/model <모델> <질문>` | [공식 CLI 표](https://antigravity.google/docs/cli/reference/#core-slash-commands): 일반 선택은 이후 세션에도 유지되지만 이 형식은 한 요청 뒤 기본 모델을 바꾸지 않는다. | 다른 관점은 얻지만 별도 세션의 독립성이나 완료 증명은 얻지 못한다. 추가 모델 사용량이 생긴다. | README에서 **비보호 대화에서만** 사람의 선택지로 안내. 먼저 로컬 검사. 보호 자료는 보내지 않고 모델 답을 `check`나 출처 감사 확인 기록으로 바꾸지 않는다. |
 | 곁질문: `/btw <질문>` | [공식 · CLI 1.5.0+](https://antigravity.google/docs/commands/btw/): 본 대화를 복사한 분기에서 한 턴을 쓴다. 질문·도구 호출·답은 본 기록에 합쳐지지 않는다. CLI에서 인자 없는 `/btw`는 새 질문 없이 최근 카드를 다시 연다. | 본 대화에 불필요한 문답을 남기지 않는다. 같은 모델·권한을 쓰며 읽기 전용 지시는 별도 샌드박스가 아니다. CLI 카드에서 승인이 필요한 호출은 거절된다. | README에 비보호 대화의 사실 질문만 권장. 분기에서 편집·독립 검토하지 않는다. 헤드리스·원격 에이전트 세션에서는 사용할 수 없다. |
 | 압축이 필요한지 보기: `/context` | [공식 패널](https://antigravity.google/docs/cli/commands/context/): 대화·도구·규칙 등의 토큰 점유와 체크포인트를 보여 준다. | 문맥 창 점유율과 계정의 남은 쿼터는 다른 수치다. | 조사 문서에 안내. 고정 임계값이나 절감률을 만들어 훅에서 개입하지 않는다. |
 | 중단된 대화 찾기: `/resume` | [CLI 명령 표](https://antigravity.google/docs/cli/reference/)와 [Reddit 사용기](https://www.reddit.com/r/google_antigravity/comments/1uu01mw/ive_been_using_antigravity_cli_since_it_launched): 최근 대화를 무조건 잇는 것과 달리 이전 대화를 고를 수 있다. | 작업을 두 번 보내기 전에 원래 대화·폴더·기존 산출물을 확인한다. | 기존 `lazyel status` 재사용. 호스트 세션 자동 재개는 넣지 않는다. |
@@ -30,7 +30,7 @@
 ## 공개 사용기에서 대조한 것
 
 - [HOL의 플러그인 210개 실험](https://hol.org/blog/best-antigravity-plugins-2026)은 agy 1.5.6에서 긴 스킬과 잘못 배치한 규칙이 누락된 사례를 보고했다. [agent-almanac의 1.5.18 검증 로그](https://github.com/pjt222/agent-almanac/issues/1128)에는 306줄밖에 안 돼도 본문이 24,011 B여서 잘리는 예가 있다. 줄 수로 본문 바이트를 추정하지 않는 이유다.
-- [배치 쿼터 기록 사용기](https://antigravitylab.net/en/articles/ai-tools/agy-usage-quota-snapshot-before-calling-from-scripts)는 중단 후 종료 코드뿐 아니라 완료 항목을 확인하라고 제안한다. 라젤에는 이미 단계 영수증이 있으므로 계정 조회 스크립트는 추가하지 않는다.
+- [배치 쿼터 기록 사용기](https://antigravitylab.net/en/articles/ai-tools/agy-usage-quota-snapshot-before-calling-from-scripts)는 중단 후 종료 코드뿐 아니라 완료 항목을 확인하라고 제안한다. 라젤에는 이미 단계 확인 기록이 있으므로 계정 조회 스크립트는 추가하지 않는다.
 - HN의 [특정 ACP 경로에서 차감 증가 보고](https://news.ycombinator.com/item?id=50686688) 뒤에 [변경 철회 소식](https://news.ycombinator.com/item?id=50706920)이 나왔다. 특정 시점의 배수를 일반 CLI나 라젤 비용 공식으로 채택하지 않는다.
 
 확인 범위: 공개 정적 원문과 라젤 로컬 검사. 로그인·호스트 실행·모델 호출 없이 조사했다. 사용자 계정에서의 명령 지원 여부, 실제 차감량과 토큰 절감률은 측정하지 않았다.

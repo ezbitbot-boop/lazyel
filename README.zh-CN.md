@@ -92,7 +92,7 @@ node -e "require('node:fs').writeFileSync('check.mjs', 'process.exitCode = proce
 3. 在 Antigravity 输入框发送以下内容。即使是短小简单的事，这次也明确指定记录式路径。
 
 ```text
-/lz 기록형으로 연습해 줘. 목표는 check.mjs가 정상 종료하는지 확인하는 거야. 파일을 고치지 말고 완료 검사는 node check.mjs로 해. 영수증과 검사 로그 경로를 보고해.
+/lz 기록형으로 연습해 줘. 목표는 check.mjs가 정상 종료하는지 확인하는 거야. 파일을 고치지 말고 완료 검사는 node check.mjs로 해. 확인 기록과 검사 로그 경로를 보고해.
 ```
 
 4. 查看报告中是否有 `완료 확인 1`（完成确认 1）、命令、退出码、`.lazyel/runs/<실행 ID>/logs/check-1.log`。如果受阻，不要改成成功，而是处理所显示的确认或审批。
@@ -202,7 +202,7 @@ V 的批准输入从工作文件夹之外的 `$LAZYEL_HOME/auto-evidence.json` �
 
 即使是简短的任务描述，像 `30 rules` 或 `12개 요구사항`（12 项需求）这样明确写出的条件数达到列表标准（默认 5 个）及以上，就是 `hard` 信号。在 `hard` 中，先在简报中为每项需求确立检查方法。在当前的 `hard/implement` 表中，单会话为 `test-first`，允许多阶段为 `plan-exec`。在困难实现中，若起始状态已经改变或未能运行确认命令，仅凭后来的通过不会成为 `확인됨`。
 
-完成关卡阻止没有回执的完成声明。调用 `report` 时，若结果不是已确认而 `--did` 行中有通过、修复、完成的声明（`lib/guards/claims.mjs`），第一次调用以退出码 4 退回，第二次调用在每条声明行末尾附上 `[영수증 없음]`（无回执）后关闭。`implement` 或 `mechanical` 运行即使确认通过，若打开时和报告时的工作文件夹哈希相同，也会成为 `판정불가`，并在 `확인하지 못한 것:` 中留下 `결과물`（产出物）。`report` 对 `--did` 行运行 `checkExists` 和 `lintSlop`，附上一行 `기계 확인: 존재 N개 중 M개 없음, 슬롭 K건`（机器确认：N 个存在项中 M 个缺失，套话 K 处）。
+完成关卡阻止没有回执的完成声明。调用 `report` 时，若结果不是已确认而 `--did` 行中有通过、修复、完成的声明（`lib/guards/claims.mjs`），第一次调用以退出码 4 退回，第二次调用在每条声明行末尾附上 `[확인 기록 없음]`（无回执）后关闭。`implement` 或 `mechanical` 运行即使确认通过，若打开时和报告时的工作文件夹哈希相同，也会成为 `판정불가`，并在 `확인하지 못한 것:` 中留下 `결과물`（产出物）。`report` 对 `--did` 行运行 `checkExists` 和 `lintSlop`，附上一行 `기계 확인: 존재 N개 중 M개 없음, 슬롭 K건`（机器确认：N 个存在项中 M 个缺失，套话 K 处）。
 
 报告中的数字若不在检查日志中，也会查看在允许的文档读取钩子中比对过的原文。在与打开运行时相同的文档中读取的范围内，必须**数字和单位同时**出现。一致的数字会与出处路径一起显示。此比对本身不替代完成检查。
 
@@ -309,7 +309,7 @@ node bin/lazyel stats [--json]   # 닫힌 실행의 결과와, 보고를 되돌�
 node bin/lazyel asks --since 1d --limit 20   # 최근 훅 결정과 가드별 횟수, 반복한 이유
 node bin/lazyel asks --since 24h --json
 node bin/lazyel asks mark <id> fp            # 오탐으로 표시. 적절한 판정이면 ok
-node bin/lazyel commit-msg [실행 ID]   # 닫힌 실행의 목표·한 일·완료 확인 영수증으로 지은 커밋 글 초안
+node bin/lazyel commit-msg [실행 ID]   # 닫힌 실행의 목표·한 일·완료 확인 기록으로 지은 커밋 글 초안
 node bin/lazyel methods       # 방식 선택 규칙과 측정된 표
 node bin/lazyel methods --ledger ledger.json  # 기존 시도의 분모·비용·발동 감사 (새 실행 없음)
 node --test                   # 전체 시험

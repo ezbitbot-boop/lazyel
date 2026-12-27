@@ -76,7 +76,7 @@ test('light task: no question, no subagent, verified by receipt, closed with a r
   assert.match(report.text, /^◆ neon \| 확인됨 ✓ \| .*확인 1회\n# \/lz 보고 /);
   assert.doesNotMatch(report.summary, /^할 일: 없음$/m);
   assert.match(report.text, /^할 일: 없음$/m);
-  assert.match(report.text, /영수증:\n- 완료 확인 1: `node --test` → 종료 0 \(기대 0\), 확인됨, 로그 \.lazyel\/runs\/.+\/logs\/check-1\.log/);
+  assert.match(report.text, /확인 기록:\n- 완료 확인 1: `node --test` → 종료 0 \(기대 0\), 확인됨, 로그 \.lazyel\/runs\/.+\/logs\/check-1\.log/);
   assert.match(report.text, /독립 확인: 필요 없음 \(위험 낮음\)\n승급: 없음\n폴백·생략: 없음\n기계 확인: 존재 0개 중 0개 없음, 슬롭 0건/);
   assert.doesNotMatch(report.text, /^방식:/m);
   assert.match(report.text, /견적: 예상 주간 풀 .*\[가정값.*실제 사용량은 모른다\n적용: lz /);
@@ -123,7 +123,7 @@ test('no receipt, no "done": a report without a check is 판정불가', (t) => {
   const { report } = reportRun(ctx);
   assert.equal(report.outcome.word, '판정불가');
   assert.match(report.text, /결과: 판정불가/);
-  assert.match(report.text, /영수증:\n- 없음/);
+  assert.match(report.text, /확인 기록:\n- 없음/);
   assert.match(report.text, /확인하지 못한 것:\n- 완료 확인 1: 돌리지 않았다/);
 });
 
@@ -403,7 +403,7 @@ test('only one run is open at a time, across workspaces', (t) => {
 
 test('a recorded external effect is never recorded or done twice', (t) => {
   const { ctx } = started(t);
-  assert.throws(() => recordStep(ctx, { name: 'push' }), /영수증\(--receipt/);
+  assert.throws(() => recordStep(ctx, { name: 'push' }), /확인 기록\(--receipt/);
   const first = recordStep(ctx, { name: 'push origin main', receipt: 'abc1234' });
   assert.equal(first.status, 'recorded');
   const again = recordStep(ctx, { name: 'push origin main', receipt: 'def5678' });
@@ -573,7 +573,7 @@ test('report extras: unverified items, decisions with at least two options, appl
   assert.match(report.text, /확인하지 못한 것:\n- 윈도우 빌드: 이 기기에서 돌릴 수 없다/);
   assert.match(report.text, /대기 중인 결정:\n- 배포 시점: 지금 \/ 금요일, 추천: 금요일/);
   assert.match(report.text, /실제: 사용량 화면 기준 0\.2%/);
-  assert.match(report.text, /적용: lz \(브리프와 영수증 절차\), good-pack\.verdict \(판정마다 근거를 붙였다\)\n$/);
+  assert.match(report.text, /적용: lz \(브리프와 확인 기록 절차\), good-pack\.verdict \(판정마다 근거를 붙였다\)\n$/);
 
   const stored = readReport(box.workspace, opened.run.id);
   assert.equal(stored.text, report.text);
@@ -840,7 +840,7 @@ test('text added to a report cannot pose as a report line', (t) => {
   assert.equal(reportRun(ctx, extra).status, 'unbacked');
   const { report } = reportRun(ctx, extra);
   assert.deepEqual(report.text.split('\n').filter((line) => line.startsWith('결과:')), ['결과: 실패']);
-  assert.match(report.text, /^- 고침 결과: 확인됨 \[영수증 없음\]$/m);
+  assert.match(report.text, /^- 고침 결과: 확인됨 \[확인 기록 없음\]$/m);
 });
 
 test('an invalid config cannot be the reason a stop line or a question is skipped', (t) => {
@@ -883,7 +883,7 @@ test('a receipt is tied to the tree it checked: a later change voids it', (t) =>
   // Closing without a new check cannot be 확인됨, and the report says why.
   const { report } = reportRun(ctx);
   assert.equal(report.outcome.word, '판정불가');
-  assert.match(report.text, /- 완료 확인 1: 확인한 뒤에 작업 폴더가 바뀌었다 \(v\.txt\)\. 영수증이 지금 상태를 증명하지 못한다/);
+  assert.match(report.text, /- 완료 확인 1: 확인한 뒤에 작업 폴더가 바뀌었다 \(v\.txt\)\. 확인 기록이 지금 상태를 증명하지 못한다/);
   const stored = readReport(box.workspace, opened.run.id).report.json;
   assert.equal(stored.outcome, 'inconclusive');
   assert.deepEqual(stored.unverified, report.json.unverified);
@@ -1276,7 +1276,7 @@ test('an uncertain effect stops the run: no check, step or escalation until a pe
   assert.equal(status(ctx).open.state, 'working');
   assert.equal(recordStep(ctx, { name: 'git push origin main', receipt: 'again' }).status, 'duplicate');
   const { report } = reportRun(ctx);
-  assert.match(report.text, /- 단계 s\d+ git push origin main: 보류 → 사람이 풂: 영수증 origin\/main = abc1234/);
+  assert.match(report.text, /- 단계 s\d+ git push origin main: 보류 → 사람이 풂: 확인 기록 origin\/main = abc1234/);
 });
 
 test('a quota refusal holds this run and every run after it, and nothing calls to test it', async (t) => {
@@ -1451,9 +1451,9 @@ test('openRun stores method, recordStage records valid parts, rejects unknown pa
   const { report } = reportRun(ctx);
   // Done check passed, so missing stage receipt does not flip verdict from 확인됨
   assert.equal(report.outcome.verdict, 'verified');
-  assert.match(report.text, /방식: plan-exec — 단계 1\/2 기록됨\n영수증:/);
-  assert.ok(report.json.unverified.some((item) => item.name === '단계 execute' && item.reason === '영수증 없음'));
-  assert.match(report.text, /확인하지 못한 것:\n- 단계 execute: 영수증 없음/);
+  assert.match(report.text, /방식: plan-exec — 단계 1\/2 기록됨\n확인 기록:/);
+  assert.ok(report.json.unverified.some((item) => item.name === '단계 execute' && item.reason === '확인 기록 없음'));
+  assert.match(report.text, /확인하지 못한 것:\n- 단계 execute: 확인 기록 없음/);
 });
 
 test('runs opened in the same second come back in the order they opened, so the last one is last', (t) => {

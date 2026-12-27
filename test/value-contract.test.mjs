@@ -117,7 +117,7 @@ test('an unreadable Stop receipt does not erase its conversation seal from statu
   f.write(join(receipts, `${digest(JSON.stringify([f.root, 'damaged']))}.json`), '{"receipt":');
   const { sealed } = JSON.parse(f.cli('status', '--json').out);
   assert.deepEqual(sealed.map(s => s.status).sort(), [null, OFF, '확인'].sort());
-  assert.match(sealed.find(s => s.status === OFF).note, /영수증/);
+  assert.match(sealed.find(s => s.status === OFF).note, /확인 기록/);
 });
 
 test('contract status shows the latest receipt when another conversation has only sealed', (t) => {
@@ -127,7 +127,7 @@ test('contract status shows the latest receipt when another conversation has onl
   f.submit('no');
   f.put('report.md', 'done');
   f.event('Stop', {}, {}, 'finished');
-  assert.match(f.cli('status').out, /봉인된 대화: 2개\. 최근 영수증: 확인/);
+  assert.match(f.cli('status').out, /봉인된 대화: 2개\. 최근 확인 기록: 확인/);
 });
 
 test('Stop permits one value correction, keeps the final state outside and ignores other domains', (t) => {
@@ -213,7 +213,7 @@ test('contract status only promises a seal when the receipt directory is usable'
     const env = { LAZYEL_SPEC: f.spec, LAZYEL_RECEIPTS: receipts };
     const result = status(env);
     assert.equal(result.sealReady, false, result.seal);
-    assert.match(result.receiptsWarning, /영수증/);
+    assert.match(result.receiptsWarning, /확인 기록/);
   }
   assert.equal(existsSync(missing), false);
   assert.equal(status(f.contractEnv).sealReady, true);
@@ -526,7 +526,7 @@ test('A4: an output edited after the 확인 receipt shows 바뀜; a forged 확�
   const changed = JSON.parse(f.cli('status', '--json').out).sealed[0];
   assert.equal(changed.status, '바뀜');
   assert.equal(changed.stored, '확인');
-  assert.match(f.cli('status').out, /최근 영수증: 바뀜 — 산출물이 영수증 뒤에 바뀜, 영수증에는 확인/);
+  assert.match(f.cli('status').out, /최근 확인 기록: 바뀜 — 산출물이 확인 기록 뒤에 바뀜, 확인 기록에는 확인/);
   // BRK-1: a forged receipt without digests saying 확인 is not shown as 확인.
   const name = readdirSync(receipts).find((file) => file.endsWith('.json'));
   writeFileSync(join(receipts, name), JSON.stringify({ receipt: { status: '확인' }, correctionUsed: false }));

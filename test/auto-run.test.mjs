@@ -43,7 +43,7 @@ test('a green command without its sealed feature review is not proof of a report
  const {run,results}=checkRun(c), steps=readSteps({dir:f.dir,run},c.home).steps.filter(s=>s.type!=='feature-review');
  const result=computeOutcome(run,steps);
  assert.ok(results.length);assert.notEqual(result.verdict,'verified');
- assert.ok(result.unverified.some(item=>item.name==='자동 기능'&&item.reason.includes('영수증')));
+ assert.ok(result.unverified.some(item=>item.name==='자동 기능'&&item.reason.includes('확인 기록')));
 });
 
 test('G requires a sealed comparison before hard implementation only when selected',t=>{

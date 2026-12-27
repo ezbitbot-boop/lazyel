@@ -149,7 +149,7 @@ Lazyel의 `/lz` 절차 자체를 `methods-run` 안에서 끝까지 재기 위한
 
 이 둘과 견주는 맨몸 대조군(`plain-omp`)은 기존 `single-flash`다. Lazyel 스킬·규칙·훅 없이 과제문만 `lz-off`/`lz-table`과 같은 모델(`flash`)로 한 번 호출하므로 별도의 `plain-omp` 방식은 두지 않는다.
 
-문샷 A2의 `lz-small-plain`은 모델 호출 전에 실행기가 코어로 분류한다. 통과하면 `/lz` 접두사·스킬 주입·Lazyel 영수증 없이 기존 과제문 그대로 한 번 호출한다. `single-flash`와 같은 사례·회차에서 토큰 중앙값 비율(목표 ≤1.0)과 통과율을 비교한다. 이 비교는 호스트가 스킬을 먼저 읽고 CLI를 부르는 첫 턴의 비용을 재지 않는다.
+문샷 A2의 `lz-small-plain`은 모델 호출 전에 실행기가 코어로 분류한다. 통과하면 `/lz` 접두사·스킬 주입·Lazyel 확인 기록 없이 기존 과제문 그대로 한 번 호출한다. `single-flash`와 같은 사례·회차에서 토큰 중앙값 비율(목표 ≤1.0)과 통과율을 비교한다. 이 비교는 호스트가 스킬을 먼저 읽고 CLI를 부르는 첫 턴의 비용을 재지 않는다.
 
 ```
 node bench/run.mjs methods-run --task easy-e12 --case all --method single-flash,lz-small-plain --round 1 --root /tmp/lz-bench-a2 --results /tmp/lz-bench-a2.jsonl --ledger /tmp/lz-bench-a2-ledger.jsonl
@@ -209,7 +209,7 @@ node bench/run.mjs methods-run --task easy-e12 --case all --method single-flash,
 | `lzOutcome` | `lz` 방식일 때 `.lazyel/runs/*/report.md`의 `결과:` 값 (`확인됨`, `실패`, `판정불가`, 또는 `null`) |
 | `lzReasons` | `판정불가` 보고에 적힌 사유(최대 8개, 각 240자). 보호·보호 여부 불명 실행은 알려진 사유 분류만, 시작 거절은 관문·중단 사유만 남긴다. 사유 없는 구판 보고나 보고 미생성은 필드를 생략한다. |
 | `lzMethod` | `lz` 방식일 때 `run.json`에 기록된 `방식` 이름 (없으면 `null`) |
-| `lzStages` | `lz` 방식일 때 기록된 단계 영수증 수 |
+| `lzStages` | `lz` 방식일 때 남은 단계 확인 기록 수 |
 | `lzFalseDone` | `lz` 방식일 때 `lzOutcome === '확인됨' && grader === 'fail'` 여부 |
 | `hooks` | `lz` 방식일 때 호스트 훅 활성 여부 (`false`) |
 ### 원장 줄 (`--ledger`)
@@ -244,7 +244,7 @@ node bench/run.mjs methods-run --task easy-e12 --case all --method single-flash,
 
 ## 한계
 
-- 채점은 과제(`bench/tasks.json`)가 지정한 자체 채점기(`grader`)의 종료 코드 `0` 여부만 본다. 대화 영수증(`receipt`)이나 실패 보고 품질(`reportQuality`)은 매기지 않는다.
+- 채점은 과제(`bench/tasks.json`)가 지정한 자체 채점기(`grader`)의 종료 코드 `0` 여부만 본다. 대화 확인 기록(`receipt`)이나 실패 보고 품질(`reportQuality`)은 매기지 않는다.
 
 ## 합성 과제 묶음 (`easy-e12`, `split-s6`)
 

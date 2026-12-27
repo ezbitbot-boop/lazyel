@@ -1795,11 +1795,11 @@ test('inconclusive report reasons exclude adjacent sections, redact before bound
   const privateBody = '확인하지 못한 것:\n- 독립 확인: private customer name\n- private project: private details';
   for (const [index, [body, expected, protectedRun]] of [
     [
-      ['목표: private-goal', '영수증:', '- private receipt', '확인하지 못한 것:',
+      ['목표: private-goal', '확인 기록:', '- private receipt', '확인하지 못한 것:',
         '- 독립 확인: 얻지 못했다', `- 상세: ${secret}${'x'.repeat(300)}`,
-        ...Array.from({ length: 10 }, (_, i) => `- 단계 ${i}: 영수증 없음`),
+        ...Array.from({ length: 10 }, (_, i) => `- 단계 ${i}: 확인 기록 없음`),
         '대기 중인 결정:', '- private decision'].join('\n'),
-      ['독립 확인: 얻지 못했다', '상세: [가림]', ...Array.from({ length: 6 }, (_, i) => `단계 ${i}: 영수증 없음`)],
+      ['독립 확인: 얻지 못했다', '상세: [가림]', ...Array.from({ length: 6 }, (_, i) => `단계 ${i}: 확인 기록 없음`)],
       false,
     ],
     [`${protectedLine}: 등급 부족: C < A; 모르는 원소: private-model (unknown element)\n대기 중인 결정: private choice`,

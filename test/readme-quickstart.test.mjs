@@ -9,7 +9,7 @@ test('README commands from a blank profile create a verified receipt', t => {
   const box = sandbox(t);
   const readme = readFileSync(join(ROOT, 'README.md'), 'utf8');
   assert.doesNotMatch(readme, /\/(?:Users|home)\/[a-z0-9_.-]+\/|[A-Z]:\\Users\\[a-z0-9_.-]+\\/i);
-  const section = readme.split('## 첫 영수증')[1].split('\n## /lz')[0];
+  const section = readme.split('## 첫 확인 기록')[1].split('\n## /lz')[0];
   const lines = [...section.matchAll(/^\x60{3}sh\n([\s\S]*?)^\x60{3}/gm)].flatMap(m => m[1].trim().split('\n'));
   assert.equal(lines.length, 6);
   const results = lines.map(line => {

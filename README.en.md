@@ -92,7 +92,7 @@ node -e "require('node:fs').writeFileSync('check.mjs', 'process.exitCode = proce
 3. Send the following in the Antigravity input box. Even though the task is short and simple, this time request the recorded path explicitly.
 
 ```text
-/lz 기록형으로 연습해 줘. 목표는 check.mjs가 정상 종료하는지 확인하는 거야. 파일을 고치지 말고 완료 검사는 node check.mjs로 해. 영수증과 검사 로그 경로를 보고해.
+/lz 기록형으로 연습해 줘. 목표는 check.mjs가 정상 종료하는지 확인하는 거야. 파일을 고치지 말고 완료 검사는 node check.mjs로 해. 확인 기록과 검사 로그 경로를 보고해.
 ```
 
 4. Check that the report has `완료 확인 1` (done check 1), the command, the exit code, and `.lazyel/runs/<실행 ID>/logs/check-1.log`. If it is blocked, do not turn it into a success; handle the confirmation or approval it shows.
@@ -203,7 +203,7 @@ The classifier sorts the task shape (`small`, `hard`, `split`) by rules (`config
 
 Even a short task text is a `hard` signal if the number of explicit conditions, such as `30 rules` or `12개 요구사항` (12 requirements), is at or above the list threshold (5 by default). In `hard`, the brief first sets out how each requirement will be checked. In the current `hard/implement` table, it is `test-first` for a single session and `plan-exec` when multi-stage is allowed. In hard implementation, if the start state had already changed or the check command could not be run, a later pass alone does not make it `확인됨`.
 
-The done gate blocks done claims without receipts. When `report` is called with a result that is not confirmed and the `--did` lines contain pass/fix/done claims (`lib/guards/claims.mjs`), the first call is sent back with exit code 4, and the second call closes it with `[영수증 없음]` (no receipt) appended to the end of each claim line. For `implement` or `mechanical` runs, even if the check passes, if the workspace hash at open and at report are the same the result is `판정불가` (undecidable) and `결과물` (deliverable) is left under `확인하지 못한 것:`. `report` runs `checkExists` and `lintSlop` on the `--did` lines and appends one line, `기계 확인: 존재 N개 중 M개 없음, 슬롭 K건` (machine check: M of N missing, K slop items).
+The done gate blocks done claims without receipts. When `report` is called with a result that is not confirmed and the `--did` lines contain pass/fix/done claims (`lib/guards/claims.mjs`), the first call is sent back with exit code 4, and the second call closes it with `[확인 기록 없음]` (no receipt) appended to the end of each claim line. For `implement` or `mechanical` runs, even if the check passes, if the workspace hash at open and at report are the same the result is `판정불가` (undecidable) and `결과물` (deliverable) is left under `확인하지 못한 것:`. `report` runs `checkExists` and `lintSlop` on the `--did` lines and appends one line, `기계 확인: 존재 N개 중 M개 없음, 슬롭 K건` (machine check: M of N missing, K slop items).
 
 If a figure in the report is not in a check log, the source text matched by the allowed document-read hook is also consulted. The **number and the unit together** must be in a range read from the same document as when the run was opened. Matched numbers are shown with their source path. This matching itself does not replace the done check.
 
@@ -310,7 +310,7 @@ node bin/lazyel stats [--json]   # 닫힌 실행의 결과와, 보고를 되돌�
 node bin/lazyel asks --since 1d --limit 20   # 최근 훅 결정과 가드별 횟수, 반복한 이유
 node bin/lazyel asks --since 24h --json
 node bin/lazyel asks mark <id> fp            # 오탐으로 표시. 적절한 판정이면 ok
-node bin/lazyel commit-msg [실행 ID]   # 닫힌 실행의 목표·한 일·완료 확인 영수증으로 지은 커밋 글 초안
+node bin/lazyel commit-msg [실행 ID]   # 닫힌 실행의 목표·한 일·완료 확인 기록으로 지은 커밋 글 초안
 node bin/lazyel methods       # 방식 선택 규칙과 측정된 표
 node bin/lazyel methods --ledger ledger.json  # 기존 시도의 분모·비용·발동 감사 (새 실행 없음)
 node --test                   # 전체 시험
