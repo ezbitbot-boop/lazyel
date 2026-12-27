@@ -152,3 +152,11 @@ test('a file:line written beside a row read from that file is the line the row s
   verifies(s, `- 2번 이체 금액 120,000원 (transfers.csv:3) ${M2}`);
   verifies(conversation([run('cat data/transfers.csv', TRANSFERS)]), `- 2번 이체 금액 120,000원 (data/transfers.csv:3) ${M2}`);
 });
+
+test('beside a figure of a column in 원, a currency sign before it or a unit word nothing knows is another unit', () => {
+  const s = conversation([read('t.csv', TRANSFERS.replace('amount', '금액(원)'))]), marker = '[fact src=E1 key=id:2 field=금액(원) value=120000]';
+  for (const amount of ['120,000 BTC', '120,000주', '$120,000', '¥120,000', '120,000달러']) assert.equal(verdict(s, `- 2번 이체는 ${amount} ${marker}`), 'block:fact-unit', amount);
+  for (const amount of ['120,000원', '₩120,000', '120,000 KRW', '120,000이다']) verifies(s, `- 2번 이체는 ${amount} ${marker}`);
+  // Where the evidence gives no unit, a word beside the figure says nothing against it.
+  notBlocked(transfers(), `- 2번 이체는 120,000주 ${M2}`);
+});
