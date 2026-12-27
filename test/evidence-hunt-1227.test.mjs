@@ -144,3 +144,11 @@ test('a figure in backticks with a unit or a word beside it is read as one outsi
   // A name, a path, a column or a line number in backticks is no figure of the line.
   verifies(s, `- \`B-7002\`로 간 2번 이체는 120,000원이다 (\`transfers.csv\`, \`id=2\`) ${M2}`);
 });
+
+test('a file:line written beside a row read from that file is the line the row stands on', () => {
+  const s = transfers(); // row 2 is line 3
+  blocks(s, `- 2번 이체 금액 120,000원 (transfers.csv:6) ${M2}`);
+  blocks(s, `- 2번 이체 금액 120,000원 (\`transfers.csv:6\`) ${M2}`);
+  verifies(s, `- 2번 이체 금액 120,000원 (transfers.csv:3) ${M2}`);
+  verifies(conversation([run('cat data/transfers.csv', TRANSFERS)]), `- 2번 이체 금액 120,000원 (data/transfers.csv:3) ${M2}`);
+});
