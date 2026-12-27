@@ -234,6 +234,18 @@ test('changed originals never trigger a value correction', (t) => {
   assert.deepEqual(f.receipt().tasks[0].structure.sources, [{ file: 'input.csv', issue: 'source_missing_or_changed' }]);
 });
 
+test('a literal replacement character in a valid UTF-8 note does not invalidate its row', t => {
+  const f = kit(t), csv = 'status,note\nyes,one\nyes,two\nno,\uFFFD\n';
+  f.put('input.csv', csv);
+  f.manifest.batch[0].spec.sources['input.csv'] = digest(csv);
+  f.write(f.spec, f.manifest);
+  f.put('report.md', '합성 보고');
+  f.submit('no');
+  assert.equal(f.checkJson().status, 0);
+  f.submit('yes');
+  assert.equal(f.checkJson().status, 1);
+});
+
 test('undecodable CSV in another task does not erase a proven mismatch', t => {
   const f = kit(t);
   f.submit('yes');
