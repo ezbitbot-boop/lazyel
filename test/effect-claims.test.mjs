@@ -40,7 +40,7 @@ test('the report marks a commit claim when HEAD has not moved since the run open
   const did = ['app.mjs를 고치고 커밋했다', '원격에 푸시했다'];
   assert.equal(reportRun(ctx, { did }).status, 'gate');
   const { report } = reportRun(ctx, { did });
-  assert.match(report.text, /\n- app\.mjs를 고치고 커밋했다 \[영수증 없음\]\n- 원격에 푸시했다\n/);
+  assert.match(report.text, /\n- app\.mjs를 고치고 커밋했다 \[확인 기록 없음\]\n- 원격에 푸시했다\n/);
 });
 
 test('naming a commit, a push event or two merged helpers claims no commit and no push', () => {

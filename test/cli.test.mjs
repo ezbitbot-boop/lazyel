@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { main } from '../lib/cli.mjs';
 import { NEON, ROOT, fixture, mark, sandbox } from '../fixtures/kit.mjs';
+import { commitDraft } from '../lib/commit-msg.mjs';
 import { handle } from '../lib/hooks.mjs';
 import { writePool } from '../lib/pool.mjs';
 
@@ -29,7 +30,7 @@ function cli(box, args, env = {}) {
 function reportText(box, result) {
   const link = /\.lazyel\/runs\/([\w-]+)\/report\.md/.exec(result.out);
   if (!link || !/^◆.+확인됨 ✓/m.test(result.out) || /\n결과:/.test(result.out)) return result.out;
-  assert.match(result.out, /영수증: [1-9]\d*개 확인/);
+  assert.match(result.out, /확인 기록: [1-9]\d*개 확인/);
   const archive = cli(box, ['report', link[1]]);
   assert.equal(archive.code, 0, archive.out);
   return archive.out;
@@ -459,7 +460,7 @@ test('a failing test cannot come out as 확인됨: not through a pipe, || true, 
   writeFileSync(join(box.workspace, 'v.txt'), 'bad\n');
   const stale = cli(box, ['report']);
   assert.equal(stale.code, 4);
-  assert.match(stale.out, /^보고하지 않았다\. 완료 확인 뒤에 작업 폴더가 바뀌어 영수증이 지금 상태를 증명하지 못한다\. 바뀐 곳: v\.txt\.\n다음: lazyel check를 다시 돌린 뒤 보고한다/);
+  assert.match(stale.out, /^보고하지 않았다\. 완료 확인 뒤에 작업 폴더가 바뀌어 확인 기록이 지금 상태를 증명하지 못한다\. 바뀐 곳: v\.txt\.\n다음: lazyel check를 다시 돌린 뒤 보고한다/);
   assert.match(cli(box, ['status']).out, /^열린 실행 \S+ \(working\)/);
 
   const closed = cli(box, ['report']);
@@ -518,7 +519,7 @@ test('completion claim without a passing receipt is rejected once, then marked',
   assert.equal(first.code, 4);
   assert.equal(
     first.out,
-    '보고하지 않았다. 완료 주장에 영수증이 없다 (결과: 실패): 테스트 통과했다.\n'
+    '보고하지 않았다. 완료 주장에 확인 기록이 없다 (결과: 실패): 테스트 통과했다.\n'
     + '다음: lazyel check로 확인하거나, 주장을 사실대로 고쳐 다시 보고한다\n',
   );
   assert.match(cli(box, ['status']).out, /^열린 실행 \S+ \(working\)/);
@@ -526,7 +527,7 @@ test('completion claim without a passing receipt is rejected once, then marked',
   const second = cli(box, ['report', '--did', '테스트 통과했다']);
   assert.equal(second.code, 1, 'a run closed as 실패');
   assert.match(second.out, /\n결과: 실패\n/);
-  assert.match(second.out, /- 테스트 통과했다 \[영수증 없음\]/);
+  assert.match(second.out, /- 테스트 통과했다 \[확인 기록 없음\]/);
 });
 
 test('implement task with no file changed ends 판정불가', (t) => {
@@ -581,6 +582,14 @@ test('agy heavy cases 31–33 request test or comparison evidence and never bypa
     const opened = cli(box, ['open', '--plain-small', task]);
     assert.match(opened.out, /^실행 \S+ 열림/, task);
     assert.ok(existsSync(join(box.workspace, '.lazyel/open.json')));
+  }
+});
+
+test('a small task that asks for the record it leaves gets a run, in the old word and the new', t => {
+  assert.match(cli(sandbox(t), ['open', '--plain-small', 'README의 오타 하나를 고쳐 줘']).out, /맨 실행/);
+  for (const word of ['영수증', '확인 기록']) {
+    const opened = cli(sandbox(t), ['open', '--plain-small', `README의 오타 하나를 고치고 ${word}을 남겨 줘`]);
+    assert.match(opened.out, /^실행 \S+ 열림/, word);
   }
 });
 
@@ -732,11 +741,31 @@ test('agy: a local read-only table is small and only source-backed rows get a do
     assert.match(opened.out, /방식: single-flash/);
     assert.equal(cli(box, ['brief', '--goal', '문서에 있는 내용만 표로', '--scope', path]).code, 0);
     const finish = cli(box, ['finish', '--did', changed ? line.replace('429', '503') : line]);
-    assert.match(finish.out, changed ? /결과: 판정불가/ : /결과: 확인됨/);
+    assert.match(finish.out, changed ? /결과: 판정불가/ : /결과: docs\/api\.md만 대조됨/);
     if (!changed) {
       assert.match(finish.out, /문서 대조.*docs\/api\.md:2/);
       assert.match(finish.out, /\| 2 \| 토큰마다 60초/);
     }
+  }
+});
+
+test('a document comparison closes with the name of the compared document, not as the whole request confirmed', (t) => {
+  // All but the first ask for more than guide.md in words no file name gives away.
+  for (const task of ['guide.md를 요약해 줘', 'guide.md 외 2개 문서를 요약해 줘', 'guide.md를 요약하고 readme도 요약해 줘', '회의록과 guide.md를 요약해 줘', 'guide.md 및 회의록을 요약해 줘',
+    'guide.md를 요약하고 회의록까지 요약해 줘', 'Summarize guide.md, then report.pdf', 'Summarize guide.md and meeting notes', 'guide.md를 요약해 줘. 참고: report.pdf와 spec.pdf도 요약해 줘']) {
+    const box = sandbox(t);
+    writeFileSync(join(box.workspace, 'guide.md'), '# 안내\n첫 규칙\n둘째 규칙\n');
+    const [, id] = /실행 ([\w-]+) 열림/.exec(open(box, task).out);
+    assert.equal(cli(box, ['brief', '--goal', '요약', '--scope', 'guide.md']).code, 0);
+    const finish = cli(box, ['finish', '--did', '첫 규칙', '--did', '둘째 규칙']);
+    assert.equal(finish.code, 0, finish.out);
+    assert.match(finish.out, /^◆ [^|\n]+ \| guide\.md만 대조됨 \|/m, task);
+    assert.match(finish.out, /^결과: guide\.md만 대조됨$/m, task);
+    assert.doesNotMatch(finish.out, /확인됨|✓/, task);
+    assert.match(finish.out, /문서 대조 범위: 대조한 것은 guide\.md에서 옮긴 2줄뿐이다/);
+    const { outcome, word } = JSON.parse(cli(box, ['report', id, '--json']).out);
+    assert.deepEqual({ outcome, word }, { outcome: 'verified', word: 'guide.md만 대조됨' });
+    assert.match(commitDraft(box.workspace, id), /\(guide\.md만 대조됨\)/);
   }
 });
 

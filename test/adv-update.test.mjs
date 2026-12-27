@@ -110,6 +110,41 @@ test('A1: remote --upload-pack=x and other non-URL remotes are refused before gi
   for (const remote of ['file:///srv/lazyel.git', '/srv/lazyel.git', 'https://github.com/a/b.git', 'git@github.com:a/b.git']) assert.equal(remoteUrl(remote), remote);
 });
 
+test('an update can retry after staging cleanup fails', t => {
+  const { dir, home } = sandbox(t);
+  const pluginDir = copy(join(dir, 'installed'), '0.2.0');
+  const from = copy(join(dir, 'source'), '0.3.0');
+  const staging = join(home, 'staging');
+  const run = () => update({ config: { update: { pluginDir } }, home, from, doctor: ok, running: noHost });
+  writeFileSync(staging, 'not a directory');
+  assert.throws(run, { code: 'ENOTDIR' });
+  assert.equal(installedVersion(pluginDir), '0.2.0');
+  renameSync(staging, join(home, 'old-staging'));
+  assert.equal(run().status, 'installed');
+  assert.equal(installedVersion(pluginDir), '0.3.0');
+});
+
+test('superseding a deferred rollback preserves both kept builds of the same version', (t) => {
+  const { dir, home } = sandbox(t);
+  const pluginDir = copy(join(dir, 'installed'), '1.0.0', { build: 'first' });
+  const config = { update: { pluginDir, keep: 3 } };
+  const options = { home, config, doctor: ok, running: noHost };
+  const install = (version, build) => update({ ...options, from: copy(join(dir, build), version, { build }) });
+  const first = install('1.0.0', 'second').kept;
+  const future = new Date(Date.now() + 3600_000);
+  utimesSync(first, future, future); // Keep order is not directory modification time.
+  const busy = () => { throw Object.assign(new Error('installation in use'), { code: 'EBUSY' }); };
+  assert.equal(rollback({ ...options, expect: '1.0.0', rename: busy }).status, 'staged');
+  assert.equal(install('1.1.0', 'third').status, 'installed');
+  assert.deepEqual(listKept(home).map(e => readFileSync(join(e.path, 'build'), 'utf8')), ['second', 'first']);
+  assert.equal(readFileSync(join(pluginDir, 'build'), 'utf8'), 'third');
+  assert.equal(finishStaged(options), null);
+  config.update.keep = 1;
+  assert.equal(rollback({ ...options, expect: '1.0.0', rename: busy }).status, 'staged');
+  install('1.2.0', 'fourth');
+  assert.deepEqual(listKept(home).map(e => readFileSync(join(e.path, 'build'), 'utf8')), ['third']);
+});
+
 test('a failed keep record leaves the previous plugin installed', (t) => {
   const box = sandbox(t);
   const pluginDir = copy(join(box.dir, 'installed'), '1.0.0', { 'old.txt': 'local' });

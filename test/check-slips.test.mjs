@@ -254,7 +254,7 @@ test('runs: what a check over two lines printed is only what it printed', (t) =>
 
 test('runs: a hold is not released with an empty receipt', (t) => {
   const { ctx } = working(t), held = recordStep(ctx, { name: 'uncertain effect', uncertain: true });
-  assert.throws(() => resolveStep(ctx, held.step.id, { receipt: ' ' }), /영수증이 비어/);
+  assert.throws(() => resolveStep(ctx, held.step.id, { receipt: ' ' }), /확인 기록이 비어/);
   assert.equal(resolveStep(ctx, held.step.id, { receipt: 'commit abc1234' }).step.status, 'done');
 });
 

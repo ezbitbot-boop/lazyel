@@ -157,7 +157,7 @@ test('a host report cannot turn an inconclusive check into a completion without 
     pre(box, 'write_file', { Path, Content }, { artifactDirectoryPath: brain });
   ctx.exec = fakeExec([{ exit: 127 }]);
   assert.equal(checkRun(ctx).results[0].verdict, 'inconclusive');
-  for (const text of ['# 작업 완료', '## 결과\n**결과: 확인됨**', 'Status: Completed.']) {
+  for (const text of ['# 작업 완료', '## 결과\n**결과: 확인됨**', 'Status: Completed.', '결과: guide.md만 대조됨']) {
     const result = write(text);
     assert.equal(result.decision, 'ask', text);
     assert.match(result.reason, /완료 선언/);

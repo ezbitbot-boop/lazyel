@@ -37,8 +37,18 @@ test('stats counts how each closed run ended and, per gate, how many returned re
   assert.deepEqual([stats.checks.rounds, stats.checks.failed, stats.checks.flaky], [3, 2, 0]);
   const text = statsLines(stats).join('\n');
   assert.match(text, /닫힌 실행 3개: 확인됨 1, 실패 2/);
-  assert.match(text, /영수증 없는 주장: 되돌림 2번 중 1번 고쳐서 닫음/);
+  assert.match(text, /확인 기록 없는 주장: 되돌림 2번 중 1번 고쳐서 닫음/);
   assert.match(text, /비용은 세지 않는다/);
+});
+
+test('a report closed with the older wording of the unbacked mark still counts as not corrected', (t) => {
+  const box = sandbox(t);
+  oneRun(box, [FAIL], [['파서를 고쳤다'], ['파서를 고쳤다']]);
+  const file = join(listRuns(box.workspace)[0].dir, 'report.md');
+  const text = readFileSync(file, 'utf8');
+  assert.match(text, /\[확인 기록 없음\]/);
+  writeFileSync(file, text.replaceAll('[확인 기록 없음]', '[영수증 없음]'));
+  assert.deepEqual(gateStats(box.workspace).gates.claims, { returned: 1, corrected: 0 });
 });
 
 test('cancelling after a returned report does not count as correcting it', (t) => {

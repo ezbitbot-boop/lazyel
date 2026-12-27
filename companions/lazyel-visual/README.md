@@ -5,7 +5,7 @@
 1. 이미 설치된 `playwright-core` 패키지 폴더를 `LAZYEL_VISUAL_PLAYWRIGHT`로, 기존 headless Chromium 실행 파일을 `LAZYEL_VISUAL_CHROMIUM`으로 지정한다. 없으면 설치하지 않고 미확인으로 남긴다. PNG 판독은 지정한 Playwright가 제공하는 PNG 디코더를 쓴다.
 2. 승인한 자료와 `plan.json`을 한 폴더에 둔다. 경로는 숨김·링크가 아닌 단일 파일 이름이다. 계획은 `{"mode":"reflow","cases":[{"id":"summary","file":"report.html","target":"#summary"}]}` 형식. 하나의 ID가 하나의 진입점/표본이다. 명령행에서 애드온의 절대경로를 사용한다.
 3. `node /path/to/lazyel-visual/bin/observe.mjs plan.json > observed.json`. 결과의 `rows[i]`에 ID, 상태, 관측값 또는 못 본 이유가 있다. `files`는 실제로 읽은 파일의 SHA-256이다. 종료 0은 관측이 끝났다는 뜻이다. 결함 또는 미구동도 정상적인 관측 결과이며 제품 통과가 아니다. 실행 환경/입력 오류는 `inconclusive`(종료 2) 또는 입력 거절(0 아님)이다.
-4. 보고할 때 `answers.json`에 ID→상태를 쓴다. 예: `{"summary":"clipped"}`. 기록형 `/lz`의 `--done`은 `node /path/to/lazyel-visual/bin/check-report.mjs plan.json observed.json answers.json`. 브라우저 없이 결과·입력 지문과 제출한 상태를 대조하고, 로그에 관측 파일 경로·지문·항목별 상태를 남긴다. 이 영수증은 **보고가 실제 관측 파일과 일치**한다는 뜻이지 모든 기능이 정상이라는 뜻이 아니다. 관측 파일의 작성자를 인증하지는 않는다. 출처를 확인할 수 없는 관측은 쓰지 않는다.
+4. 보고할 때 `answers.json`에 ID→상태를 쓴다. 예: `{"summary":"clipped"}`. 기록형 `/lz`의 `--done`은 `node /path/to/lazyel-visual/bin/check-report.mjs plan.json observed.json answers.json`. 브라우저 없이 결과·입력 지문과 제출한 상태를 대조하고, 로그에 관측 파일 경로·지문·항목별 상태를 남긴다. 이 확인 기록은 **보고가 실제 관측 파일과 일치**한다는 뜻이지 모든 기능이 정상이라는 뜻이 아니다. 관측 파일의 작성자를 인증하지는 않는다. 출처를 확인할 수 없는 관측은 쓰지 않는다.
 
 | 모드 | `cases[]` 추가 필드 | 판정 범위 |
 |---|---|---|

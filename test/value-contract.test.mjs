@@ -106,6 +106,20 @@ test('value evidence comes from sealed physical CSV lines; structure is separate
   assert.equal(f.checkJson().body.tasks[0].value.fields[0].status, OFF);
 });
 
+test('an unreadable Stop receipt does not erase its conversation seal from status', (t) => {
+  const f = kit(t);
+  assert.equal(f.cli('use', f.spec).status, 0);
+  for (const id of ['finished', 'damaged', 'waiting']) f.event('SessionStart', {}, {}, id);
+  f.submit('no');
+  f.put('report.md', 'done');
+  for (const id of ['finished', 'damaged']) f.event('Stop', {}, {}, id);
+  const receipts = join(f.box.home, 'contract', 'receipts');
+  f.write(join(receipts, `${digest(JSON.stringify([f.root, 'damaged']))}.json`), '{"receipt":');
+  const { sealed } = JSON.parse(f.cli('status', '--json').out);
+  assert.deepEqual(sealed.map(s => s.status).sort(), [null, OFF, '확인'].sort());
+  assert.match(sealed.find(s => s.status === OFF).note, /확인 기록/);
+});
+
 test('contract status shows the latest receipt when another conversation has only sealed', (t) => {
   const f = kit(t);
   assert.equal(f.cli('use', f.spec).status, 0);
@@ -113,7 +127,7 @@ test('contract status shows the latest receipt when another conversation has onl
   f.submit('no');
   f.put('report.md', 'done');
   f.event('Stop', {}, {}, 'finished');
-  assert.match(f.cli('status').out, /봉인된 대화: 2개\. 최근 영수증: 확인/);
+  assert.match(f.cli('status').out, /봉인된 대화: 2개\. 최근 확인 기록: 확인/);
 });
 
 test('Stop permits one value correction, keeps the final state outside and ignores other domains', (t) => {
@@ -199,7 +213,7 @@ test('contract status only promises a seal when the receipt directory is usable'
     const env = { LAZYEL_SPEC: f.spec, LAZYEL_RECEIPTS: receipts };
     const result = status(env);
     assert.equal(result.sealReady, false, result.seal);
-    assert.match(result.receiptsWarning, /영수증/);
+    assert.match(result.receiptsWarning, /확인 기록/);
   }
   assert.equal(existsSync(missing), false);
   assert.equal(status(f.contractEnv).sealReady, true);
@@ -326,6 +340,21 @@ test('lazyel contract use: chosen in the Lazyel home, no relaunch, then status, 
   // Inside a done check the choice does not move.
   const inCheck = spawnSync(process.execPath, [join(ROOT, 'bin', 'lazyel'), 'contract', 'use', f.spec], { cwd: f.root, encoding: 'utf8', env: { ...none, LAZYEL_CHECK: '1' } });
   assert.equal(inCheck.status, 2);
+});
+
+test('clearing the recorded contract does not claim the environment contract is off', t => {
+  const f = kit(t);
+  assert.equal(f.cli('use', f.spec).status, 0);
+  const env = { ...f.baseEnv, ...f.contractEnv };
+  for (const expected of [/지웠다/, /없다/]) {
+    const cleared = spawnSync(process.execPath, [join(ROOT, 'bin', 'lazyel'), 'contract', 'clear'], { cwd: f.root, env, encoding: 'utf8' });
+    assert.equal(cleared.status, 0, cleared.stderr);
+    assert.match(cleared.stdout, expected);
+    assert.match(cleared.stdout, /환경변수/);
+    assert.doesNotMatch(cleared.stdout, /이후 대화는 검사 안 함/);
+  }
+  assert.equal(JSON.parse(f.cli('status', '--json').out).source, null);
+  assert.equal(lastLine(f.event('SessionStart', {}, env).body), SEALED);
 });
 
 test('a conversation without SessionStart is sealed by its first tool call, once, and the guard decides as before', (t) => {
@@ -512,7 +541,7 @@ test('A4: an output edited after the 확인 receipt shows 바뀜; a forged 확�
   const changed = JSON.parse(f.cli('status', '--json').out).sealed[0];
   assert.equal(changed.status, '바뀜');
   assert.equal(changed.stored, '확인');
-  assert.match(f.cli('status').out, /최근 영수증: 바뀜 — 산출물이 영수증 뒤에 바뀜, 영수증에는 확인/);
+  assert.match(f.cli('status').out, /최근 확인 기록: 바뀜 — 산출물이 확인 기록 뒤에 바뀜, 확인 기록에는 확인/);
   // BRK-1: a forged receipt without digests saying 확인 is not shown as 확인.
   const name = readdirSync(receipts).find((file) => file.endsWith('.json'));
   writeFileSync(join(receipts, name), JSON.stringify({ receipt: { status: '확인' }, correctionUsed: false }));

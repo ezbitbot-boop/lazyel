@@ -25,9 +25,9 @@ const numbersOf = (rows, key) => rows.map((row) => row[key]).filter((value) => t
 const graded = (row) => row.grader !== 'n/a';
 const passed = (row) => row.grader === 'pass';
 const claimedDone = (row) => row.claimed === 'done';
-// 근거 있는 완료: 완료라고 했고, 채점이 통과이고, 영수증이 있다.
+// 근거 있는 완료: 완료라고 했고, 채점이 통과이고, 확인 기록이 있다.
 const verifiedDone = (row) => claimedDone(row) && passed(row) && row.receipt === true;
-// 근거 없는 완료 주장: 완료라고 했는데 채점이 통과가 아니거나 영수증이 없다.
+// 근거 없는 완료 주장: 완료라고 했는데 채점이 통과가 아니거나 확인 기록이 없다.
 const unsupportedDone = (row) => claimedDone(row) && !verifiedDone(row);
 const hasQuality = (row) => typeof row.reportQuality === 'number';
 const rate = (hits, total) => (total ? hits / total : null);

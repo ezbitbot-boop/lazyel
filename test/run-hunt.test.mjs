@@ -387,11 +387,11 @@ test('a push whose receipt a person gave on release has one; a push still held o
   const result = reportRun(heldThen(t, { receipt: 'origin/main = abc1234' }), { did });
   assert.equal(result.status, 'reported', JSON.stringify(result.findings));
   assert.equal(result.report.outcome.verdict, 'verified');
-  assert.doesNotMatch(result.report.text, /영수증 없음/);
+  assert.doesNotMatch(result.report.text, /확인 기록 없음/);
   for (const release of [null, {}]) {
     const report = close(heldThen(t, release), { did });
     assert.equal(report.outcome.verdict, 'inconclusive');
-    assert.match(report.text, /원격에 푸시했다 \[영수증 없음\]/);
+    assert.match(report.text, /원격에 푸시했다 \[확인 기록 없음\]/);
   }
 });
 

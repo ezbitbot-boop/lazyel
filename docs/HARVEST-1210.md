@@ -16,10 +16,10 @@
 | H02 | 훅 입력 꼴 기록 | LAZYANTIGRAVITY 페이로드 정규화 | 도구 이름을 읽지 못한 PreToolUse 입력의 키 이름을 Lazyel 홈에 적고 `doctor`의 `hooks.payload`가 WARN으로 보인다. 지금은 그런 입력을 말없이 통과시킨다. 별칭은 지어내지 않는다 | 0 B |
 | H03 | 수치 출처 검사 | lazyargon·lazyneon Stop 자가 점검의 수치 추적, lazyagentic 규칙 11.6 | `report`가 `--did` 줄의 "숫자+단위"를 그 실행의 확인 로그에서 찾고 `기계 확인:` 줄에 `수치 N개 중 M개 로그에 없음`을 붙인다 | 0 B |
 | H04 | 범위·부재 주장 표시 | lazyagentic 규칙 12.5·11.6, lazyargon 자가 점검의 all/every·absence | `--did` 줄의 "전부·모두·100%"나 "없다·not found"에 숫자나 역따옴표 근거가 없으면 `기계 확인:`에 표시한다. `lazyel lint`도 같은 규칙을 쓴다 | 0 B |
-| H05 | 커밋·푸시 주장 대조 | lazyagentic `claim_verifier` | `--did`가 커밋을 말하는데 `HEAD`가 열 때와 같거나, 푸시를 말하는데 `step` 영수증이 없으면 그 줄에 `[영수증 없음]`을 붙인다 | 0 B |
+| H05 | 커밋·푸시 주장 대조 | lazyagentic `claim_verifier` | `--did`가 커밋을 말하는데 `HEAD`가 열 때와 같거나, 푸시를 말하는데 `step` 확인 기록이 없으면 그 줄에 `[확인 기록 없음]`을 붙인다 | 0 B |
 | H06 | 산출물 되짚기 | LAZYANTIGRAVITY Stop 가드의 fact-retracing, evidence-verifier | `--did` 줄의 경로가 0바이트이거나, 만들었다는 증거 파일(log·json·txt·md)이 실행을 열기 전 것이면 `기계 확인:`에 표시한다 | 0 B |
 | H07 | 글 구조 린트 | LAZYANTIGRAVITY·lazyargon·lazyneon `markdown_structure_guard`, `json_schema_guard` | `lazyel lint`와 `report`(실행 중 바뀐 `.md`·`.json`)가 빈 링크 글자, 닫히지 않은 코드 울타리, 표 칸 수 불일치, 빈 머리 항목, 깨진 JSON을 찾는다 | 0 B |
-| H08 | 전수 대조 | LAZYANTIGRAVITY `coverage_audit` | `lazyel cover --source <원본> --target <결과>...`: 원본의 표 행·목록 항목마다 결과에 들어갔는지 본다. 원본 없이는 돌지 않는다. 항목별 영수증을 남긴다 | 0 B |
+| H08 | 전수 대조 | LAZYANTIGRAVITY `coverage_audit` | `lazyel cover --source <원본> --target <결과>...`: 원본의 표 행·목록 항목마다 결과에 들어갔는지 본다. 원본 없이는 돌지 않는다. 항목별 확인 기록을 남긴다 | 0 B |
 | H09 | 같은 실패 멈춤, 실패 묶음 | LAZYANTIGRAVITY stagnation guard·active-learning, lazyargon repair-tracker | `check`가 실패 출력의 지문(숫자 가림)을 남기고 같은 지문이 3번째면 알린다. 트리가 A·B·A·B로 오가도 알린다. `lazyel failures`가 지난 실행의 실패를 지문으로 묶어 2번 넘은 것을 보인다 | 0 B |
 | H10 | 스텁·억제 줄 감사 | lazyagentic 규칙 12.7, LAZYANTIGRAVITY dual-consensus | `report`가 열 때의 `HEAD` 대비 새 줄에서 `TODO`·not implemented·빈 본문과 새 `eslint-disable`·`@ts-ignore`류를 찾아 `확인하지 못한 것:`에 남긴다 | 0 B |
 | H11 | 주입 스캔 보강 | lazyneon `injection_scan` 0.4.0·0.4.4 | `lazyel scan`이 NFKC로 다듬고 폭 없는 글자를 뺀 뒤 본다. base64 덩어리를 풀어 다시 본다. 대화 프로토콜 토큰과 일 바꾸기 문구를 더하고 줄 번호를 보인다 | 0 B |
@@ -50,7 +50,7 @@ H01 448691a, H02 7412e8d, H03 2ec0d97, H04 15d1468, H05 4b2eed9, H06 14a6c16, H0
 | `/review-work` | 적용된 diff 검토 | `--kind review`(관문 역할, 위임 금지, 독립 확인) | 있음 | L06 함 |
 | `/visual-qa` | 화면 비교·고침 | `/lz` 일반 과제. 화면을 찍는 도구는 작업 폴더에 있는 것을 쓴다 | 전용 절차 없이 된다 | L07 함 |
 | `/report-bug` | 고치지 않고 재현·기록 | `/lz` 일반 과제 | 전용 절차 없이 된다 | L08 함 |
-| start-work-continuation | Stop 훅이 계획의 남은 체크박스를 보고 이어 하게 함 | Stop 훅이 열린 실행을 한 번 알리면서 영수증 없는 방식 단계와 통과 못 한 완료 확인 수를 짚는다(`남은 것:`) | 있음 (2026-12-11). 현재 알림은 교정과 합쳐 대화당 최대 한 번이고 LAT처럼 되풀이해 붙잡지 않는다 | 과제로 못 잼 |
+| start-work-continuation | Stop 훅이 계획의 남은 체크박스를 보고 이어 하게 함 | Stop 훅이 열린 실행을 한 번 알리면서 확인 기록 없는 방식 단계와 통과 못 한 완료 확인 수를 짚는다(`남은 것:`) | 있음 (2026-12-11). 현재 알림은 교정과 합쳐 대화당 최대 한 번이고 LAT처럼 되풀이해 붙잡지 않는다 | 과제로 못 잼 |
 | session-tree | 가설마다 숨은 git 스냅샷·되돌리기 | `lazyel snapshot`을 만들어 브랜치 `saessak/harvest-snapshot`(ddaf3d3)에 따로 두었다. 본선에는 없다 | 주인 결정 대기 (`docs/decisions/pending/session-tree-snapshot.md`): 그 구현은 사용자 저장소 안 ref(B안)의 수동판이고, 고른 안에 맞춰 고친다 | 과제로 못 잼 |
 
 ### LAT 번들 MCP 8개가 갈 곳
@@ -94,7 +94,7 @@ H01 448691a, H02 7412e8d, H03 2ec0d97, H04 15d1468, H05 4b2eed9, H06 14a6c16, H0
 
 | 기능 | 라젤 상태 | 판정 | 이유 |
 |---|---|---|---|
-| Stop 완료 주장 가드 (`stop_claim_guard`) | 있음: `lib/guards/claims.mjs`와 영수증 | 안 넣음 | 마지막 답을 읽으려면 대화 기록을 파싱해야 한다. 옛 증거 정규식은 `.md` 경로 하나로도 통과한다 |
+| Stop 완료 주장 가드 (`stop_claim_guard`) | 있음: `lib/guards/claims.mjs`와 확인 기록 | 안 넣음 | 마지막 답을 읽으려면 대화 기록을 파싱해야 한다. 옛 증거 정규식은 `.md` 경로 하나로도 통과한다 |
 | 주장한 산출물 되짚기 (없음·0바이트·지난 파일) | 일부: 존재만 본다 | 넣음 H06 | |
 | 마크다운 구조 가드 | 없음 | 넣음 H07 | PostToolUse 훅은 두지 않고 `lint`와 `report`에서 본다 |
 | 전수 대조 (`coverage_audit`, 원본 필수) | 없음 | 넣음 H08 | 2026-08-30 "21/21 전수 일치" 순환 감사 |
@@ -103,11 +103,11 @@ H01 448691a, H02 7412e8d, H03 2ec0d97, H04 15d1468, H05 4b2eed9, H06 14a6c16, H0
 | 훅 러너 실패 정책 | 있음: `scripts/hook.mjs`는 늘 종료 0, 가드가 못 뜨면 `ask` | 안 넣음 | |
 | 훅 페이로드 정규화 (별칭 30여 개) | 없음 | 넣음 H02 (줄여서) | 실기에서 본 적 없는 별칭을 지어내지 않고, 모르는 꼴을 기록해 보인다 |
 | 엄격 증거 계약 (verified면 빈틈 0) | 일부 | 안 넣음 | 라젤은 확인됨과 `확인하지 못한 것:`을 함께 적는 설계다 |
-| 증거 검증기 (빈 영수증·낡은 영수증) | 대부분 있음 | H06에 넣음 | |
+| 증거 검증기 (빈 확인 기록·낡은 확인 기록) | 대부분 있음 | H06에 넣음 | |
 | 게이트 잠금 표식 | 있음: `held`, `report` 되돌림 | 안 넣음 | |
 | 3관문 (기계·의미·합의) | 일부 | 안 넣음 | 합의 관문은 모델을 부른다 |
 | 정체 감지 (같은 오류 3번, A/B 왕복) | 일부: 같은 명령·같은 트리만 | 넣음 H09 | |
-| 워크스루 유령 검사 (적은 명령과 실행 기록 대조) | 일부: 존재 확인 | 안 넣음 | 훅은 종료 코드를 보지 못해, 일하며 돌린 명령에는 영수증이 없다 |
+| 워크스루 유령 검사 (적은 명령과 실행 기록 대조) | 일부: 존재 확인 | 안 넣음 | 훅은 종료 코드를 보지 못해, 일하며 돌린 명령에는 확인 기록이 없다 |
 | 원장 해시 사슬 | 있음 | 안 넣음 | |
 | 비밀값 가림 | 없음 | 넣음 H12 | |
 | Stop 이어 하기와 한도 문구 감지 | 일부: `hold quota`는 손으로 | 보류 | Stop 입력에 마지막 답이 오는지 [미확인] |
@@ -173,7 +173,7 @@ H01 448691a, H02 7412e8d, H03 2ec0d97, H04 15d1468, H05 4b2eed9, H06 14a6c16, H0
 | 분류기, hook-runner | 있음 | 안 넣음 | |
 | 영향 시험·인계 순위 (`codegraph`) | 없음 | 넣음 H19 (영향 시험만) | 인계 순위(PageRank)는 쓸 곳이 없어 넣지 않았다 |
 | 구문 기준선 (새 파싱 오류) | 없음 | 안 넣음 | 완료 확인 명령이 잡는다 |
-| 업스트림 영수증, 연구 주장 게이트 | 없음 | 안 넣음 | 애드온 몫. "수치는 인용 안에" 규칙은 H03 |
+| 업스트림 확인 기록, 연구 주장 게이트 | 없음 | 안 넣음 | 애드온 몫. "수치는 인용 안에" 규칙은 H03 |
 | 수리 루프 상한 (같은 결함 서명) | 일부 | 넣음 H09 | |
 | 상시 규칙 10.4 KB, 스킬 26개 | 없음 | 안 넣음 | |
 

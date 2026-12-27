@@ -104,7 +104,7 @@ try {
       if (envelope?.status !== 'signed' || JSON.stringify(envelope.receipt) !== message.toString()
           || !/^[A-Za-z0-9_-]{86}$/.test(envelope.signature ?? '')
           || !verify(null, message, k, Buffer.from(envelope.signature, 'base64url')))
-        throw new Refused('서명 또는 현재 영수증이 맞지 않는다');
+        throw new Refused('서명 또는 현재 확인 기록이 맞지 않는다');
       emit({ status: 'signature-verified', runId: id });
     }
   }

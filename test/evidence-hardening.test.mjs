@@ -708,6 +708,21 @@ test('a JSONL line can be quoted as text, in a range and in the whole file', () 
   blocks(conversation([read('app.jsonl', `Partial read (lines 4-6 of 9).\n${rows}`)]), '- error는 2건이다 [fact op=count src=E1 where="line~error" value=2]', 'fact-scope');
 });
 
+test('a CSV continuation uses the delimiter of its original heading', () => {
+  for (const sep of [';', '\t']) {
+    const rows = ['id', 'amount'].join(sep) + '\n' + ['A', '100'].join(sep) + '\n';
+    const tail = ['B', '200'].join(sep);
+    const store = conversation([
+      read('stock.csv', `Partial read (lines 1-2 of 4).\n${rows}`),
+      read('stock.csv', `Partial read (lines 3-3 of 4).\n${tail}\n`),
+    ]);
+    passes(store, '- Amount: 200 [fact src=E2 row=3 field=amount value=200]');
+    blocks(store, '- Amount: 201 [fact src=E2 row=3 field=amount value=201]', 'fact-mismatch');
+    passes(store, '- B [fact src=E2 row=3 field=line has="B"]');
+    blocks(store, '- 전체 1건이다 [fact op=count src=E2 value=1]', 'fact-scope');
+  }
+});
+
 test('a clipped CSV continuation keeps complete rows under the original heading', () => {
   const store = conversation([
     read('stock.csv', 'Partial read (lines 1-2 of 6).\nid,amount\nA,100\n'),

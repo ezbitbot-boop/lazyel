@@ -906,9 +906,9 @@ test('sheet: within every task, the arm that goes first is split evenly', () => 
 });
 
 test('blind: the line that names the skill and the run id are masked too', () => {
-  const report = ['# /lz 보고 20261206-080924-0a2a', '결과: 판정불가', '- 로그 .lazyel/runs/20261206-080924-0a2a/logs/check-1.log', '적용: lz (브리프와 영수증 절차)', ''].join('\n');
+  const report = ['# /lz 보고 20261206-080924-0a2a', '결과: 판정불가', '- 로그 .lazyel/runs/20261206-080924-0a2a/logs/check-1.log', '적용: lz (브리프와 확인 기록 절차)', ''].join('\n');
   const shown = redact(report);
-  assert.doesNotMatch(shown, /lz|lazyel|20261206-080924-0a2a|브리프와 영수증 절차/i);
+  assert.doesNotMatch(shown, /lz|lazyel|20261206-080924-0a2a|브리프와 확인 기록 절차/i);
   assert.match(shown, /^적용: \[가림\]$/m);
   assert.match(shown, /^결과: 판정불가$/m);
 });

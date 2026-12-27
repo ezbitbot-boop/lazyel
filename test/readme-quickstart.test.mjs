@@ -8,8 +8,10 @@ import { ROOT, sandbox } from '../fixtures/kit.mjs';
 test('README commands from a blank profile create a verified receipt', t => {
   const box = sandbox(t);
   const readme = readFileSync(join(ROOT, 'README.md'), 'utf8');
-  assert.doesNotMatch(readme, /\/(?:Users|home)\/[a-z0-9_.-]+\/|[A-Z]:\\Users\\[a-z0-9_.-]+\\/i);
-  const section = readme.split('## 첫 영수증')[1].split('\n## /lz')[0];
+  const guide = readFileSync(join(ROOT, 'docs/guide.md'), 'utf8');
+  for (const text of [readme, guide]) assert.doesNotMatch(text, /\/(?:Users|home)\/[a-z0-9_.-]+\/|[A-Z]:\\Users\\[a-z0-9_.-]+\\/i);
+  // README makes the practice file; the guide continues with it in a terminal.
+  const section = [readme.split('\n## 처음 써 보기\n')[1], guide.split('\n## 터미널에서 같은 확인 기록 보기\n')[1]].map(text => text.split('\n## ')[0]).join('\n');
   const lines = [...section.matchAll(/^\x60{3}sh\n([\s\S]*?)^\x60{3}/gm)].flatMap(m => m[1].trim().split('\n'));
   assert.equal(lines.length, 6);
   const results = lines.map(line => {

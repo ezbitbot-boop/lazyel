@@ -111,7 +111,7 @@ test('3-c: a commit or push claim with nothing behind it is sent back once, then
   put('src/app.mjs', 'export const a = 2;\n');
   checkRun(ctx);
   const report = closesInconclusive(ctx, { did: ['app.mjs를 고치고 커밋했다', '원격에 푸시했다'] }, ['효과 주장', '효과 주장']);
-  assert.match(report.text, /- app\.mjs를 고치고 커밋했다 \[영수증 없음\]/);
+  assert.match(report.text, /- app\.mjs를 고치고 커밋했다 \[확인 기록 없음\]/);
 
   const honest = repo(t);
   honest.put('src/app.mjs', 'export const a = 2;\n');
