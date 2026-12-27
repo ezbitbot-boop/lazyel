@@ -1,7 +1,7 @@
 ---
 name: lz-bench
 description: >-
-  /lz-bench [종류|팩 폴더]: 사용자가 청한 합성 자가 시험을 돌리고 채점한다.
+  /lz-bench [kind|pack folder]: runs and grades the synthetic self-test the user asked for.
 disable-model-invocation: true
 ---
 
