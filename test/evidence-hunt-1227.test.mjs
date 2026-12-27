@@ -150,7 +150,8 @@ test('a file:line written beside a row read from that file is the line the row s
   blocks(s, `- 2번 이체 금액 120,000원 (transfers.csv:6) ${M2}`);
   blocks(s, `- 2번 이체 금액 120,000원 (\`transfers.csv:6\`) ${M2}`);
   verifies(s, `- 2번 이체 금액 120,000원 (transfers.csv:3) ${M2}`);
-  verifies(conversation([run('cat data/transfers.csv', TRANSFERS)]), `- 2번 이체 금액 120,000원 (data/transfers.csv:3) ${M2}`);
+  // A row of what a command printed is numbered by that output: `sed -n 3p` prints line 3 as its first.
+  notBlocked(conversation([run('sed -n 3p transfers.csv', '2,2026-11-02 14:30:00,A-2210,B-7002,120000,선급금\n')]), '- 2번 이체 금액 120,000원 (transfers.csv:3) [fact src=E1 row=1 field=line has="120000"]');
 });
 
 test('beside a figure of a column in 원, a currency sign before it or a unit word nothing knows is another unit', () => {
