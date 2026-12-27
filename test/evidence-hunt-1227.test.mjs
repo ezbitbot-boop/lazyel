@@ -136,3 +136,11 @@ test('a time told by its hour and a day written short are compared with the chos
   blocks(talk, `- 오태민, 2026-11-03 저녁 7시: ${quote}`);
   verifies(talk, `- 오태민, 2026-11-03 낮 12시: ${quote}`);
 });
+
+test('a figure in backticks with a unit or a word beside it is read as one outside them', () => {
+  const s = transfers();
+  for (const fee of ['`7,000 KRW`', '`7,000달러`', '`₩7,000`', '`7,000 won`', '`fee 7000`', '`7,000원`', '`7000`']) blocks(s, `- 2번 이체는 120,000원, 수수료 ${fee} ${M2}`);
+  verifies(s, `- 2번 이체는 \`120,000 KRW\`이다 ${M2}`);
+  // A name, a path, a column or a line number in backticks is no figure of the line.
+  verifies(s, `- \`B-7002\`로 간 2번 이체는 120,000원이다 (\`transfers.csv\`, \`id=2\`) ${M2}`);
+});
