@@ -189,3 +189,73 @@ test('P3: total rows by other labels, units nothing gives in a table, other digi
   assert.notEqual(verdict(talk, '- 오태민은 "현금으로 드린 적" 있다고 인정했다 [fact src=E1 row=3 field=text has="현금으로 드린 적"]'), 'verified');
   verifies(talk, '- 오태민은 "영수증은 못 드립니다"라고 했다 [fact src=E1 row=3 field=text has="영수증은 못 드립니다"]');
 });
+
+// --- PR #76 review round 2 (shared/lz76-review-1228.md, shared/lz76-review-saessak) ---
+
+test('round 2: common words are no Korean number, and a number in words beside a count only asks a person', () => {
+  const s = transfers(), count = '[fact op=count src=E1 value=5]';
+  for (const line of ['조사 건수는 5건이다', '구조 개선 대상 이체는 5건이다', '사조 명의 이체를 포함해 5건이다', '이천 명의 계좌가 아니며 이체는 5건이다',
+    '만일 원본이 맞다면 이체는 5건이다', '경찰 조사 건과 별개로 이체는 5건이다', '일백 번 확인해도 이체는 5건이다']) verifies(s, `- ${line} ${count}`);
+  for (const line of ['천만 원 이상 이체는 없고 전체 5건이다', '구만 원 단위로 끊지 않은 이체 5건']) notBlocked(s, `- ${line} ${count}`);
+  blocks(s, `- 2번 이체는 120,000원, 수수료 십만 원 ${M2}`);
+});
+
+test('round 2: a scale or a range after a figure is never its leading digit alone', () => {
+  const s = transfers();
+  for (const fee of ['3백 원', '5십 원', '3조 원', '3만여 원', '3~4만 원', '3,4만 원', '3k원', '3K원']) blocks(s, `- 2번 이체는 120,000원, 수수료 ${fee} ${M2}`);
+  for (const fee of ['3-4만 원', '3 K', '3万円', '3萬 원', '3M']) assert.notEqual(verdict(s, `- 2번 이체는 120,000원, 수수료 ${fee} ${M2}`), 'verified', fee);
+});
+
+test('round 2: words after a figure in 원 are no unit unless they name one; hours that bound are no time told', () => {
+  const s = conversation([read('t.csv', TRANSFERS.replace('amount', '금액(원)'))]), marker = '[fact src=E1 key=id:2 field=금액(원) value=120000]';
+  for (const amount of ['120,000 VAT 별도', '120,000임', '120,000 OK', '120,000 WON', '120,000 ATM 출금', '120,000 DB 값과 같다']) verifies(s, `- 2번 이체는 ${amount} ${marker}`);
+  for (const amount of ['120,000 btc', '120,000포인트']) assert.equal(verdict(s, `- 2번 이체는 ${amount} ${marker}`), 'block:fact-unit', amount);
+  const t = transfers();
+  for (const line of ['2번 이체는 오후 3시 전에 끝났다, 금액은 120,000원', '2번 이체는 업무 시간(9시~18시) 안에 이루어졌고 120,000원이다',
+    '2번 이체는 120,000원이며 은행 마감(16시) 전이다', '2번 이체는 120,000원으로 24시 편의점 ATM에서 보냈다', '2번 이체 120,000원은 5번(300,000원)의 2/5다']) notBlocked(t, `- ${line} ${M2}`);
+  blocks(t, `- 2번 이체는 26-11-09에 120,000원 ${M2}`);
+  const chat = ['--------------- 2026년 11월 3일 화요일 ---------------', '2026년 11월 3일 오후 12:05, 박도현 : 회의는 내일 오후 3시 반에 합니다',
+    '2026년 11월 3일 오후 12:07, 오태민 : 저는 5시에 도착해요', '2026년 11월 3일 오후 12:10, 박도현 : 다섯 시에 끝나요'].join('\n');
+  const talk = conversation([read('talk.txt', chat)]), q = (r, h) => `[fact src=E1 row=${r} field=text has="${h}"]`;
+  for (const [line, marker] of [['박도현은 회의가 15시 30분이라고 했다', q(2, '회의는 내일 오후 3시 반에 합니다')], ['오태민은 17시에 도착한다고 했다', q(3, '저는 5시에 도착해요')],
+    ['박도현은 오후 5시에 끝난다고 했다', q(4, '다섯 시에 끝나요')]]) notBlocked(talk, `- ${line} ${marker}`);
+  blocks(talk, `- 박도현은 회의가 19시라고 했다 ${q(2, '회의는 내일 오후 3시 반에 합니다')}`);
+});
+
+test('round 2: file:line is held where the file is numbered by its lines, and a span or several places hold it', () => {
+  const s = transfers();
+  for (const at of ['transfers.csv:2-6', 'transfers.csv:1, transfers.csv:3', 'transfers.csv:3:1', 'transfers.csv#L3']) notBlocked(s, `- 2번 이체는 120,000원 (${at}) ${M2}`);
+  for (const at of ['TRANSFERS.csv:6', 'transfers.csv#L6', 'transfers.csv:4-6']) blocks(s, `- 2번 이체는 120,000원 (${at}) ${M2}`);
+  const json = conversation([read('t.json', JSON.stringify([{ id: 1, amount: 96000 }, { id: 2, amount: 120000 }], null, 2))]);
+  notBlocked(json, '- 2번 금액은 120,000원 (t.json:7) [fact src=E1 key=id:2 field=amount value=120000]');
+  const quoted = conversation([read('t.csv', 'id,amount,memo\n1,96000,"두 줄\n메모"\n2,120000,x\n')]);
+  for (const n of [3, 4]) notBlocked(quoted, `- 2번 금액은 120,000원 (t.csv:${n}) [fact src=E1 key=id:2 field=amount value=120000]`);
+});
+
+test('round 2: another row named after the chosen one does not carry its figure, nor a figure nothing works out', () => {
+  const s = transfers();
+  for (const line of ['2번이 아니라 1번이 120,000원이다', '2번 이체는 120,000원으로 5번(300,000원)의 4%다']) blocks(s, `- ${line} ${M2}`);
+  for (const line of ['2번 이체는 120,000원으로 1번(96,000원)보다 24,000원 많다', '2번 이체는 120,000원으로 5번(300,000원)의 40%다']) notBlocked(s, `- ${line} ${M2}`);
+  for (const line of ['1번째는 120,000원, 2번째는 96,000원', '1행은 120,000원, 2행은 96,000원']) blocks(s, `- ${line} ${M1} ${M2}`);
+});
+
+test('round 2: a figure in backticks is read where it is money or long, not a name or a short code', () => {
+  const s = transfers();
+  for (const fee of ['`fee=7000`', '`7,000원/건`', '`7_000`', '`7,000 (fee)`']) blocks(s, `- 2번 이체는 120,000원, 수수료 ${fee} ${M2}`);
+  for (const name of ['`Node 22`', '`LIMIT 100`', '`HTTP 500`', '`ISO 8601`', '`시트 7`']) verifies(s, `- ${name} 기준으로 본 이체는 5건이다 [fact op=count src=E1 value=5]`);
+});
+
+test('round 2: a typed file copied into a folder named first or by a pattern, and the guess of new names stays fast', () => {
+  const FAKE = 'id,amount\n1,96000\n2,210000\n', line = '- 2번 이체는 210,000원이다 [fact src=E2 key=id:2 field=amount value=210000]';
+  for (const command of ['cp -t data fake.csv', 'cp --target-directory=data fake.csv', 'mv -t data fake.csv', 'cp *.csv data/']) {
+    assert.equal(verdict(conversation([write('fake.csv', FAKE), run(command), read('data/fake.csv', FAKE)]), line), 'block:evidence-self-input', command);
+  }
+  // `git add` writes no file under the names it is given.
+  verifies(conversation([write('todo.md', '- a\n'), run('git add todo.md real.csv'), read('real.csv', FAKE)]), line);
+  // Past the names looked at one by one, what the command wrote is not known: a file first seen after it is not original.
+  const many = Array.from({ length: 14000 }, (_, i) => `o${i}.csv`).join(' ');
+  const started = Date.now();
+  const store = conversation([write('params.json', '{"rate":0.1}'), run(`python3 -c "pass" params.json ${many}`), read('o5.csv', FAKE)]);
+  assert.ok(Date.now() - started < 3000, `${Date.now() - started} ms`);
+  assert.notEqual(store.items.at(-1).grade, 'primary');
+});
