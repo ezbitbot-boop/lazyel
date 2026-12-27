@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { chmodSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, rmdirSync, symlinkSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { sandbox } from '../fixtures/kit.mjs';
@@ -322,6 +323,31 @@ test('a link in the place of a submitted file fails the audit though it leads to
   const result = ingestPack({ ...made.common, target: made.id, now: NOW + 1 });
   assert.equal(result.status, 'audit-fail');
   assert.match(result.audit.findings.join('\n'), /neon-high\.json/);
+});
+
+test('a pipe among the results is not waited on', { skip: process.platform === 'win32', timeout: 60_000 }, t => {
+  for (const submitted of [false, true]) {
+    const env = setup(t);
+    const made = pack(env, { kinds: ['doc_judgment'] });
+    writeResult(made, 'neon-high.json', { candidate: 'neon:high', model: 'gemini-4-neon-high', time_s: 30, answers: hiddenAnswers(env, made) });
+    idle(made, 'workflow', 'helium:high', 'helium:xhigh', 'carbon:medium');
+    const results = join(made.packDir, 'results'), pipe = join(env.box.dir, 'pipe');
+    execFileSync('mkfifo', [pipe]);
+    if (submitted) rmSync(join(results, 'neon-high.json'));
+    symlinkSync(pipe, join(results, submitted ? 'neon-high.json' : 'linked.json'));
+    if (!submitted) execFileSync('mkfifo', [join(results, 'stray.json')]);
+    // A synchronous read of the pipe would hold this process, timeout and all, so ingest runs in another.
+    const script = `import { ingestPack } from ${JSON.stringify(new URL('../lib/bench-selftest.mjs', import.meta.url).href)};
+      process.stdout.write(JSON.stringify(ingestPack({ ...JSON.parse(process.argv[1]), now: ${NOW + 1} })));`;
+    const result = JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', script, JSON.stringify({ ...made.common, target: made.id })], { encoding: 'utf8', timeout: 20_000 }));
+    if (submitted) {
+      assert.equal(result.status, 'audit-fail');
+      assert.match(result.audit.findings.join('\n'), /neon-high\.json/);
+    } else {
+      assert.equal(result.status, 'graded');
+      assert.deepEqual(result.skipped.filter(entry => /일반 파일이 아니라/.test(entry.error)).map(entry => entry.file).sort(), ['linked.json', 'stray.json']);
+    }
+  }
 });
 
 test('a failed result-file rename leaves the seat available for grading', (t) => {
