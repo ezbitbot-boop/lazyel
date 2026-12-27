@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { linkSync, mkdirSync, writeFileSync } from 'node:fs';
+import { chmodSync, linkSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { coverAudit, sourceItems } from '../lib/guards/cover.mjs';
 import { ROOT, sandbox } from '../fixtures/kit.mjs';
@@ -44,6 +44,26 @@ test('cover refuses the source itself even among other targets or under another 
     assert.equal(result.status, 2, result.stdout);
     assert.match(result.stdout, /원본과 같은 파일/);
   }
+});
+
+test('permission denied on one cover target preserves hits but cannot establish absence', {
+  skip: process.platform === 'win32' || process.getuid?.() === 0,
+}, t => {
+  const {workspace, home} = sandbox(t);
+  for (const [name, text] of [['plan', '- 표지\n- 봉투'], ['first', '표지'], ['second', '봉투']])
+    writeFileSync(join(workspace, name), text);
+  chmodSync(join(workspace, 'second'), 0);
+  try {
+    const run = (...opts) => spawnSync(process.execPath, [join(ROOT, 'bin/lazyel'), 'cover', '--source', 'plan',
+      '--target', 'second', 'first', ...opts], {cwd: workspace, encoding: 'utf8', env: {...process.env, LAZYEL_HOME: home}});
+    const text = run(), json = run('--json');
+    assert.equal(text.status, 2);
+    assert.match(text.stdout, /있음 plan:1 표지 → first\n미확인 plan:2 봉투/);
+    assert.equal(json.status, 2);
+    const {items, unreadable} = JSON.parse(json.stdout);
+    assert.deepEqual(items.map(i => [i.found, i.where]), [[true, 'first'], [null, null]]);
+    assert.deepEqual(unreadable, ['second']);
+  } finally { chmodSync(join(workspace, 'second'), 0o600); }
 });
 
 test('every source item is looked for in the targets; the CLI refuses to run without a source', (t) => {
