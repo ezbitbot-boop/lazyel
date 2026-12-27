@@ -188,6 +188,13 @@ test('the brief refuses checks that change things, wrap the agent CLI, or run lo
   assert.equal(findOpen(ctx).run.state, 'briefing');
 });
 
+test('a retained failure line preceding a long listing can be cited for escalation', t => {
+  const cite = 'FAIL: expected 7 rows, got 6';
+  const {ctx} = started(t, {exec: fakeExec([{exit: 1, output: `${cite}\n${'artifact entry checked OK\n'.repeat(12000)}`}])});
+  checkRun(ctx);
+  assert.equal(escalate(ctx, {reason: 'failed_check', assumption: '일곱 행', observation: '여섯 행', cite}).step.n, 1);
+});
+
 test('escalation needs a recorded failure and the premise check', (t) => {
   const exec = fakeExec([{ exit: 1, output: 'AssertionError: expected 3, got 2\n' }]);
   const { ctx } = started(t, { exec, model: HYDROGEN });
