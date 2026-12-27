@@ -86,6 +86,14 @@ test('large ordinals in a number column refer to the item, not a quantity in the
   assert.deepEqual(check('온도 기록과 습도 기록'), [['온도 기록', true], ['습도 기록', true]]);
 });
 
+test('a table item containing an escaped pipe is matched as one label', () => {
+  const source = '| 표기 | 기능 |\n|---|---|\n| A\\|B | 조합 |';
+  const check = text => coverAudit(source, [{file: 'out.md', text}]).map(i => [i.key, i.found]);
+  assert.deepEqual(check('표기: A|B'), [['A|B', true]]);
+  assert.deepEqual(check(source), [['A|B', true]]);
+  assert.deepEqual(check('표기: A/B'), [['A|B', false]]);
+});
+
 test('a table with short dashes or without outer bars has a header and rows; a row of dashes further down is a row', () => {
   assert.deepEqual(sourceItems('| ID |\n|:--|\n| H1 |\n').map((i) => i.key), ['H1']);
   assert.deepEqual(sourceItems('ID | 기능\n--- | ---\nH1 | 훅\n').map((i) => i.key), ['H1']);
