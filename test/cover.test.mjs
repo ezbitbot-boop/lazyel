@@ -95,6 +95,9 @@ test('an item is found as a word of its own, not inside another or in a comment'
   assert.deepEqual(missing('| 번호 |\n| --- |\n| 3 |\n', '2013년'), ['3']);
   assert.deepEqual(missing('- H1\n', '<!-- H1 -->'), ['H1']);
   assert.deepEqual(missing('- 승인\n- 미승인', '미승인을 기록했다'), ['승인']);
+  assert.deepEqual(missing('- 가격\n- 승인', '판매가격과 사용자승인'), []);
+  assert.deepEqual(missing('- 승인', '미승인'), ['승인']);
+  assert.deepEqual(missing('- 승인\n- 가승인', '가승인만 했다'), ['승인']);
   assert.deepEqual(missing('- 승인\n- 미승인', '승인은 기록했고 미승인도 기록했다'), []);
   assert.deepEqual(missing('- H1\n- 재시도\n- 가격\n', `(H1), 재시도를 한다. ${'가격'.normalize('NFD')}`), []);
 });
@@ -104,6 +107,9 @@ test('large ordinals in a number column refer to the item, not a quantity in the
   const check = text => coverAudit(source, [{file: 'out.md', text}]).map(i => [i.key, i.found]);
   assert.deepEqual(check('온도 기록, 1000 mL'), [['온도 기록', true], ['습도 기록', false]]);
   assert.deepEqual(check('온도 기록과 습도 기록'), [['온도 기록', true], ['습도 기록', true]]);
+  // Order numbers under the same heading are what tells the rows apart.
+  const orders = '| 번호 | 고객 |\n|---|---|\n|1001|김민수|\n|1002|김민수|';
+  assert.deepEqual(coverAudit(orders, [{file: 'out.md', text: '1001 김민수'}]).map(i => [i.key, i.found]), [['1001', true], ['1002', false]]);
 });
 
 test('a table item containing an escaped pipe is matched as one label', () => {
