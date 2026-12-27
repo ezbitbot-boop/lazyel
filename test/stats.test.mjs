@@ -115,6 +115,24 @@ test('stats, status and the commit draft take the outcome from the chained recor
   assert.equal(closedOutcome({ outcome: 'blocked' }, [{ type: 'open' }]), 'blocked');
 });
 
+test('two stale returns in one corrected run are two returns but one closure', t => {
+  const box = sandbox(t), ctx = context(box);
+  let revision = 0;
+  ctx.fingerprint = () => `revision-${revision}`;
+  openRun(ctx, {task: '실패하는 테스트를 고쳐 줘'});
+  writeBrief(ctx, BRIEF);
+  for (let i = 0; i < 2; i++) {
+    checkRun(ctx);
+    revision++;
+    assert.equal(reportRun(ctx).status, 'stale');
+  }
+  checkRun(ctx);
+  assert.equal(reportRun(ctx).status, 'reported');
+  const stats = gateStats(box.workspace);
+  assert.equal(stats.gates.stale.returned, 2);
+  assert.match(statsLines(stats).join('\n'), /낡은 확인 기록: 되돌림 2번, 실행 1개 중 1개 고쳐서 닫음/);
+});
+
 test('a workspace with no runs has nothing to count', (t) => {
   const stats = gateStats(sandbox(t).workspace);
   assert.equal(stats.closed, 0);
