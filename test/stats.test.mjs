@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { main } from '../lib/cli.mjs';
 import { commitDraft } from '../lib/commit-msg.mjs';
@@ -39,6 +39,15 @@ test('stats counts how each closed run ended and, per gate, how many returned re
   assert.match(text, /닫힌 실행 3개: 확인됨 1, 실패 2/);
   assert.match(text, /확인 기록 없는 주장: 되돌림 2번 중 1번 고쳐서 닫음/);
   assert.match(text, /비용은 세지 않는다/);
+});
+
+test('archiving a report leaves its claim correction unknown', t => {
+  const box = sandbox(t);
+  oneRun(box, [FAIL], [['파서를 고쳤다'], ['파서를 고쳤다']]);
+  renameSync(join(listRuns(box.workspace)[0].dir, 'report.md'), join(box.dir, 'archive.md'));
+  const stats = gateStats(box.workspace);
+  assert.deepEqual(stats.gates.claims, {returned: 1, corrected: 0, unknown: 1});
+  assert.match(statsLines(stats).join('\n'), /고쳐서 닫음, 보고서 미확인 1건/);
 });
 
 test('a report closed with the older wording of the unbacked mark still counts as not corrected', (t) => {
