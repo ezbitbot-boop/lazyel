@@ -1143,6 +1143,24 @@ test('a test command in which no test passed is 판정불가 although it exits 0
   assert.equal(checkRun(ctx).results[0].verdict, 'verified');
 });
 
+test('Node JUnit uses its pass total, not the name of a skipped or passing test', () => {
+  const command = 'node --test --test-reporter=junit calc.test.mjs';
+  const xml = (name, skipped) => `<testsuites>
+    <testcase name="${name}">${skipped ? '<skipped type="skipped" message="true"/>' : ''}</testcase>
+    <!-- tests 1 -->
+    <!-- suites 0 -->
+    <!-- pass ${skipped ? 0 : 1} -->
+    <!-- fail 0 -->
+    <!-- cancelled 0 -->
+    <!-- skipped ${skipped ? 1 : 0} -->
+    <!-- todo 0 -->
+    <!-- duration_ms 12.5 -->
+  </testsuites>`;
+  assert.match(nothingRan(command, xml('덧셈', true)) ?? '', /통과한 시험이 하나도 없다/);
+  assert.match(nothingRan(command, xml('1 passed', true)) ?? '', /통과한 시험이 하나도 없다/);
+  assert.equal(nothingRan(command, xml('0 passed', false)), null);
+});
+
 test('node --test on a file with no test, or a name that matches none, is not a passed test', (t) => {
   const { workspace } = sandbox(t);
   mkdirSync(join(workspace, 'test'));
