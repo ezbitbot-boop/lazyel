@@ -74,6 +74,8 @@ test('an item is found as a word of its own, not inside another or in a comment'
   assert.deepEqual(missing('- H1\n- H10\n', 'H10만 했다'), ['H1']);
   assert.deepEqual(missing('| 번호 |\n| --- |\n| 3 |\n', '2013년'), ['3']);
   assert.deepEqual(missing('- H1\n', '<!-- H1 -->'), ['H1']);
+  assert.deepEqual(missing('- 승인\n- 미승인', '미승인을 기록했다'), ['승인']);
+  assert.deepEqual(missing('- 승인\n- 미승인', '승인은 기록했고 미승인도 기록했다'), []);
   assert.deepEqual(missing('- H1\n- 재시도\n- 가격\n', `(H1), 재시도를 한다. ${'가격'.normalize('NFD')}`), []);
 });
 
