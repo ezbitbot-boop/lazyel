@@ -6,10 +6,10 @@ disable-model-invocation: true
 ---
 
 # /lz
-Easy, reversible task: omit `/lz`; ordinary hooks still watch at near-zero cost.
+Easy, reversible task: omit `/lz`; hooks still watch.
 Use `/lz` only for undecided values, publish/delete/push, or consequential report figures.
 agy: `/btw <q>` side question; `/model <m> <q>` one prompt, default kept.
-Short mode is opt-in ([data](../../bench/runs/SHORT-PATH.md)).
+Short mode is opt-in.
 
 Only CLI receipts count. From the workspace root use `node "<...>/bin/lazyel"` from session-start (else `node ../../bin/lazyel` from here); no variables or aliases.
 
@@ -39,11 +39,12 @@ Add `--kind <kind>` (and `--risk high` if risky) when neither Korean nor English
 On `다음: 맨 실행`, work here with ordinary checks; no brief, subagent or receipt. If protected, risky or external, stop and reopen with `--kind`, `--risk high`. Never retry a quota refusal.
 
 After a decision use `lazyel brief`. `--final-done` runs only at final check. Use one command or `&&`; `--expect N` sets expected exit. Use `--no-check "<why>"` only without a check. An approved `verify.md` fills an omitted `--done`.
-For human acceptance add `--owner-check "<criterion>"`; wait for the user's answer. Path-list drift checking only when explicitly requested.
+For human acceptance add `--owner-check "<criterion>"`; wait for the user's answer. Path-list drift checking only on explicit request.
 Prefer test files to `node -e`; quote heredoc delimiters.
 
 ## 2. Work
 
+To make or restyle a web page or app screen, read [this](../../docs/web-design.md).
 Make small reversible edits inside `--scope`. Least code for `--done`; nothing unrelated. No timers, cron, or background loops. After compaction read `.lazyel/runs/<id>/brief.md`.
 
 Record each effect outside the workspace (push, send, deploy, publish) at once with
