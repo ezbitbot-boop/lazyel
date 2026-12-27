@@ -13,7 +13,7 @@ flowchart LR
   Check --> Records["실행 원장과 확인 기록"]
   Work -->|보고 요청| Report["report: 현재 대상과 확인 기록 대조"]
   Records --> Report
-  Report --> Result["확인됨 / 실패 / 판정불가"]
+  Report --> Result["확인됨 / 문서 이름만 대조됨 / 실패 / 판정불가"]
 ```
 
 ## 결정 기록

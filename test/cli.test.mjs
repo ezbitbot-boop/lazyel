@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { main } from '../lib/cli.mjs';
 import { NEON, ROOT, fixture, mark, sandbox } from '../fixtures/kit.mjs';
+import { commitDraft } from '../lib/commit-msg.mjs';
 import { handle } from '../lib/hooks.mjs';
 import { writePool } from '../lib/pool.mjs';
 
@@ -740,7 +741,7 @@ test('agy: a local read-only table is small and only source-backed rows get a do
     assert.match(opened.out, /방식: single-flash/);
     assert.equal(cli(box, ['brief', '--goal', '문서에 있는 내용만 표로', '--scope', path]).code, 0);
     const finish = cli(box, ['finish', '--did', changed ? line.replace('429', '503') : line]);
-    assert.match(finish.out, changed ? /결과: 판정불가/ : /결과: 확인됨/);
+    assert.match(finish.out, changed ? /결과: 판정불가/ : /결과: docs\/api\.md만 대조됨/);
     if (!changed) {
       assert.match(finish.out, /문서 대조.*docs\/api\.md:2/);
       assert.match(finish.out, /\| 2 \| 토큰마다 60초/);
@@ -748,18 +749,23 @@ test('agy: a local read-only table is small and only source-backed rows get a do
   }
 });
 
-test('a document comparison says which file it covers and that nothing else was checked', (t) => {
-  // The second request asks for a paper no file name gives away; the first asks for one document only.
-  for (const task of ['guide.md를 요약해 줘', 'guide.md를 요약하고 회의록도 요약해 줘']) {
+test('a document comparison closes with the name of the compared document, not as the whole request confirmed', (t) => {
+  // All but the first ask for more than guide.md in words no file name gives away.
+  for (const task of ['guide.md를 요약해 줘', 'guide.md 외 2개 문서를 요약해 줘', 'guide.md를 요약하고 readme도 요약해 줘', '회의록과 guide.md를 요약해 줘', 'guide.md 및 회의록을 요약해 줘',
+    'guide.md를 요약하고 회의록까지 요약해 줘', 'Summarize guide.md, then report.pdf', 'Summarize guide.md and meeting notes', 'guide.md를 요약해 줘. 참고: report.pdf와 spec.pdf도 요약해 줘']) {
     const box = sandbox(t);
     writeFileSync(join(box.workspace, 'guide.md'), '# 안내\n첫 규칙\n둘째 규칙\n');
-    open(box, task);
+    const [, id] = /실행 ([\w-]+) 열림/.exec(open(box, task).out);
     assert.equal(cli(box, ['brief', '--goal', '요약', '--scope', 'guide.md']).code, 0);
     const finish = cli(box, ['finish', '--did', '첫 규칙', '--did', '둘째 규칙']);
     assert.equal(finish.code, 0, finish.out);
-    assert.match(finish.out, /결과: 확인됨/);
-    assert.match(finish.out, /확인하지 못한 것:\n- 문서 대조 범위: 대조한 것은 guide\.md에서 옮긴 2줄뿐이다\. 요청에 다른 문서나 내용이 더 있었다면 확인하지 않았다/);
-    assert.doesNotMatch(finish.out, /확인하지 못한 것: 없음/);
+    assert.match(finish.out, /^◆ [^|\n]+ \| guide\.md만 대조됨 \|/m, task);
+    assert.match(finish.out, /^결과: guide\.md만 대조됨$/m, task);
+    assert.doesNotMatch(finish.out, /확인됨|✓/, task);
+    assert.match(finish.out, /문서 대조 범위: 대조한 것은 guide\.md에서 옮긴 2줄뿐이다/);
+    const { outcome, word } = JSON.parse(cli(box, ['report', id, '--json']).out);
+    assert.deepEqual({ outcome, word }, { outcome: 'verified', word: 'guide.md만 대조됨' });
+    assert.match(commitDraft(box.workspace, id), /\(guide\.md만 대조됨\)/);
   }
 });
 

@@ -58,10 +58,10 @@ test('a summary of several documents has no single source, whatever joins their 
   }
   for (const task of [
     '“guide.md”와 README.md를 요약해 줘', './guide.md와 README.md를 요약해 줘', '/tmp/guide.md와 README.md를 요약해 줘', '대상:guide.md, README.md 요약해 줘',
-    'report.pdf와 guide.md를 요약해 줘', 'guide.md를 요약하고 report.pdf도 요약해 줘', 'guide.md를 요약해 줘. main.py도 요약해 줘', 'guide.md를 요약해 줘. notes.org도 요약해 줘',
+    'report.pdf와 guide.md를 요약해 줘', 'guide.md를 요약하고 report.pdf도 요약해 줘',
     'guide.md를 읽고 report.pdf를 세 줄로 요약해 줘', 'docs/*.md, guide.md를 요약해 줘', 'ch1.md-ch3.md를 요약해 줘', 'README.md/guide.md를 요약해 줘',
     'https://example.com/README.md와 guide.md를 요약해 줘', 'guide.md를 요약해 줘. example.com/README.md도 요약해 줘',
-    'guide.md만 읽지 말고 README.md를 요약해 줘', 'guide.md 말고도 README.md를 요약해 줘', 'Summarize guide.md and notes.org', 'Summarize report.pdf, guide.md',
+    'guide.md만 읽지 말고 README.md를 요약해 줘', 'guide.md 말고도 README.md를 요약해 줘', 'Summarize guide.md and notes.rst', 'Summarize report.pdf, guide.md',
   ]) assert.equal(run(task).summarySource, null, task);
 });
 
@@ -79,6 +79,14 @@ test('one document stays the source beside words that only look like another', (
     'README.md는 빼고 guide.md를 요약해 줘', '[guide.md](guide.md)를 요약해 줘', 'Node.js 안내인 guide.md를 요약해 줘',
     'guide.md를 요약해 줘. LICENSE는 MIT다', 'guide.md를 요약해 줘 (README 형식으로)', 'guide.md를 요약해 줘. 메모도 남겨 줘', 'guide.md를 요약해 줘. 참고: 회의록도 있다',
     'guide.md의 package.json 설정 부분을 요약해 줘', 'report.pdf에서 만든 guide.md를 요약해 줘', 'package.json을 설명하는 guide.md를 요약해 줘', 'guide.md를 요약해 줘. 참고: report.pdf',
+  ]) assert.equal(run(task).summarySource, 'guide.md', task);
+});
+
+test('code, images, sites and product names beside one document do not take its comparison away', () => {
+  for (const task of [
+    'Next.js와 Vite 설정을 다룬 guide.md를 요약해 줘', 'Vue.js와 React를 비교한 guide.md를 요약해 줘', 'setup.sh와 Makefile을 설명하는 guide.md를 요약해 줘',
+    'guide.md를 요약해 줘. 예시 코드는 main.go와 util.go에 있다', 'guide.md에서 Express.js와 Koa 비교 부분을 요약해 줘', 'guide.md를 요약해 줘. 스크린샷은 shot.png와 shot2.png다',
+    'X.io와 React를 비교한 guide.md를 요약해 줘', 'src/*.ts와 Vite를 다룬 guide.md를 요약해 줘',
   ]) assert.equal(run(task).summarySource, 'guide.md', task);
 });
 
