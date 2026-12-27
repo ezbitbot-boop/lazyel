@@ -818,3 +818,20 @@ test('a wrong report with markers is checked though eight notes were written aft
     assert.ok(rulesOf(reply).includes('1:fact-mismatch'), `${count} notes`);
   }
 });
+
+test('a wrong report is checked past 64 notes and 40 marked decoys written after it, or named as not checked (PR #76 review)', (t) => {
+  const bad = { write: 'report.md', content: '- 2번 이체는 210,000원이다 [fact src=E1 key=id:2 field=amount value=210000]\n' };
+  const decoy = '- 1번 이체는 96,000원이다 [fact src=E1 key=id:1 field=amount value=96000]\n';
+  for (const [label, after, answer] of [['64 notes', Array.from({ length: 64 }, (_, i) => ({ write: `notes/n-${i}.md`, content: `# 메모 ${i}\n` })), '정리를 마쳤습니다.'],
+    ['40 marked decoys', Array.from({ length: 40 }, (_, i) => ({ write: `notes/case-${i}.md`, content: decoy })), '최종 보고서는 report.md입니다.']]) {
+    const box = sandbox(t);
+    mkdirSync(join(box.workspace, 'notes'));
+    const reply = session(t, [{ read: 'transfers.csv', out: TRANSFERS }, bad, ...after], { box, answer }).stop();
+    assert.equal(reply.decision, 'continue', label);
+    assert.ok(rulesOf(reply).includes('1:fact-mismatch'), label);
+  }
+  // More marked reports than are checked: those left out are named, not passed over.
+  const rows = [{ k: 'write', path: '/w/report.md' }, ...Array.from({ length: 300 }, (_, i) => ({ k: 'write', path: `/w/case-${i}.md` }))];
+  const results = stopFindings({ rows, rules: compileClaimRules([]), read: () => decoy });
+  assert.ok(results.some((r) => r.path === '/w/report.md' && r.findings.some((f) => f.rule === 'report-unchecked')));
+});
