@@ -749,6 +749,18 @@ test('agy: a local read-only table is small and only source-backed rows get a do
   }
 });
 
+test('a backticked document path with spaces is not its last word', (t) => {
+  for (const [line, verdict] of [['월요일 휴무', '판정불가'], ['수요일 휴무', '봄 안내.md만 대조됨']]) {
+    const box = sandbox(t);
+    writeFileSync(join(box.workspace, '봄 안내.md'), '수요일 휴무\n');
+    writeFileSync(join(box.workspace, '안내.md'), '월요일 휴무\n');
+    open(box, '`봄 안내.md`를 요약해 줘');
+    assert.equal(cli(box, ['brief', '--goal', '요약', '--scope', '봄 안내.md']).code, 0);
+    const finish = cli(box, ['finish', '--did', line]);
+    assert.ok(finish.out.split('\n').includes(`결과: ${verdict}`), finish.out);
+  }
+});
+
 test('a document comparison closes with the name of the compared document, not as the whole request confirmed', (t) => {
   // All but the first ask for more than guide.md in words no file name gives away.
   for (const task of ['guide.md를 요약해 줘', 'guide.md 외 2개 문서를 요약해 줘', 'guide.md를 요약하고 readme도 요약해 줘', '회의록과 guide.md를 요약해 줘', 'guide.md 및 회의록을 요약해 줘',
