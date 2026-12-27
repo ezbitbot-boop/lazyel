@@ -46,6 +46,12 @@ test('a double-quoted summary document is the same source as its unquoted name',
 test('a quoted command is read for the document it names, not as a path with spaces', () => {
   assert.equal(run('`cat docs/guide.md` 결과를 요약해 줘').summarySource, 'docs/guide.md');
   assert.equal(run('`head -n 20 guide.md`를 요약해 줘').summarySource, 'guide.md');
+  assert.equal(run('`open -a Preview guide.md`를 요약해 줘').summarySource, 'guide.md');
+});
+
+test('a quoted path whose first word is also a command name is still one path', () => {
+  assert.equal(run('`open house notes.md`를 요약해 줘').summarySource, 'open house notes.md');
+  assert.equal(run('"more 2026 memo.md"를 요약해 줘').summarySource, 'more 2026 memo.md');
 });
 
 test('a workspace-relative summary source may start with ./', () => {
