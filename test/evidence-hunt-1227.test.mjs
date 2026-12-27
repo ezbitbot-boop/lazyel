@@ -73,3 +73,20 @@ test('a file this conversation typed and then copied or renamed by any program i
   verifies(conversation([run('unzip data.zip'), read('real.csv', FAKE)]), line);
   verifies(conversation([write('count.py', 'import sys\nprint(len(open(sys.argv[1]).readlines()))\n'), run('python3 count.py real.csv', '3\n'), read('real.csv', FAKE)]), line);
 });
+
+test('a true comparison with another row named by its number is not sent back; that row told wrong still is', () => {
+  const s = transfers();
+  for (const line of [
+    `- 2번 이체는 120,000원으로 1번(96,000원)보다 24,000원 많다 ${M2}`,
+    `- 2번 이체는 120,000원으로 5번(300,000원)의 40%다 ${M2}`,
+    `- 2번 이체는 120,000원으로 5번의 절반에 못 미친다 ${M2}`,
+    `- 2번 이체는 120,000원, 이틀 뒤 5번이 이어졌다 ${M2}`,
+  ]) notBlocked(s, line);
+  for (const line of [
+    `- 2번 이체는 120,000원으로 1번(45,000원)보다 75,000원 많다 ${M2}`,
+    `- 2번 이체는 120,000원으로 1번(96,000원)보다 34,000원 많다 ${M2}`,
+    `- 2번 이체는 120,000원으로 9번(96,000원)보다 24,000원 많다 ${M2}`,
+    `- 1번 이체는 120,000원이다 ${M2}`,
+    `- 1번 이체는 120,000원으로 2번과 같다 ${M2}`,
+  ]) blocks(s, line);
+});
