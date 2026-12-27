@@ -35,6 +35,13 @@ test('a passing pytest node does not vouch for a sibling node', () => {
   assert.deepEqual(missing('test_basic[1]', 'test_basic[2]'), [`${file}::test_basic[2]`]);
 });
 
+test('dot directories in a pytest path are equivalent, not dots in a parameter', () => {
+  const cmd = 'pytest tests/./test_calc.py::test_basic';
+  const missing = (selected, subject) => [...unbackedPasses('.', [`\`${subject}\` 통과`], [{ cmd: selected, verdict: 'verified', exit: 0 }])];
+  assert.deepEqual(missing(cmd, 'tests/test_calc.py::test_basic'), []);
+  assert.deepEqual(missing(cmd + '[a/./b]', 'tests/test_calc.py::test_basic[a/b]'), ['tests/test_calc.py::test_basic[a/b]']);
+});
+
 test('a coordinated pass claim requires coverage for each named test', () => {
   const checks = [{ cmd: 'pytest tests/test_calc.py::test_basic', verdict: 'verified', exit: 0 }];
   const list = '`tests/test_total.py`와 `tests/test_calc.py::test_basic` 모두';
