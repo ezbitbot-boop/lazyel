@@ -138,7 +138,7 @@ node -e "require('node:fs').writeFileSync('check.mjs', 'process.exitCode = proce
 | 알고 싶은 것 | 문서 |
 |---|---|
 | 설치, `/lz` 단계, 설정, 안전 기본값, 애드온, 개발용 명령 | [자세한 안내](docs/guide.md) |
-| 보고서 숫자에 근거를 다는 법 | [근거 표지](docs/evidence-markers.md) |
+| 보고서 숫자에 근거를 다는 법 | [근거 표지](docs/evidence-markers.ko.md) |
 | 보고서 주장 검사와 한계 | [주장 검사](docs/claim-checks.md) |
 | 원본에서 결과 값을 다시 계산하기 | [값 계약](docs/value-contract.md) |
 | 일에 맞는 모델 고르기와 자가 시험 | [벤치 배정](docs/bench-router.md) |
