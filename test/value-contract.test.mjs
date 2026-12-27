@@ -234,6 +234,22 @@ test('changed originals never trigger a value correction', (t) => {
   assert.deepEqual(f.receipt().tasks[0].structure.sources, [{ file: 'input.csv', issue: 'source_missing_or_changed' }]);
 });
 
+test('undecodable CSV in another task does not erase a proven mismatch', t => {
+  const f = kit(t);
+  f.submit('yes');
+  const sibling = join(f.root, 'other');
+  cpSync(f.work, sibling, { recursive: true });
+  const csv = Buffer.from([0xff]);
+  writeFileSync(join(sibling, 'input.csv'), csv);
+  const { spec } = f.manifest.batch[0];
+  f.manifest.batch.push({ dir: 'other', spec: { ...spec, sources: { ...spec.sources, 'input.csv': digest(csv) } } });
+  f.write(f.spec, f.manifest);
+  const result = f.checkJson();
+  assert.equal(result.status, 1);
+  assert.deepEqual(result.body.mismatches, [{ file: `case/${output}`, pointer }]);
+  assert.equal(result.body.tasks[1].value.issue, 'source_unavailable');
+});
+
 test('a contradictory formula/enum in any task prevents the CLI from grading the batch', (t) => {
   const f = kit(t);
   f.submit('yes');
