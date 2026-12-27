@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { execFile, spawnSync } from 'node:child_process';
-import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { handle } from '../lib/hooks.mjs';
@@ -232,6 +232,24 @@ test('changed originals never trigger a value correction', (t) => {
   assert.deepEqual(f.event('Stop').body, {});
   assert.equal(f.receipt().tasks[0].value.status, OFF);
   assert.deepEqual(f.receipt().tasks[0].structure.sources, [{ file: 'input.csv', issue: 'source_missing_or_changed' }]);
+});
+
+test('task spelling follows the filesystem but a linked task is still unavailable', t => {
+  const f = kit(t);
+  f.put('report.md', '합성 보고');
+  f.submit('no');
+  const actual = '봄자료'.normalize('NFD');
+  renameSync(f.work, join(f.root, actual));
+  for (const [onDisk, requested] of [[actual, '봄자료'], ['Case', 'case']]) {
+    if (onDisk !== actual) renameSync(join(f.root, actual), join(f.root, onDisk));
+    f.manifest.batch[0].dir = requested;
+    f.write(f.spec, f.manifest);
+    assert.equal(f.checkJson().status, existsSync(join(f.root, requested)) ? 0 : 2);
+  }
+  symlinkSync(join(f.root, 'Case'), join(f.root, 'alias'), 'junction');
+  f.manifest.batch[0].dir = 'alias';
+  f.write(f.spec, f.manifest);
+  assert.equal(f.checkJson().body.tasks[0].value.issue, 'task_unavailable');
 });
 
 test('a literal replacement character in a valid UTF-8 note does not invalidate its row', t => {
