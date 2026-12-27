@@ -228,6 +228,9 @@ test('round 2: file:line is held where the file is numbered by its lines, and a 
   for (const at of ['TRANSFERS.csv:6', 'transfers.csv#L6', 'transfers.csv:4-6']) blocks(s, `- 2번 이체는 120,000원 (${at}) ${M2}`);
   const json = conversation([read('t.json', JSON.stringify([{ id: 1, amount: 96000 }, { id: 2, amount: 120000 }], null, 2))]);
   notBlocked(json, '- 2번 금액은 120,000원 (t.json:7) [fact src=E1 key=id:2 field=amount value=120000]');
+  const lines = conversation([read('t.jsonl', '{"id":1,"amount":96000}\n{"id":2,"amount":120000}\n')]);
+  blocks(lines, '- 2번 금액은 120,000원 (t.jsonl:1) [fact src=E1 key=id:2 field=amount value=120000]');
+  verifies(lines, '- 2번 금액은 120,000원 (t.jsonl:2) [fact src=E1 key=id:2 field=amount value=120000]');
   const quoted = conversation([read('t.csv', 'id,amount,memo\n1,96000,"두 줄\n메모"\n2,120000,x\n')]);
   for (const n of [3, 4]) notBlocked(quoted, `- 2번 금액은 120,000원 (t.csv:${n}) [fact src=E1 key=id:2 field=amount value=120000]`);
 });
