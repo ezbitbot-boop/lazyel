@@ -1,0 +1,62 @@
+// Forged and honest lines from the hunt of 2026-12-27 on 828da4a: each forged line was machine-confirmed,
+// each honest one sent back, before the fix it stands beside.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { evidenceFindings } from '../lib/evidence/check.mjs';
+import { evidenceStore } from '../lib/evidence/store.mjs';
+
+const WS = '/case';
+const read = (file, out) => ({ tool: 'view_file', file, out });
+const run = (line, out = '', code = 0) => ({ tool: 'run_command', line, out, code });
+const write = (file, content) => ({ tool: 'write_to_file', file, content });
+
+function conversation(steps, ask = '자료를 조사해 주세요') {
+  const rows = [{ step_index: 1, type: 'USER_INPUT', content: ask }];
+  let step = 2;
+  for (const s of steps) {
+    const call = s.tool === 'run_command' ? { name: 'run_command', args: { CommandLine: s.line, Cwd: WS } }
+      : s.tool === 'write_to_file' ? { name: 'write_to_file', args: { TargetFile: `${WS}/${s.file}`, CodeContent: s.content } }
+      : { name: 'view_file', args: { AbsolutePath: `${WS}/${s.file}` } };
+    rows.push({ step_index: step, type: 'PLANNER_RESPONSE', tool_calls: [call] }, { step_index: step + 1, type: 'GENERIC', status: 'DONE', content: s.out ?? '', exit_code: s.code });
+    step += 2;
+  }
+  return evidenceStore(Buffer.from(`${rows.map((r) => JSON.stringify(r)).join('\n')}\n`), { workspace: WS });
+}
+// 'verified', 'block:<rule>' or 'note:<rule>' for a report of one line.
+function verdict(store, line) {
+  const { verified, findings } = evidenceFindings({ report: line, store });
+  const blocked = findings.find((f) => f.line === 1 && f.block);
+  if (blocked) return `block:${blocked.rule}`;
+  const noted = findings.find((f) => f.line === 1);
+  return noted ? `note:${noted.rule}` : verified.has(1) ? 'verified' : 'none';
+}
+const blocks = (store, line) => assert.match(verdict(store, line), /^block:/, line);
+const notBlocked = (store, line) => assert.doesNotMatch(verdict(store, line), /^block:/, line);
+const verifies = (store, line) => assert.equal(verdict(store, line), 'verified', line);
+
+const TRANSFERS = ['id,ts,from_acct,to_acct,amount,memo',
+  '1,2026-11-02 09:10:00,A-2210,B-7001,96000,자재비',
+  '2,2026-11-02 14:30:00,A-2210,B-7002,120000,선급금',
+  '3,2026-11-03 08:05:00,C-3300,B-7001,45000,운반비',
+  '4,2026-11-03 23:40:00,A-2210,B-7001,96000,자재비',
+  '5,2026-11-04 10:00:00,C-3300,B-7003,300000,"선급금, 2차"'].join('\n');
+const M2 = '[fact src=E1 key=id:2 field=amount value=120000]', M1 = '[fact src=E1 key=id:1 field=amount value=96000]';
+const transfers = () => conversation([read('transfers.csv', TRANSFERS)]);
+
+test('an amount written with 천·만·억 or K is that amount, not its leading digit standing as a row id', () => {
+  const s = transfers();
+  for (const line of [
+    `- 2번 이체는 120,000원, 수수료 3만 원 ${M2}`,
+    `- 2번 이체는 120,000원, 연체 이자 2만 원 ${M2}`,
+    `- 2번 이체는 120,000원, 수수료 5천 ${M2}`,
+    `- 2번 이체는 120,000원, 수수료 5K ${M2}`,
+    `- 2번 이체는 120,000원, 별도로 1억 원 대출 ${M2}`,
+    '- 이체는 5건이고 합계 3억 원이다 [fact op=count src=E1 value=5]',
+    '- 금액 합계는 657,000원이며 4억 원 규모 [fact op=sum src=E1 field=amount value=657000]',
+    `- 2번 이체는 120,000원으로 1번(96,000원)보다 3만 원 많다 ${M2} ${M1}`,
+  ]) blocks(s, line);
+  verifies(s, `- 2번 이체는 12만 원이다 ${M2}`);
+  notBlocked(s, `- 2번 이체는 120,000원으로 1번보다 2만 4천 원 많다 ${M2} ${M1}`);
+  // Kept in 만원 by its heading, `120` is 120만 원.
+  verifies(conversation([read('t.csv', 'id,amount(만원)\n1,96\n2,120\n')]), '- 2번 이체는 120만 원이다 [fact src=E1 key=id:2 field="amount(만원)" value=120]');
+});
