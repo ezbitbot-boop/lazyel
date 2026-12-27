@@ -10,7 +10,7 @@ Antigravity(agy) 플러그인. 일을 그 일에 충분한 가장 싼 Gemini 모
 
 - Stop 주장 검사: 보고서 사실 줄의 근거 표지(`[fact …]`, `[fact-table …]`, `[verdict …]`)를 이 대화가 실제로 본 도구 결과에서 다시 계산해 대조한다(`lib/evidence/`). 막는 것은 확실한 불일치뿐이고 모르면 참고다.
 - 표지 없는 줄과 옛 문장 규칙은 막지 않고 참고로만 남긴다(`lazyel asks`의 `note`).
-- 값 계약·완료 검사 확인 기록·모델 배정은 README의 각 절을 본다.
+- 값 계약·완료 검사 확인 기록·모델 배정은 [docs/guide.md](docs/guide.md)의 각 절을 본다.
 
 ## 참고 자료
 

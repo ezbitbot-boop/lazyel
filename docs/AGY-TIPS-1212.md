@@ -1,6 +1,6 @@
 # agy CLI 팁: 라젤에서 언제 쓸까? (2026-12-12)
 
-[원 스레드](https://www.threads.com/@hwanmago/post/Dg0-9TEjoAo)의 네 가지 사용법은 현재 공식 CLI 문서와 일치한다. [README](../README.md)에는 사람이 고르는 명령만 넣었다. 플러그인이 대신 호출하는 명령은 없고, 코드로 반영한 것은 `doctor`의 로컬 스킬 크기 검사다.
+[원 스레드](https://www.threads.com/@hwanmago/post/Dg0-9TEjoAo)의 네 가지 사용법은 현재 공식 CLI 문서와 일치한다. [자세한 안내](guide.md#lz)에는 사람이 고르는 명령만 넣었다. 플러그인이 대신 호출하는 명령은 없고, 코드로 반영한 것은 `doctor`의 로컬 스킬 크기 검사다.
 
 ## 작업 중 선택
 

@@ -128,7 +128,7 @@
 
 ### 6-b. `lz.intent` — 코드 변경 없음
 
-- `small` + `lz.intent:true`에서 의도 카드가 없는 것은 README 41행("어려운 일의 의도 카드")대로다.
+- `small` + `lz.intent:true`에서 의도 카드가 없는 것은 [자세한 안내](guide.md#lz)의 의도 카드 설명대로다.
 - `cli.mjs`의 조기 `return 1`은 `test/cli.test.mjs` 'opt-in intent triages eight incomplete checks without suggesting escalation or extra work'가 고정한 선택형 W의 동작이다(커밋 `f243cb7`).
 - 기본 켜기와 실패 분기는 `saessak/astra`(자동 켬)와 `saessak/partial-k1`(K10) 쪽 일이다.
 

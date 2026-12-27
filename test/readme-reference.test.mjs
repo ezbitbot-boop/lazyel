@@ -5,7 +5,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ROOT, sandbox } from '../fixtures/kit.mjs';
 
-test('README command reference runs against disposable offline examples', t => {
+test('guide command reference runs against disposable offline examples', t => {
   const box = sandbox(t);
   for (const [name, content] of Object.entries({
     'example.md': '# Note\n\n- The total is two.\n',
@@ -21,8 +21,8 @@ test('README command reference runs against disposable offline examples', t => {
   })) writeFileSync(join(box.workspace, name), content);
   mkdirSync(join(box.workspace, 'test'));
   writeFileSync(join(box.workspace, 'test/limit.test.mjs'), "import test from 'node:test'; import assert from 'node:assert/strict'; test('arithmetic addition',()=>assert.equal(1+1,2));\n");
-  const readme = readFileSync(join(ROOT, 'README.md'), 'utf8');
-  const block = /^\x60{3}\n(node bin\/lazyel lint[^\n]+\n[\s\S]*?)^\x60{3}/m.exec(readme)?.[1];
+  const guide = readFileSync(join(ROOT, 'docs/guide.md'), 'utf8');
+  const block = /^\x60{3}\n(node bin\/lazyel lint[^\n]+\n[\s\S]*?)^\x60{3}/m.exec(guide)?.[1];
   assert.ok(block);
   // The whole-suite command is run by CI, not recursively from within this test.
   const results = new Map();

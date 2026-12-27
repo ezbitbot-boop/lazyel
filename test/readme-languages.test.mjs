@@ -1,14 +1,15 @@
-// README.md (Korean) is the source; the English, Japanese and Chinese copies are translations.
+// README.md and docs/guide.md (Korean) are the sources; the English, Japanese and Chinese copies are translations.
 // This keeps them in step by structure only, never by wording: the same section headings and the
 // same `lazyel` command lines inside code blocks.
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import test from 'node:test';
 import { ROOT } from '../fixtures/kit.mjs';
 
 const FILES = ['README.md', 'README.en.md', 'README.ja.md', 'README.zh-CN.md'];
+const GUIDES = ['docs/guide.md', 'docs/guide.en.md', 'docs/guide.ja.md', 'docs/guide.zh-CN.md'];
 const read = (file) => readFileSync(join(ROOT, file), 'utf8');
 const headings = (text, level) => text.split('\n').filter((line) => line.startsWith(`${'#'.repeat(level)} `)).length;
 function commands(text) {
@@ -21,10 +22,10 @@ function commands(text) {
   return out;
 }
 
-test('every README language links to the others at the top', () => {
-  for (const file of FILES) {
+test('every language of the README and the guide links to the others at the top', () => {
+  for (const files of [FILES, GUIDES]) for (const file of files) {
     const top = read(file).split('\n').slice(0, 6).join('\n');
-    for (const other of FILES.filter((name) => name !== file)) assert.ok(top.includes(`](${other})`), `${file} → ${other}`);
+    for (const other of files.filter((name) => name !== file)) assert.ok(top.includes(`](${basename(other)})`), `${file} → ${other}`);
   }
 });
 
@@ -36,10 +37,9 @@ test('translations name the version and README commit they follow', () => {
   }
 });
 
-test('README translations keep the Korean structure: headings and lazyel command lines', () => {
-  const source = read('README.md');
-  for (const file of FILES.slice(1)) {
-    const text = read(file);
+test('translations keep the Korean structure: headings and lazyel command lines', () => {
+  for (const [original, ...translations] of [FILES, GUIDES]) for (const file of translations) {
+    const source = read(original), text = read(file);
     assert.equal(headings(text, 2), headings(source, 2), `${file}: ## headings`);
     assert.equal(headings(text, 3), headings(source, 3), `${file}: ### headings`);
     assert.deepEqual(commands(text), commands(source), `${file}: lazyel lines in code blocks`);
