@@ -105,3 +105,18 @@ test('a soft hyphen or a zero-width sign inside a word of the evidence is no let
     verifies(people, '- 김민수의 금액은 96,000원 [fact src=E1 key=name:김민수 field=amount value=96000]');
   }
 });
+
+test('an amount in Korean number words is read as that amount', () => {
+  const s = transfers();
+  for (const fee of ['칠천 원', '일만 이천 원', '구십만원', '삼천원']) blocks(s, `- 2번 이체는 120,000원, 수수료 ${fee} ${M2}`);
+  verifies(s, `- 2번 이체는 십이만 원이다 ${M2}`);
+  // `이 건`, `이번`, `사원`: a word, not a number.
+  notBlocked(s, `- 이번 건의 금액은 120,000원이다 ${M2}`);
+  const unmarked = evidenceFindings({ report: `- 2번 이체는 120,000원이다 ${M2}\n- 수수료는 칠만 칠천 원이었다`, store: s }).findings;
+  assert.ok(unmarked.some((f) => f.line === 2 && f.rule === 'unmarked-value'));
+  const chat = ['--------------- 2026년 11월 3일 화요일 ---------------', '2026년 11월 3일 오후 12:05, 오태민 : 자재는 내일 들어옵니다',
+    '2026년 11월 3일 오후 12:07, 오태민 : 선급금 300만 원은 금요일에 보내겠습니다'].join('\n');
+  const talk = conversation([read('talk.txt', chat)]), has = '[fact src=E1 row=3 field=text has="금요일에 보내겠습니다"]';
+  blocks(talk, `- 오태민은 선급금 오백만 원을 금요일에 보내겠다고 했다 ${has}`);
+  verifies(talk, `- 오태민은 선급금 삼백만 원을 금요일에 보내겠다고 했다 ${has}`);
+});
