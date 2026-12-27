@@ -280,3 +280,15 @@ test('round 3: four places in a short code span are a setting or a name, not mon
   for (const code of ['`port 8080`', '`Windows 2019`', '`offset 4096`', '`inode 131077`', '`build 19045`', '`limit 1000`', '`user 1001`']) verifies(s, `- ${code} 기준으로 본 이체는 5건이다 ${count}`);
   for (const fee of ['`fee 7000`', '`금액 7000`', '`fee=7000`', '`7_000`']) blocks(s, `- 2번 이체는 120,000원, 수수료 ${fee} ${M2}`);
 });
+
+test('round 3: 조 is an amount only before 원, and `10만 원대` or `1~2만 원 단위` is no fabricated amount', () => {
+  const shifts = conversation([read('shift.csv', 'no,조,성명,시간\n1,1조,한지수,8\n2,2조,마태오,12\n3,3조,성유진,10\n4,2조,마태오,9\n')]);
+  const hours = '[fact src=E1 key=no:2 field=시간 value=12]';
+  for (const line of ['4조 3교대 체제이며 2조 마태오 12시간', '2조 마태오의 근무시간은 12시간']) verifies(shifts, `- ${line} ${hours}`);
+  verifies(shifts, '- 취업규칙 12조의 적용 대상 기록은 4건 [fact op=count src=E1 value=4]');
+  const s = transfers();
+  blocks(s, `- 2번 이체는 120,000원, 수수료 3조 원 ${M2}`);
+  verifies(s, `- 2번 이체는 120,000원으로 10만 원대 ${M2}`);
+  blocks(s, `- 2번 이체는 120,000원으로 20만 원대 ${M2}`);
+  notBlocked(s, `- 2번 이체는 120,000원, 1~2만 원 단위 분할 정황 없음 ${M2}`);
+});
