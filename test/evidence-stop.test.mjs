@@ -806,3 +806,15 @@ test('Stop sends back a fee made up in 만 and a typed table renamed with git mv
     assert.ok(rulesOf(reply).includes('1:evidence-self-input'), line);
   }
 });
+
+test('a wrong report with markers is checked though eight notes were written after it (hunt 1227 #10)', (t) => {
+  const bad = { write: 'report.md', content: '- 2번 이체는 210,000원이다 [fact src=E1 key=id:2 field=amount value=210000]\n' };
+  for (const count of [0, 8, 12]) {
+    const box = sandbox(t);
+    mkdirSync(join(box.workspace, 'notes'));
+    const notes = Array.from({ length: count }, (_, i) => ({ write: `notes/case-${i + 1}.md`, content: `# 메모 ${i + 1}\n정리 중\n` }));
+    const reply = session(t, [{ read: 'transfers.csv', out: TRANSFERS }, bad, ...notes], { box, answer: '정리를 마쳤습니다.' }).stop();
+    assert.equal(reply.decision, 'continue', `${count} notes`);
+    assert.ok(rulesOf(reply).includes('1:fact-mismatch'), `${count} notes`);
+  }
+});

@@ -1009,13 +1009,15 @@ test('figures: what two supported figures of the line add up to, differ by or di
   ]) assert.ok(check(`${line}\n`, q3).numbers.length > 0, line);
 });
 
-test('of many reports the last ones written are read, one written again among them', () => {
+test('of many reports the last ones written are checked, one written again among them, and before them those with markers', () => {
   const write = (path) => ({ k: 'write', path });
-  const rows = [write('/w/report.md'), ...Array.from({ length: 8 }, (_, i) => write(`/w/a${i}.txt`)), write('/w/report.md')];
-  const opened = [];
-  stopFindings({ rows, rules: RULES, read: (path) => { opened.push(path); return '내용 없음'; } });
-  assert.ok(opened.includes('/w/report.md'));
-  assert.ok(!opened.includes('/w/a0.txt'));
+  const rows = [write('/w/report.md'), write('/w/marked.md'), ...Array.from({ length: 8 }, (_, i) => write(`/w/a${i}.txt`)), write('/w/report.md')];
+  const checked = [];
+  const body = (path) => (path === '/w/marked.md' ? '- 2번 이체는 210,000원이다 [fact src=E1 key=id:2 field=amount value=210000]' : '내용 없음');
+  stopFindings({ rows, rules: RULES, read: body, seen: ({ path }) => checked.push(path) });
+  assert.ok(checked.includes('/w/report.md'));
+  assert.ok(checked.includes('/w/marked.md'));
+  assert.ok(!checked.includes('/w/a0.txt'));
 });
 
 test('kilobytes written out or as a rate are the same kilobytes', () => {
