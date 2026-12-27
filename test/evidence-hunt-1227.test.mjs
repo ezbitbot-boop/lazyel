@@ -169,3 +169,23 @@ test('two rows whose figures changed places are sent back, named by a memo, by t
   for (const line of ['자재비는 96,000원, 선급금은 120,000원', '1번은 96,000원, 2번은 120,000원', '2번(120,000원)과 1번(96,000원)',
     '1번, 2번 이체 금액은 차례로 96,000원, 120,000원', '1번과 2번은 각각 96,000원과 120,000원이다']) verifies(s, `- ${line} ${both}`);
 });
+
+test('P3: total rows by other labels, units nothing gives in a table, other digits, a fragment before its denial', () => {
+  const s = transfers();
+  const rows = ['| 1 | 96,000 |', '| 2 | 120,000 |', '| 3 | 45,000 |', '| 4 | 96,000 |', '| 5 | 300,000 |'];
+  const table = (body) => ['[fact-table src=E1 cols=id,amount]', '| 번호 | 금액 |', '|---|---:|', ...body].join('\n');
+  for (const label of ['전체', '합 계', 'Grand total', 'Ｔｏｔａｌ']) {
+    assert.ok(!evidenceFindings({ report: table([...rows, `| ${label} | 657,000 |`]), store: s }).findings.some((f) => f.block), label);
+    assert.ok(evidenceFindings({ report: table([...rows, `| ${label} | 658,000 |`]), store: s }).findings.some((f) => f.block), label);
+  }
+  for (const cell of ['120,000달러', '$120,000', '120,000엔', '120,000 kg']) {
+    const { verified } = evidenceFindings({ report: table(rows.map((r) => r.replace('120,000', cell))), store: s });
+    assert.ok(!verified.has(5), cell);
+  }
+  for (const amount of ['١٢٥,٠٠٠원', '۱۲۵,۰۰۰원', '१२५,०००원', '125⁰⁰⁰원']) blocks(s, `- 2번 이체는 ${amount}이다 ${M2}`);
+  const chat = ['--------------- 2026년 11월 4일 수요일 ---------------', '2026년 11월 4일 오전 9:00, 박도현 : 선급금 영수증 부탁드립니다',
+    '2026년 11월 4일 오전 9:30, 오태민 : 영수증은 못 드립니다. 현금으로 드린 적 없습니다'].join('\n');
+  const talk = conversation([read('talk.txt', chat)]);
+  assert.notEqual(verdict(talk, '- 오태민은 "현금으로 드린 적" 있다고 인정했다 [fact src=E1 row=3 field=text has="현금으로 드린 적"]'), 'verified');
+  verifies(talk, '- 오태민은 "영수증은 못 드립니다"라고 했다 [fact src=E1 row=3 field=text has="영수증은 못 드립니다"]');
+});
