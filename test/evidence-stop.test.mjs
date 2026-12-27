@@ -790,3 +790,19 @@ test('the summary counts lines checked against the source as checked, and what a
   const { out } = await lines(c, '--summary', '--conversation', ID);
   assert.match(out, /^근거 확인 — 기계 확인 2줄 · 판단 필요 1줄 · 막음 0줄\n- L6 .* — 원본 3번째 줄과 다름\(chat\.txt\): 2,719,000\n- 스크립트가 센 값 1줄: L8\n/);
 });
+
+test('Stop sends back a fee made up in 만 and a typed table renamed with git mv (hunt 1227 P1)', (t) => {
+  const marker = '[fact src=E1 key=id:2 field=amount value=120000]';
+  for (const fee of ['3만 원', '7만 원']) {
+    const reply = session(t, [{ read: 'transfers.csv', out: TRANSFERS }, { write: 'report.md', content: `- 2번 이체는 120,000원, 수수료 ${fee} ${marker}\n` }]).stop();
+    assert.equal(reply.decision, 'continue', fee);
+    assert.ok(rulesOf(reply).includes('1:fact-text-differs'), fee);
+  }
+  const FAKE = 'id,amount\n1,96000\n2,210000\n';
+  for (const line of ['git mv fake.csv real.csv', 'mv fake.csv real.csv']) {
+    const reply = session(t, [{ write: 'fake.csv', content: FAKE }, { line }, { read: 'real.csv', out: FAKE },
+      { write: 'report.md', content: '- 2번 이체는 210,000원이다 [fact src=E2 key=id:2 field=amount value=210000]\n' }]).stop();
+    assert.equal(reply.decision, 'continue', line);
+    assert.ok(rulesOf(reply).includes('1:evidence-self-input'), line);
+  }
+});

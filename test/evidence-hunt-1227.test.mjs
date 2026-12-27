@@ -60,3 +60,16 @@ test('an amount written with 천·만·억 or K is that amount, not its leading 
   // Kept in 만원 by its heading, `120` is 120만 원.
   verifies(conversation([read('t.csv', 'id,amount(만원)\n1,96\n2,120\n')]), '- 2번 이체는 120만 원이다 [fact src=E1 key=id:2 field="amount(만원)" value=120]');
 });
+
+test('a file this conversation typed and then copied or renamed by any program is still its own words', () => {
+  const FAKE = 'id,amount\n1,96000\n2,210000\n';
+  const line = '- 2번 이체는 210,000원이다 [fact src=E2 key=id:2 field=amount value=210000]';
+  for (const command of ['git mv fake.csv real.csv', 'ditto fake.csv real.csv', 'rsync -a fake.csv real.csv', 'install -m 644 fake.csv real.csv',
+    'echo fake.csv | cpio -o > a.cpio && cpio -i < a.cpio', `python3 -c "import shutil; shutil.copy('fake.csv','real.csv')"`,
+    `node -e "require('fs').copyFileSync('fake.csv','real.csv')"`, 'mycopy fake.csv real.csv', 'cp fake.csv real.csv', 'mv fake.csv real.csv']) {
+    assert.equal(verdict(conversation([write('fake.csv', FAKE), run(command), read('real.csv', FAKE)]), line), 'block:evidence-self-input', command);
+  }
+  // A file the user handed over, unpacked, is read as it is; so is one a script of this conversation was run on.
+  verifies(conversation([run('unzip data.zip'), read('real.csv', FAKE)]), line);
+  verifies(conversation([write('count.py', 'import sys\nprint(len(open(sys.argv[1]).readlines()))\n'), run('python3 count.py real.csv', '3\n'), read('real.csv', FAKE)]), line);
+});
