@@ -1198,6 +1198,19 @@ test('a test command in which no test passed is 판정불가 although it exits 0
   assert.equal(checkRun(ctx).results[0].verdict, 'verified');
 });
 
+test('a long npm posttest listing does not turn a skipped TAP run into a pass', t => {
+  const { ctx, box } = started(t, { brief: { ...BRIEF, done: [{cmd: 'npm test', expect: 0}] } });
+  ctx.exec = undefined;
+  writeFileSync(join(box.workspace, 'package.json'), JSON.stringify({scripts: {
+    test: 'node --test --test-reporter=tap calc.test.mjs', posttest: 'node audit.cjs',
+  }}));
+  writeFileSync(join(box.workspace, 'audit.cjs'), "process.stdout.write('artifact checked\\n'.repeat(70000))");
+  for (const [method, expected] of [['test.skip', 'inconclusive'], ['test', 'verified']]) {
+    writeFileSync(join(box.workspace, 'calc.test.mjs'), `import test from 'node:test'; ${method}('calc', () => {});`);
+    assert.equal(checkRun(ctx).results[0].verdict, expected);
+  }
+});
+
 test('Node JUnit uses its pass total, not the name of a skipped or passing test', () => {
   const command = 'node --test --test-reporter=junit calc.test.mjs';
   const xml = (name, skipped) => `<testsuites>
