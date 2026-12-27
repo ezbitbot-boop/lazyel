@@ -1224,7 +1224,7 @@ test('node --test on a file with no test, or a name that matches none, is not a 
 test('default Node discovery does not count an empty test file as a passed check', (t) => {
   const { workspace } = sandbox(t);
   writeFileSync(join(workspace, 'calc.test.mjs'), '');
-  for (const output of ['✔ calc.test.mjs (1.5ms)\nℹ pass 1\n', 'ok 1 - calc.test.mjs\n# pass 1\n']) {
+  for (const output of ['\u2714 calc.test.mjs (1.5ms)\n\u2139 pass 1\n', 'ok 1 - calc.test.mjs\n# pass 1\n']) {
     assert.match(nothingRan('node --test', output, workspace), /통과한 시험이 하나도 없다/);
   }
 });
@@ -1241,7 +1241,7 @@ test('default Node discovery keeps evidence from real tests and assertion script
     ['한국어 이름'], ['test/missing.js'], ['empty.test.mjs', 'addition'],
     ['empty.test.mjs', 'test/script.js'], ['test/script.js', 'calc.test.mjs'],
   ]) {
-    const output = names.map((name) => `✔ ${name} (1.5ms)\n`).join('') + `ℹ pass ${names.length}\n`;
+    const output = names.map((name) => `\u2714 ${name} (1.5ms)\n`).join('') + `\u2139 pass ${names.length}\n`;
     assert.equal(nothingRan('node --test', output, workspace), null, names.join(', '));
   }
 });
