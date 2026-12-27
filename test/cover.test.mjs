@@ -79,6 +79,13 @@ test('an item is found as a word of its own, not inside another or in a comment'
   assert.deepEqual(missing('- H1\n- 재시도\n- 가격\n', `(H1), 재시도를 한다. ${'가격'.normalize('NFD')}`), []);
 });
 
+test('large ordinals in a number column refer to the item, not a quantity in the result', () => {
+  const source = '| 번호 | 요구 사항 |\n|---|---|\n|999|온도 기록|\n|1000|습도 기록|';
+  const check = text => coverAudit(source, [{file: 'out.md', text}]).map(i => [i.key, i.found]);
+  assert.deepEqual(check('온도 기록, 1000 mL'), [['온도 기록', true], ['습도 기록', false]]);
+  assert.deepEqual(check('온도 기록과 습도 기록'), [['온도 기록', true], ['습도 기록', true]]);
+});
+
 test('a table with short dashes or without outer bars has a header and rows; a row of dashes further down is a row', () => {
   assert.deepEqual(sourceItems('| ID |\n|:--|\n| H1 |\n').map((i) => i.key), ['H1']);
   assert.deepEqual(sourceItems('ID | 기능\n--- | ---\nH1 | 훅\n').map((i) => i.key), ['H1']);
