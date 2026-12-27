@@ -90,3 +90,18 @@ test('a true comparison with another row named by its number is not sent back; t
     `- 1번 이체는 120,000원으로 2번과 같다 ${M2}`,
   ]) blocks(s, line);
 });
+
+test('a soft hyphen or a zero-width sign inside a word of the evidence is no letter of it', () => {
+  for (const sign of ['\u200b', '\u00ad', '\u200d', '\u2060']) {
+    const chat = ['--------------- 2026년 11월 3일 화요일 ---------------', '2026년 11월 3일 오후 12:05, 오태민 : 자재는 내일 들어옵니다',
+      `2026년 11월 3일 오후 12:07, 오태민 : 선${sign}급금 300만 원은 금요일에 보내겠습니다`].join('\n');
+    const s = conversation([read('talk.txt', chat)]);
+    blocks(s, '- \'선급금\'이 나온 메시지는 없다 [fact op=absence src=E1 where="text~선급금"]');
+    blocks(s, '- \'선급금\' 메시지는 0건 [fact op=count src=E1 where="text~선급금" value=0]');
+    verifies(s, '- 오태민, 2026-11-03 오후 12:07: "선급금 300만 원은 금요일에 보내겠습니다" [fact src=E1 row=3 field=text value="선급금 300만 원은 금요일에 보내겠습니다"]');
+    verifies(s, '- \'선급금\' 메시지는 1건 [fact op=count src=E1 where="text~선급금" value=1]');
+    const people = conversation([read('people.csv', `id,name,amount\n1,김${sign}민수,96000\n2,이서연,120000\n`)]);
+    verifies(people, '- 1번 이름은 김민수 [fact src=E1 key=id:1 field=name value=김민수]');
+    verifies(people, '- 김민수의 금액은 96,000원 [fact src=E1 key=name:김민수 field=amount value=96000]');
+  }
+});
