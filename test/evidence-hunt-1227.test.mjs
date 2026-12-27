@@ -120,3 +120,19 @@ test('an amount in Korean number words is read as that amount', () => {
   blocks(talk, `- 오태민은 선급금 오백만 원을 금요일에 보내겠다고 했다 ${has}`);
   verifies(talk, `- 오태민은 선급금 삼백만 원을 금요일에 보내겠다고 했다 ${has}`);
 });
+
+test('a time told by its hour and a day written short are compared with the chosen row', () => {
+  const s = transfers(); // row 2: 2026-11-02 14:30:00
+  for (const when of ['11월 2일 오후 5시 반에', '오후 3시에', '오전 11시에', '19시에', '7시 반에', '26/11/09에', '26.11.09에', '11/09에', '2026–11–09에', '２０２６-１１-０９에']) {
+    blocks(s, `- 2번 이체는 ${when} 120,000원 ${M2}`);
+  }
+  for (const when of ['11월 2일 오후 2시 반에', '오후 2시에', '14시 30분에', '2시 반에', '26/11/02에', '26.11.02에', '11/02에', '2026–11–02에', '２０２６-１１-０２에']) {
+    verifies(s, `- 2번 이체는 ${when} 120,000원 ${M2}`);
+  }
+  verifies(s, `- 2번 이체는 120,000원이고 처리에 3시간 걸렸다 ${M2}`);
+  const chat = ['--------------- 2026년 11월 3일 화요일 ---------------', '2026년 11월 3일 오후 12:05, 오태민 : 자재는 내일 들어옵니다',
+    '2026년 11월 3일 오후 12:07, 오태민 : 선급금 300만 원은 금요일에 보내겠습니다'].join('\n');
+  const talk = conversation([read('talk.txt', chat)]), quote = '"선급금 300만 원은 금요일에 보내겠습니다" [fact src=E1 row=3 field=text value="선급금 300만 원은 금요일에 보내겠습니다"]';
+  blocks(talk, `- 오태민, 2026-11-03 저녁 7시: ${quote}`);
+  verifies(talk, `- 오태민, 2026-11-03 낮 12시: ${quote}`);
+});
