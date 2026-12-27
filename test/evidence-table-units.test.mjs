@@ -22,6 +22,11 @@ test('a table mean respects the scale of the written amount', () => {
   }
   assert.equal(table('원', '평균', '87,000만원'), 'fact-claim-unbound');
   assert.equal(table('원', '평균', '8.7만원'), 'verified');
+  // A note beside the unit, or another name of it, is no other scale.
+  for (const [unit, amount] of [['원', '87,000원 (반올림)'], ['원', '87,000 (평균)'], ['원', '87,000원/월'], ['원', '87,000 won'], ['kg', '87,000킬로그램'], ['kg', '87,000*']]) {
+    assert.equal(table(unit, '평균', amount), 'verified', `${unit}: ${amount}`);
+  }
+  for (const [unit, amount] of [['원', '87,000달러'], ['분', '87,000시간'], ['kg', '87,000 g'], ['만원', '87,000원']]) assert.equal(table(unit, '평균', amount), 'fact-claim-unbound', `${unit}: ${amount}`);
 });
 
 test('a table total keeps the currency of its source column', () => {
