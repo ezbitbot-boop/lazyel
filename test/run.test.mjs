@@ -1047,6 +1047,24 @@ test('committing a file with CRLF line ends keeps its receipt where git stores L
   assert.equal(reportRun(ctx).report.outcome.word, '확인됨');
 });
 
+test('a receipt sees an LF to CRLF edit even when Git would store the same blob', (t) => {
+  const box = sandbox(t), file = join(box.workspace, 'rows.txt');
+  git(box.workspace, 'init', '-q');
+  writeFileSync(join(box.workspace, '.gitattributes'), 'rows.txt text eol=lf\n');
+  writeFileSync(file, 'ready\n');
+  const ctx = context(box, { model: NEON, realTree: true });
+  openRun(ctx, { task: LIGHT });
+  writeBrief(ctx, BRIEF);
+  assert.equal(checkRun(ctx).run.state, 'verified');
+  writeFileSync(file, 'ready\r\n');
+  assert.deepEqual(reportRun(ctx).changed, ['rows.txt']);
+  // Staging the CRLF file must neither hide its next edit nor invalidate a fresh check.
+  assert.equal(checkRun(ctx).run.state, 'verified');
+  git(box.workspace, 'add', 'rows.txt');
+  writeFileSync(file, 'ready\n');
+  assert.deepEqual(reportRun(ctx).changed, ['rows.txt']);
+});
+
 test('a listed id names a file by its bytes or by its LF form, nothing else', () => {
   const id = (text) => createHash('sha1').update(`blob ${Buffer.byteLength(text)}\0${text}`).digest('hex');
   const raw = Buffer.from('가\r\nb\r\n');
