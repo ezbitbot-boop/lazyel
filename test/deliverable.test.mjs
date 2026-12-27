@@ -22,7 +22,7 @@ test('human-keyed subject, unit, duration and paraphrase coverage against litera
 });
 test('classify five artifact shapes without reclassifying parser implementation as an export',async t=>{
   const box=sandbox(t);
-  for (const [task,want] of [['보고서를 작성해','report'],['출처를 조사해','research'],['CSV 내보내기','csv'],['이미지 프롬프트를 작성해','image-prompt'],['영상 기획안을 만들어','video-plan'],['fix the CSV parser',null]]) {
+  for (const [task,want] of [['보고서를 작성해','report'],['출처를 조사해','research'],['CSV 내보내기','csv'],['주문 CSV를 내보내 줘','csv'],['CSV를 읽어 줘',null],['CSV를 내보내는 버튼이 안 눌려. 고쳐 줘',null],['CSV를 내보내지 말고 표로 보여 줘',null],['이미지 프롬프트를 작성해','image-prompt'],['영상 기획안을 만들어','video-plan'],['fix the CSV parser',null]]) {
     let text=''; const code=await main(['classify',task,'--json'],{cwd:box.workspace,env:{LAZYEL_HOME:box.home},stdout:{write(s){text+=s;}}});
     assert.equal(code,0,text);assert.equal(JSON.parse(text).deliverable??null,want,task);
   }

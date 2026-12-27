@@ -342,6 +342,16 @@ test('D1: doctor says that the Lazyel home cannot be written', { skip: (WIN || p
   assert.equal(warning?.level, 'WARN');
   assert.match(warning.message, /라젤 홈에 쓸 수 없다/);
 });
+test('doctor warns before the first use if the home cannot be created', {skip: WIN || process.getuid?.() === 0}, t => {
+  const box = sandbox(t), home = join(box.home, 'new', '.lazyel');
+  chmodSync(box.home, 0o555);
+  try {
+    const [warning] = homeWarnings(runDoctor({ home, workspace: box.workspace }));
+    assert.equal(warning?.level, 'WARN');
+    assert.equal(existsSync(home), false);
+  } finally { chmodSync(box.home, 0o755); }
+});
+
 test('ok-D1: a writable home and one that does not exist yet give no such warning', (t) => {
   const box = sandbox(t);
   for (const home of [box.home, join(box.dir, 'new-home')]) {

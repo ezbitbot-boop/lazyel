@@ -20,6 +20,21 @@ function place(t, files) {
   };
   return { workspace, dir, judge };
 }
+test('a JSON order number is not a rounded double', t => {
+  const { judge } = place(t, { 'orders.jsonl': '{"id":9007199254740993,"qty":240}\n' });
+  const id = n => judge(`- \`orders.jsonl:1\` id ${n}`).check;
+  assert.equal(id('9007199254740993'), 'source');
+  assert.notEqual(id('9007199254740992'), 'source');
+});
+
+test('a shortened quotation preserves order and cannot reuse a single occurrence', t => {
+  const { judge } = place(t, { 'work.txt': '240개 공정: 오전에는 조립 시작, 오후에는 조립 완료.\n' });
+  const quote = q => judge(`- 240개 원문 "${q}" (work.txt:1)`).check;
+  assert.equal(quote('조립 시작…조립 완료'), 'source');
+  assert.notEqual(quote('조립 완료…조립 시작'), 'source');
+  assert.notEqual(quote('조립 완료...조립 완료'), 'source');
+});
+
 const HEAD = '| 파일 | 줄 | 시각 | 발신자 | 접수 | 금액 |\n|---|---:|---|---|---|---:|\n';
 const kind = (e) => e.check ?? e.unseenKind ?? (e.sourced ? 'times' : 'open');
 

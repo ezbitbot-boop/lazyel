@@ -188,6 +188,13 @@ test('the brief refuses checks that change things, wrap the agent CLI, or run lo
   assert.equal(findOpen(ctx).run.state, 'briefing');
 });
 
+test('a retained failure line preceding a long listing can be cited for escalation', t => {
+  const cite = 'FAIL: expected 7 rows, got 6';
+  const {ctx} = started(t, {exec: fakeExec([{exit: 1, output: `${cite}\n${'artifact entry checked OK\n'.repeat(12000)}`}])});
+  checkRun(ctx);
+  assert.equal(escalate(ctx, {reason: 'failed_check', assumption: '일곱 행', observation: '여섯 행', cite}).step.n, 1);
+});
+
 test('escalation needs a recorded failure and the premise check', (t) => {
   const exec = fakeExec([{ exit: 1, output: 'AssertionError: expected 3, got 2\n' }]);
   const { ctx } = started(t, { exec, model: HYDROGEN });
@@ -1047,6 +1054,24 @@ test('committing a file with CRLF line ends keeps its receipt where git stores L
   assert.equal(reportRun(ctx).report.outcome.word, '확인됨');
 });
 
+test('a receipt sees an LF to CRLF edit even when Git would store the same blob', (t) => {
+  const box = sandbox(t), file = join(box.workspace, 'rows.txt');
+  git(box.workspace, 'init', '-q');
+  writeFileSync(join(box.workspace, '.gitattributes'), 'rows.txt text eol=lf\n');
+  writeFileSync(file, 'ready\n');
+  const ctx = context(box, { model: NEON, realTree: true });
+  openRun(ctx, { task: LIGHT });
+  writeBrief(ctx, BRIEF);
+  assert.equal(checkRun(ctx).run.state, 'verified');
+  writeFileSync(file, 'ready\r\n');
+  assert.deepEqual(reportRun(ctx).changed, ['rows.txt']);
+  // Staging the CRLF file must neither hide its next edit nor invalidate a fresh check.
+  assert.equal(checkRun(ctx).run.state, 'verified');
+  git(box.workspace, 'add', 'rows.txt');
+  writeFileSync(file, 'ready\n');
+  assert.deepEqual(reportRun(ctx).changed, ['rows.txt']);
+});
+
 test('a listed id names a file by its bytes or by its LF form, nothing else', () => {
   const id = (text) => createHash('sha1').update(`blob ${Buffer.byteLength(text)}\0${text}`).digest('hex');
   const raw = Buffer.from('가\r\nb\r\n');
@@ -1143,6 +1168,37 @@ test('a test command in which no test passed is 판정불가 although it exits 0
   assert.equal(checkRun(ctx).results[0].verdict, 'verified');
 });
 
+test('a long npm posttest listing does not turn a skipped TAP run into a pass', t => {
+  const { ctx, box } = started(t, { brief: { ...BRIEF, done: [{cmd: 'npm test', expect: 0}] } });
+  ctx.exec = undefined;
+  writeFileSync(join(box.workspace, 'package.json'), JSON.stringify({scripts: {
+    test: 'node --test --test-reporter=tap calc.test.mjs', posttest: 'node audit.cjs',
+  }}));
+  writeFileSync(join(box.workspace, 'audit.cjs'), "process.stdout.write('artifact checked\\n'.repeat(70000))");
+  for (const [method, expected] of [['test.skip', 'inconclusive'], ['test', 'verified']]) {
+    writeFileSync(join(box.workspace, 'calc.test.mjs'), `import test from 'node:test'; ${method}('calc', () => {});`);
+    assert.equal(checkRun(ctx).results[0].verdict, expected);
+  }
+});
+
+test('Node JUnit uses its pass total, not the name of a skipped or passing test', () => {
+  const command = 'node --test --test-reporter=junit calc.test.mjs';
+  const xml = (name, skipped) => `<testsuites>
+    <testcase name="${name}">${skipped ? '<skipped type="skipped" message="true"/>' : ''}</testcase>
+    <!-- tests 1 -->
+    <!-- suites 0 -->
+    <!-- pass ${skipped ? 0 : 1} -->
+    <!-- fail 0 -->
+    <!-- cancelled 0 -->
+    <!-- skipped ${skipped ? 1 : 0} -->
+    <!-- todo 0 -->
+    <!-- duration_ms 12.5 -->
+  </testsuites>`;
+  assert.match(nothingRan(command, xml('덧셈', true)) ?? '', /통과한 시험이 하나도 없다/);
+  assert.match(nothingRan(command, xml('1 passed', true)) ?? '', /통과한 시험이 하나도 없다/);
+  assert.equal(nothingRan(command, xml('0 passed', false)), null);
+});
+
 test('node --test on a file with no test, or a name that matches none, is not a passed test', (t) => {
   const { workspace } = sandbox(t);
   mkdirSync(join(workspace, 'test'));
@@ -1163,6 +1219,31 @@ test('node --test on a file with no test, or a name that matches none, is not a 
   assert.equal(why('node --test test/lint.test.mjs', spec('test/one.test.mjs')), null);
   assert.equal(why('node --test test/empty.test.mjs test/one.test.mjs', spec('test/empty.test.mjs', 'b')), null);
   assert.equal(why('node --test', spec('test/one.test.mjs')), null);
+});
+
+test('default Node discovery does not count an empty test file as a passed check', (t) => {
+  const { workspace } = sandbox(t);
+  writeFileSync(join(workspace, 'calc.test.mjs'), '');
+  for (const output of ['\u2714 calc.test.mjs (1.5ms)\n\u2139 pass 1\n', 'ok 1 - calc.test.mjs\n# pass 1\n']) {
+    assert.match(nothingRan('node --test', output, workspace), /통과한 시험이 하나도 없다/);
+  }
+});
+
+test('default Node discovery keeps evidence from real tests and assertion scripts', (t) => {
+  const { workspace } = sandbox(t);
+  mkdirSync(join(workspace, 'test'));
+  writeFileSync(join(workspace, 'empty.test.mjs'), '');
+  writeFileSync(join(workspace, 'notes.md'), '');
+  writeFileSync(join(workspace, 'calc.test.mjs'), "import test from 'node:test'; test('addition', () => {});");
+  writeFileSync(join(workspace, 'test/script.js'), "require('node:assert').ok(1);");
+  for (const names of [
+    ['addition'], ['calc.test.mjs'], ['test/script.js'], ['notes.md'], ['../notes.md'],
+    ['한국어 이름'], ['test/missing.js'], ['empty.test.mjs', 'addition'],
+    ['empty.test.mjs', 'test/script.js'], ['test/script.js', 'calc.test.mjs'],
+  ]) {
+    const output = names.map((name) => `\u2714 ${name} (1.5ms)\n`).join('') + `\u2139 pass ${names.length}\n`;
+    assert.equal(nothingRan('node --test', output, workspace), null, names.join(', '));
+  }
 });
 
 test('a receipt says that the script behind the check drops a failure, and does not refuse it', (t) => {

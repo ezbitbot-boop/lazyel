@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { linkSync, mkdirSync, writeFileSync } from 'node:fs';
+import { chmodSync, linkSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { coverAudit, sourceItems } from '../lib/guards/cover.mjs';
 import { ROOT, sandbox } from '../fixtures/kit.mjs';
@@ -46,6 +46,26 @@ test('cover refuses the source itself even among other targets or under another 
   }
 });
 
+test('permission denied on one cover target preserves hits but cannot establish absence', {
+  skip: process.platform === 'win32' || process.getuid?.() === 0,
+}, t => {
+  const {workspace, home} = sandbox(t);
+  for (const [name, text] of [['plan', '- 표지\n- 봉투'], ['first', '표지'], ['second', '봉투']])
+    writeFileSync(join(workspace, name), text);
+  chmodSync(join(workspace, 'second'), 0);
+  try {
+    const run = (...opts) => spawnSync(process.execPath, [join(ROOT, 'bin/lazyel'), 'cover', '--source', 'plan',
+      '--target', 'second', 'first', ...opts], {cwd: workspace, encoding: 'utf8', env: {...process.env, LAZYEL_HOME: home}});
+    const text = run(), json = run('--json');
+    assert.equal(text.status, 2);
+    assert.match(text.stdout, /있음 plan:1 표지 → first\n미확인 plan:2 봉투/);
+    assert.equal(json.status, 2);
+    const {items, unreadable} = JSON.parse(json.stdout);
+    assert.deepEqual(items.map(i => [i.found, i.where]), [[true, 'first'], [null, null]]);
+    assert.deepEqual(unreadable, ['second']);
+  } finally { chmodSync(join(workspace, 'second'), 0o600); }
+});
+
 test('every source item is looked for in the targets; the CLI refuses to run without a source', (t) => {
   const items = coverAudit(SOURCE, [{ file: 'a.md', text: 'H01 done. `retry` works.' }, { file: 'b.md', text: 'h02, Jitter' }]);
   assert.deepEqual(items.map((i) => [i.key, i.found, i.where]), [
@@ -74,7 +94,30 @@ test('an item is found as a word of its own, not inside another or in a comment'
   assert.deepEqual(missing('- H1\n- H10\n', 'H10만 했다'), ['H1']);
   assert.deepEqual(missing('| 번호 |\n| --- |\n| 3 |\n', '2013년'), ['3']);
   assert.deepEqual(missing('- H1\n', '<!-- H1 -->'), ['H1']);
+  assert.deepEqual(missing('- 승인\n- 미승인', '미승인을 기록했다'), ['승인']);
+  assert.deepEqual(missing('- 가격\n- 승인', '판매가격과 사용자승인'), []);
+  assert.deepEqual(missing('- 승인', '미승인'), ['승인']);
+  assert.deepEqual(missing('- 승인\n- 가승인', '가승인만 했다'), ['승인']);
+  assert.deepEqual(missing('- 승인\n- 미승인', '승인은 기록했고 미승인도 기록했다'), []);
   assert.deepEqual(missing('- H1\n- 재시도\n- 가격\n', `(H1), 재시도를 한다. ${'가격'.normalize('NFD')}`), []);
+});
+
+test('large ordinals in a number column refer to the item, not a quantity in the result', () => {
+  const source = '| 번호 | 요구 사항 |\n|---|---|\n|999|온도 기록|\n|1000|습도 기록|';
+  const check = text => coverAudit(source, [{file: 'out.md', text}]).map(i => [i.key, i.found]);
+  assert.deepEqual(check('온도 기록, 1000 mL'), [['온도 기록', true], ['습도 기록', false]]);
+  assert.deepEqual(check('온도 기록과 습도 기록'), [['온도 기록', true], ['습도 기록', true]]);
+  // Order numbers under the same heading are what tells the rows apart.
+  const orders = '| 번호 | 고객 |\n|---|---|\n|1001|김민수|\n|1002|김민수|';
+  assert.deepEqual(coverAudit(orders, [{file: 'out.md', text: '1001 김민수'}]).map(i => [i.key, i.found]), [['1001', true], ['1002', false]]);
+});
+
+test('a table item containing an escaped pipe is matched as one label', () => {
+  const source = '| 표기 | 기능 |\n|---|---|\n| A\\|B | 조합 |';
+  const check = text => coverAudit(source, [{file: 'out.md', text}]).map(i => [i.key, i.found]);
+  assert.deepEqual(check('표기: A|B'), [['A|B', true]]);
+  assert.deepEqual(check(source), [['A|B', true]]);
+  assert.deepEqual(check('표기: A/B'), [['A|B', false]]);
 });
 
 test('a table with short dashes or without outer bars has a header and rows; a row of dashes further down is a row', () => {

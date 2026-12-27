@@ -37,6 +37,17 @@ test('a localized README at the workspace root remains the summary source', () =
   assert.equal(run('`README.en.md`와 `notes.txt`를 요약해 줘').summarySource, null);
 });
 
+test('a double-quoted summary document is the same source as its unquoted name', () => {
+  assert.equal(run('"guide.md"를 요약해 줘').summarySource, 'guide.md');
+  assert.equal(run('"guide.md"와 "other.md"를 요약해 줘').summarySource, null);
+  assert.equal(run('"spring guide.md"를 요약해 줘').summarySource, 'spring guide.md');
+});
+
+test('a quoted command is read for the document it names, not as a path with spaces', () => {
+  assert.equal(run('`cat docs/guide.md` 결과를 요약해 줘').summarySource, 'docs/guide.md');
+  assert.equal(run('`head -n 20 guide.md`를 요약해 줘').summarySource, 'guide.md');
+});
+
 test('a workspace-relative summary source may start with ./', () => {
   for (const name of ['README.md', 'docs/안내.txt', '첨부한README.md']) {
     const result = run(`\`./${name}\`를 요약해 줘`);

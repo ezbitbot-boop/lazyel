@@ -47,6 +47,8 @@ test('public doctor CLI binds observations from each hook event to the named ses
   const level = (id, session) => run('bin/lazyel', ['doctor', '--json', ...(session ? ['--session', session] : [])])
     .checks.find(c => c.id === id)?.level;
   assert.equal(level('hooks.fired', 'example-current'), 'WARN');
+  run('scripts/hook.mjs', ['PreToolUse'], JSON.stringify(payload));
+  assert.equal(level('hooks.fired', 'example-current'), 'WARN');
   for (const event of ['SessionStart', 'PreToolUse', 'Stop']) run('scripts/hook.mjs', [event], JSON.stringify(payload));
   assert.equal(level('hooks.fired', 'example-current'), 'PASS');
   assert.equal(level('hooks.model', 'example-current'), 'PASS');

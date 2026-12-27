@@ -79,14 +79,14 @@ node "$env:USERPROFILE\.gemini\config\plugins\lazyel\bin\lazyel" doctor
 결과: FAIL 0, WARN 1 (통과)
 ```
 
-WARN 1 は `hooks.fired` である。Antigravity がまだ Lazyel を呼んでいないという意味で、最初は正常である。ここで Antigravity を完全に終了し、起動し直す。
+WARN 1 は `hooks.fired` である。このコマンドでは会話を指定しないので正常である。ここで Antigravity を完全に終了し、起動し直す。
 
 **フォルダを信頼しないと Lazyel は働かない。** Antigravity 2.43.0（2026-12-22）から[ワークスペースの信頼](https://antigravity.google/docs/changelog)が順次有効になっている。信頼していないフォルダは制限モードで開き、リポジトリのフックとプラグインの実行部分が止められる。上のようにホームフォルダへインストールした Lazyel のフックも止められるかは、実機で確認できていない [未確認]。
 
 働いているかは次の二つで見る。
 
 - `lazyel asks`: Lazyel が尋ねたか止めた記録が出る。まだ何もなければ空である。
-- `lazyel doctor --session "<会話 ID>"`: その会話でフックが呼ばれていれば `hooks.fired` が PASS になる。会話 ID なしでは常に WARN である。
+- `lazyel doctor --session "<会話 ID>"`: 同じインストール先・作業フォルダー・会話で、直近15分間に SessionStart、ツール名付きの PreToolUse、Stop のすべてが観測されれば `hooks.fired` が PASS になる。会話 ID なしでは常に WARN である。
 
 ここで `lazyel` は `node <インストールフォルダ>/bin/lazyel` を指す。詳しい条件は[インストール詳細](docs/guide.ja.md#インストール詳細)にある。
 

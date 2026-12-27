@@ -79,14 +79,14 @@ node "$env:USERPROFILE\.gemini\config\plugins\lazyel\bin\lazyel" doctor
 결과: FAIL 0, WARN 1 (통과)
 ```
 
-WARN 1 是 `hooks.fired`，意思是 Antigravity 还没有调用过 Lazyel，刚装好时这是正常的。现在完全退出 Antigravity，再重新打开。
+WARN 1 是 `hooks.fired`，这条命令未指定对话，因此这是正常的。现在完全退出 Antigravity，再重新打开。
 
 **信任文件夹后 Lazyel 才会生效。** 从 Antigravity 2.43.0（2026-12-22）起，[工作区信任](https://antigravity.google/docs/changelog)正在逐步启用。未信任的文件夹以受限模式打开，仓库钩子和插件的可执行部分会被拦住。像上面那样装在主目录里的 Lazyel，其钩子是否也会被拦住，还没有在真机上确认 [未确认]。
 
 是否已生效，可以这样看。
 
 - `lazyel asks`：列出 Lazyel 询问或拦下的记录。还没有询问或拦下过时为空。
-- `lazyel doctor --session "<对话 ID>"`：该对话中钩子被调用过，`hooks.fired` 就是 PASS。不带对话 ID 时总是 WARN。
+- `lazyel doctor --session "<对话 ID>"`：只有在同一安装、工作目录和对话中，最近 15 分钟内都观察到 SessionStart、带工具名称的 PreToolUse 和 Stop 时，`hooks.fired` 就是 PASS。不带对话 ID 时总是 WARN。
 
 这里的 `lazyel` 指 `node <安装文件夹>/bin/lazyel`。具体条件见[安装详情](docs/guide.zh-CN.md#安装详情)。
 
