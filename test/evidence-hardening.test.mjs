@@ -723,6 +723,26 @@ test('a CSV continuation uses the delimiter of its original heading', () => {
   }
 });
 
+test('a part of a CSV that begins inside a quoted cell does not give the rest of the cell as a record', () => {
+  for (const sep of [',', ';', '\t']) {
+    const csv = (lines) => lines.map((cells) => cells.join(sep)).join('\n') + '\n';
+    const part = (span, lines) => read('memo.csv', `Partial read (lines ${span} of 6).\n${csv(lines)}`);
+    const tail = part('4-6', [['three', 'x"'], ['B', '"y, z"'], ['C', 'w']]);
+    for (const above of [part('1-3', [['id', 'memo'], ['A', '"one'], ['two']]), part('1-1', [['id', 'memo']])]) {
+      const store = conversation([above, tail]);
+      blocks(store, '- id는 three [fact src=E2 row=4 field=id value=three]', 'fact-no-row');
+      passes(store, '- id는 B [fact src=E2 row=5 field=id value=B]');
+      passes(store, '- id는 C [fact src=E2 row=6 field=id value=C]');
+    }
+  }
+  // A closed quotation above, an inch mark, and a gap leave every row of the part where it was.
+  for (const above of ['1-2 of 4).\nid,memo\nA,"one, two"\n', '1-2 of 4).\nid,memo\nA,5" pipe\n', '1-1 of 4).\nid,memo\n']) {
+    const store = conversation([read('memo.csv', `Partial read (lines ${above}`), read('memo.csv', 'Partial read (lines 3-4 of 4).\nB,6"\nC,"x"\n')]);
+    passes(store, '- id는 B [fact src=E2 row=3 field=id value=B]');
+    passes(store, '- id는 C [fact src=E2 row=4 field=id value=C]');
+  }
+});
+
 test('a clipped CSV continuation keeps complete rows under the original heading', () => {
   const store = conversation([
     read('stock.csv', 'Partial read (lines 1-2 of 6).\nid,amount\nA,100\n'),
