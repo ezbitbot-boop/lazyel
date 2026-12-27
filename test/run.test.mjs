@@ -1165,6 +1165,31 @@ test('node --test on a file with no test, or a name that matches none, is not a 
   assert.equal(why('node --test', spec('test/one.test.mjs')), null);
 });
 
+test('default Node discovery does not count an empty test file as a passed check', (t) => {
+  const { workspace } = sandbox(t);
+  writeFileSync(join(workspace, 'calc.test.mjs'), '');
+  for (const output of ['✔ calc.test.mjs (1.5ms)\nℹ pass 1\n', 'ok 1 - calc.test.mjs\n# pass 1\n']) {
+    assert.match(nothingRan('node --test', output, workspace), /통과한 시험이 하나도 없다/);
+  }
+});
+
+test('default Node discovery keeps evidence from real tests and assertion scripts', (t) => {
+  const { workspace } = sandbox(t);
+  mkdirSync(join(workspace, 'test'));
+  writeFileSync(join(workspace, 'empty.test.mjs'), '');
+  writeFileSync(join(workspace, 'notes.md'), '');
+  writeFileSync(join(workspace, 'calc.test.mjs'), "import test from 'node:test'; test('addition', () => {});");
+  writeFileSync(join(workspace, 'test/script.js'), "require('node:assert').ok(1);");
+  for (const names of [
+    ['addition'], ['calc.test.mjs'], ['test/script.js'], ['notes.md'], ['../notes.md'],
+    ['한국어 이름'], ['test/missing.js'], ['empty.test.mjs', 'addition'],
+    ['empty.test.mjs', 'test/script.js'], ['test/script.js', 'calc.test.mjs'],
+  ]) {
+    const output = names.map((name) => `✔ ${name} (1.5ms)\n`).join('') + `ℹ pass ${names.length}\n`;
+    assert.equal(nothingRan('node --test', output, workspace), null, names.join(', '));
+  }
+});
+
 test('a receipt says that the script behind the check drops a failure, and does not refuse it', (t) => {
   const { box, ctx } = started(t, { brief: { ...BRIEF, done: [{ cmd: 'npm test', expect: 0 }] } });
   const script = (body) => writeFileSync(join(box.workspace, 'package.json'), JSON.stringify({ scripts: { test: body, unit: 'node t.js || :' } }));
