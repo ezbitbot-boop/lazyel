@@ -1,0 +1,24 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { evidenceFindings } from '../lib/evidence/check.mjs';
+import { evidenceStore } from '../lib/evidence/store.mjs';
+
+function table(unit, summary, value) {
+  const field = `금액(${unit})`;
+  const rows = [{ type: 'USER_INPUT', content: '품목별 금액' },
+    { type: 'PLANNER_RESPONSE', tool_calls: [{ name: 'view_file', args: { AbsolutePath: '/case/stock.csv' } }] },
+    { type: 'GENERIC', status: 'DONE', content: `품목,${field}\n용지,96000\n색지,120000\n봉투,45000\n` }];
+  const store = evidenceStore(Buffer.from(rows.map((r, i) => JSON.stringify({ ...r, step_index: i + 1 })).join('\n') + '\n'), { workspace: '/case' });
+  const report = [`[fact-table src=E1 cols=품목,${field}]`, `| 품목 | ${field} |`, '|---|---:|',
+    '| 용지 | 96,000 |', '| 색지 | 120,000 |', '| 봉투 | 45,000 |', `| ${summary} | ${value} |`].join('\n');
+  const { verified, findings } = evidenceFindings({ store, report });
+  return verified.has(7) ? 'verified' : findings.find(f => f.line === 7)?.rule;
+}
+
+test('a table total keeps the currency of its source column', () => {
+  for (const [unit, amount] of [['원','261000'], ['원','261,000원'], ['KRW','₩261,000'], ['원','26만 1,000원'],
+    ['USD','$261,000'], ['달러','$261000'], ['EUR','€261,000'], ['GBP','£261000'], ['JPY','¥261000'], ['CNY','¥261000']]) {
+    assert.equal(table(unit, '합계', amount), 'verified', `${unit}: ${amount}`);
+  }
+  assert.equal(table('원', '합계', '$261,000'), 'fact-mismatch');
+});
