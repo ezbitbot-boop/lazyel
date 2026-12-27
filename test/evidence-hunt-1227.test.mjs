@@ -262,3 +262,15 @@ test('round 2: a typed file copied into a folder named first or by a pattern, an
   assert.ok(Date.now() - started < 3000, `${Date.now() - started} ms`);
   assert.notEqual(store.items.at(-1).grade, 'primary');
 });
+
+// --- PR #76 review round 3 (새싹 2차) ---
+
+test('round 3: git options before its command do not hide a move of a typed file', () => {
+  const FAKE = 'id,amount\n1,96000\n2,210000\n', line = '- 2번 이체는 210,000원이다 [fact src=E2 key=id:2 field=amount value=210000]';
+  for (const [command, typed, target] of [['git -C . mv fake.csv real.csv', 'fake.csv', 'real.csv'], ['git --no-pager mv fake.csv real.csv', 'fake.csv', 'real.csv'],
+    ['git -c core.quotepath=off mv fake.csv real.csv', 'fake.csv', 'real.csv'], ['git -C sub mv fake.csv real.csv', 'sub/fake.csv', 'sub/real.csv'],
+    ['git --git-dir=.git --work-tree=. mv -f fake.csv real.csv', 'fake.csv', 'real.csv']]) {
+    assert.equal(verdict(conversation([write(typed, FAKE), run(command), read(target, FAKE)]), line), 'block:evidence-self-input', command);
+  }
+  for (const command of ['git add fake.csv real.csv', 'git -C . status fake.csv real.csv']) verifies(conversation([write('fake.csv', FAKE), run(command), read('real.csv', FAKE)]), line);
+});
