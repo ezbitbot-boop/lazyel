@@ -31,6 +31,13 @@ test('markdown structure: empty heading, empty link text, short table row, unclo
   assert.deepEqual(lintMarkdown('# ok\n\n| a |\n|---|\n| 1 |\n\n```\ncode\n```\n'), []);
 });
 
+test('a closing fence outside a list may indent by three spaces but not four', () => {
+  const lint = close => lintMarkdown('```md\n' + close + '\n## 다음 단계').map(h => h.rule);
+  assert.deepEqual(lint('   ```'), []);
+  assert.deepEqual(lint('    ```'), ['fence-unclosed']);
+  assert.deepEqual(lintMarkdown('- 예시\n  ```md\n    ```\n'), []);
+});
+
 test('json structure: empty and broken files only', () => {
   assert.deepEqual(lintJson('{"a": 1}'), []);
   assert.deepEqual(lintJson('  \n').map((h) => h.rule), ['json-empty']);
