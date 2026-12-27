@@ -1,7 +1,7 @@
 ---
 name: lz
 description: >-
-  /lz <업무>: 업무 하나를 브리프, 일꾼 하나, 완료 확인과 확인 기록, 보고까지 맡는다. 사용자가 /lz를 칠 때만 돈다.
+  /lz <task>: carries one task through a brief, one worker, a completion check with its receipt, and a report. Runs only when the user types /lz.
 disable-model-invocation: true
 ---
 
