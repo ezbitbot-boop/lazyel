@@ -71,14 +71,14 @@ node "$env:USERPROFILE\.gemini\config\plugins\lazyel\bin\lazyel" doctor
 결과: FAIL 0, WARN 1 (통과)
 ```
 
-WARN 1은 `hooks.fired`다. 아직 Antigravity가 라젤을 부른 적이 없다는 뜻이라 처음에는 정상이다. 이제 Antigravity를 완전히 껐다 켠다.
+WARN 1은 `hooks.fired`다. 이 명령은 대화를 지정하지 않아 처음에는 정상이다. 이제 Antigravity를 완전히 껐다 켠다.
 
 **폴더를 신뢰해야 라젤이 켜진다.** Antigravity 2.43.0(2026-12-22)부터 [작업 폴더 신뢰](https://antigravity.google/docs/changelog)가 차례로 켜지는 중이다. 신뢰하지 않은 폴더는 제한 모드로 열리고, 저장소 훅과 플러그인의 실행 부분이 막힌다. 위처럼 홈 폴더에 설치한 라젤의 훅도 막히는지는 실제 기기에서 확인하지 못했다 [미확인].
 
 켜졌는지는 두 가지로 본다.
 
 - `lazyel asks`: 라젤이 묻거나 막은 기록이 나온다. 아직 묻거나 막은 일이 없으면 비어 있다.
-- `lazyel doctor --session "<대화 ID>"`: 그 대화에서 훅이 불렸으면 `hooks.fired`가 PASS다. 대화 ID 없이 돌리면 늘 WARN이다.
+- `lazyel doctor --session "<대화 ID>"`: 같은 설치본·작업 폴더·대화에서 최근 15분 안에 SessionStart, 도구 이름이 있는 PreToolUse, Stop이 모두 관측되면 `hooks.fired`가 PASS다. 대화 ID 없이 돌리면 늘 WARN이다.
 
 여기서 `lazyel`은 `node <설치 폴더>/bin/lazyel`이다. 자세한 조건은 [설치 자세히](docs/guide.md#설치-자세히)에 있다.
 

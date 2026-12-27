@@ -79,14 +79,14 @@ You are done when the last lines include this.
 결과: FAIL 0, WARN 1 (통과)
 ```
 
-The one WARN is `hooks.fired`. It means Antigravity has not called Lazyel yet, which is normal at first. Now quit Antigravity completely and start it again.
+The one WARN is `hooks.fired`. This is expected because this command does not specify a conversation. Now quit Antigravity completely and start it again.
 
 **Lazyel works only in a folder you trust.** Since Antigravity 2.43.0 (2026-12-22), [workspace trust](https://antigravity.google/docs/changelog) is being turned on gradually. A folder you have not trusted opens in Restricted Mode, which blocks repository hooks and the executable parts of plugins. Whether this also blocks the hooks of Lazyel installed in the home folder, as above, has not been checked on a real machine [unverified].
 
 There are two ways to see whether it is on.
 
 - `lazyel asks`: lists what Lazyel asked about or blocked. It is empty if nothing has been asked or blocked yet.
-- `lazyel doctor --session "<conversation ID>"`: `hooks.fired` is PASS if the hooks were called in that conversation. Without a conversation ID it is always WARN.
+- `lazyel doctor --session "<conversation ID>"`: `hooks.fired` is PASS only if SessionStart, PreToolUse with a named tool, and Stop were all observed within the last 15 minutes for that installation, workspace, and conversation. Without a conversation ID it is always WARN.
 
 Here `lazyel` means `node <install folder>/bin/lazyel`. The exact conditions are in [Installation in detail](docs/guide.en.md#installation-in-detail).
 
