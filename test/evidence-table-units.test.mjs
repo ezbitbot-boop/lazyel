@@ -15,6 +15,15 @@ function table(unit, summary, value) {
   return verified.has(7) ? 'verified' : findings.find(f => f.line === 7)?.rule;
 }
 
+test('a table mean respects the scale of the written amount', () => {
+  for (const [unit, amount] of [['원','87000'], ['KRW','87,000원'], ['원','87000.0'], ['원','87,000 원'],
+    ['만원','87,000만원'], ['천원','87000천원'], ['억원','87000억원'], ['USD','87000 USD'], ['개','87,000개'], ['kg','87000 kg']]) {
+    assert.equal(table(unit, '평균', amount), 'verified', `${unit}: ${amount}`);
+  }
+  assert.equal(table('원', '평균', '87,000만원'), 'fact-claim-unbound');
+  assert.equal(table('원', '평균', '8.7만원'), 'verified');
+});
+
 test('a table total keeps the currency of its source column', () => {
   for (const [unit, amount] of [['원','261000'], ['원','261,000원'], ['KRW','₩261,000'], ['원','26만 1,000원'],
     ['USD','$261,000'], ['달러','$261000'], ['EUR','€261,000'], ['GBP','£261000'], ['JPY','¥261000'], ['CNY','¥261000']]) {
