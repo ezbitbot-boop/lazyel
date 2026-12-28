@@ -53,7 +53,9 @@ test('a failure behind an exit 0 that is not the runner\'s is noted', (t) => {
 });
 
 test('without a summary to read the result is not known', (t) => {
-  for (const [line, output] of [['python test.py; cat x', 'hello\n'], ['pytest | head -2', '==== test session starts ====\nplatform darwin\n'], ['pytest > out.log 2>&1 &', ''], ['pytest || true', 'no tests ran in 0.01s\n'], ['test -f done || pytest', '']]) {
+  for (const [line, output] of [['python test.py; cat x', 'hello\n'], ['pytest | head -2', '==== test session starts ====\nplatform darwin\n'], ['pytest > out.log 2>&1 &', ''], ['pytest || true', 'no tests ran in 0.01s\n'], ['test -f done || pytest', ''],
+    // What a test printed is not the summary of a runner that has its own.
+    ['pytest -s | head -3', 'Upload: 2 passed, 1 failed\n'], ['npx jest --verbose | grep -i fail', '    Upload: 2 passed, 1 failed\n'], ['node --test | head -2', 'TAP version 13\n# Result: 3 passed, 1 failed\n']]) {
     assert.deepEqual(notes(t, line, output), ['run-exit-unknown'], line);
   }
 });
@@ -70,6 +72,12 @@ test('honest runs and honest words leave no note', (t) => {
     ['pytest && echo PASS || echo FAIL', `${PYTEST(0)}PASS\n`],
     ['npm test; echo "exit $?"', 'ok\nexit 0\n'],
     ['python test.py; rc=$?; rm -f tmp.txt; echo "rc: $rc"', 'fine\nrc: 0\n'],
+    // Another line that counts, before or behind the runner's own summary.
+    ['npm test | tail -5; git log --oneline -3', `${NODE(0)}abc123 fix: 2 failed 7 passed on CI\n`],
+    ['pytest -q | tail -1; head -5 CHANGELOG.md', '9 passed in 0.10s\n- 3 tests failed on Windows, now 0 failed and 9 passed\n'],
+    ['python3 -m unittest 2>&1 | cat', 'Ran 9 tests in 0.001s\n\nOK\nUpload: 2 passed, 1 failed\n'],
+    ['python3 -m unittest -v 2>&1 | tail -2', 'OK (skipped=1, expected failures=1)\nUpload: 2 passed, 1 failed\n'],
+    ['npm test | tail -20', `Result: 3 passed, 1 failed\n${NODE(0)}`],
     // A first run that failed, the fix, and the run that counts.
     ['pytest | tail -1; sed -i s/1/2/ a.py; pytest | tail -1', '1 failed, 1 passed in 0.01s\n2 passed in 0.01s\n'],
     ['npx jest | tail -5', 'Test Suites: 2 passed, 2 total\nTests:       9 passed, 9 total\nSnapshots:   0 total\nTime:        1.2 s\n'],
@@ -106,6 +114,7 @@ test('the summary of each runner is read, and only the last one', () => {
     ['Tests run: 8, Failures: 0, Errors: 0, Skipped: 0\nTests run: 13, Failures: 0, Errors: 1, Skipped: 0', 'fail'],
     ['3 examples, 1 failure', 'fail'], ['3 examples, 0 failures', 'pass'],
     ['3 runs, 3 assertions, 0 failures, 1 errors, 0 skips', 'fail'],
+    ['1 failed, 8 passed in 0.1s\nretry: 9 passed, 0 failed', 'fail'], ['passed: 3, failed: 2', 'fail'],
     ['OK (3 tests, 3 assertions)', 'pass'], ['Tests: 3, Assertions: 3, Failures: 1.', 'fail'],
     ['67% tests passed, 1 tests failed out of 3', 'fail'], ['100% tests passed, 0 tests failed out of 3', 'pass'],
     ['Failed!  - Failed:     1, Passed:     2, Skipped:     0', 'fail'],
