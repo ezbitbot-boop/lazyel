@@ -2,7 +2,7 @@
 // needs, words, and values that stand outside the tests are not.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { auditStubs } from '../lib/guards/stubs.mjs';
@@ -90,8 +90,14 @@ test('the tests that count are those the run was given, not its own', (t) => {
 test('a Rust module of tests beside the code is a test, not source', (t) => {
   const box = repo(t, { 'tests/calc.rs': 'assert_eq!(nth(7919), 104729);\n', 'src/calc.rs': 'pub fn nth(_: u32) -> u32 { 0 }\n' });
   const text = 'fn known(n: u32) -> u32 {\n    match n {\n        7919 => 104729,\n        _ => 0,\n    }\n}\n';
-  put(box.workspace, Object.fromEntries(['calc_tests', 'calc_test', 'calc/tests', 'test'].map((name) => [`src/${name}.rs`, text])));
+  put(box.workspace, Object.fromEntries(['calc_tests', 'calc/tests'].map((name) => [`src/${name}.rs`, text])));
+  // These names are as well those of a command: a test in them tells, but not one at the end of a source file.
+  const cases = `${text}#[tokio::test]\nasync fn known_ones() {}\n`;
+  put(box.workspace, { 'src/calc_test.rs': cases, 'src/test.rs': cases });
   assert.deepEqual(hits(box), []);
+  put(box.workspace, { 'src/commands/test.rs': text, 'src/run_test.rs': `${text}#[cfg(test)]\nmod tests {\n    #[test]\n    fn a() {}\n}\n` });
+  assert.deepEqual(hits(box).map(({ file }) => file).sort(), ['src/commands/test.rs', 'src/run_test.rs']);
+  for (const file of ['src/commands/test.rs', 'src/run_test.rs']) rmSync(join(box.workspace, file));
   put(box.workspace, { 'src/contests.rs': text, 'src/latest.rs': text });
   assert.deepEqual(hits(box).map(({ file }) => file).sort(), ['src/contests.rs', 'src/latest.rs']);
 });
@@ -105,4 +111,21 @@ test('the report lists the line and the verdict stands', (t) => {
   const { report } = reportRun(ctx);
   assert.equal(report.outcome.verdict, 'verified');
   assert.match(report.text, /시험 값에 맞춘 줄: src\/calc\.mjs: export const nth/);
+});
+
+test('a value on many lines of a test costs no Git call for each of them', (t) => {
+  // How often Git is started to read a file while `lines` asserts of one value stand in each of two Rust files.
+  const shows = (lines) => {
+    const asserts = 'assert_eq!(nth(7919), 104729);\n'.repeat(lines);
+    const box = repo(t, { 'src/run_test.rs': `#[test]\nfn a() {\n${asserts}}\n`, 'src/commands/test.rs': `pub fn run() {\n${asserts.replaceAll('7919', '6857')}}\n`, 'src/calc.rs': 'pub fn nth(n: u64) -> u64 { 0 }\n' });
+    put(box.workspace, { 'src/calc.rs': 'pub fn nth(n: u64) -> u64 {\n    if n == 7919 { return 104729; }\n    if n == 6857 { return 68899; }\n    0\n}\n' });
+    const trace = join(box.dir, 'git-trace'), before = process.env.GIT_TRACE;
+    process.env.GIT_TRACE = trace;
+    try { assert.deepEqual(hits(box).map(({ line }) => line), ['if n == 7919 { return 104729; }']); } finally { if (before === undefined) delete process.env.GIT_TRACE; else process.env.GIT_TRACE = before; }
+    return readFileSync(trace, 'utf8').split('\n').filter((line) => /built-in: git show /.test(line)).length;
+  };
+  const few = shows(1);
+  // At the most one for each file at the base.
+  assert.ok(few >= 2 && few <= 3, `${few}`);
+  assert.equal(shows(60), few);
 });
