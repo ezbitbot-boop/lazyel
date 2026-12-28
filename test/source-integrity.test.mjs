@@ -132,3 +132,12 @@ test('a denied rate does not establish the requested rate', () => {
   assert.equal(missingDocRequirements(req,'분당 100회가 아니다. 분당 10회다.').length, 1);
   assert.equal(missingDocRequirements(req,'분당 10회가 아니다. 분당 100회다.').length, 0);
 });
+
+import { impactedTests } from '../lib/guards/impact.mjs';
+
+test('Python imports may use Unicode module names', t => {
+  const {workspace} = sandbox(t);
+  writeFileSync(join(workspace,'요금.py'),'rate = 3');
+  writeFileSync(join(workspace,'test_rate.py'),'from 요금 import rate');
+  assert.deepEqual(impactedTests(workspace,['요금.py']).tests.map(item => item.test),['test_rate.py']);
+});
