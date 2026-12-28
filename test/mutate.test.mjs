@@ -123,3 +123,15 @@ test('a leading dash in the product path is not a node option', t => {
   put('keep.test.mjs', unit('sum').replace('./add.mjs', './-sum.mjs') + 'assert.equal(add(2,3),5);});');
   assert.equal(mutate(ctx, { ...base, file: '-sum.mjs', checks: [checks[0]] }).status, 'verified');
 });
+
+test('link traversal precedes parent segments when copying a workspace', { skip: process.platform === 'win32' }, t => {
+  const { ctx, put } = project(t);
+  const at = name => join(ctx.workspace, name);
+  for (const dir of ['releases/v1', 'releases/shared', 'shared']) mkdirSync(at(dir), { recursive: true });
+  for (const file of ['shared/value.txt', 'releases/shared/value.txt']) put(file, 'A');
+  symlinkSync('releases/v1', at('current'));
+  symlinkSync('current/../shared/value.txt', at('picked.txt'));
+  put('check.cjs', "if(require('node:fs').readFileSync('picked.txt','utf8')!=='A')throw Error('wrong value');");
+  assert.equal(mutate(ctx, { file: 'releases/shared/value.txt', find: 'A', replace: 'B', expect: 'wrong value',
+    checks: [{ name: 'value', cmd: 'node check.cjs' }] }).status, 'verified');
+});
