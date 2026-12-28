@@ -60,3 +60,13 @@ test('a product failure that mentions a refusal is the product when the control 
   // No control, a control that failed as well, or one that was refused itself: still a refusal.
   for (const control of [null,{exit:1,log:'logs/ok.log'},{exit:0,log:'logs/no.log'}]) assert.equal(one(control).decision,'halt');
 });
+
+test('a later successful control cannot identify the cause in a different log', t => {
+  const result = triage(t, {'earlier.log':enoent, 'latest.log':enoent}, [
+    {id:'before',premise,exit:1,log:'logs/earlier.log'},
+    {id:'after',premise,exit:1,log:'logs/latest.log',control:{exit:0}},
+  ]);
+  assert.deepEqual(result.attempts.map(row => row.boundary), ['unknown','product']);
+  assert.equal(result.repeats, 1);
+  assert.equal(result.decision, 'repair');
+});
