@@ -141,3 +141,13 @@ test('empty copy and empty labels are not content, while continuation lines coun
   assert.deepEqual(errorIds(GOOD.replace(/Lighting:.*/, 'Lighting:  ')), ['section']);
   assert.deepEqual(errorIds(swap('Lighting: ', 'Lighting:\n  ')), []);
 });
+
+test('quality and prompt-lint accept the same BOM-marked prompt', t => {
+  const box = sandbox(t);
+  for (const be of [false,true]) {
+    const data = Buffer.from('\uFEFF' + GOOD, 'utf16le');
+    writeFileSync(join(box.workspace,'PROMPT.txt'), be ? data.swap16() : data);
+    assert.equal(cli(box, ['prompt-lint','PROMPT.txt']).code, 0);
+    assert.equal(cli(box, ['quality','image-prompt','--artifact','PROMPT.txt']).code, 0);
+  }
+});
