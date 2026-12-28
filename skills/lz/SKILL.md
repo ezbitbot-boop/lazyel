@@ -36,9 +36,9 @@ Two readings: ask first.
 
 Add `--kind <kind>` (`--risk high` if risky) when neither Korean nor English.
 
-On `다음: 맨 실행`, work here with ordinary checks; no brief, subagent or receipt. If protected, risky or external, stop and reopen with `--kind --risk high`. Never retry a quota refusal.
+On `다음: 맨 실행`, work here with ordinary checks; no brief, subagent or receipt. If protected, risky or external, stop and reopen with `--kind <kind> --risk high`. Never retry a quota refusal.
 
-After a decision use `lazyel brief`. `--final-done` runs only at final check. Use one command or `&&`; `--expect N` sets expected exit. Use `--no-check "<why>"` only without a check. An approved `verify.md` fills an omitted `--done`.
+After a decision: `lazyel brief`. `--final-done` runs only at final check. One command or `&&`; `--expect N` sets expected exit. Use `--no-check "<why>"` only without a check. An approved `verify.md` fills an omitted `--done`.
 For human acceptance add `--owner-check "<criterion>"`; wait for the user's answer. Path-list drift checking only on explicit request.
 Prefer test files to `node -e`; quote heredoc delimiters.
 
