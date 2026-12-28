@@ -27,3 +27,15 @@ test('zero-padded keys stay distinct on lookup, filtering and returned values', 
   assert.deepEqual(verified(workspace, both, '- 300 [fact src=E1 op=sum field=x where="code!=7" value=300]'), [1]);
   assert.deepEqual(verified(workspace, both, '- 0건 [fact src=E1 op=absence where="code!=7"]'), []);
 });
+
+test('timestamps in the same millisecond can be distinct', t => {
+  const {workspace} = sandbox(t);
+  const a = '2026-01-01T00:00:00.000900Z', b = '2026-01-01T00:00:00.000100Z';
+  const report = [
+    `- ${a} [fact id=F1 src=E1 row=2 field=t value=${a}]`,
+    `- ${b} [fact id=F2 src=E1 row=3 field=t value=${b}]`,
+    '- 차이는 0초 [fact op=diff of=F1,F2 unit=s value=0]',
+    '- 같다 [fact op=compare of=F1,F2 value=eq]',
+  ].join('\n');
+  assert.deepEqual(verified(workspace, `id,t\nA,${a}\nB,${b}\n`, report), [1,2]);
+});
