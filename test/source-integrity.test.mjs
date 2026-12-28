@@ -107,3 +107,10 @@ test('a marked list item needs its original state and multiplicity', t => {
   assert.equal(quality('- 배송 2건\n- 배송 2건','- 배송 2건'), false);
   assert.equal(quality('- 배송 2건\n- 배송 2건','- 배송 2건\n- 배송 2건'), true);
 });
+
+import { sourceItems, coverAudit } from '../lib/guards/cover.mjs';
+
+test('an empty leading cell cannot remove the rest of a row', () => {
+  const table = '|날짜|항목|\n|---|---|\n|월|A|\n| |B|';
+  assert.deepEqual(sourceItems(table).map(item => item.key), ['월','B']);
+});
