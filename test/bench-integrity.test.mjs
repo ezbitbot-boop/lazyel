@@ -15,3 +15,11 @@ test('append preserves an unterminated record and a corrupt line is reported', t
   writeFileSync(file, '{}\n{');
   assert.throws(() => readLog(home,'usage.jsonl'), /usage.jsonl:2/);
 });
+
+const bench = {version:1,catalog:{models:{test:{levels:['high'],defaultLevel:'high',slug:'test-{level}'}}},fileKinds:{},kinds:{},loop:{}};
+test('rank uses the latest instant across offsets', t => {
+  const {home} = sandbox(t);
+  const records = ['2026-12-01T12:00:00+09:00','2026-12-01T06:00:00Z'].map((date,i) =>
+    ({date,score:i,max:1,source:'test',model:'test',level:'high',env:'mac'}));
+  assert.equal(rankKind(bench,home,'ocr',{env:'mac',records}).pick.record.date,records[1].date);
+});
