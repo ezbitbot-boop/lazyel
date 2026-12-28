@@ -57,3 +57,11 @@ test('a BOM is part of the fingerprint but not the JSON syntax', t => {
   f.record('pass');
   assert.equal(f.audit().incomplete[0].file, pass.file);
 });
+
+test('a consumer observation binds to artifact bytes without trying to decode them', t => {
+  const f = setup(t, Buffer.from([0, 1, 255]));
+  f.manifest([f.record('pass')]);
+  assert.equal(f.audit().criteria[0].status, 'observed');
+  f.put(f.criterion.artifact, Buffer.from([0, 1, 254]));
+  assert.deepEqual(f.audit().unconfirmed, ['consumer']);
+});
