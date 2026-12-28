@@ -42,3 +42,30 @@ test('append never joins the next receipt to an unterminated row', t => {
     assert.equal(readFileSync(file, 'utf8'), '{"bundle":"old"}\n{"bundle":"new"}\n');
   }
 });
+
+const learned = {kind:'doc_judgment', env:'agy-mac', model:'helium', level:'high', score:9, max:10};
+for (const stamp of [
+  {date:'2026-12-22 10:00'}, {date:'2026-01-01 00:00'}, {date:'2024-02-29 23:59'},
+  {date:'2026-12-22 10:15:30'}, {date:'2026-12-22 10:00:00.125'},
+  {date:'2026-12-22', at:'2026-12-22 10:00'}, {date:'2026-12-22 10:00Z'},
+  {date:'2026-12-22 19:00+09:00'}, {date:'2026-12-22 05:00:00-0500'},
+  {date:'2026-12-22', at:'2026-12-22 10:12:34.900'},
+]) test('assign with learned timestamp ' + JSON.stringify(stamp), t => {
+  const {home} = sandbox(t), config = loadConfig({home}), bench = loadBench({home, config});
+  const row = {...learned, ...stamp};
+  writeState(home, 'scores.json', {records:[row]});
+  const result = assign(bench, config, home, row.kind, {env:row.env});
+  assert.equal(result.label, 'helium:high');
+  assert.equal(result.row.record.origin, 'learned');
+  assert.deepEqual(learnedRecords(home), [row]);
+});
+
+test('learned times still rank by absolute instant across offsets and edition changes', t => {
+  const {home} = sandbox(t), config = loadConfig({home}), bench = loadBench({home, config});
+  const rows = ['2026-12-22T10:00:01Z', '2026-12-22T18:30:00+09:00'].map(date => ({...learned, date}));
+  writeState(home, 'scores.json', {records:rows});
+  const pick = () => assign(bench, config, home, learned.kind, {env:learned.env, since:'2026-12-22T10:00:00Z'});
+  assert.equal(pick().row.record.date, rows[0].date);
+  writeState(home, 'scores.json', {records:[...rows, {...learned, date:'2026-12-22 10:00'}]});
+  assert.equal(pick().row.record.date, rows[0].date);
+});
