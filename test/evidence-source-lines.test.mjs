@@ -223,3 +223,17 @@ test('values one script printed together are counted apart; typed ones, scattere
   assert.equal(judge('- `LK-730`: 3,275,000원', script(out, 'node "/x/bin/lazyel" evidence lines')).check, undefined);
   assert.deepEqual(judge('- 총액 41,382,000원, 차액 77,000원', script(out)).unseen, ['77,000'], 'only what no script printed');
 });
+
+test('source lines preserve long fractions and the order of abbreviated quotations', t => {
+  const values = Array.from({length: 10}, (_, i) => '123456789.12345678' + i);
+  const { judge } = place(t, {
+    'rows.jsonl': values.map(value => `{"qty":${value}}`).join('\n'),
+    'notes.txt': '240개 시작 중간 확인 완료\n',
+  });
+  for (const [i, value] of values.entries()) {
+    const read = n => judge(`- \`rows.jsonl:${i + 1}\` qty ${n}`).check;
+    assert.equal(read(value), 'source');
+    assert.notEqual(read(values[(i + 1) % values.length]), 'source');
+  }
+  assert.equal(judge('- 240개 원문 "시작…확인...완료" (notes.txt:1)').check, 'source');
+});
