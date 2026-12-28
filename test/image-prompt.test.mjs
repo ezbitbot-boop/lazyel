@@ -128,3 +128,16 @@ test('both aspect ratio dimensions must be positive integers', () => {
   for (const ratio of ['0:4','3:0','00:01']) assert.deepEqual(errorIds(swap('3:4', ratio)), ['ar-end']);
   for (const ratio of ['1:1','16:9','03 : 04']) assert.deepEqual(errorIds(swap('3:4', ratio)), []);
 });
+
+test('quality words are literal inside printed lettering only', () => {
+  assert.deepEqual(errorIds(swap('"냥이다방"', '"8K CINEMA"')), []);
+  assert.deepEqual(errorIds(swap('"냥이다방"', '\n“8K”')), []);
+  assert.deepEqual(errorIds(swap('고운 그레인', '"8K"')), ['quality-tag']);
+  assert.deepEqual(errorIds(swap('상단 중앙', '8K 상단 중앙')), ['quality-tag']);
+});
+
+test('empty copy and empty labels are not content, while continuation lines count', () => {
+  assert.deepEqual(errorIds(GOOD.replace(/Text-in-image:.*/, 'Text-in-image: " "')), ['text-quote']);
+  assert.deepEqual(errorIds(GOOD.replace(/Lighting:.*/, 'Lighting:  ')), ['section']);
+  assert.deepEqual(errorIds(swap('Lighting: ', 'Lighting:\n  ')), []);
+});
