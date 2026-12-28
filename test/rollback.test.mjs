@@ -189,3 +189,15 @@ test('a failed undo leaves its original target available for another preview and
   restore(true);
   assert.equal(readFileSync(file, 'utf8'), 'edit\n');
 });
+
+test('a lossy ident expansion is reported before overwriting the working copy', t => {
+  const { file, restore } = trackedNote(t, '*.txt ident\n');
+  const original = 'edited\n$Id: LOCAL-77 $\n';
+  writeFileSync(file, original);
+  assert.throws(() => restore(), /note\.txt.*속성 변환/);
+  assert.equal(readFileSync(file, 'utf8'), original);
+  writeFileSync(file, 'ordinary edit\n');
+  restore();
+  restore(true);
+  assert.equal(readFileSync(file, 'utf8'), 'ordinary edit\n');
+});
