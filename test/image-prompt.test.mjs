@@ -123,3 +123,8 @@ test('lettering that says no is copy to draw, not a negative instruction', () =>
   assert.equal(lintImagePrompt(sign).errors.some((item) => item.id === 'negative'), false);
   assert.equal(lintImagePrompt(swap('\nAR 3:4', ', no people\nAR 3:4')).errors.some((item) => item.id === 'negative'), true);
 });
+
+test('both aspect ratio dimensions must be positive integers', () => {
+  for (const ratio of ['0:4','3:0','00:01']) assert.deepEqual(errorIds(swap('3:4', ratio)), ['ar-end']);
+  for (const ratio of ['1:1','16:9','03 : 04']) assert.deepEqual(errorIds(swap('3:4', ratio)), []);
+});
