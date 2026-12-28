@@ -90,3 +90,14 @@ test('links inside the workspace join the copy, and a file outside is never chan
   symlinkSync(outside, at('ext'));
   assert.throws(() => mutate(ctx, { ...only, file: 'ext/add.mjs' }), /작업 폴더 안/);
 });
+
+test('baseline build artifacts do not hide the changed input', t => {
+  const { ctx, put } = project(t);
+  put('value.txt', 'A');
+  put('check.cjs', `const fs = require('node:fs');
+    if (!fs.existsSync('build.txt')) fs.copyFileSync('value.txt', 'build.txt');
+    if (fs.readFileSync('build.txt','utf8') !== 'A') throw Error('wrong value');`);
+  const out = mutate(ctx, { file: 'value.txt', find: 'A', replace: 'B', expect: 'wrong value',
+    checks: [{ name: 'build', cmd: 'node check.cjs' }] });
+  assert.equal(out.status, 'verified');
+});
