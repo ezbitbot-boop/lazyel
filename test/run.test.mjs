@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
@@ -1634,4 +1634,26 @@ test('staging ten text files preserves their disk bytes in the receipt', async t
   git(workspace, 'add', '.');
   assert.deepEqual(listTree(workspace), before);
   assert.equal(Object.keys(JSON.parse(before.text)).filter(key => key.endsWith('.txt')).length, 10);
+});
+
+test('a receipt binds the existence of a named empty directory, independently of Git', t => {
+  const name = '내보낼 폴더';
+  for (const scope of [name, 'paths:["내보낼 폴더"]']) {
+    const box = sandbox(t);
+    const ctx = context(box, { model: NEON, exec: null, realTree: true });
+    if (scope === name) assert.equal(spawnSync('git', ['init', '-q'], { cwd: box.workspace }).status, 0);
+    mkdirSync(join(box.workspace, name));
+    writeFileSync(join(box.workspace, 'verify.mjs'), 'import {existsSync} from "node:fs";process.exitCode=existsSync("내보낼 폴더")?0:1;');
+    openRun(ctx, { task: name + ' 검증' });
+    writeBrief(ctx, { goal: '폴더 검사', scope, done: [{ cmd: 'node verify.mjs', expect: 0 }] });
+    assert.equal(checkRun(ctx).results[0].verdict, 'verified');
+    mkdirSync(join(box.workspace, 'scratch'));
+    assert.equal(status(ctx).open.moved, false);
+    renameSync(join(box.workspace, name), join(box.workspace, '다음 폴더'));
+    assert.equal(status(ctx).open.moved, true);
+    const stale = reportRun(ctx);
+    assert.equal(stale.status, 'stale');
+    assert.deepEqual(stale.changed, [name]);
+    assert.equal(reportRun(ctx).report.outcome.verdict, 'inconclusive');
+  }
 });
