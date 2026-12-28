@@ -322,3 +322,13 @@ test('direct CSV export requests remain distinct from reading and UI work', () =
     assert.equal(run(task).deliverable, null);
   }
 });
+
+test('the requested output of a summary is not its source', () => {
+  for (const quote of ['"', '`']) for (const name of ['out.md', '회의 요약.txt', 'docs/out.rst', '결과.adoc', 'notes.md']) {
+    const file = quote + name + quote;
+    assert.equal(run(`회의를 요약해서 ${file}로 줘`).summarySource, null);
+    assert.equal(run(`guide.md를 요약해서 ${file}로 주세요`).summarySource, 'guide.md');
+    assert.equal(run(`${file}만 요약해 줘`).summarySource, name);
+    assert.equal(run(`${file}로 요약해 줘`).summarySource, name);
+  }
+});
