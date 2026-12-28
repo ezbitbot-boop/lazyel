@@ -83,3 +83,10 @@ test('first by date cannot use a nonexistent calendar day', t => {
   assert.deepEqual(verified(sandbox(t).workspace,'id,t\nA,2026-02-31\nB,2026-03-01\n',
     '- 최초 A [fact src=E1 op=first by=t field=id value=A]'), []);
 });
+
+import { recount } from '../lib/evidence/recount.mjs';
+
+test('equations preserve signs, zero and the limit of exact integer arithmetic', () => {
+  for (const value of ['-300','0']) assert.equal(recount('100 + 200 = '+value, {items:[]})[0].right, 300);
+  assert.deepEqual(recount('9007199254740991 + 2 + 1 = 9007199254740994', {items:[]}), []);
+});
