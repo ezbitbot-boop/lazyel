@@ -117,3 +117,10 @@ test('argument order survives vector fingerprinting', () => {
   const item = contract("assert.strictEqual(fold({b:0,a:0}), 'b');");
   assert.deepEqual(Object.keys(item.cases[0].args[0]), ['b','a']);
 });
+
+test('strict and non-strict assertion contracts retain their scalar comparison', () => {
+  for (const [method,pass] of [['equal',true],['strictEqual',false]]) {
+    const item = contract(`import assert from 'node:assert';assert.${method}(fold(1),2);`);
+    assert.equal(compareObservations(item,[line(item.cases[0],'2')]).pass, pass);
+  }
+});
