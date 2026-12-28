@@ -78,3 +78,17 @@ test('a summary destination cannot supply its own source', () => {
   for (const task of ['Summarize the meeting into out.md', 'Summarize the meeting, output "out.md"',
     '회의 요약으로 out.md를 채워 줘', '회의를 요약해서 out.md 파일로 줘']) assert.equal(source(task), null, task);
 });
+
+for (const task of [
+  'guide.md에 채워진 내용을 요약', '"guide.md"에 채워진 항목을 정리해 줘',
+  'guide.md에 미리 채워 둔 내용을 요약', '"guide.md"에 채워 준 내용을 요약해 줘',
+  'guide.md에 채워 넣은 부분을 요약', 'guide.md에 채워 놓은 문구를 정리해 줘',
+  'guide.md에 채워넣은 목록을 요약', '"guide.md"에 채워둔 글을 요약해 줘',
+  'guide.md에 지난주에 채워준 기록을 요약', '"guide.md"에 채워놓은 표를 정리해 줘',
+]) test('source particle in ' + task, () => assert.equal(source(task), 'guide.md'));
+
+test('a request to fill a document still names the destination', () => {
+  for (const task of ['guide.md에 요약을 채워 줘', '"guide.md"에 요약을 채워 넣어 줘', 'guide.md에 요약해 줘']) {
+    assert.equal(source(task), null, task);
+  }
+});
