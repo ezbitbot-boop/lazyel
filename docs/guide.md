@@ -248,7 +248,7 @@ Lazyel은 형제 폴더의 `lazyel.addon.json`만 읽는다. 애드온 코드를
 
 리팩터·마이그레이션에서 `open` 또는 `brief`에 반복 가능한 `--golden "node main.mjs A"`를 준다. 또는 `.lazyel/golden.md`의 단일 `golden` 코드 블록에 로컬 Node 진입점을 줄마다 적는다. 함수 호출은 작은 CLI 래퍼로 노출한다. 사람은 신뢰하는 명령만 외부 Lazyel 홈 `approved-checks.json`의 작업 폴더 키에 등록한다. 명령은 프로젝트 코드를 실제로 실행하므로 격리 도구를 대신하지 않는다.
 
-시작과 완료 시 같은 입력의 바이트를 대조한다. `refactor compare`에서 나온 변경 지문을 사람이 검토해 홈 `refactor-approvals.json`에 `{"approvals":[{"workspace":"절대 경로","pin":"변경 지문"}]}`으로 고정한 뒤에만 `refactor update <지문>`을 쓴다. 기존 기준은 보존한다. 직전 초록 검사부터 기본 두 파일까지만 바꾼다(`lz.refactorRadius` 1~16). 셸로 변경 파일을 확인할 수 없으면 파일 편집 도구를 쓴다. 확인 기록의 함수·중복·미참조 export 수는 정적 추정이다. 외부 소비자와 변경 주체는 추정하지 않는다.
+시작과 완료 시 같은 입력에 대한 표준 출력과 표준 오류의 바이트를 따로 대조한다. Node의 실험적 권한 플래그가 직접 출력한 프로세스별 시작 경고만 제외한다. 래퍼에서 읽는 로컬 모듈은 확장자까지 적어 명령 인자로 함께 지정한다. 일부 명령을 관찰하지 못하면 나머지 명령의 비교 결과를 표시하고 변경 승인은 보류한다. `refactor compare`에서 나온 변경 지문을 사람이 검토해 홈 `refactor-approvals.json`에 `{"approvals":[{"workspace":"절대 경로","pin":"변경 지문"}]}`으로 고정한 뒤에만 `refactor update <지문>`을 쓴다. 기존 기준은 보존한다. 직전 초록 검사부터 기본 두 파일까지만 바꾼다(`lz.refactorRadius` 1~16). 셸로 변경 파일을 확인할 수 없으면 파일 편집 도구를 쓴다. 확인 기록의 함수·중복·미참조 export 수는 정적 추정이다. 외부 소비자와 변경 주체는 추정하지 않는다.
 
 `lazyel refactor preview --snapshot <편집표>`은 위치를 미리 볼 뿐이다. 원문이 이동했거나 중복·변경된 경우 자동 적용하지 않는다.
 
