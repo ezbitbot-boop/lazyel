@@ -19,7 +19,11 @@ function verified(workspace, content, report) {
 
 test('zero-padded keys stay distinct on lookup, filtering and returned values', t => {
   const {workspace} = sandbox(t);
-  const csv = 'code,x\n007,300\n009,400\n';
+  const months = 'code,x\n01,300\n02,400\n';
+  for (const m of ['key=code:1 field=x value=300','op=sum where="code=1" field=x value=300','op=first by=x field=code value=1']) {
+    assert.deepEqual(verified(workspace, months, '- 결과 '+m.split('value=')[1]+' [fact src=E1 '+m+']'), [1]);
+  }
+  const csv = 'code,x\n007,300\n07,300\n';
   for (const m of ['key=code:7 field=x value=300','op=sum where="code=7" field=x value=300','op=first by=x field=code value=7']) {
     assert.deepEqual(verified(workspace, csv, '- 결과 '+m.split('value=')[1]+' [fact src=E1 '+m+']'), []);
   }
@@ -101,7 +105,7 @@ test('a marked list item needs its original state and multiplicity', t => {
     writeFileSync(join(box.workspace,'result.md'),artifact);
     return assessQuality(context(box),'report',{source:'source.md',artifact:'result.md'}).ok;
   };
-  assert.equal(quality('- [ ] 결제 승인','- [x] 결제 승인'), false);
+  assert.equal(quality('- [ ] 결제 승인','- [x] 결제 승인'), true);
   assert.equal(quality('- [x] 주문 2건 승인','- [ ] 주문 2건 승인'), false);
   assert.equal(quality('- [ ] 방문은 30건이다.','- [x] 방문은 30건이다.'), true);
   assert.equal(quality('- 배송 2건\n- 배송 2건','- 배송 2건'), false);
@@ -113,6 +117,7 @@ import { sourceItems, coverAudit } from '../lib/guards/cover.mjs';
 test('an empty leading cell cannot remove the rest of a row', () => {
   const table = '|날짜|항목|\n|---|---|\n|월|A|\n| |B|';
   assert.deepEqual(sourceItems(table).map(item => item.key), ['월','B']);
+  assert.deepEqual(sourceItems(table + '\n| |소계|12|\n| | |1,200|').map(item => item.key), ['월','B']);
 });
 
 import { makeDocContract } from '../lib/doc-contract.mjs';

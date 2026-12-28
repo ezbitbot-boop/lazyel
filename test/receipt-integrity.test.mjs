@@ -91,6 +91,7 @@ test('unittest OK requires an executed test', () => {
 test('an up-to-date make target did not exercise its recipe', () => {
   assert.ok(nothingRan('make test',"make: 'test' is up to date."));
   assert.equal(nothingRan('make test','node suite.mjs\n10 tests passed'), null);
+  assert.equal(nothingRan('make build',"make: 'build' is up to date."), null);
 });
 
 import { fixtureDigest } from '../lib/vaccinate.mjs';
@@ -102,7 +103,7 @@ test('changing an expected file changes the regression evidence', t => {
   const initial = digest();
   writeFileSync(path,'1');
   assert.notEqual(digest(),initial);
-  assert.throws(() => fixtureDigest(ctx,'test/sample.test.mjs','readFileSync(which)'), /입력 파일/);
+  assert.equal(fixtureDigest(ctx,'test/sample.test.mjs','readFileSync(which)'), null);
 });
 
 import { extractContract } from '../lib/transplant-contract.mjs';

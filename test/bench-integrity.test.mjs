@@ -13,7 +13,9 @@ test('append preserves an unterminated record and a corrupt line is reported', t
   appendLog(home, 'usage.jsonl', {ok:false});
   assert.deepEqual(readLog(home, 'usage.jsonl'), [{ok:true},{ok:false}]);
   writeFileSync(file, '{}\n{');
-  assert.throws(() => readLog(home,'usage.jsonl'), /usage.jsonl:2/);
+  const problems = [];
+  assert.deepEqual(readLog(home, 'usage.jsonl', problems), [{}]);
+  assert.match(problems.join(), /usage.jsonl:2/);
 });
 
 const bench = {version:1,catalog:{models:{test:{levels:['high'],defaultLevel:'high',slug:'test-{level}'}}},fileKinds:{},kinds:{},loop:{}};
