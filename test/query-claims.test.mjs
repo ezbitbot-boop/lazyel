@@ -171,3 +171,15 @@ test('each SQL table edge is independent of a blank value on the other edge', ()
     }
   }
 });
+
+test('explicit DISTINCT stays bound to its field beside a unit and a plain aggregate', () => {
+  const commands = [query('SELECT SUM(weight) AS total, SUM(DISTINCT weight) AS unique_mass, AVG(weight) AS mean, AVG(DISTINCT weight) AS unique_mean FROM cargo',
+    'total\tunique_mass\tmean\tunique_mean\n24\t18\t4\t6')];
+  for (const field of ['weight', 'cargo.weight']) {
+    for (const suffix of ['', '개', '개입니다.', ' bytes', '회']) {
+      const lines = [`cargo SUM(DISTINCT ${field}): 18.00${suffix}`, `cargo AVG(DISTINCT ${field}): 6${suffix}`,
+        `cargo SUM(DISTINCT ${field}): 24${suffix}`, `cargo AVG(DISTINCT ${field}): 4${suffix}`];
+      assert.deepEqual(queryFindings({ commands, lines }), [finding(3, 'sql-aggregate'), finding(4, 'sql-aggregate')], lines.join());
+    }
+  }
+});
