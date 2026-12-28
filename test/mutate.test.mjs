@@ -135,3 +135,23 @@ test('link traversal precedes parent segments when copying a workspace', { skip:
   assert.equal(mutate(ctx, { file: 'releases/shared/value.txt', find: 'A', replace: 'B', expect: 'wrong value',
     checks: [{ name: 'value', cmd: 'node check.cjs' }] }).status, 'verified');
 });
+
+test('a direct test entry cannot prove its own mutation, even through an alias', t => {
+  const { ctx } = project(t);
+  const self = { ...base, file: 'keep.test.mjs', find: 'add(2,3),5', replace: 'add(2,3),6' };
+  assert.throws(() => mutate(ctx, self), /검사 파일/);
+  if (process.platform !== 'win32') {
+    symlinkSync('keep.test.mjs', join(ctx.workspace, 'alias.mjs'));
+    assert.throws(() => mutate(ctx, { ...self, checks: [{ name: 'keep', cmd: 'node --test alias.mjs' }] }), /검사 파일/);
+  }
+});
+
+test('absolute test entry points run on the copy and allow a product with the same basename', t => {
+  const { ctx, put } = project(t);
+  mkdirSync(join(ctx.workspace, 'test folder'));
+  put('test folder/add.mjs', unit('sum').replace('./add.mjs', '../add.mjs') + 'assert.equal(add(2,3),5);});');
+  const cmd = `node --test "${join(ctx.workspace, 'test folder', 'add.mjs')}"`;
+  const out = mutate(ctx, { ...base, checks: [{ name: 'keep', cmd }] });
+  assert.equal(out.status, 'verified');
+  assert.equal(out.checks[0].cmd, cmd);
+});
