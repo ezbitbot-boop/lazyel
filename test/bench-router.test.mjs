@@ -511,3 +511,13 @@ test('unreadable files and folders leave siblings in a saved partial route', {
     assert.deepEqual(readState(env.home, join('plans', plan.id + '.json')).errors, plan.errors);
   } finally { chmodSync(join(root, 'bad'), 0o700); }
 });
+
+test('a report does not take inputs away from explicit file classification', t => {
+  const env = setup(t);
+  const root = extracted(env.box.dir);
+  const plain = kinds(route(env, root, '파일 분류해줘'));
+  const both = kinds(route(env, root, '파일 분류해줘 그리고 보고서 써줘'));
+  assert.ok(plain.mechanical.files.length);
+  assert.deepEqual(both.mechanical.files, plain.mechanical.files);
+  assert.deepEqual(both.report_conclusion.files, []);
+});
