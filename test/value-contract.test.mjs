@@ -688,7 +688,9 @@ test('ten independent UTF-8 tasks retain the registered status across directory 
   for (const note of ['평문', '한 글', '�', 'e\u0301', 'é', '中文', 'かな', '0', '"a,b"', '""']) {
     const dir = '자료 ' + f.manifest.batch.length;
     const folder = join(f.root, dir);
-    cpSync(f.work, folder, { recursive: true });
+    // cpSync of Node 22 on Windows garbles a name like this one.
+    mkdirSync(folder);
+    copyFileSync(join(f.work, 'guide.md'), join(folder, 'guide.md'));
     const csv = `status,note\nyes,one\nyes,two\nno,${note}\n`;
     writeFileSync(join(folder, 'input.csv'), csv);
     f.write(join(folder, output), { claims: { 'a/b~': ['no'] } });
