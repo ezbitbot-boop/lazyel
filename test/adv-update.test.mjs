@@ -5,7 +5,7 @@ import test from 'node:test';
 import { pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { sandbox } from '../fixtures/kit.mjs';
 import { loadConfig } from '../lib/config.mjs';
@@ -389,4 +389,41 @@ test('a broken update-check.json does not stop a finished update from applying t
   writeFileSync(join(w.home, 'update-check.json'), '{broken');
   const result = update({ ...w.o, applyPending: () => '적용함' });
   assert.deepEqual([result.status, result.version, result.applied], ['installed', '0.3.0', '적용함']);
+});
+
+test('an inaccessible pending record cannot turn a deferred rollback into staging garbage', t => {
+  const { dir, home } = sandbox(t);
+  const pluginDir = copy(join(dir, 'installed'), '1.0.0');
+  const options = { home, config: { update: { pluginDir } }, doctor: ok, running: noHost };
+  const from = copy(join(dir, 'candidate'), '1.1.0');
+  update({ ...options, from });
+  const busy = () => { throw Object.assign(new Error('busy'), { code: 'EBUSY' }); };
+  const pending = rollback({ ...options, rename: busy });
+  const record = join(home, 'update-pending.json');
+  renameSync(record, record + '.saved');
+  mkdirSync(record);
+  assert.throws(() => update({ ...options, from }), error => ['EISDIR', 'EPERM', 'EACCES'].includes(error.code));
+  assert.equal(installedVersion(pending.staged), '1.0.0');
+  assert.equal(existsSync(join(home, 'update.lock')), false);
+  renameSync(record, record + '.bad');
+  renameSync(record + '.saved', record);
+  assert.equal(finishStaged(options).status, 'installed');
+  assert.equal(installedVersion(pluginDir), '1.0.0');
+});
+
+test('post-doctor cleanup reports its error and releases the update lock', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, t => {
+  const { dir, home } = sandbox(t);
+  const pluginDir = copy(join(dir, 'installed'), '1.0.0');
+  const from = copy(join(dir, 'candidate'), '1.1.0');
+  const options = { home, config: { update: { pluginDir } }, from, running: noHost };
+  const staging = join(home, 'staging');
+  const refuse = () => {
+    chmodSync(staging, 0o500);
+    return { ok: false, failures: ['bad candidate'] };
+  };
+  try {
+    assert.throws(() => update({ ...options, doctor: refuse }), { code: 'EACCES' });
+    assert.equal(existsSync(join(home, 'update.lock')), false);
+  } finally { chmodSync(staging, 0o700); }
+  assert.equal(update({ ...options, doctor: ok }).status, 'installed');
 });
