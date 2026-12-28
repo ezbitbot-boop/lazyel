@@ -151,3 +151,11 @@ test('quality and prompt-lint accept the same BOM-marked prompt', t => {
     assert.equal(cli(box, ['quality','image-prompt','--artifact','PROMPT.txt']).code, 0);
   }
 });
+
+test('a missing input keeps diagnostics from the other files and exits 2', t => {
+  const box = sandbox(t);
+  writeFileSync(join(box.workspace, 'BAD.txt'), swap('AR 3:4', ''));
+  const result = cli(box, ['prompt-lint','gone.txt','BAD.txt','--json']);
+  assert.equal(result.code, 2);
+  assert.deepEqual(JSON.parse(result.out).files.map(f => f.errors[0].id), ['read','ar-end']);
+});
