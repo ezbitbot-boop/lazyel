@@ -91,3 +91,10 @@ test('a successful JSON handoff is one document containing both audit and report
   assert.ok(data.report);
   assert.equal(f.open(), false);
 });
+
+test('a leading current-directory component does not invalidate a handoff manifest', t => {
+  const f = setup(t);
+  f.manifest([f.record('pass')]);
+  assert.deepEqual(f.audit('./handoff.json'), f.audit());
+  assert.throws(() => f.audit('../handoff.json'));
+});
