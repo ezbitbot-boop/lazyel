@@ -66,3 +66,10 @@ test('one unavailable cell cannot hide a mismatch on another task', t => {
   assert.equal(result.status, '불일치');
   assert.deepEqual(result.mismatches, [{file:'d0/o.json',pointer:'/x'}]);
 });
+
+test('a scalar output cannot also contain another required pointer', t => {
+  const {workspace} = sandbox(t);
+  assert.throws(() => sealable(workspace, batch(workspace, {'/x':cell,'/x/y':cell})), /공식 오류/);
+  const other = sandbox(t).workspace;
+  sealable(other, batch(other, {'/x':cell,'/xx/y':cell}));
+});
