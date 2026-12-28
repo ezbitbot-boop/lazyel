@@ -49,6 +49,12 @@ test('a map, a session or a web client that drops an entry is no delete; the .NE
   assert.equal(send('(Get-Item a).Delete($true)').decision, 'ask');
 });
 
+test('a sentence that begins with the name of a tool passes; a command with the same marks does not', (t) => {
+  const { send } = tools(t);
+  for (const text of ["npm isn't found", "Python isn't found", 'Python 3.12 (homebrew) is fine', "Watch it; it's live", "npm isn't found (PATH?)", 'npm 말고 pnpm (v9)으로 해 주세요', 'drop table은 하지 마세요', 'DROP TABLE users 하지 마세요.']) assert.equal(send(text).decision, 'allow', text);
+  for (const text of ["git isn't set up; git push --force", "it's bash -c 'rm -rf ~'", 'rm (cat list)', 'git reset (echo --hard)', 'python3 $(cat x) (new)', 'DROP TABLE users; -- 하지 마세요', 'DROP TABLE users\n하지 마세요', 'DROP TABLE users #하지 마세요', 'DROP TABLE table목록;', 'DROP TABLE "x 하지 마세요";']) assert.notEqual(send(text).decision, 'allow', text);
+});
+
 test('the SQL in a client command is judged once, as run_command judges it', (t) => {
   const { send, run } = tools(t);
   const line = 'psql -c "CREATE TEMP TABLE t AS SELECT 1; SELECT * FROM t; DROP TABLE t;"';
