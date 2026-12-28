@@ -305,3 +305,11 @@ test('naming a button, a note or a build is ordinary work; pressing, posting or 
   }
   for (const task of ['Summarize patient records', 'These may be patient records, sort them']) assert.equal(run(task).protected.is, true, task);
 });
+
+test('quoted source names keep their literal Korean prefixes and spaces', () => {
+  for (const quote of ['"', '`']) {
+    for (const name of ['첨부한README.md', '올린docs/guide.txt', '봄 안내.md', 'notes.rst', '첫 문서.adoc']) {
+      assert.equal(run(`${quote}${name}${quote}를 요약해 줘`).summarySource, name);
+    }
+  }
+});
