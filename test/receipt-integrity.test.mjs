@@ -23,3 +23,22 @@ test('a damaged pending record cannot discard the only rollback copy', t => {
   assert.equal(installedVersion(pending.staged), '1.0.0');
   assert.equal(installedVersion(pluginDir), '2.0.0');
 });
+
+import { openRun, answerRun, writeBrief, checkRun, reportRun, independentCheck, shellExec } from '../lib/run.mjs';
+
+function start(t, task, cmd, exec) {
+  const ctx = context(sandbox(t), {model:NEON, realTree:true, exec});
+  const found = openRun(ctx, {task});
+  if (found.run.state === 'awaiting_answer') answerRun(ctx, '진행');
+  writeBrief(ctx, {goal:task, done:[{cmd, expect:0}], scope:'.'});
+  return {ctx, dir:found.dir, put:(file, value) => writeFileSync(join(ctx.workspace, file), value)};
+}
+
+test('a human review cannot survive replacement of its evidence after a passing check', t => {
+  const {ctx, put} = start(t, '결제 코드를 리뷰해 줘', 'node check.mjs', fakeExec([{exit:0, output:'ok'}]));
+  put('review.txt', 'v1 OK');
+  independentCheck(ctx, {by:'tester', kind:'human', verdict:'verified', evidence:'review.txt'});
+  assert.equal(checkRun(ctx).independentDone, true);
+  put('review.txt', 'withdrawn');
+  assert.notEqual(reportRun(ctx).report?.outcome.word, '확인됨');
+});
