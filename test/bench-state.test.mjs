@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { sandbox } from '../fixtures/kit.mjs';
 import { loadConfig } from '../lib/config.mjs';
@@ -89,3 +89,26 @@ test('an unavailable target cannot displace a valid smaller comparison', t => {
   assert.equal(pick(f).label, 'carbon:medium');
   assert.equal(readJson(f.path('scores.json')).records.length, 2);
 });
+
+for (const file of ['changes.jsonl', 'applies.jsonl']) {
+  test('resuming a failed append to ' + file + ' completes the original bundle exactly once', {
+    skip:process.platform === 'win32' || process.getuid?.() === 0,
+  }, t => {
+    const f = setup(t);
+    f.queue(change('initial'));
+    writeFileSync(f.path(file), '', { mode:0o400 });
+    try { assert.throws(f.apply, { code:'EACCES' }); }
+    finally { chmodSync(f.path(file), 0o600); }
+    const pending = readJson(f.path('pending.json'));
+    pending.items.push(change('later'));
+    writeState(f.home, 'pending.json', pending);
+    const { bundle } = f.apply();
+    assert.equal(bundle, pending.applying.bundle);
+    for (const log of ['changes.jsonl', 'applies.jsonl']) {
+      assert.deepEqual(readLog(f.home, log).map(row => row.bundle), [bundle]);
+    }
+    assert.deepEqual(readJson(f.path('scores.json')).records.map(row => row.bundle), [bundle]);
+    assert.equal(pick(f).label, 'helium:high');
+    assert.deepEqual(readJson(f.path('pending.json')).items.map(i => i.id), ['later']);
+  });
+}
