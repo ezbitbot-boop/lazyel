@@ -78,3 +78,12 @@ test('a check that restores the mutated product invalidates the experiment', t =
     checks:[{name:'verify',cmd:'node verify.cjs'}],expect:'bad value'});
   assert.equal(result.status,'inconclusive');
 });
+
+import { runnerOutcome } from '../lib/guards/runner-outcome.mjs';
+
+test('unittest OK requires an executed test', () => {
+  const result = (n, skipped) => runnerOutcome(`Ran ${n} tests in 0.003s\nOK (skipped=${skipped})`, {own:true});
+  assert.equal(result(0,0), undefined);
+  assert.equal(result(3,3), undefined);
+  assert.equal(result(3,2), 'pass');
+});
