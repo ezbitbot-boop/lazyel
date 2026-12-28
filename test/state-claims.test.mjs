@@ -78,3 +78,15 @@ test('missing, expired and oversized observations cannot establish a build resul
   assert.deepEqual(stateFindings({ lines, commands: [{ command: 'yarn build', stdout: '' }] }), []);
   assert.deepEqual(stateFindings({ lines: ['Build failed'.padEnd(4097)], commands }), []);
 });
+
+test('decimal and grouped sizes agree to the last displayed digit', () => {
+  for (const [reported, measured] of [['1.005 KB', '1,005 B'], ['1.001 MB', '1,001,000 B'],
+    ['1.5 KiB', '1,536 B'], ['0.125 MiB', '131,072 B'], ['2,500.25 KB', '2,500,250 B']]) {
+    const commands = [run('npm run build', `Generated out/app.js ${measured}`)];
+    const pages = [{ url: 'https://orbit.invalid/releases', text: `## Stable v1.2\nUpload quota: ${measured}` }];
+    const lines = [`out/app.js: ${reported}`, `Orbit stable upload: ${reported}`];
+    assert.deepEqual(stateFindings({ commands, pages, lines }), [], reported);
+  }
+  const commands = [run('npm run build', 'Generated out/app.js 10,000,000.000000001 TB')];
+  assert.deepEqual(stateFindings({ commands, lines: ['out/app.js: 10,000,000 TB'] }), [finding(1, 'artifact-size')]);
+});
