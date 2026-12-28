@@ -356,3 +356,10 @@ test('an explicit workspace prefix disambiguates dotted folders from hosts', () 
   assert.equal(run('example.dev/README.en.md를 요약해 줘').summarySource, null);
   assert.equal(run('./docs.v2/guide.md와 guide.md를 요약해 줘').summarySource, null);
 });
+
+test('a file the summary is put in is not read as its source, in Korean and in English', () => {
+  for (const task of ['회의를 요약해서 `out.md`로 옮겨 줘', '회의를 정리해서 `out.md`로 뽑아 줘', '회의 요약으로 "out.md"를 채워 줘', '`out.md`에 회의 요약을 채워 줘', '회의를 요약해서 "out.md" 파일로 줘', '회의를 요약해서 out.md 파일에 적어 줘',
+    'Summarize the meeting into "out.md"', 'Extract action items from the meeting into out.md', 'Summarize the meeting and put it in "out.md"', 'Summarize the meeting, output `out.md`', 'Summarize guide.md into out.md']) assert.equal(run(task).summarySource, null, task);
+  for (const task of ['`guide.md`에 있는 내용을 요약해 줘', '`guide.md` 파일에 적힌 내용을 정리해 줘', 'guide.md 파일을 요약해서 줘', '정리해 줘, 대상은 `guide.md`', '요약해 줘: "guide.md"', '`guide.md`에서 빈칸을 채워 정리해 줘',
+    'Look into guide.md and summarize it', 'Summarize the changes to guide.md', 'Summarize the steps in guide.md', 'Extract the action items from "guide.md"']) assert.equal(run(task).summarySource, 'guide.md', task);
+});
