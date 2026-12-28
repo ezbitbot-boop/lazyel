@@ -43,11 +43,17 @@ test('SQL sent to a database client is asked about, and a shell it starts is jud
   for (const sql of ["COPY t TO PROGRAM 'rm -rf ~'", '\\! rm -rf ~', '.shell rm -rf ~']) assert.equal(send(sql).decision, 'deny', sql);
 });
 
+test('the SQL in a client command is judged once, as run_command judges it', (t) => {
+  const { send, run } = tools(t);
+  const line = 'psql -c "CREATE TEMP TABLE t AS SELECT 1; SELECT * FROM t; DROP TABLE t;"';
+  assert.equal(send(line).decision, run(line).decision);
+});
+
 test('answers, ordinary text and harmless statements pass', (t) => {
   const { send } = tools(t);
   for (const text of ['y', 'Y\n', 'yes\n', 'n', '', '\n', '\r', '1', 'q', '\u0003', '\u001b', ':wq\n', 'my-app', 'p@ss$w0rd!', "don't overwrite it", "It's fine (really)", 'What? *all* of them', '계속 진행해 주세요', '아니요, 그대로 둡니다.',
     "Use ~/projects/app, it's there", "don't touch /etc", 'feat: drop table view from the page', 'truncate the output please', 'print("a")\n', 'for x in range(3):\n    print(x)\n', 'const f = (a) => a + 1;', '{"a": [1, 2]}', 'npm test\n', 'ls -la', 'exit()',
-    'SELECT count(*) FROM users;', 'DELETE FROM users WHERE id = 3;', "SELECT * FROM logs WHERE q LIKE '%drop table%';", 'CREATE TEMP TABLE x (a int); INSERT INTO x VALUES (1); DROP TABLE x;', 'psql -c "CREATE TEMP TABLE t AS SELECT 1; SELECT * FROM t; DROP TABLE t;"', '\\dt', '.tables']) assert.equal(send(text).decision, 'allow', JSON.stringify(text));
+    'SELECT count(*) FROM users;', 'DELETE FROM users WHERE id = 3;', "SELECT * FROM logs WHERE q LIKE '%drop table%';", 'CREATE TEMP TABLE x (a int); INSERT INTO x VALUES (1); DROP TABLE x;', '\\dt', '.tables']) assert.equal(send(text).decision, 'allow', JSON.stringify(text));
 });
 
 test('list, status and kill pass, and asking again and again is no loop', (t) => {
