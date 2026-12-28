@@ -48,3 +48,23 @@ test('browserless workflow records an unavailable web step and stops before the 
   assert.equal(existsSync(join(box.workspace,'early')),true);
   assert.equal(existsSync(join(box.workspace,'late')),false);
 });
+
+function approvedFlow(t, steps) {
+  const box = sandbox(t), dir = join(box.workspace, '.lazyel', 'scenarios');
+  mkdirSync(dir, { recursive:true });
+  writeFileSync(join(dir, 'flow.md'), '~~~scenario\n' + steps + '\n~~~\n');
+  const { pin } = JSON.parse(cli(box, 'scenario', 'run', '--json').stdout);
+  writeFileSync(join(box.home, 'scenario-approvals.json'), JSON.stringify({ approvals:[{ workspace:box.workspace, pin }] }));
+  return box;
+}
+
+test('exit failure survives truncated output and valid replacement characters compare literally', t => {
+  const box = approvedFlow(t, 'run node smoke.mjs\nexpect �');
+  function run(source) {
+    writeFileSync(join(box.workspace, 'smoke.mjs'), source);
+    return JSON.parse(cli(box, 'scenario', 'run', '--json').stdout).rows[0].verdict;
+  }
+  assert.equal(run("process.stdout.write('x'.repeat(1048577));process.exitCode=1"), 'failed');
+  assert.equal(run("console.log('�')"), 'verified');
+  assert.equal(run('process.stdout.write(Buffer.from([255]))'), 'inconclusive');
+});
