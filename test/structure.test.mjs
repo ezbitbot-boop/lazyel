@@ -104,3 +104,13 @@ test('a fence closes only inside its own quotation and indentation', () => {
   }
   assert.deepEqual(lintMarkdown('- item\n  ~~~\n      ~~~').map(x => x.rule), ['fence-unclosed']);
 });
+
+test('nested fences use their own item content column, including tab stops', () => {
+  for (const prefix of ['    - ', '    2. ', '\t- ', '    + ', '    * ', '    - - ', '      - ', '\t\t+ ', '    10) ', '  -\t']) {
+    const indent = prefix.replace(/[^\t]/g, ' ');
+    const open = '1. 설치\n' + prefix + '```sh\n' + indent + 'npm ci\n';
+    assert.deepEqual(lintMarkdown(open + indent + '``` '), [], prefix);
+    assert.deepEqual(lintMarkdown(open + indent + '    ```').map(h => h.rule), ['fence-unclosed'], prefix);
+  }
+  assert.deepEqual(lintMarkdown('- a\n    - b\n        - c\n          ~~~\n          ~~~\n  ~~~\n     ~~~'), []);
+});
