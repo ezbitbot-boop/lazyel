@@ -60,3 +60,32 @@ test('measurement without a baseline keeps a pinned seat and its fallback eviden
   writeState(f.home, 'models.json', { added:{}, removed:['neon'] });
   assert.equal(pick(f).label, 'helium:high');
 });
+
+const change = (id, model = 'helium', level = 'high', n = 10) => ({
+  id, pack:id, kind, env, type:'change', old:'neon:high', new:model + ':' + level,
+  records:[record(model, id, level)], n,
+});
+
+test('a stale comparison cannot replace a different incumbent', t => {
+  const f = setup(t);
+  f.queue(change('a'));
+  f.apply();
+  f.queue(change('b', 'carbon', 'medium'));
+  const retry = f.apply();
+  assert.equal(retry.changes.length, 0);
+  assert.equal(retry.heldBack[0].current, 'helium:high');
+  assert.equal(pick(f).label, 'helium:high');
+  assert.equal(readLog(f.home, 'changes.jsonl').length, 1);
+  assert.equal(readJson(f.path('scores.json')).records.length, 2);
+});
+
+test('an unavailable target cannot displace a valid smaller comparison', t => {
+  const f = setup(t);
+  f.queue(change('a', 'helium', 'high', 20), change('b', 'carbon', 'medium'));
+  writeState(f.home, 'models.json', { added:{}, removed:['helium'] });
+  const result = f.apply();
+  assert.equal(result.heldBack[0].id, 'a');
+  assert.deepEqual(result.changes.map(row => row.new), ['carbon:medium']);
+  assert.equal(pick(f).label, 'carbon:medium');
+  assert.equal(readJson(f.path('scores.json')).records.length, 2);
+});
