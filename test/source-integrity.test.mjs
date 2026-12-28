@@ -141,3 +141,9 @@ test('Python imports may use Unicode module names', t => {
   writeFileSync(join(workspace,'test_rate.py'),'from 요금 import rate');
   assert.deepEqual(impactedTests(workspace,['요금.py']).tests.map(item => item.test),['test_rate.py']);
 });
+
+test('a Korean compound can contain a key but a denial cannot supply its last syllable', () => {
+  const found = text => coverAudit('- 환불',[{file:'a',text}])[0].found;
+  assert.equal(found('교환불가'),false);
+  for (const text of ['전액환불가능','환불처리','교환불가. 환불 안내']) assert.equal(found(text),true);
+});
