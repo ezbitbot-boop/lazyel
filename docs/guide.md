@@ -309,7 +309,7 @@ Stop에서는 이 지적들을 막지 않고 기록에만 남긴다(`lazyel asks
 
 `companions/lazyel-local`은 별도로 설치하는 선택적 형제 플러그인이다. 코어는 소켓을 열거나 동반 플러그인을 실행하지 않는다. 운영자가 이미 설치한 로컬 모델·키를 준비한 경우에만 Lazyel 홈의 `config.json`에 예를 들어 `{"lz":{"localReview":{"endpoint":"http://127.0.0.1:11434/v1","model":"local-reader"}}}`를 쓴다. 외부로 중계하는 서비스는 지원하지 않는다. 코어는 공개 Ed25519 키 `local-review-public.pem`만 사용하고, 동반 플러그인만 작업 폴더 밖 홈의 `local-review-private.pem`(0600)을 읽는다. 키나 모델을 자동 설치하지 않는다.
 
-`local-review verify --artifact <파일>`은 열린 실행의 `local-review/request.json`을 만든다. 운영자가 형제 플러그인의 `node bin/review.mjs <작업폴더> <실행ID>`를 호출한 다음 같은 코어 명령으로 `response.json`을 확인한다. 서명·모델·요청 ID·현재 자료 지문이 맞아야 로컬 검토 근거가 된다. 응답이 없으면 기존 사람·결정적 검사를 쓴다. `summary`·`slop`은 조언이지 발행 승인이나 완료 증명이 아니다. 동반 플러그인 점검: `node companions/lazyel-local/bin/doctor.mjs`.
+`local-review verify --artifact <파일>`은 열린 실행의 `local-review/request.json`을 만든다. 운영자가 형제 플러그인의 `node bin/review.mjs <작업폴더> <실행ID>`를 호출한 다음 같은 코어 명령으로 `response.json`을 확인한다. 서명·모델·요청 ID·현재 자료 지문이 맞아야 로컬 검토 근거가 된다. 검사 뒤 대기한 응답은 같은 산출물을 지정해 다시 부른 `finish`에서도 확인한다. 연결 실패로 요청만 소비되고 응답 파일이 없을 때는 같은 `local-review` 명령에 `--renew`를 붙여 요청 ID를 새로 발급한다. 기존 응답은 덮어쓰지 않는다. 응답이 없으면 기존 사람·결정적 검사를 쓴다. `summary`·`slop`은 조언이지 발행 승인이나 완료 증명이 아니다. 동반 플러그인 점검: `node companions/lazyel-local/bin/doctor.mjs`.
 
 합격 기준의 맨 위는 "깨끗한 설치 → `/lz` 한 번 성공"이다(`bench/README.md`의 합격 기준 0). 두 절반으로 본다.
 

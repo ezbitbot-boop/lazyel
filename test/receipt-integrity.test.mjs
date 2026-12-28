@@ -136,3 +136,23 @@ test('parity reads only complete stdout regardless of the diagnostic tail', t =>
     'LZ-PARITY 1\nLZ-PARITY 2');
   assert.equal(run("console.log('x'.repeat(1100000));console.log('LZ-PARITY 1')"), null);
 });
+
+import { localReview } from '../lib/local-review.mjs';
+
+test('review requests are stable until explicitly renewed without a response', async t => {
+  const {ctx,dir,put} = start(t, '상태 보고서 작성', 'node --check a.cjs', fakeExec([{exit:0,output:'ok'}]));
+  ctx.config.lz.localReview = {model:'fixture'};
+  put('out.md','합계 2건.');
+  put('a.cjs','1');
+  checkRun(ctx);
+  const request = async renew => {
+    const result = await localReview(ctx,'verify',{artifact:'out.md',renew});
+    assert.equal(result.status,'pending');
+    return JSON.parse(readFileSync(join(dir,'local-review/request.json'))).id;
+  };
+  const first = await request(false);
+  assert.equal(await request(false),first);
+  assert.notEqual(await request(true),first);
+  writeFileSync(join(dir,'local-review/response.json'),'{}');
+  await assert.rejects(request(true),/기존 응답/);
+});
