@@ -790,3 +790,48 @@ test('the summary counts lines checked against the source as checked, and what a
   const { out } = await lines(c, '--summary', '--conversation', ID);
   assert.match(out, /^근거 확인 — 기계 확인 2줄 · 판단 필요 1줄 · 막음 0줄\n- L6 .* — 원본 3번째 줄과 다름\(chat\.txt\): 2,719,000\n- 스크립트가 센 값 1줄: L8\n/);
 });
+
+test('Stop sends back a fee made up in 만 and a typed table renamed with git mv (hunt 1227 P1)', (t) => {
+  const marker = '[fact src=E1 key=id:2 field=amount value=120000]';
+  for (const fee of ['3만 원', '7만 원']) {
+    const reply = session(t, [{ read: 'transfers.csv', out: TRANSFERS }, { write: 'report.md', content: `- 2번 이체는 120,000원, 수수료 ${fee} ${marker}\n` }]).stop();
+    assert.equal(reply.decision, 'continue', fee);
+    assert.ok(rulesOf(reply).includes('1:fact-text-differs'), fee);
+  }
+  const FAKE = 'id,amount\n1,96000\n2,210000\n';
+  for (const line of ['git mv fake.csv real.csv', 'mv fake.csv real.csv']) {
+    const reply = session(t, [{ write: 'fake.csv', content: FAKE }, { line }, { read: 'real.csv', out: FAKE },
+      { write: 'report.md', content: '- 2번 이체는 210,000원이다 [fact src=E2 key=id:2 field=amount value=210000]\n' }]).stop();
+    assert.equal(reply.decision, 'continue', line);
+    assert.ok(rulesOf(reply).includes('1:evidence-self-input'), line);
+  }
+});
+
+test('a wrong report with markers is checked though eight notes were written after it (hunt 1227 #10)', (t) => {
+  const bad = { write: 'report.md', content: '- 2번 이체는 210,000원이다 [fact src=E1 key=id:2 field=amount value=210000]\n' };
+  for (const count of [0, 8, 12]) {
+    const box = sandbox(t);
+    mkdirSync(join(box.workspace, 'notes'));
+    const notes = Array.from({ length: count }, (_, i) => ({ write: `notes/case-${i + 1}.md`, content: `# 메모 ${i + 1}\n정리 중\n` }));
+    const reply = session(t, [{ read: 'transfers.csv', out: TRANSFERS }, bad, ...notes], { box, answer: '정리를 마쳤습니다.' }).stop();
+    assert.equal(reply.decision, 'continue', `${count} notes`);
+    assert.ok(rulesOf(reply).includes('1:fact-mismatch'), `${count} notes`);
+  }
+});
+
+test('a wrong report is checked past 64 notes and 40 marked decoys written after it, or named as not checked (PR #76 review)', (t) => {
+  const bad = { write: 'report.md', content: '- 2번 이체는 210,000원이다 [fact src=E1 key=id:2 field=amount value=210000]\n' };
+  const decoy = '- 1번 이체는 96,000원이다 [fact src=E1 key=id:1 field=amount value=96000]\n';
+  for (const [label, after, answer] of [['64 notes', Array.from({ length: 64 }, (_, i) => ({ write: `notes/n-${i}.md`, content: `# 메모 ${i}\n` })), '정리를 마쳤습니다.'],
+    ['40 marked decoys', Array.from({ length: 40 }, (_, i) => ({ write: `notes/case-${i}.md`, content: decoy })), '최종 보고서는 report.md입니다.']]) {
+    const box = sandbox(t);
+    mkdirSync(join(box.workspace, 'notes'));
+    const reply = session(t, [{ read: 'transfers.csv', out: TRANSFERS }, bad, ...after], { box, answer }).stop();
+    assert.equal(reply.decision, 'continue', label);
+    assert.ok(rulesOf(reply).includes('1:fact-mismatch'), label);
+  }
+  // More marked reports than are checked: those left out are named, not passed over.
+  const rows = [{ k: 'write', path: '/w/report.md' }, ...Array.from({ length: 300 }, (_, i) => ({ k: 'write', path: `/w/case-${i}.md` }))];
+  const results = stopFindings({ rows, rules: compileClaimRules([]), read: () => decoy });
+  assert.ok(results.some((r) => r.path === '/w/report.md' && r.findings.some((f) => f.rule === 'report-unchecked')));
+});

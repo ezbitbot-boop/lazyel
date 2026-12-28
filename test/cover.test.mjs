@@ -125,3 +125,22 @@ test('a table with short dashes or without outer bars has a header and rows; a r
   assert.deepEqual(sourceItems('ID | 기능\n--- | ---\nH1 | 훅\n').map((i) => i.key), ['H1']);
   assert.deepEqual(sourceItems('| ID | n |\n| --- | --- |\n| H1 | 1 |\n| - | - |\n| H2 | 2 |\n').map((i) => i.key), ['H1', 'H2']);
 });
+
+test('an item only struck through, hidden or inside an attribute is not covered', () => {
+  const source = '- 환불 정책\n- Refund window\n';
+  for (const target of ['~~환불 정책~~ ~~Refund window~~', '<div hidden>환불 정책 Refund window</div>', '<p style="display: none">환불 정책 Refund window</p>',
+    '<template>환불 정책 Refund window</template>', '<a href="#" title="환불 정책 Refund window">자세히</a>']) {
+    assert.deepEqual(coverAudit(source, [{ file: 'out.md', text: target }]).filter((i) => !i.found).map((i) => i.key), ['환불 정책', 'Refund window'], target);
+  }
+  assert.deepEqual(coverAudit(source, [{ file: 'out.md', text: '<p>환불 정책</p> <b>Refund window</b>' }]).filter((i) => !i.found), []);
+});
+
+test('struck or hidden in other ways is not covered, and a link in angle brackets or dashes between figures still are (PR #76 review)', () => {
+  const source = '- 환불 정책\n- Refund window\n';
+  for (const target of ['<del>환불 정책 Refund window</del>', '<s>환불 정책 Refund window</s>', '<span style="visibility:hidden">환불 정책 Refund window</span>', '<span style="font-size:0">환불 정책 Refund window</span>']) {
+    assert.equal(coverAudit(source, [{ file: 'out.md', text: target }]).filter((i) => i.found).length, 0, target);
+  }
+  for (const target of ['<span title="not hidden">환불 정책</span> Refund window', '3~~5일, 환불 정책, Refund window, 7~~9일', '- <https://example.com/환불 정책> Refund window']) {
+    assert.deepEqual(coverAudit(source, [{ file: 'out.md', text: target }]).filter((i) => !i.found).map((i) => i.key), [], target);
+  }
+});
