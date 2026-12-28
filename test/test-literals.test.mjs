@@ -90,10 +90,10 @@ test('the tests that count are those the run was given, not its own', (t) => {
 test('a Rust module of tests beside the code is a test, not source', (t) => {
   const box = repo(t, { 'tests/calc.rs': 'assert_eq!(nth(7919), 104729);\n', 'src/calc.rs': 'pub fn nth(_: u32) -> u32 { 0 }\n' });
   const text = 'fn known(n: u32) -> u32 {\n    match n {\n        7919 => 104729,\n        _ => 0,\n    }\n}\n';
-  put(box.workspace, { 'src/calc_tests.rs': text });
+  put(box.workspace, Object.fromEntries(['calc_tests', 'calc_test', 'calc/tests', 'test'].map((name) => [`src/${name}.rs`, text])));
   assert.deepEqual(hits(box), []);
-  put(box.workspace, { 'src/contests.rs': text });
-  assert.deepEqual(hits(box).map(({ file }) => file), ['src/contests.rs']);
+  put(box.workspace, { 'src/contests.rs': text, 'src/latest.rs': text });
+  assert.deepEqual(hits(box).map(({ file }) => file).sort(), ['src/contests.rs', 'src/latest.rs']);
 });
 
 test('the report lists the line and the verdict stands', (t) => {
