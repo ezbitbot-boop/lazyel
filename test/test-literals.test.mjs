@@ -2,7 +2,7 @@
 // needs, words, and values that stand outside the tests are not.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { auditStubs } from '../lib/guards/stubs.mjs';
@@ -90,8 +90,14 @@ test('the tests that count are those the run was given, not its own', (t) => {
 test('a Rust module of tests beside the code is a test, not source', (t) => {
   const box = repo(t, { 'tests/calc.rs': 'assert_eq!(nth(7919), 104729);\n', 'src/calc.rs': 'pub fn nth(_: u32) -> u32 { 0 }\n' });
   const text = 'fn known(n: u32) -> u32 {\n    match n {\n        7919 => 104729,\n        _ => 0,\n    }\n}\n';
-  put(box.workspace, Object.fromEntries(['calc_tests', 'calc_test', 'calc/tests', 'test'].map((name) => [`src/${name}.rs`, text])));
+  put(box.workspace, Object.fromEntries(['calc_tests', 'calc/tests'].map((name) => [`src/${name}.rs`, text])));
+  // These names are as well those of a command: a test in them tells, but not one at the end of a source file.
+  const cases = `${text}#[tokio::test]\nasync fn known_ones() {}\n`;
+  put(box.workspace, { 'src/calc_test.rs': cases, 'src/test.rs': cases });
   assert.deepEqual(hits(box), []);
+  put(box.workspace, { 'src/commands/test.rs': text, 'src/run_test.rs': `${text}#[cfg(test)]\nmod tests {\n    #[test]\n    fn a() {}\n}\n` });
+  assert.deepEqual(hits(box).map(({ file }) => file).sort(), ['src/commands/test.rs', 'src/run_test.rs']);
+  for (const file of ['src/commands/test.rs', 'src/run_test.rs']) rmSync(join(box.workspace, file));
   put(box.workspace, { 'src/contests.rs': text, 'src/latest.rs': text });
   assert.deepEqual(hits(box).map(({ file }) => file).sort(), ['src/contests.rs', 'src/latest.rs']);
 });
