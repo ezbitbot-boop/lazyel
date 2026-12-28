@@ -114,3 +114,15 @@ test('a report retry cannot charge the same run again or shift it across a pool 
   assert.deepEqual(JSON.parse(readFileSync(join(home, 'pool-ledger.jsonl'), 'utf8')), entry);
   assert.throws(() => appendLedger(home, { ...entry, high:3 }), /추정치/);
 });
+
+test('a broken estimate cannot increase the balance or cancel a known stop', t => {
+  const { home } = sandbox(t);
+  const now = Date.parse('2026-12-01T00:00:00Z');
+  writePool(home, 6, now);
+  const ts = new Date(now + 1).toISOString();
+  appendLedger(home, { ts, low:0, high:1 });
+  appendLedger(home, { ts, low:0, high:-2 });
+  const pool = readPool(home, now + 2);
+  assert.deepEqual([pool.known, pool.remaining, pool.spentSince, pool.invalid], [false, null, 1, 1]);
+  assert.equal(poolGuard({ pool, thresholds:{ stopBelowPercent:5 } }).action, 'stop');
+});
