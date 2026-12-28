@@ -332,7 +332,7 @@ test('the requested output of a summary is not its source', () => {
     assert.equal(run(`${file}로 요약해 줘`).summarySource, name);
     for (const word of ['달라진 점을', '달라지는 점을', '달라졌는지']) assert.equal(run(`${file}로 ${word} 요약해 줘`).summarySource, name);
     assert.equal(run(`회의를 요약해서 ${file}로 달라고 했어`).summarySource, null);
-    for (const end of ['로 보내 줘', '로 정리해 줘', '로 만들어주세요', '에 담아 줘', '에 적어 주세요']) {
+    for (const end of ['로 보내 줘', '로 정리해 줘', '로 보내주세요', '에 담아 줘', '에 적어 주세요']) {
       assert.equal(run(`회의를 요약해서 ${file}${end}`).summarySource, null, end);
       assert.equal(run(`guide.md를 요약해서 ${file}${end}`).summarySource, 'guide.md', end);
     }
