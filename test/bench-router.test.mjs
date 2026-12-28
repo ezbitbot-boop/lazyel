@@ -521,3 +521,14 @@ test('a report does not take inputs away from explicit file classification', t =
   assert.deepEqual(both.mechanical.files, plain.mechanical.files);
   assert.deepEqual(both.report_conclusion.files, []);
 });
+
+test('PDF covers both document categories without widening the request to plain text', t => {
+  const env = setup(t);
+  const root = join(extracted(env.box.dir), 'docs');
+  writeFileSync(join(root, 'note.txt'), 'hello');
+  writeFileSync(join(root, 'another.txt'), '%PDF-1.7\n1 0 obj <</Type /Font>> endobj\n');
+  assert.deepEqual(kinds(route(env, root, 'OCR PDF only')).ocr.files, ['another.txt', 'contract.pdf', 'scan.pdf']);
+  for (const task of ['OCR document', 'OCR PDF and document']) {
+    assert.deepEqual(kinds(route(env, root, task)).ocr.files, ['another.txt', 'contract.pdf', 'note.txt', 'scan.pdf']);
+  }
+});
