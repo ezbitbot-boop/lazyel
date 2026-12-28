@@ -332,3 +332,16 @@ test('the requested output of a summary is not its source', () => {
     assert.equal(run(`${file}로 요약해 줘`).summarySource, name);
   }
 });
+
+test('an explicit workspace prefix disambiguates dotted folders from hosts', () => {
+  for (const folder of ['docs.v2', 'api.dev', 'docs.en', 'manual.2026', '한글.문서']) {
+    for (const file of ['README.en.md', '봄 안내.txt']) {
+      const name = `${folder}/${file}`;
+      const result = run(`"./${name}"를 요약해 줘`);
+      assert.equal(result.summarySource, name);
+      assert.equal(result.ask, false);
+    }
+  }
+  assert.equal(run('example.dev/README.en.md를 요약해 줘').summarySource, null);
+  assert.equal(run('./docs.v2/guide.md와 guide.md를 요약해 줘').summarySource, null);
+});
