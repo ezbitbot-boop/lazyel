@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, writeFileSync, existsSync, symlinkSync, statSync } from 'node:fs';
+import { chmodSync, mkdirSync, readFileSync, writeFileSync, existsSync, symlinkSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { FIXTURES, sandbox } from '../fixtures/kit.mjs';
 import { loadConfig } from '../lib/config.mjs';
@@ -470,4 +470,44 @@ test('the sample for a supported change is the shared questions, regardless of s
   assert.equal(item.type, 'change');
   assert.equal(item.records.length, 2);
   assert.equal(item.n, Object.keys(key).length);
+});
+
+test('direct link and FIFO inputs are never opened or assigned', { skip: process.platform === 'win32' }, async t => {
+  const env = setup(t);
+  const alias = join(env.box.dir, 'alias.txt'), fifo = join(env.box.dir, 'inbox');
+  writeFileSync(join(env.box.dir, 'target.txt'), 'hello');
+  symlinkSync('target.txt', alias);
+  const link = route(env, alias);
+  assert.deepEqual(link.links, ['alias.txt']);
+  assert.deepEqual(link.files, []);
+  assert.deepEqual(link.subtasks, []);
+  const { spawnSync } = await import('node:child_process');
+  assert.equal(spawnSync('mkfifo', [fifo]).status, 0);
+  const result = spawnSync(process.execPath, ['bin/lazyel', 'route', fifo, '--json'], {
+    env: { ...process.env, LAZYEL_HOME: env.home }, timeout: 10000, encoding: 'utf8',
+  });
+  assert.equal(result.status, 4, result.stderr);
+  const plan = JSON.parse(result.stdout);
+  assert.equal(plan.incomplete, true);
+  assert.deepEqual(plan.errors, [{ path: 'inbox', code: 'NOT_REGULAR_FILE' }]);
+  assert.deepEqual(plan.files, []);
+});
+
+test('unreadable files and folders leave siblings in a saved partial route', {
+  skip: process.platform === 'win32' || process.getuid?.() === 0,
+}, t => {
+  const env = setup(t), root = join(env.box.dir, 'sample');
+  mkdirSync(root);
+  writeFileSync(join(root, 'ok.txt'), 'hello');
+  writeFileSync(join(root, 'bad.txt'), 'hello', { mode: 0 });
+  mkdirSync(join(root, 'bad'), 0);
+  try {
+    const plan = route(env, root);
+    assert.deepEqual(plan.files.map(f => f.path), ['ok.txt']);
+    assert.deepEqual(plan.subtasks[0].files, ['ok.txt']);
+    assert.equal(plan.incomplete, true);
+    assert.deepEqual(plan.errors.map(e => e.path).sort(), ['bad', 'bad.txt']);
+    assert.match(renderPlan(env.bench, env.config, plan), /불완전한 배정/);
+    assert.deepEqual(readState(env.home, join('plans', plan.id + '.json')).errors, plan.errors);
+  } finally { chmodSync(join(root, 'bad'), 0o700); }
 });
