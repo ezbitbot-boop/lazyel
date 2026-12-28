@@ -168,6 +168,7 @@ V 的批准输入从工作文件夹之外的 `$LAZYEL_HOME/auto-evidence.json` �
 - 省略 `--done` 时，会建议 `verify.md` 中 `## 2. 점검`（检查）的第一条命令。若要自动使用，须由**人**在 Lazyel 主目录的 `approved-checks.json` 中记录真实的工作文件夹绝对路径和确切命令（例：`{"/work/project":["node --test"]}`）。仅凭工作文件夹中的草稿或过去的通过记录不予批准。可以用 `--done` 替换；删除、部署等原本禁止的检查，即使在批准列表中也不放开。
 - 无警告的通过只输出结果、目标、所做的事（如有）和确认记录路径。完整报告在 `lazyel report <실행 ID>` 中阅读。
 - 指引：`open` 只对图像提示词或明确的正文重排检查请求显示一次相应流程。其他事项不添加。对于有必需检查命令的指引，若简报的 `--done` 中没有该命令，`brief` 不予接受。不适用的检查用 `--skip-playbook "<이유>"`（理由）排除，并把理由写入报告的 `폴백·생략:`。列表和正文见 `lazyel playbook [이름]`，表在 `config/playbooks.json`，文字在 `playbooks/`。
+- 界面设计检查表：创建或修改网页、应用界面的任务中，模型会先读 [web-design.md](web-design.md)（英语）。其他任务不读。用户指定的风格和项目自身的规则优先于检查表。它只是指引，不会在 Stop 时阻止，也不改变判定。
 
 运行记录留在工作文件夹的 `.lazyel/runs/<실행 ID>/` 中（`brief.md`、`steps.jsonl`、`logs/`、`tree.json`、`report.md`）。独立确认的依据文件放在 `.lazyel/evidence/`。把 `.lazyel/` 加入 `.gitignore`。锁、会话标记、设置位于工作文件夹之外的 `~/.lazyel/`，钩子阻止会话直接写入。
 
