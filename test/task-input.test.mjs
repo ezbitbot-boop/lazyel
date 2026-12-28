@@ -43,6 +43,12 @@ test('SQL sent to a database client is asked about, and a shell it starts is jud
   for (const sql of ["COPY t TO PROGRAM 'rm -rf ~'", '\\! rm -rf ~', '.shell rm -rf ~']) assert.equal(send(sql).decision, 'deny', sql);
 });
 
+test('a map, a session or a web client that drops an entry is no delete; the .NET call is', (t) => {
+  const { send } = tools(t);
+  for (const text of ['cache.delete("k")', 'seen.delete(3)', 'session.delete(user)', 'cache.delete("/")', 'app.delete("/", (req, res) => res.end())', 'requests.delete("http://localhost:3000/items/3")', 'User.objects.filter(id=3).delete()']) assert.equal(send(text).decision, 'allow', text);
+  assert.equal(send('(Get-Item a).Delete($true)').decision, 'ask');
+});
+
 test('the SQL in a client command is judged once, as run_command judges it', (t) => {
   const { send, run } = tools(t);
   const line = 'psql -c "CREATE TEMP TABLE t AS SELECT 1; SELECT * FROM t; DROP TABLE t;"';
