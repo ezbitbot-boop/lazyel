@@ -94,3 +94,13 @@ test('a file that was already broken, or test data broken on purpose, is not a f
   put('ok.json', '{"a": }');
   assert.deepEqual(changedDocStructure(box.workspace, 'HEAD').map((h) => [h.file, h.rule]), [['ok.json', 'json-broken']]);
 });
+
+test('a fence closes only inside its own quotation and indentation', () => {
+  for (const prefix of ['', '> ', '> > ', '>> ', '   > ']) {
+    for (const marker of ['~~~', '```']) {
+      const example = [prefix + marker + 'md', prefix + '> ' + marker, prefix + '   ' + marker];
+      assert.deepEqual(lintMarkdown(example.join('\n')), []);
+    }
+  }
+  assert.deepEqual(lintMarkdown('- item\n  ~~~\n      ~~~').map(x => x.rule), ['fence-unclosed']);
+});
