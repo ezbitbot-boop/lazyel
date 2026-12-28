@@ -43,3 +43,9 @@ test('feedback requires matching environment, reproducer, baseline and actual ch
   assert.deepEqual(check([row('N',['one']),row('C',['one']),row('H')]),['rejected']);
   assert.deepEqual(check([row('N',['one']),row('C')]),['supported']);
 });
+
+test('default must belong to the declared levels even below the routing floor', () => {
+  const copy = structuredClone(bench);
+  copy.catalog.models.test.defaultLevel = 'low';
+  assert.ok(benchProblems(copy,{}).some(reason => reason.includes('defaultLevel')));
+});
