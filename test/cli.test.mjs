@@ -1776,3 +1776,16 @@ test('a refused start says what comes next: pass it on and do not reopen with ot
   assert.equal(stopped.code, 3, stopped.out);
   assert.match(stopped.out.trimEnd().split('\n').at(-1), /^다음: .*다시 열지 않는다/);
 });
+
+test('a quoted file stays the summary source before particles and emphasis', t => {
+  for (const [task, name] of [['`guide.md`만 요약해 줘', 'guide.md'], ['**`봄 안내.md`**도 요약해 줘', '봄 안내.md'],
+    ['"첨부한README.md"에 대해 요약해 줘', '첨부한README.md']]) {
+    const box = sandbox(t);
+    writeFileSync(join(box.workspace, name), '휴무 안내\n');
+    open(box, task);
+    assert.equal(cli(box, ['brief', '--goal', '요약', '--scope', name]).code, 0, task);
+    const finish = cli(box, ['finish', '--did', '휴무 안내']);
+    assert.equal(finish.code, 0, task);
+    assert.ok(finish.out.includes(name + '만 대조됨'), finish.out);
+  }
+});
