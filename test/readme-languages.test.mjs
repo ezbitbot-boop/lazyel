@@ -45,3 +45,13 @@ test('translations keep the Korean structure: headings and lazyel command lines'
     assert.deepEqual(commands(text), commands(source), `${file}: lazyel lines in code blocks`);
   }
 });
+
+test('a link a translation marks as Korean leads to a document written in Korean', () => {
+  const marked = /\]\(([^)\s#]+)(?:#[^)]*)?\)[)）]?\s*[,，、（(]\s*(?:Korean|韓国語|韩语)/g;
+  for (const file of [...FILES, ...GUIDES].filter((name) => !['README.md', 'docs/guide.md'].includes(name))) {
+    for (const [, target] of read(file).matchAll(marked)) {
+      const title = read(join(file, '..', target)).split('\n').find((line) => line.startsWith('# ')) ?? '';
+      assert.match(title, /[가-힣]/, `${file} → ${target}`);
+    }
+  }
+});

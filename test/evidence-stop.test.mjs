@@ -14,7 +14,7 @@ import { decisionDescription, handle, noteConversation, noteDescription } from '
 import { REPORT_FILE, stopFindings } from '../lib/claim-report.mjs';
 import { MAX_FILE, commandTranscript, hostHome } from '../lib/command-transcript.mjs';
 import { ClaimBudgetError, compileClaimRules } from '../lib/guards/claim-checks.mjs';
-import { evidenceCommand } from '../lib/evidence/list.mjs';
+import { GUIDE, evidenceCommand } from '../lib/evidence/list.mjs';
 import { readActivity } from '../lib/hook-activity.mjs';
 import { openRun, writeBrief } from '../lib/run.mjs';
 
@@ -59,6 +59,12 @@ async function lines(c, ...args) {
   const code = await main(['evidence', 'lines', ...args], { cwd: c.box.workspace, env: c.env, stdout: { write: (s) => { out += s; } } });
   return { code, out };
 }
+
+test('the Korean usage hint sends its reader to a Korean section of the marker syntax', () => {
+  const [, file, section] = /\(자세히: (docs\/[\w.-]+\.md) (\d+)절\)/.exec(GUIDE.split('\n')[0]) ?? [];
+  const heading = file && readFileSync(join(ROOT, file), 'utf8').split('\n').find((line) => line.startsWith(`## ${section}. `));
+  assert.match(heading ?? '', /^## \d+\. [가-힣]/, `${file} ${section}`);
+});
 
 test('Stop and evidence lines prefer full host results over a clipped count, without passing a wrong count', async (t) => {
   for (const count of [2, 1]) {

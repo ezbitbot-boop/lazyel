@@ -25,7 +25,7 @@ New here? Start with the [README](../README.en.md). This page holds the detail t
 |---|---|---|
 | When the model says "done" | You take its word | The done check's exit code and log are kept as a check record. With a value contract, the registered values are recomputed from the originals, and if one is wrong the conversation is sent back once ([value contract](value-contract.md)) |
 | When a total, difference or count in a report is wrong | Someone has to add it up again | `/lz-evidence` works it out again from the report's own items and asks once when it does not match them ([section 7](evidence-markers.md#7-verdicts)) |
-| When a report says a file was too long to count | Someone has to notice the gap and ask again | `/lz-evidence` sends back once the lines that stopped at a tool limit, so the files are counted from start to end with a script ([section 7](evidence-markers.md#7-verdicts), Korean) |
+| When a report says a file was too long to count | Someone has to notice the gap and ask again | `/lz-evidence` sends back once the lines that stopped at a tool limit, so the files are counted from start to end with a script ([section 7](evidence-markers.md#7-verdicts)) |
 
 ## When to use `/lz`
 

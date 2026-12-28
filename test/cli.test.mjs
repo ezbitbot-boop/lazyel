@@ -771,6 +771,18 @@ test('a backticked document path with spaces is not its last word', (t) => {
   }
 });
 
+test('a quoted command name and one document is the document of the whole name where the workspace has it', (t) => {
+  for (const [files, line, verdict] of [[['more info.md', 'info.md'], '수요일 휴무', 'more info.md만 대조됨'], [['info.md'], '월요일 휴무', 'info.md만 대조됨']]) {
+    const box = sandbox(t);
+    const text = { 'more info.md': '수요일 휴무\n', 'info.md': '월요일 휴무\n' };
+    for (const file of files) writeFileSync(join(box.workspace, file), text[file]);
+    open(box, '`more info.md`를 요약해 줘');
+    assert.equal(cli(box, ['brief', '--goal', '요약', '--scope', files[0]]).code, 0);
+    const finish = cli(box, ['finish', '--did', line]);
+    assert.ok(finish.out.split('\n').includes(`결과: ${verdict}`), finish.out);
+  }
+});
+
 test('a document named in a folder is not the one of the same name at the top', (t) => {
   for (const [task, line, verdict] of [['docs 폴더의 README.md를 요약해 줘', '맨 위 안내', '판정불가'], ['docs 폴더에 있는 `./README.md`를 요약해 줘', '문서 안내', 'docs/README.md만 대조됨'],
     ['이 폴더의 README.md를 요약해 줘', '맨 위 안내', 'README.md만 대조됨']]) {
