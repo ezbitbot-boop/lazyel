@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { appendFileSync, chmodSync, mkdirSync, readFileSync, readdirSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, mkdirSync, readFileSync, readdirSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { context, NEON, ROOT, sandbox } from '../fixtures/kit.mjs';
@@ -307,4 +307,11 @@ test('an oversized restored journal is reported and retains recent marks on rota
   add('다음');
   assert.ok(statSync(file).size <= 1048576);
   assert.deepEqual((await asks()).recent.map(r => [r.reason, r.mark]), [['다음', null], ['이전', 'fp']]);
+});
+
+test('a retained decision is dated by its own timestamp after restoring a journal', async t => {
+  const { env, asks, dir } = setup(t);
+  recordDecision(env, 'old-mtime', 'define_subagent', { decision: 'ask', guard: 'onSubagent', reason: '예시' });
+  utimesSync(join(dir, sessionDigest('old-mtime') + '.jsonl'), 1, 1);
+  assert.equal((await asks()).asks, 1);
 });
