@@ -73,3 +73,8 @@ test('a scalar output cannot also contain another required pointer', t => {
   const other = sandbox(t).workspace;
   sealable(other, batch(other, {'/x':cell,'/xx/y':cell}));
 });
+
+test('a fractional count cannot round to the row count', t => {
+  assert.deepEqual(verified(sandbox(t).workspace,'a,x\nA,1\nB,2\n',
+    '- 2.00000000000000001 [fact src=E1 op=count value=2.00000000000000001]'), []);
+});
