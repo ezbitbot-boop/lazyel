@@ -106,3 +106,14 @@ test('changing an expected file changes the regression evidence', t => {
   assert.notEqual(digest(),initial);
   assert.throws(() => fixtureDigest(ctx,'test/sample.test.mjs','readFileSync(which)'), /입력 파일/);
 });
+
+import { extractContract } from '../lib/transplant-contract.mjs';
+import { compareObservations } from '../lib/transplant.mjs';
+
+const contract = text => extractContract([{path:'a.test.mjs',text}],'fold');
+const line = ({id,args},value) => 'LZ-PARITY '+JSON.stringify({id,args,value});
+
+test('argument order survives vector fingerprinting', () => {
+  const item = contract("assert.strictEqual(fold({b:0,a:0}), 'b');");
+  assert.deepEqual(Object.keys(item.cases[0].args[0]), ['b','a']);
+});
