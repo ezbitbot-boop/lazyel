@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -100,4 +101,25 @@ test('baseline build artifacts do not hide the changed input', t => {
   const out = mutate(ctx, { file: 'value.txt', find: 'A', replace: 'B', expect: 'wrong value',
     checks: [{ name: 'build', cmd: 'node check.cjs' }] });
   assert.equal(out.status, 'verified');
+});
+
+test('Python source lines printed by SyntaxError are not evidence of detection', t => {
+  if (spawnSync('python3', ['--version']).status !== 0) return t.skip('requires python3');
+  const { ctx, put } = project(t);
+  put('limits.py', 'def limit(a,b):\n    if a >= b: raise ValueError("quantity must be positive")\n    return a+b\n');
+  put('check.py', 'from limits import limit\nassert limit(2,3) == 5, "limit mismatch"\n');
+  const opts = { file: 'limits.py', checks: [{ name: 'limits', cmd: 'python3 check.py' }] };
+  for (const [find, replace, expect] of [['>=', '=>', 'quantity must be positive'], ['a,b):', 'a,b)', 'limit']]) {
+    const bad = mutate(ctx, { ...opts, find, replace, expect });
+    assert.equal(bad.status, 'inconclusive');
+    assert.equal(bad.checks[0].result, 'not-run');
+  }
+  assert.equal(mutate(ctx, { ...opts, find: 'a+b', replace: 'a-b', expect: 'limit mismatch' }).status, 'verified');
+});
+
+test('a leading dash in the product path is not a node option', t => {
+  const { ctx, put } = project(t);
+  put('-sum.mjs', 'export const add=(a,b)=>a+b;');
+  put('keep.test.mjs', unit('sum').replace('./add.mjs', './-sum.mjs') + 'assert.equal(add(2,3),5);});');
+  assert.equal(mutate(ctx, { ...base, file: '-sum.mjs', checks: [checks[0]] }).status, 'verified');
 });
