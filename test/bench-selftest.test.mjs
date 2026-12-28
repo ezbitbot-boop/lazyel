@@ -483,3 +483,20 @@ test('the grader runs model code without file access and with a time limit', () 
   assert.deepEqual(gradeItem({ answerType: 'tfu', answer: 'U' }, '알 수 없음'), { points: 1, max: 1 });
   assert.deepEqual(gradeItem({ answerType: 'exact', answer: '8B5-S2Z' }, ' 8b5-s2z '), { points: 1, max: 1 });
 });
+
+test('a temporarily unreadable OCR image leaves grading available exactly once', {
+  skip: process.platform === 'win32' || process.getuid?.() === 0,
+}, t => {
+  const env = setup(t);
+  const made = pack(env, { kinds: ['ocr'] });
+  idle(made, 'workflow', 'helium:high', 'helium:xhigh', 'carbon:medium');
+  writeResult(made, 'neon-high.json', { track:'swarm', candidate:'neon:high', model:'gemini-4-neon-high', time_s:30, answers:hiddenAnswers(env, made) });
+  const image = join(made.packDir, 'tasks', 'ocr-1.png');
+  const ingest = () => ingestPack({ ...made.common, target:made.id, now:NOW + 1 });
+  chmodSync(image, 0);
+  try { assert.throws(ingest, /ocr-1\.png.*다시 ingest/); }
+  finally { chmodSync(image, 0o600); }
+  assert.equal(existsSync(join(made.hidden, 'ingested.json')), false);
+  assert.equal(ingest().status, 'graded');
+  assert.equal(ingest().status, 'audit-fail');
+});
