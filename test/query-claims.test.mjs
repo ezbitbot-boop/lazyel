@@ -160,3 +160,14 @@ test('a decoded time is checked in ISO form, with a Korean zone or date, to the 
   }
   assert.deepEqual([bad('Event 7 UTC 1970-01-02 00:00:00.250', jq), bad('Event 7 UTC 1970-01-02 00:00:00.750', jq), bad('Event 9 UTC 1971-01-01 00:00:00', jq)], [0, 1, 0]);
 });
+
+test('each SQL table edge is independent of a blank value on the other edge', () => {
+  for (const [left, right] of [['|', ''], ['', '|'], ['|', '|'], ['', '']]) {
+    for (const [note, bin] of [['', 'A'], ['ok', ''], ['', '']]) {
+      const command = 'psql -d lab -c "select note, id, stock, bin from harvest;"';
+      const stdout = `${left} note | id | stock | bin ${right}\n------+----+-------+-----\n${left} ${note} | 51 | 7 | ${bin} ${right}\n(1 row)\n`;
+      const lines = ['id=51 stock=7', 'id=51 stock=8'];
+      assert.deepEqual(queryFindings({ commands: [{ command, stdout, exit: 0 }], lines }), [finding(2, 'sql-row')], stdout);
+    }
+  }
+});
