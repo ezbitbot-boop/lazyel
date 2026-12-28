@@ -500,3 +500,15 @@ test('a temporarily unreadable OCR image leaves grading available exactly once',
   assert.equal(ingest().status, 'graded');
   assert.equal(ingest().status, 'audit-fail');
 });
+
+test('repeating a kind cannot count the same answers twice', t => {
+  const env = setup(t);
+  const made = pack(env, { kinds:['doc_judgment', 'doc_judgment'] });
+  const answers = hiddenAnswers(env, made);
+  idle(made, 'workflow', 'helium:high', 'helium:xhigh', 'carbon:medium');
+  writeResult(made, 'neon-high.json', { track:'swarm', candidate:'neon:high', model:'gemini-4-neon-high', time_s:30, answers });
+  const result = ingestPack({ ...made.common, target:made.id, now:NOW + 1 });
+  assert.equal(result.status, 'graded');
+  assert.equal(result.decisions[0].ranking[0].max, Object.keys(answers).length);
+  assert.equal(readState(env.box.home, 'pending.json').items[0].records[0].n, Object.keys(answers).length);
+});
