@@ -87,6 +87,15 @@ test('the tests that count are those the run was given, not its own', (t) => {
   assert.equal(hits(box, { touched: new Set(['src/a.mjs']) }).length, 1);
 });
 
+test('a Rust module of tests beside the code is a test, not source', (t) => {
+  const box = repo(t, { 'tests/calc.rs': 'assert_eq!(nth(7919), 104729);\n', 'src/calc.rs': 'pub fn nth(_: u32) -> u32 { 0 }\n' });
+  const text = 'fn known(n: u32) -> u32 {\n    match n {\n        7919 => 104729,\n        _ => 0,\n    }\n}\n';
+  put(box.workspace, { 'src/calc_tests.rs': text });
+  assert.deepEqual(hits(box), []);
+  put(box.workspace, { 'src/contests.rs': text });
+  assert.deepEqual(hits(box).map(({ file }) => file), ['src/contests.rs']);
+});
+
 test('the report lists the line and the verdict stands', (t) => {
   const box = repo(t, TESTS), ctx = context(box, { realTree: true });
   openRun(ctx, { task: '실패하는 테스트를 고쳐 줘' });
