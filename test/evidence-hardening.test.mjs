@@ -896,3 +896,19 @@ test('ways of writing a condition, a search and an amount that mean the same', (
   assert.equal(readCommand('grep -A3 main a.c').hint.numbered, false);
   for (const [text, want] of [['3천5백만', 35000000], ['1억 2천5백만 원', 125000000], ['3천2백5십만', 32500000], ['3천만', 30000000], ['12만3천', 123000], ['3천 5백만', null]]) assert.equal(koNumber(text), want, text);
 });
+
+test('quoted commas in a CSV heading do not change later rows to comma-separated data', () => {
+  for (const sep of [';', '\t']) {
+    for (const label of ['"product, code"', '"last, first"', '"도시, 구"', '"area, ""zone"""', '"team, region"']) {
+      const head = ['id', label, 'amount'].join(sep);
+      const row = ['A', 'blue', '100'].join(sep);
+      const next = ['B', 'green', '200'].join(sep);
+      const store = conversation([
+        read('list.csv', `Partial read (lines 1-2 of 4).\n${head}\n${row}\n`),
+        read('list.csv', `Partial read (lines 3-3 of 4).\n${next}\n`),
+      ]);
+      passes(store, '- Amount: 200 [fact src=E2 row=3 field=amount value=200]');
+      blocks(store, '- Amount: 100 [fact src=E2 row=3 field=amount value=100]', 'fact-mismatch');
+    }
+  }
+});
