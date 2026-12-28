@@ -86,3 +86,18 @@ test('quality keeps exponents, subscripts and fractions distinct', t => {
     assert.equal(report(t, '- ' + source, '- ' + artifact).checks.missing, 1, source);
   }
 });
+
+for (const row of [
+  '| | 완료 |', '||진행 중|', '| | |보류|', '||대기||', '| | **미완료** |', '| |취소|',
+  '||Done|', '||PENDING|', '| | In progress | |', '||Blocked|', '||Completed|', '||진행중|',
+]) test('cover ignores lone status ' + row, () => {
+  assert.deepEqual(missing(table + row, '문구'), []);
+});
+
+test('cover keeps item names, even near a status or in the first column', () => {
+  for (const [row, key] of [
+    ['| | 지우개 | 2 |','지우개'], ['||백업|','백업'], ['||B|','B'], ['||완료 보고서|','완료 보고서'],
+    ['||완료일|','완료일'], ['||Donegal|','Donegal'], ['||대기 오염|','대기 오염'],
+    ['||연필|완료|','연필'], ['|완료||','완료'], ['|1|완료|','완료'], ['| | 완료 | 2 |','완료'],
+  ]) assert.deepEqual(missing(table + row, '문구'), [[4, key]], row);
+});
