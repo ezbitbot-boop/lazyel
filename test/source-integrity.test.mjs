@@ -39,3 +39,30 @@ test('timestamps in the same millisecond can be distinct', t => {
   ].join('\n');
   assert.deepEqual(verified(workspace, `id,t\nA,${a}\nB,${b}\n`, report), [1,2]);
 });
+
+import { readContract, check, sealable } from '../lib/value-contract/check.mjs';
+import { digest } from '../lib/value-contract/inputs.mjs';
+
+const cell = ['cell','s.csv',2,'v'];
+function batch(workspace, ...proofs) {
+  const src = 'v\n7\n';
+  const entries = proofs.map((proof, i) => {
+    const dir = 'd'+i;
+    mkdirSync(join(workspace,dir));
+    writeFileSync(join(workspace,dir,'s.csv'),src);
+    const spec = {kind:'hard-v2',sources:{'s.csv':digest(src)},outputs:['o.json'],proof:{'o.json':proof}};
+    return {dir,spec};
+  });
+  const file = join(workspace,'..','c');
+  writeFileSync(file, JSON.stringify({version:1,runId:'a'.repeat(32),batch:entries}));
+  return readContract(workspace, file);
+}
+
+test('one unavailable cell cannot hide a mismatch on another task', t => {
+  const {workspace} = sandbox(t);
+  const contract = batch(workspace, {'/x':cell}, {'/y':['cell','s.csv',3,'v']});
+  writeFileSync(join(workspace,'d0/o.json'), '{"x":"9"}');
+  const result = check(workspace, contract);
+  assert.equal(result.status, '불일치');
+  assert.deepEqual(result.mismatches, [{file:'d0/o.json',pointer:'/x'}]);
+});
