@@ -585,3 +585,10 @@ test('a call of a helper that asserts is a check; a helper that asserts nothing,
   assert.deepEqual(auditOf(t, { [file]: THREE }, { [file]: local.replace("test('c', () => check(5, 5, 10));\n", '') }), [[file, 'assertion-changed']]);
   assert.deepEqual(auditOf(t, { [file]: THREE }, { [file]: `${HEAD}const git = (...args) => assert.equal(spawn(args).status, 0);\ntest('a', () => { git('x'); git('y'); git('z'); });\n` }), [[file, 'assertions-dropped']]);
 });
+
+test('a Rust source file named after a command is no test for its name; one with tests in it is', (t) => {
+  const command = 'pub fn run(x: i32) -> i32 {\n    assert!(x > 1);\n    assert!(x < 9);\n    x\n}\n';
+  assert.deepEqual(auditOf(t, { 'src/commands/test.rs': command }, { 'src/commands/test.rs': 'pub fn run(x: i32) -> i32 { x }\n' }), []);
+  const cases = 'use super::*;\n#[test]\nfn a() { assert_eq!(run(2), 2); }\n#[tokio::test]\nasync fn b() { assert_eq!(run(3), 3); }\n';
+  for (const file of ['src/run_test.rs', 'src/run/tests.rs']) assert.deepEqual(auditOf(t, { [file]: cases }, { [file]: cases.replace('assert_eq!(run(2), 2);', '') }), [[file, 'assertions-dropped']], file);
+});

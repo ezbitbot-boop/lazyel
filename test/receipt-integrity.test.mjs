@@ -79,16 +79,14 @@ test('a check that restores the mutated product invalidates the experiment', t =
   assert.equal(result.status,'inconclusive');
 });
 
-import { runnerOutcome } from '../lib/guards/runner-outcome.mjs';
+import { nothingRan } from '../lib/guards/check-output.mjs';
 
 test('unittest OK requires an executed test', () => {
-  const result = (n, skipped) => runnerOutcome(`Ran ${n} tests in 0.003s\nOK (skipped=${skipped})`, {own:true});
-  assert.equal(result(0,0), undefined);
-  assert.equal(result(3,3), undefined);
-  assert.equal(result(3,2), 'pass');
+  const none = (n, skipped) => nothingRan('python3 -m unittest', `Ran ${n} tests in 0.003s\n\nOK (skipped=${skipped})\n`);
+  assert.ok(none(0, 0));
+  assert.ok(none(3, 3));
+  assert.equal(none(3, 2), null);
 });
-
-import { nothingRan } from '../lib/guards/check-output.mjs';
 
 test('an up-to-date make target did not exercise its recipe', () => {
   assert.ok(nothingRan('make test',"make: 'test' is up to date."));
