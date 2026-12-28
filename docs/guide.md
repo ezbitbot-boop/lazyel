@@ -238,7 +238,7 @@ Lazyel은 형제 폴더의 `lazyel.addon.json`만 읽는다. 애드온 코드를
 
 `.lazyel/scenarios/*.md`의 `scenario` 코드 블록에는 `run node smoke.mjs` 다음 줄에 `expect OK`를 쓴다. `expect-fact`는 지원되는 사실의 동의 표현을 허용한다. 웹은 `url http://127.0.0.1:포트/` → `click #버튼` → `text 기대문구` 순서다. 설치된 Playwright만 headless로 사용하며 브라우저가 없으면 미판정이다.
 
-`lazyel scenario run --json`으로 표시한 pin과 내용을 사람이 대조한 뒤 작업 공간 밖 Lazyel 홈의 `scenario-approvals.json`에 `{"approvals":[{"workspace":"작업 폴더 절대 경로","pin":"검토한 해시"}]}`를 넣는다. 승인된 프로젝트 CLI는 로컬 사용자 권한으로 실행된다. 시나리오를 바꾸면 다시 승인해야 한다. 시나리오가 있으면 브리프의 기존 확인 명령 **외에** 최종 검사로 재생한다. 없으면 추가 검사가 없다.
+`lazyel scenario run --json`으로 표시한 pin과 내용을 사람이 대조한 뒤 작업 공간 밖 Lazyel 홈의 `scenario-approvals.json`에 `{"approvals":[{"workspace":"작업 폴더 절대 경로","pin":"검토한 해시"}]}`를 넣는다. 승인된 프로젝트 CLI는 로컬 사용자 권한으로 실행된다. 시나리오를 바꾸면 다시 승인해야 한다. 시나리오가 있으면 브리프의 기존 확인 명령 **외에** 최종 검사로 재생한다. 없으면 추가 검사가 없다. 브리프 뒤 처음 추가했다면 첫 검사 전에 브리프를 다시 쓴다. 검사 뒤 시나리오나 승인이 달라지면 기존 확인 기록으로 완료를 증명할 수 없다.
 
 ### 반복 절차 제안
 

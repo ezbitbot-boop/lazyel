@@ -78,3 +78,34 @@ test('an invalid later web instruction is detected before any CLI action', t => 
   assert.deepEqual(result.rows, []);
   assert.equal(existsSync(join(box.workspace, 'early')), false);
 });
+
+test('a new scenario cannot silently disappear from an existing brief', t => {
+  const box = sandbox(t);
+  const open = cli(box, 'open','납품 파일 검사','--goal','확인','--scope','unit.mjs','--done','node unit.mjs');
+  assert.equal(open.status, 0, open.stdout);
+  writeFileSync(join(box.workspace, 'unit.mjs'), 'process.exit(0)');
+  const dir = join(box.workspace, '.lazyel', 'scenarios');
+  mkdirSync(dir, { recursive:true });
+  writeFileSync(join(dir, 'late.md'), '~~~scenario\nrun node unit.mjs\nexpect absent\n~~~\n');
+  const { pin } = JSON.parse(cli(box, 'scenario', 'run', '--json').stdout);
+  writeFileSync(join(box.home, 'scenario-approvals.json'), JSON.stringify({ approvals:[{ workspace:box.workspace, pin }] }));
+  const result = cli(box, 'finish');
+  assert.equal(result.status, 4, result.stdout);
+  assert.match(result.stdout, /시나리오.*브리프/);
+  assert.ok(existsSync(join(box.workspace, '.lazyel', 'open.json')));
+});
+
+test('a reapproved edit cannot use the prior scenario receipt', t => {
+  const box = approvedFlow(t, 'run node unit.mjs\nexpect spring');
+  writeFileSync(join(box.workspace, 'unit.mjs'), 'console.log("spring")');
+  const open = cli(box, 'open','납품 파일 검사','--goal','확인','--scope','unit.mjs','--done','node unit.mjs');
+  assert.equal(open.status, 0, open.stdout);
+  const check = cli(box, 'check');
+  assert.equal(check.status, 0, check.stdout);
+  writeFileSync(join(box.workspace, '.lazyel', 'scenarios', 'flow.md'), '~~~scenario\nrun node unit.mjs\nexpect summer\n~~~\n');
+  const { pin } = JSON.parse(cli(box, 'scenario', 'run', '--json').stdout);
+  writeFileSync(join(box.home, 'scenario-approvals.json'), JSON.stringify({ approvals:[{ workspace:box.workspace, pin }] }));
+  const report = cli(box, 'report');
+  assert.match(report.stdout, /결과: 판정불가/);
+  assert.match(report.stdout, /시나리오나 승인/);
+});
