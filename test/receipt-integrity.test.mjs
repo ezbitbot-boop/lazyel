@@ -63,3 +63,18 @@ test('a different staged version does not replace the installation', t => {
   assert.equal(finishStaged({home,config,doctor}).status, 'failed');
   assert.equal(installedVersion(pluginDir), '1.0.0');
 });
+
+import { mutate } from '../lib/mutate.mjs';
+
+test('a check that restores the mutated product invalidates the experiment', t => {
+  const box = sandbox(t);
+  writeFileSync(join(box.workspace,'value.txt'),'OK');
+  writeFileSync(join(box.workspace,'verify.cjs'),'');
+  const exec = (cmd,{cwd}) => {
+    writeFileSync(join(cwd,'value.txt'),'OK');
+    return {exit:0,output:''};
+  };
+  const result = mutate(context(box,{exec}), {file:'value.txt',find:'OK',replace:'BAD',
+    checks:[{name:'verify',cmd:'node verify.cjs'}],expect:'bad value'});
+  assert.equal(result.status,'inconclusive');
+});
