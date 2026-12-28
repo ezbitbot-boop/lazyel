@@ -2,7 +2,7 @@
 // needs, words, and values that stand outside the tests are not.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { auditStubs } from '../lib/guards/stubs.mjs';
@@ -111,4 +111,21 @@ test('the report lists the line and the verdict stands', (t) => {
   const { report } = reportRun(ctx);
   assert.equal(report.outcome.verdict, 'verified');
   assert.match(report.text, /시험 값에 맞춘 줄: src\/calc\.mjs: export const nth/);
+});
+
+test('a value on many lines of a test costs no Git call for each of them', (t) => {
+  // How often Git is started to read a file while `lines` asserts of one value stand in each of two Rust files.
+  const shows = (lines) => {
+    const asserts = 'assert_eq!(nth(7919), 104729);\n'.repeat(lines);
+    const box = repo(t, { 'src/run_test.rs': `#[test]\nfn a() {\n${asserts}}\n`, 'src/commands/test.rs': `pub fn run() {\n${asserts.replaceAll('7919', '6857')}}\n`, 'src/calc.rs': 'pub fn nth(n: u64) -> u64 { 0 }\n' });
+    put(box.workspace, { 'src/calc.rs': 'pub fn nth(n: u64) -> u64 {\n    if n == 7919 { return 104729; }\n    if n == 6857 { return 68899; }\n    0\n}\n' });
+    const trace = join(box.dir, 'git-trace'), before = process.env.GIT_TRACE;
+    process.env.GIT_TRACE = trace;
+    try { assert.deepEqual(hits(box).map(({ line }) => line), ['if n == 7919 { return 104729; }']); } finally { if (before === undefined) delete process.env.GIT_TRACE; else process.env.GIT_TRACE = before; }
+    return readFileSync(trace, 'utf8').split('\n').filter((line) => /built-in: git show /.test(line)).length;
+  };
+  const few = shows(1);
+  // At the most one for each file at the base.
+  assert.ok(few >= 2 && few <= 3, `${few}`);
+  assert.equal(shows(60), few);
 });
