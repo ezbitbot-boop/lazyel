@@ -1465,3 +1465,32 @@ test('a record is not written or emptied unseen, and a downloaded script is show
     assert.equal(run(i ? 'bash src/j.sh' : 'bash j.sh', `d${i}`), 'ask', get);
   }
 });
+
+test('a broken line cannot attest a quote and does not invalidate its neighbours', t => {
+  for (const encoding of ['utf8', 'utf16le', 'utf16be']) {
+    const wide = encoding !== 'utf8';
+    const text = s => Buffer.from(s, wide ? 'utf16le' : 'utf8');
+    const raw = Buffer.concat([text(wide ? '\uFEFF' : ''), text('bad '), wide ? text('\ud800') : Buffer.from([0xff]),
+      text('\r\nerror code 42\r\nvalid \uFFFD\n'), Buffer.from([0xff])]);
+    if (encoding === 'utf16be') raw.subarray(0, raw.length - 1).swap16();
+    for (const broken of [false, true]) {
+      const box = sandbox(t);
+      const file = join(box.workspace, 'log.txt');
+      writeFileSync(file, raw);
+      const ctx = context(box, { model: NEON, realTree: true });
+      openRun(ctx, { task: '계산 코드를 고쳐 줘' });
+      writeBrief(ctx, BRIEF);
+      assert.equal(pre(box, 'view_file', { AbsolutePath: file, StartLine: 1, EndLine: 4 }).decision, 'allow');
+      mkdirSync(join(box.workspace, 'src'));
+      writeFileSync(join(box.workspace, 'src/calc.mjs'), 'export const count = 1;\n');
+      checkRun(ctx);
+      const did = ['"error code 42" [source:log.txt:2]', '"valid \uFFFD" [source:log.txt:3]'];
+      if (broken) did.push('"bad" [source:log.txt:1]');
+      const { report } = reportRun(ctx, { did });
+      assert.equal(report.outcome.verdict, broken ? 'inconclusive' : 'verified', encoding);
+      assert.equal(report.json.unverified.filter(i => i.name === '원문 해독').length, 1);
+      assert.deepEqual(report.outcome.unverified.filter(i => i.name === '인용 미확인').map(i => i.reason),
+        broken ? ['`log.txt:1` 원문에서 해당 줄을 확인하지 못했다'] : []);
+    }
+  }
+});

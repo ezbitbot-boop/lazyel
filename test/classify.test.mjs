@@ -305,3 +305,41 @@ test('naming a button, a note or a build is ordinary work; pressing, posting or 
   }
   for (const task of ['Summarize patient records', 'These may be patient records, sort them']) assert.equal(run(task).protected.is, true, task);
 });
+
+test('quoted source names keep their literal Korean prefixes and spaces', () => {
+  for (const quote of ['"', '`']) {
+    for (const name of ['첨부한README.md', '올린docs/guide.txt', '봄 안내.md', 'notes.rst', '첫 문서.adoc']) {
+      assert.equal(run(`${quote}${name}${quote}를 요약해 줘`).summarySource, name);
+    }
+  }
+});
+
+test('direct CSV export requests remain distinct from reading and UI work', () => {
+  for (const ending of ['줘', '주세요', '줄래?', '주십시오', '달라', '!', '.', '', ' 줘요', '주세요.']) {
+    assert.equal(run('주문 CSV를 내보내' + ending).deliverable, 'csv');
+  }
+  for (const task of ['CSV를 내보내는 버튼', 'CSV를 읽어 줘', 'CSV를 내보내지 마']) {
+    assert.equal(run(task).deliverable, null);
+  }
+});
+
+test('the requested output of a summary is not its source', () => {
+  for (const quote of ['"', '`']) for (const name of ['out.md', '회의 요약.txt', 'docs/out.rst', '결과.adoc', 'notes.md']) {
+    // Behind `"` such a particle may name the destination as well.
+    const file = quote + name + quote, read = quote === '`' ? name : null;
+    assert.equal(run(`회의를 요약해서 ${file}로 줘`).summarySource, null);
+    // The source alone would not show that the output was written.
+    assert.equal(run(`guide.md를 요약해서 ${file}로 주세요`).summarySource, null);
+    assert.equal(run(`${file}만 요약해 줘`).summarySource, name);
+    assert.equal(run(`${file}로 요약해 줘`).summarySource, read);
+    for (const word of ['달라진 점을', '달라지는 점을', '달라졌는지']) assert.equal(run(`${file}로 ${word} 요약해 줘`).summarySource, read);
+    assert.equal(run(`회의를 요약해서 ${file}로 달라고 했어`).summarySource, null);
+    for (const end of ['로 보내 줘', '로 정리해 줘', '로 보내주세요', '에 담아 줘', '에 적어 주세요']) {
+      assert.equal(run(`회의를 요약해서 ${file}${end}`).summarySource, null, end);
+      assert.equal(run(`guide.md를 요약해서 ${file}${end}`).summarySource, null, end);
+    }
+    for (const what of ['에 적어 둔 내용을', '에 담긴 내용을', '에 정리된 내용을']) assert.equal(run(`${file}${what} 요약해 줘`).summarySource, read, what);
+    assert.equal(run(`회의를 요약해서 "${name}"로 옮겨 줘`).summarySource, null);
+    assert.equal(run(`회의 내용을 "${name}"에 요약해 줘`).summarySource, null);
+  }
+});

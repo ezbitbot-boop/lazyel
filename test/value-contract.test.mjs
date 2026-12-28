@@ -680,3 +680,25 @@ test('a selection record that cannot be read is said as 검사 안 함, never as
   assert.match(status.out, /검사 안 함 — 값 계약 선택 기록을 읽지 못했다/);
   assert.equal(f.cli('check', f.root).status, 2);
 });
+
+test('ten independent UTF-8 tasks retain the registered status across directory spellings', t => {
+  const f = kit(t);
+  const template = f.manifest.batch[0].spec;
+  f.manifest.batch = [];
+  for (const note of ['평문', '한 글', '�', 'e\u0301', 'é', '中文', 'かな', '0', '"a,b"', '""']) {
+    const dir = '자료 ' + f.manifest.batch.length;
+    const folder = join(f.root, dir);
+    // cpSync of Node 22 on Windows garbles a name like this one.
+    mkdirSync(folder);
+    copyFileSync(join(f.work, 'guide.md'), join(folder, 'guide.md'));
+    const csv = `status,note\nyes,one\nyes,two\nno,${note}\n`;
+    writeFileSync(join(folder, 'input.csv'), csv);
+    f.write(join(folder, output), { claims: { 'a/b~': ['no'] } });
+    f.write(join(folder, 'report.md'), '합성 자료');
+    f.manifest.batch.push({ dir, spec: { ...template, sources: { ...template.sources, 'input.csv': digest(csv) } } });
+  }
+  f.write(f.spec, f.manifest);
+  const result = f.checkJson();
+  assert.equal(result.status, 0);
+  assert.deepEqual(result.body.tasks.map(task => task.value.status), Array(10).fill('확인'));
+});

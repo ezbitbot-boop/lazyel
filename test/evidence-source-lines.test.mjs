@@ -223,3 +223,49 @@ test('values one script printed together are counted apart; typed ones, scattere
   assert.equal(judge('- `LK-730`: 3,275,000원', script(out, 'node "/x/bin/lazyel" evidence lines')).check, undefined);
   assert.deepEqual(judge('- 총액 41,382,000원, 차액 77,000원', script(out)).unseen, ['77,000'], 'only what no script printed');
 });
+
+test('source lines preserve long fractions and the order of abbreviated quotations', t => {
+  const values = Array.from({length: 10}, (_, i) => '123456789.12345678' + i);
+  const { judge } = place(t, {
+    'rows.jsonl': values.map(value => `{"qty":${value}}`).join('\n'),
+    'notes.txt': '240개 시작 중간 확인 완료\n',
+  });
+  for (const [i, value] of values.entries()) {
+    const read = n => judge(`- \`rows.jsonl:${i + 1}\` qty ${n}`).check;
+    assert.equal(read(value), 'source');
+    assert.notEqual(read(values[(i + 1) % values.length]), 'source');
+  }
+  assert.equal(judge('- 240개 원문 "시작…확인...완료" (notes.txt:1)').check, 'source');
+});
+
+test('only a literal prefix may shorten a long fractional value', t => {
+  const { judge } = place(t, { 'digits.jsonl': [
+    '{"count":240,"qty":3.14159265358979323846}',
+    '{"count":240,"qty":-1234.000000000012345678}',
+    '{"count":240,"qty":90071992547409931}',
+  ].join('\n') });
+  const read = (i, n) => judge(`- \`digits.jsonl:${i}\` count 240 qty ${n}`).check;
+  assert.equal(judge('- `digits.jsonl:1` qty 3.141592653589793').check, 'source');
+  for (const n of ['3.141592653589793', '3.14159265358979323', '3.14159265358979']) assert.equal(read(1, n), 'source');
+  for (const n of ['3.1415926535897930', '3.14159265358979324', '-3.141592653589793']) assert.notEqual(read(1, n), 'source');
+  assert.equal(read(2, '-1,234.000000000012'), 'source');
+  assert.notEqual(read(2, '1234.000000000012'), 'source');
+  assert.notEqual(read(3, '9007199254740993'), 'source');
+  assert.equal(judge('|file|count|qty|\n|---|---|---|\n|digits.jsonl:1|240|3.14159265358979|').check, 'source');
+});
+
+test('shortening a long decimal retains at least four significant digits', t => {
+  const prefixes = ['0.0001234', '0.1000', '0.01230', '1.234', '3.141', '12.34', '123.4', '-0.001020', '-1.234', '-12.34'];
+  const values = [...prefixes.map(p => p + '56789012345678'), '1.2000000000000000001', '0.01'];
+  const { judge } = place(t, { 'qty.jsonl': values.map(n => `{"count":240,"qty":${n}}`).join('\n') });
+  const read = (i, n) => judge(`- \`qty.jsonl:${i + 1}\` count 240 qty ${n}`).check;
+  for (const [i, p] of prefixes.entries()) {
+    assert.equal(read(i, p), 'source', p);
+    assert.notEqual(read(i, p.slice(0, -1)), 'source', p);
+    assert.equal(read(i, values[i]), 'source');
+  }
+  assert.notEqual(read(0, '0.0'), 'source');
+  assert.notEqual(read(10, '1.2'), 'source');
+  assert.equal(read(10, '1.200'), 'source');
+  assert.equal(read(11, '0.01'), 'source');
+});

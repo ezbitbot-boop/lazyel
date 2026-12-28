@@ -1589,3 +1589,49 @@ test('each check only attests to an unchanged subject, including during a multi-
   assert.equal(second.results[0].fingerprint, second.results[1].fingerprint);
   assert.equal(second.results[0].fingerprint, second.results[0].fingerprintBefore);
 });
+
+test('Node counters survive posttest text and titles in all three reporters', () => {
+  for (const title of ['0 passed', '0 passing', 'No tests found', '1 passed', '12 passed']) {
+    for (const prefix of ['#', '\u2139']) {
+      const cmd = 'node --test';
+      const report = n => [title, 'tests 1', 'suites 0', 'pass ' + n, 'fail 0', 'posttest'].map(s => prefix + ' ' + s).join('\n');
+      assert.equal(nothingRan(cmd, report(1)), null);
+      assert.ok(nothingRan(cmd, report(0)));
+    }
+  }
+  const command = 'node --test --test-reporter=junit';
+  const xml = '<testsuites>\n<!-- suites 0 -->\n<!-- pass 0 -->\n<!-- fail 0 -->\n</testsuites>\nposttest';
+  assert.ok(nothingRan(command, xml));
+});
+
+test('choosing a reporter still uses Node discovery', t => {
+  const { workspace } = sandbox(t);
+  writeFileSync(join(workspace, 'auto.test.js'), '');
+  for (const arg of ['--test-reporter=tap', '--test-reporter tap']) {
+    assert.ok(nothingRan('node --test ' + arg, 'ok 1 - auto.test.js\n# pass 1\n', workspace));
+  }
+});
+
+test('the first diagnostic and the last line remain available in failed check receipts', t => {
+  for (const length of [1, 1024, 65535, 131072, 262140, 262144, 262145, 300000, 400000, 524288]) {
+    const output = 'first diagnostic\n' + 'row\n'.repeat(Math.ceil(length / 4)) + 'last line';
+    const { ctx, opened } = started(t, { exec: fakeExec([{ exit: 1, output }]) });
+    const [step] = checkRun(ctx).results;
+    assert.equal(step.verdict, 'failed');
+    assert.ok(readFileSync(join(opened.dir, step.log), 'utf8').endsWith(output));
+  }
+});
+
+test('staging ten text files preserves their disk bytes in the receipt', async t => {
+  const { listTree } = await import('../lib/run.mjs');
+  const { workspace } = sandbox(t);
+  git(workspace, 'init', '-q');
+  writeFileSync(join(workspace, '.gitattributes'), '*.txt text eol=lf\n');
+  for (let i = 0; i < 10; i++) {
+    writeFileSync(join(workspace, `자료 ${i}.txt`), 'row'.repeat(i + 1) + (i % 2 ? '\r\n' : '\n'));
+  }
+  const before = listTree(workspace);
+  git(workspace, 'add', '.');
+  assert.deepEqual(listTree(workspace), before);
+  assert.equal(Object.keys(JSON.parse(before.text)).filter(key => key.endsWith('.txt')).length, 10);
+});
