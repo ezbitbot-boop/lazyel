@@ -97,6 +97,10 @@ test('an item is found as a word of its own, not inside another or in a comment'
   assert.deepEqual(missing('- 승인\n- 미승인', '미승인을 기록했다'), ['승인']);
   assert.deepEqual(missing('- 가격\n- 승인', '판매가격과 사용자승인'), []);
   assert.deepEqual(missing('- 승인', '미승인'), ['승인']);
+  // A denial written onto the word before it still denies; a word that only ends in the same letter does not.
+  for (const text of ['최종미승인 상태', '결재불승인으로 끝났다']) assert.deepEqual(missing('- 승인', text), ['승인'], text);
+  for (const text of ['환불처리를 마쳤다', '업무처리 절차', '경비처리 내역']) assert.deepEqual(missing('- 처리', text), [], text);
+  assert.deepEqual(missing('- 활동', '취미활동 기록'), []);
   assert.deepEqual(missing('- 승인\n- 가승인', '가승인만 했다'), ['승인']);
   assert.deepEqual(missing('- 승인\n- 미승인', '승인은 기록했고 미승인도 기록했다'), []);
   assert.deepEqual(missing('- H1\n- 재시도\n- 가격\n', `(H1), 재시도를 한다. ${'가격'.normalize('NFD')}`), []);
