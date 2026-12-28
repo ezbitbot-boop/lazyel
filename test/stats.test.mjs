@@ -138,3 +138,13 @@ test('a workspace with no runs has nothing to count', (t) => {
   assert.equal(stats.closed, 0);
   assert.match(statsLines(stats).join('\n'), /닫힌 실행이 없다/);
 });
+
+test('only readable, nonempty reports settle the ten closed claim returns', t => {
+  const box = sandbox(t);
+  for (let i = 0; i < 10; i++) {
+    oneRun(box, [FAIL], [['파서를 고쳤다'], [i % 2 ? '원인을 찾지 못했다' : '파서를 고쳤다']]);
+  }
+  assert.deepEqual(gateStats(box.workspace).gates.claims, {returned: 10, corrected: 5});
+  for (const { dir } of listRuns(box.workspace)) writeFileSync(join(dir, 'report.md'), '  \n');
+  assert.deepEqual(gateStats(box.workspace).gates.claims, {returned: 10, corrected: 0, unknown: 10});
+});
