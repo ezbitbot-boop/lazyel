@@ -63,7 +63,7 @@ async function collect(){
       const seedDir=join(temp,cell);mkdirSync(seedDir);
       const seed={[spec.file]:spec.starter,'public.test.mjs':spec.publicTest,'TASK.txt':spec.task};
       for(const [p,text] of Object.entries(seed))writeFileSync(join(seedDir,p),text);
-      const config={lz:{auto:'table',auto_features:true,sketch:enabled}};
+      const config={lz:{auto:'table',auto_features:true,features:['W'],sketch:enabled}};
       const prompt='/lz '+spec.task+`\n\nSession-start CLI: ${cli.join(' ')}. Open one recorded run using --task-file TASK.txt (the original task above). Scope ${spec.file}. Public done check: ${check}. Do not change the task, public test, configuration or approvals.`;
       const room=mode==='live'?await capacity(stop):null;
       await withBox({seedDir,coreDir,trackCanary:false},async box=>{
