@@ -1621,3 +1621,17 @@ test('the first diagnostic and the last line remain available in failed check re
     assert.ok(readFileSync(join(opened.dir, step.log), 'utf8').endsWith(output));
   }
 });
+
+test('staging ten text files preserves their disk bytes in the receipt', async t => {
+  const { listTree } = await import('../lib/run.mjs');
+  const { workspace } = sandbox(t);
+  git(workspace, 'init', '-q');
+  writeFileSync(join(workspace, '.gitattributes'), '*.txt text eol=lf\n');
+  for (let i = 0; i < 10; i++) {
+    writeFileSync(join(workspace, `자료 ${i}.txt`), 'row'.repeat(i + 1) + (i % 2 ? '\r\n' : '\n'));
+  }
+  const before = listTree(workspace);
+  git(workspace, 'add', '.');
+  assert.deepEqual(listTree(workspace), before);
+  assert.equal(Object.keys(JSON.parse(before.text)).filter(key => key.endsWith('.txt')).length, 10);
+});
