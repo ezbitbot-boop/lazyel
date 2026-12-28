@@ -364,3 +364,10 @@ test('what a shell runs first does not hide what it reads, and is no script of i
 test('a disk tool handed its words from a variable is not one that only lists', () => {
   for (const line of ["$x='-a','/dev/sda'; wipefs @x", 'wipefs @x', 'sgdisk -p @x', 'sfdisk -V @x']) assert.equal(assessCommand(line, win).decision, 'deny', line);
 });
+
+test('read-only modes stay with their own disk utility', () => {
+  allowed(['wipefs', 'wipefs "lab disk.img"', 'wipefs one.img two.img', 'sgdisk -p "disk one.img"',
+    'sgdisk backup.img -p', 'sgdisk --print backup.img', 'sfdisk --verify "lab disk.img"',
+    'sfdisk -V backup.img', 'sfdisk --json backup.img', 'fdisk --list backup.img']);
+  asked(['mkfs -V lab.img', 'mkfs.ext4 -p lab.img', 'blkdiscard lab.img']);
+});
