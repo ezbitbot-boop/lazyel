@@ -68,3 +68,13 @@ test('exit failure survives truncated output and valid replacement characters co
   assert.equal(run("console.log('�')"), 'verified');
   assert.equal(run('process.stdout.write(Buffer.from([255]))'), 'inconclusive');
 });
+
+test('an invalid later web instruction is detected before any CLI action', t => {
+  const box = approvedFlow(t, 'run node early.mjs\nexpect OK\nurl http://127.0.0.1:8400/\nclick button >> nth=0\ntext Ready');
+  writeFileSync(join(box.workspace, 'early.mjs'), "import fs from 'node:fs';fs.writeFileSync('early','yes');console.log('OK')");
+  const result = JSON.parse(cli(box, 'scenario', 'run', '--json').stdout);
+  assert.equal(result.verdict, 'inconclusive');
+  assert.match(result.reason, /flow\.md.*2단계/);
+  assert.deepEqual(result.rows, []);
+  assert.equal(existsSync(join(box.workspace, 'early')), false);
+});
