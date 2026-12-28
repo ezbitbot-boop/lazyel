@@ -538,3 +538,27 @@ test('number keys and answers outside the safe integer range must be decimal str
   assert.equal(gradeItem(item, '9007199254740992').points, 0);
   assert.equal(gradeItem({ ...item, answer:'9007199254740992' }, JSON.parse('9007199254740993')).points, 0);
 });
+
+test('an I/O error cannot consume a submitted result as a failed audit', async t => {
+  const { default: fs } = await import('node:fs');
+  const { syncBuiltinESMExports } = await import('node:module');
+  const env = setup(t);
+  const made = pack(env, { kinds: ['doc_judgment'] });
+  writeResult(made, 'neon-high.json', { candidate: 'neon:high', model: 'gemini-4-neon-high', time_s: 30, answers: hiddenAnswers(env, made) });
+  idle(made, 'workflow', 'helium:high', 'helium:xhigh', 'carbon:medium');
+  const file = join(made.packDir, 'results', 'neon-high.json');
+  const ingest = () => ingestPack({ ...made.common, target: made.id, now: NOW + 1 });
+  const read = fs.readFileSync;
+  try {
+    fs.readFileSync = (path, ...args) => {
+      if (path === file) throw Object.assign(new Error('temporary read error'), { code: 'EIO' });
+      return read(path, ...args);
+    };
+    syncBuiltinESMExports();
+    assert.throws(ingest, /neon-high\.json.*EIO/);
+  } finally {
+    fs.readFileSync = read;
+    syncBuiltinESMExports();
+  }
+  assert.equal(ingest().status, 'graded');
+});
