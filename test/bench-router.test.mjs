@@ -458,3 +458,16 @@ test('CLI: route, feedback --list, loop status and route --history speak Korean 
   assert.equal(await run(['models', 'add', 'gemini-lithium-high']), 0);
   assert.match(out, /lithium 등록/);
 });
+
+test('the sample for a supported change is the shared questions, regardless of seat count', t => {
+  const env = setup(t);
+  const made = solvedPack(env, ['doc_judgment']);
+  const key = answersOf(made);
+  put(made, 'neon-high.json', { candidate:'neon:high', model:'gemini-4-neon-high', time_s:30, answers:{ ...key, 'doc-1':flip(key['doc-1']) } });
+  put(made, 'helium-high.json', { candidate:'helium:high', model:'gemini-helium-high', time_s:20, answers:key });
+  ingestPack({ ...env.common, target:made.id, now:NOW + 1 });
+  const [item] = readState(env.home, 'pending.json').items;
+  assert.equal(item.type, 'change');
+  assert.equal(item.records.length, 2);
+  assert.equal(item.n, Object.keys(key).length);
+});

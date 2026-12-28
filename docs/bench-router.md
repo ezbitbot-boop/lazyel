@@ -52,7 +52,7 @@ node bin/lazyel feedback --list
 
 - `next_release`(기본): 릴리스·버전 올리기 때 `lazyel loop apply --release`가 묶음을 한 번에 반영한다.
 - `schedule`: `~/.lazyel/config.json`에 `{"bench": {"apply_policy": {"mode": "schedule", "schedule": {"weekday": 1, "hour": 10, "minute": 0}}}}`(요일 0=일요일, 없으면 매일, 이 PC 시각). `schedule`을 빼면 기본 시각(월요일 10:00)을 쓴다. 그 시각이 지난 뒤 처음 실행되는 `lazyel` 명령(또는 `loop apply`)이 반영한다. 상주 데몬은 없다. 완료 확인 안과 doctor에서는 반영하지 않는다. 예약 반영이 실패해도 그 명령은 그대로 돌고, stderr에 경고 한 줄만 남긴다.
-- 반영할 때 같은 종류·env의 변경이 둘 이상이면 표본이 큰 쪽, 같으면 최신을 쓰고 충돌을 기록한다. 반영 기록(묶음 ID·항목·시각·정책)은 `bench/applies.jsonl`, 배정 변경은 `bench/changes.jsonl`이다. 반영에 들어간 종류는 그때 배정을 고정해, 기록이 늘었다는 이유만으로 배정이 움직이지 않게 한다.
+- 반영할 때 같은 종류·env의 변경이 둘 이상이면 각 후보가 공통으로 답한 문항 수가 큰 쪽, 같으면 최신을 쓰고 충돌을 기록한다. 반영 기록(묶음 ID·항목·시각·정책)은 `bench/applies.jsonl`, 배정 변경은 `bench/changes.jsonl`이다. 반영에 들어간 종류는 그때 배정을 고정해, 기록이 늘었다는 이유만으로 배정이 움직이지 않게 한다.
 - `lazyel loop status`가 한 화면에 미측정 모델, 다시 재기 대기 종류, 열린 피드백 과제, 대기 묶음 수와 다음 적용 시점, 최근 배정 변경을 보인다. `lazyel route --history`는 변경 기록 전체다.
 
 ## 레포에 올리기 (`lazyel loop publish`)
