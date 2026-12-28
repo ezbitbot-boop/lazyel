@@ -522,3 +522,19 @@ test('a missing workflow tier can be supplied before the one submission is consu
   assert.throws(() => submit([flash]), /pro.*결과가 없다/);
   assert.equal(submit([flash, { tier:'pro', result }]).status, 'submitted');
 });
+
+test('number keys and answers outside the safe integer range must be decimal strings', t => {
+  const env = setup(t);
+  const data = join(env.box.dir, 'amounts');
+  mkdirSync(data);
+  writeFileSync(join(data, 'SYNTHETIC'), '');
+  writeFileSync(join(data, 'items.json'), JSON.stringify({ items:[{ id:'sale', kind:'log_aggregate', prompt:'정수 금액', answerType:'number' }] }));
+  writeFileSync(join(data, 'answers.json'), '{"sale":9007199254740993}');
+  assert.throws(() => pack(env, { kinds:['log_aggregate'], data }), /sale.*십진 문자열/);
+  writeFileSync(join(data, 'answers.json'), '{"sale":"9007199254740993"}');
+  const made = pack(env, { kinds:['log_aggregate'], data });
+  const item = { answerType:'number', answer:hiddenAnswers(env, made)['d1-sale'] };
+  assert.equal(gradeItem(item, '9,007,199,254,740,993원').points, 1);
+  assert.equal(gradeItem(item, '9007199254740992').points, 0);
+  assert.equal(gradeItem({ ...item, answer:'9007199254740992' }, JSON.parse('9007199254740993')).points, 0);
+});
