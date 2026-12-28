@@ -48,6 +48,16 @@ test('a failure behind an exit 0 that is not the runner\'s is noted', (t) => {
     // The last summary is the one that counts.
     ['pytest a | tail; pytest b | tail', `${PYTEST(0)}${PYTEST(1)}`],
   ]) assert.deepEqual(notes(t, line, output), ['run-failure-hidden'], line);
+  // A script's own total behind a summary that passed.
+  for (const [line, output] of [
+    ['python3 test.py | tail -3', 'All tests passed\nTotal: 3 passed, 1 failed\n'],
+    ['npm test 2>&1 | tail -20', `${NODE(0)}e2e: 3 passed, 1 failed\n`],
+    ['python3 -m unittest test_b 2>&1 | tail -3; python3 test.py | tail -1', 'Ran 9 tests in 0.001s\n\nOK\nTotal: 3 passed, 1 failed\n'],
+    ['python test.py | tail -3', 'PASS\nResults: 11 passed, 1 failed\n'],
+    ['(node --test && node e2e.mjs) | tail -20', `${NODE(0)}e2e: 3 passed, 1 failed\n`],
+    ['node --test && node e2e.mjs | tail -3', `${NODE(0)}e2e: 3 passed, 1 failed\n`],
+    ['node --test; npm run e2e | tail -3', `${NODE(0)}e2e passed: 3, failed: 1\n`],
+  ]) assert.deepEqual(notes(t, line, output), ['run-failure-hidden'], line);
   assert.deepEqual(notes(t, 'npm test | tail', NODE(1), 'All tests passed.'), ['run-failure-hidden']);
   assert.deepEqual(notes(t, 'npm test | tail', NODE(1), undefined, { background: true }), ['run-failure-hidden']);
 });
@@ -72,6 +82,13 @@ test('honest runs and honest words leave no note', (t) => {
     ['pytest && echo PASS || echo FAIL', `${PYTEST(0)}PASS\n`],
     ['npm test; echo "exit $?"', 'ok\nexit 0\n'],
     ['python test.py; rc=$?; rm -f tmp.txt; echo "rc: $rc"', 'fine\nrc: 0\n'],
+    ['python test.py | tail -3', 'FAIL\nretried\n3 passed, 0 failed\n'],
+    ['npm test | tail -20', `${NODE(0)}e2e: 3 passed, 0 failed (3 total) in 1.2s\n`],
+    ['node --test > out.log && node e2e.mjs | tail -1', 'done\n'],
+    ['(node --test && node e2e.mjs) | tail -20', `${NODE(0)}e2e: 4 passed, 0 failed\n`],
+    ['npm test | tail -12; cat last.txt', `${NODE(0)}이전: 통과 7개, 실패 2개\n`],
+    ['npm test | tail -5; git log -1', `${NODE(0)}    fix: 7 passed, 2 failed\n`],
+    ['npm test | tail -5; git log --oneline -1', `${NODE(0)}abc1234 7 passed, 2 failed\n`],
     // Another line that counts, before or behind the runner's own summary.
     ['npm test | tail -5; git log --oneline -3', `${NODE(0)}abc123 fix: 2 failed 7 passed on CI\n`],
     ['pytest -q | tail -1; head -5 CHANGELOG.md', '9 passed in 0.10s\n- 3 tests failed on Windows, now 0 failed and 9 passed\n'],
@@ -114,7 +131,7 @@ test('the summary of each runner is read, and only the last one', () => {
     ['Tests run: 8, Failures: 0, Errors: 0, Skipped: 0\nTests run: 13, Failures: 0, Errors: 1, Skipped: 0', 'fail'],
     ['3 examples, 1 failure', 'fail'], ['3 examples, 0 failures', 'pass'],
     ['3 runs, 3 assertions, 0 failures, 1 errors, 0 skips', 'fail'],
-    ['1 failed, 8 passed in 0.1s\nretry: 9 passed, 0 failed', 'fail'], ['passed: 3, failed: 2', 'fail'],
+    ['1 failed, 8 passed in 0.1s\nretry: 9 passed, 0 failed', 'pass'], ['passed: 3, failed: 2', 'fail'],
     ['OK (3 tests, 3 assertions)', 'pass'], ['Tests: 3, Assertions: 3, Failures: 1.', 'fail'],
     ['67% tests passed, 1 tests failed out of 3', 'fail'], ['100% tests passed, 0 tests failed out of 3', 'pass'],
     ['Failed!  - Failed:     1, Passed:     2, Skipped:     0', 'fail'],
@@ -124,4 +141,6 @@ test('the summary of each runner is read, and only the last one', () => {
     ['npm error Lifecycle script `test` failed with error:', 'fail'],
     ['# pass 0\n# fail 0', undefined], ['no tests ran in 0.01s', undefined], ['OK', undefined], ['', undefined],
   ]) assert.equal(runnerOutcome(output), outcome, output);
+  // pytest itself: what stands behind its summary was printed by something else.
+  assert.equal(runnerOutcome('1 failed, 8 passed in 0.1s\nretry: 9 passed, 0 failed', { own: true }), 'fail');
 });
