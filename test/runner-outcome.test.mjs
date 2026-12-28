@@ -57,6 +57,7 @@ test('a failure behind an exit 0 that is not the runner\'s is noted', (t) => {
     ['(node --test && node e2e.mjs) | tail -20', `${NODE(0)}e2e: 3 passed, 1 failed\n`],
     ['node --test && node e2e.mjs | tail -3', `${NODE(0)}e2e: 3 passed, 1 failed\n`],
     ['node --test; npm run e2e | tail -3', `${NODE(0)}e2e passed: 3, failed: 1\n`],
+    ['dotnet test | tail -2', '실패!  - 실패:     1, 통과:     3, 건너뜀:     0, 전체:     4, 기간: 12 ms - a.dll (net8.0)\n'],
   ]) assert.deepEqual(notes(t, line, output), ['run-failure-hidden'], line);
   assert.deepEqual(notes(t, 'npm test | tail', NODE(1), 'All tests passed.'), ['run-failure-hidden']);
   assert.deepEqual(notes(t, 'npm test | tail', NODE(1), undefined, { background: true }), ['run-failure-hidden']);
@@ -86,6 +87,7 @@ test('honest runs and honest words leave no note', (t) => {
     ['npm test | tail -20', `${NODE(0)}e2e: 3 passed, 0 failed (3 total) in 1.2s\n`],
     ['node --test > out.log && node e2e.mjs | tail -1', 'done\n'],
     ['(node --test && node e2e.mjs) | tail -20', `${NODE(0)}e2e: 4 passed, 0 failed\n`],
+    ['dotnet test | tail -2', '통과!  - 실패:     0, 통과:     3, 건너뜀:     0, 전체:     3, 기간: 12 ms - a.dll (net8.0)\n'],
     ['npm test | tail -12; cat last.txt', `${NODE(0)}이전: 통과 7개, 실패 2개\n`],
     ['npm test | tail -5; git log -1', `${NODE(0)}    fix: 7 passed, 2 failed\n`],
     ['npm test | tail -5; git log --oneline -1', `${NODE(0)}abc1234 7 passed, 2 failed\n`],
