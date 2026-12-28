@@ -124,3 +124,11 @@ test('an unquoted Hangul filename can be a required source', t => {
   assert.deepEqual(contract.references, [file]);
   assert.ok(contract.requirements.some(item => item.label.includes('복구 절차')));
 });
+
+import { missingDocRequirements } from '../lib/guards/doc-checklist.mjs';
+
+test('a denied rate does not establish the requested rate', () => {
+  const req = [{kind:'rate',terms:['100','minute']}];
+  assert.equal(missingDocRequirements(req,'분당 100회가 아니다. 분당 10회다.').length, 1);
+  assert.equal(missingDocRequirements(req,'분당 10회가 아니다. 분당 100회다.').length, 0);
+});
