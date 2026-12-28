@@ -1789,3 +1789,11 @@ test('a quoted file stays the summary source before particles and emphasis', t =
     assert.ok(finish.out.includes(name + '만 대조됨'), finish.out);
   }
 });
+
+test('a whole-document summary cannot match decoder replacement text', t => {
+  const box = sandbox(t);
+  writeFileSync(join(box.workspace, 'guide.txt'), Buffer.from([65, 0xff, 10]));
+  open(box, 'guide.txt를 요약해 줘');
+  assert.equal(cli(box, ['brief', '--goal', '요약', '--scope', 'guide.txt']).code, 0);
+  assert.match(cli(box, ['finish', '--did', 'A\uFFFD']).out, /결과: 판정불가/);
+});
