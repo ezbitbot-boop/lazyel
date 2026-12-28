@@ -142,3 +142,15 @@ test('a version written as ours is still caught, bare or behind a v', (t) => {
   assert.match(message, /README\.md: v0\.3\.0/);
   assert.match(message, /README\.md: Lazyel 0\.1\.0/);
 });
+
+test('whitespace and Markdown titles do not hide angle-bracket destinations', t => {
+  for (const title of ['', ' "Notes"', " 'Notes'", ' (Notes)', '\t"Notes"']) {
+    for (const pad of ['', '  ']) {
+      const root = copy(t, {
+        'README.md': `[ok](${pad}<docs/my file.md#top>${title}${pad}) [missing](${pad}<docs/lost file.md>${title}${pad})`,
+        'docs/my file.md': '# Top',
+      });
+      assert.deepEqual(levels(root)['docs.links'], ['WARN', '가리키는 파일이 없는 상대 링크: README.md → docs/lost file.md']);
+    }
+  }
+});
