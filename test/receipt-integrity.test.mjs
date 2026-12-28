@@ -124,3 +124,15 @@ test('strict and non-strict assertion contracts retain their scalar comparison',
     assert.equal(compareObservations(item,[line(item.cases[0],'2')]).pass, pass);
   }
 });
+
+test('parity reads only complete stdout regardless of the diagnostic tail', t => {
+  const {workspace:cwd} = sandbox(t);
+  const run = code => {
+    writeFileSync(join(cwd,'check.cjs'),code);
+    return shellExec('node check.cjs',{cwd,timeoutMs:5000}).parity;
+  };
+  assert.equal(run("console.error('LZ-PARITY 1')"), '');
+  assert.equal(run("console.log('LZ-PARITY 1');console.log('x'.repeat(270000));console.log('LZ-PARITY 2')"),
+    'LZ-PARITY 1\nLZ-PARITY 2');
+  assert.equal(run("console.log('x'.repeat(1100000));console.log('LZ-PARITY 1')"), null);
+});
