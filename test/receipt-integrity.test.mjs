@@ -94,3 +94,15 @@ test('an up-to-date make target did not exercise its recipe', () => {
   assert.ok(nothingRan('make test',"make: 'test' is up to date."));
   assert.equal(nothingRan('make test','node suite.mjs\n10 tests passed'), null);
 });
+
+import { fixtureDigest } from '../lib/vaccinate.mjs';
+
+test('changing an expected file changes the regression evidence', t => {
+  const ctx = context(sandbox(t)), path = join(ctx.workspace,'expected.json');
+  const digest = () => fixtureDigest(ctx,'test/sample.test.mjs',"readFileSync('expected.json','utf8')");
+  writeFileSync(path,'0');
+  const initial = digest();
+  writeFileSync(path,'1');
+  assert.notEqual(digest(),initial);
+  assert.throws(() => fixtureDigest(ctx,'test/sample.test.mjs','readFileSync(which)'), /입력 파일/);
+});
