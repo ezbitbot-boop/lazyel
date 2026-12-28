@@ -313,3 +313,12 @@ test('quoted source names keep their literal Korean prefixes and spaces', () => 
     }
   }
 });
+
+test('direct CSV export requests remain distinct from reading and UI work', () => {
+  for (const ending of ['줘', '주세요', '줄래?', '주십시오', '달라', '!', '.', '', ' 줘요', '주세요.']) {
+    assert.equal(run('주문 CSV를 내보내' + ending).deliverable, 'csv');
+  }
+  for (const task of ['CSV를 내보내는 버튼', 'CSV를 읽어 줘', 'CSV를 내보내지 마']) {
+    assert.equal(run(task).deliverable, null);
+  }
+});
