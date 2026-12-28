@@ -2,6 +2,8 @@
 // Hook entry: `node ./scripts/hook.mjs <Event>`. Reads the event JSON on stdin, prints the response
 // JSON, and always exits 0: the host treats a non-zero exit as "no opinion", which would fail open.
 
+import { runInNewContext } from 'node:vm';
+
 const event = process.argv[2] ?? '';
 const fallback = event === 'PreToolUse' ? { decision: 'force_ask', reason: 'Lazyel: 가드를 불러오지 못했다. 이 호출은 사람이 확인한다' } : {};
 
@@ -11,6 +13,23 @@ const fallback = event === 'PreToolUse' ? { decision: 'force_ask', reason: 'Lazy
 // "always allow" lets an `ask` through.
 const WAIT_MS = 1500;
 const MAX_BYTES = 8 * 1024 * 1024;
+
+// The host ends this hook after 15 s (hooks.json) and then lets the call through. Judging has to be over well before:
+// this is counted from the start of the process, so a slow start and the wait for the input are in it, and what is
+// left of the 15 s is for writing the answer on a busy machine. One command of a few ten thousand characters can take
+// the reader longer than that, and it may end in `rm -rf ~`.
+const JUDGE_MS = 10_000;
+
+// What `work` answers, or null once the time is up: it is stopped where it stands. The guards are synchronous, so no
+// timer of this process would ever fire; the time limit of `node:vm` also holds for what the script calls.
+function withinTime(work, ms) {
+  try {
+    return runInNewContext('work()', { work }, { timeout: Math.max(1, Math.floor(ms)) });
+  } catch (error) {
+    if (error?.code !== 'ERR_SCRIPT_EXECUTION_TIMEOUT') throw error;
+    return null;
+  }
+}
 
 function readInput() {
   if (process.stdin.isTTY) return Promise.resolve({ raw: '', cut: null });
@@ -64,7 +83,9 @@ try {
     output = event === 'PreToolUse' ? { decision: 'force_ask', reason: `Lazyel: 훅 입력이 ${why}. 이 호출은 사람이 확인한다` } : {};
   } else {
     hooks = await import('../lib/hooks.mjs');
-    output = hooks.handle(event, input ?? {}, process.env, { spent: performance.now() });
+    const judge = () => hooks.handle(event, input ?? {}, process.env, { spent: performance.now() });
+    output = event !== 'PreToolUse' ? judge() : withinTime(judge, JUDGE_MS - performance.now())
+      ?? { decision: 'force_ask', reason: `Lazyel: ${JUDGE_MS / 1000}초 안에 다 읽지 못한 호출이다. 사람이 확인한다` };
     // No JSON at all: nobody knows what the call is.
     if ((input === null || !raw) && output.decision === 'ask') output.decision = 'force_ask';
   }

@@ -90,6 +90,8 @@ test('the /lz skill names every CLI step it relies on, and the CLI has them', ()
     assert.match(skill, new RegExp(`\`lazyel ${command}\\b`), command);
     assert.match(cli, new RegExp(`case '${command}':`), command);
   }
+  // Typed as it stands, an option without its value ends in exit 2.
+  assert.doesNotMatch(skill, /--kind(?! <kind>)/);
   for (const word of ['확인됨', '실패', '판정불가']) assert.ok(skill.includes(word), word);
   // 3000 B held astra's shortened skill (2992 B) and, separately, nothing of cataly-sa's
   // owner-check, handoff and spend lines (+437 B). Both are in now; the pin covers the two.

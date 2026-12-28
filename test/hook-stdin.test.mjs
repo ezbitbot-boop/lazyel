@@ -2,16 +2,16 @@ import test, { describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdirSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ROOT, sandbox } from '../fixtures/kit.mjs';
 
 // Runs the real hook entry with a stdin the test controls: `feed` writes to it and may leave it open.
-function runHook(t, event, feed) {
+function runHook(t, event, feed, entry = join(ROOT, 'scripts/hook.mjs')) {
   const box = sandbox(t);
   const addons = join(box.dir, 'addons');
   mkdirSync(addons, { recursive: true });
-  const child = spawn(process.execPath, [join(ROOT, 'scripts/hook.mjs'), event], {
+  const child = spawn(process.execPath, [entry, event], {
     env: { ...process.env, LAZYEL_HOME: box.home, LAZYEL_ADDONS_DIR: addons },
     stdio: ['pipe', 'pipe', 'pipe'],
   });
@@ -63,5 +63,24 @@ describe('hook stdin timeout and size contract', { concurrency: true }, () => {
     assert.equal(quiet.code, 0);
     assert.equal(quiet.json.decision, 'force_ask');
     assert.match(quiet.json.reason, /훅 입력이 1\.5초 안에 끝나지 않았다/);
+  });
+
+  // The host lets a call through when its hook is cut off, so the answer has to come first.
+  test('a command that takes too long to read is put to a person before the host stops waiting', async (t) => {
+    const hooks = JSON.parse(readFileSync(join(ROOT, 'hooks.json'), 'utf8'))['lazyel-core'];
+    const limit = hooks.PreToolUse[0].hooks[0].timeout * 1000;
+    const start = performance.now();
+    const slow = await runHook(t, 'PreToolUse', (stdin, box) => stdin.end(call(box, `${'}'.repeat(60000)}; rm -rf ~`)));
+    assert.equal(slow.code, 0);
+    assert.ok(['force_ask', 'deny'].includes(slow.json.decision), slow.json.decision);
+    assert.ok(performance.now() - start < limit, `${Math.round(performance.now() - start)} ms of ${limit}`);
+  });
+
+  test('a guard that cannot be loaded puts the call to a person and exits 0', async (t) => {
+    const { dir } = sandbox(t), alone = join(dir, 'scripts');
+    mkdirSync(alone);
+    copyFileSync(join(ROOT, 'scripts/hook.mjs'), join(alone, 'hook.mjs'));
+    const res = await runHook(t, 'PreToolUse', (stdin, box) => stdin.end(call(box, 'rm -rf ~')), join(alone, 'hook.mjs'));
+    assert.deepEqual([res.code, res.json.decision], [0, 'force_ask']);
   });
 });
