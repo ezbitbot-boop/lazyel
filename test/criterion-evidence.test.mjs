@@ -43,6 +43,8 @@ test('an unresolved observation retains the matching evidence but cannot close a
   assert.equal(code, 4, out);
   const table = JSON.parse(out);
   assert.equal(table.observations, 1);
+  assert.equal(table.criteria[0].status, 'unconfirmed');
+  assert.match(table.criteria[0].observation, /^[a-f0-9]{64}$/);
   assert.equal(table.incomplete[0].file, 'unavailable.json');
   assert.ok(f.open());
 });
