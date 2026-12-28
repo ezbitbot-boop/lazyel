@@ -512,3 +512,13 @@ test('repeating a kind cannot count the same answers twice', t => {
   assert.equal(result.decisions[0].ranking[0].max, Object.keys(answers).length);
   assert.equal(readState(env.box.home, 'pending.json').items[0].records[0].n, Object.keys(answers).length);
 });
+
+test('a missing workflow tier can be supplied before the one submission is consumed', t => {
+  const env = setup(t);
+  const made = pack(env, { kinds:['doc_judgment'] });
+  const result = { answers:hiddenAnswers(env, made) };
+  const submit = results => writeResult(made, 'workflow.json', { track:'workflow', results });
+  const flash = { tier:'flash', result };
+  assert.throws(() => submit([flash]), /pro.*결과가 없다/);
+  assert.equal(submit([flash, { tier:'pro', result }]).status, 'submitted');
+});
