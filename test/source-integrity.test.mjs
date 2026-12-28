@@ -114,3 +114,13 @@ test('an empty leading cell cannot remove the rest of a row', () => {
   const table = '|날짜|항목|\n|---|---|\n|월|A|\n| |B|';
   assert.deepEqual(sourceItems(table).map(item => item.key), ['월','B']);
 });
+
+import { makeDocContract } from '../lib/doc-contract.mjs';
+
+test('an unquoted Hangul filename can be a required source', t => {
+  const {workspace} = sandbox(t), file = '요구사항.md';
+  writeFileSync(join(workspace,file),'필수 항목: 복구 절차');
+  const contract = makeDocContract(file+'를 읽고 guide.md를 작성해 줘',workspace,JSON.stringify({[file]:1}));
+  assert.deepEqual(contract.references, [file]);
+  assert.ok(contract.requirements.some(item => item.label.includes('복구 절차')));
+});
