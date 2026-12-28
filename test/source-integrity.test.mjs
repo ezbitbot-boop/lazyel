@@ -78,3 +78,8 @@ test('a fractional count cannot round to the row count', t => {
   assert.deepEqual(verified(sandbox(t).workspace,'a,x\nA,1\nB,2\n',
     '- 2.00000000000000001 [fact src=E1 op=count value=2.00000000000000001]'), []);
 });
+
+test('first by date cannot use a nonexistent calendar day', t => {
+  assert.deepEqual(verified(sandbox(t).workspace,'id,t\nA,2026-02-31\nB,2026-03-01\n',
+    '- 최초 A [fact src=E1 op=first by=t field=id value=A]'), []);
+});
