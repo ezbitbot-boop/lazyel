@@ -80,3 +80,14 @@ test('the aggregate byte limit leaves earlier failures visible', t => {
   assert.match(audit.incomplete[0].reason, /한도/);
   assert.ok(audit.unconfirmed.includes('part20'));
 });
+
+test('a successful JSON handoff is one document containing both audit and report', async t => {
+  const f = setup(t);
+  f.manifest([f.record('pass')]);
+  const { code, out } = await f.finish();
+  assert.equal(code, 0, out);
+  const data = JSON.parse(out);
+  assert.equal(data.criteria[0].status, 'observed');
+  assert.ok(data.report);
+  assert.equal(f.open(), false);
+});
