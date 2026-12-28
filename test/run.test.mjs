@@ -1589,3 +1589,25 @@ test('each check only attests to an unchanged subject, including during a multi-
   assert.equal(second.results[0].fingerprint, second.results[1].fingerprint);
   assert.equal(second.results[0].fingerprint, second.results[0].fingerprintBefore);
 });
+
+test('Node counters survive posttest text and titles in all three reporters', () => {
+  for (const title of ['0 passed', '0 passing', 'No tests found', '1 passed', '12 passed']) {
+    for (const prefix of ['#', '\u2139']) {
+      const cmd = 'node --test';
+      const report = n => [title, 'tests 1', 'suites 0', 'pass ' + n, 'fail 0', 'posttest'].map(s => prefix + ' ' + s).join('\n');
+      assert.equal(nothingRan(cmd, report(1)), null);
+      assert.ok(nothingRan(cmd, report(0)));
+    }
+  }
+  const command = 'node --test --test-reporter=junit';
+  const xml = '<testsuites>\n<!-- suites 0 -->\n<!-- pass 0 -->\n<!-- fail 0 -->\n</testsuites>\nposttest';
+  assert.ok(nothingRan(command, xml));
+});
+
+test('choosing a reporter still uses Node discovery', t => {
+  const { workspace } = sandbox(t);
+  writeFileSync(join(workspace, 'auto.test.js'), '');
+  for (const arg of ['--test-reporter=tap', '--test-reporter tap']) {
+    assert.ok(nothingRan('node --test ' + arg, 'ok 1 - auto.test.js\n# pass 1\n', workspace));
+  }
+});
