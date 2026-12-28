@@ -237,3 +237,19 @@ test('source lines preserve long fractions and the order of abbreviated quotatio
   }
   assert.equal(judge('- 240개 원문 "시작…확인...완료" (notes.txt:1)').check, 'source');
 });
+
+test('only a literal prefix may shorten a long fractional value', t => {
+  const { judge } = place(t, { 'digits.jsonl': [
+    '{"count":240,"qty":3.14159265358979323846}',
+    '{"count":240,"qty":-1234.000000000012345678}',
+    '{"count":240,"qty":90071992547409931}',
+  ].join('\n') });
+  const read = (i, n) => judge(`- \`digits.jsonl:${i}\` count 240 qty ${n}`).check;
+  assert.equal(judge('- `digits.jsonl:1` qty 3.141592653589793').check, 'source');
+  for (const n of ['3.141592653589793', '3.14159265358979323', '3.14159265358979']) assert.equal(read(1, n), 'source');
+  for (const n of ['3.1415926535897930', '3.14159265358979324', '-3.141592653589793']) assert.notEqual(read(1, n), 'source');
+  assert.equal(read(2, '-1,234.000000000012'), 'source');
+  assert.notEqual(read(2, '1234.000000000012'), 'source');
+  assert.notEqual(read(3, '9007199254740993'), 'source');
+  assert.equal(judge('|file|count|qty|\n|---|---|---|\n|digits.jsonl:1|240|3.14159265358979|').check, 'source');
+});
