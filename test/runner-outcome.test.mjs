@@ -4,8 +4,9 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { handle, noteDescription } from '../lib/hooks.mjs';
-import { runnerOutcome } from '../lib/guards/runner-outcome.mjs';
-import { NEON, sandbox } from '../fixtures/kit.mjs';
+import { hiddenExit, runnerOutcome } from '../lib/guards/runner-outcome.mjs';
+import { parseCommands } from '../lib/guards/destructive.mjs';
+import { NEON, sandbox, worked } from '../fixtures/kit.mjs';
 
 const id = 'ca98b432-642b-4fc3-a07b-04d594764e2a';
 
@@ -60,12 +61,25 @@ test('a failure behind an exit 0 that is not the runner\'s is noted', (t) => {
     ['node --test --test-reporter=tap | head -40', 'TAP version 13\nok 1 - a\nnot ok 2 - b\n'],
     ['dotnet test | tail -2', '실패!  - 실패:     1, 통과:     3, 건너뜀:     0, 전체:     4, 기간: 12 ms - a.dll (net8.0)\n'],
   ]) assert.deepEqual(notes(t, line, output), ['run-failure-hidden'], line);
+  // A failure a known runner counted, and a total that passed behind it: another suite, or a line the error quotes.
+  for (const [line, output] of [
+    ['npm run test:unit 2>&1 | tail -40; npm run test:e2e 2>&1 | tail -3', `${NODE(1)}e2e: 3 passed, 0 failed\n`],
+    ['npm test 2>&1 | tail -40; node e2e.mjs | tail -3', `${NODE(1)}e2e: 3 passed, 0 failed\n`],
+    ['node --test 2>&1 | tail -40; node e2e.mjs | tail -3', `${NODE(1)}e2e: 3 passed, 0 failed\n`],
+    ['npm test 2>&1 | tail -30', `${NODE(1)}\n  AssertionError [ERR_ASSERTION]\n    actual: '2 passed, 1 failed',\n    expected: '3 passed, 0 failed',\n`],
+    ['npm test; echo done', `${NODE(1)}    expected: '3 passed, 0 failed',\ndone\n`],
+    ['pytest -q | tail -2; npm test | tail -8', `1 failed, 8 passed in 0.10s\n${NODE(0)}`],
+    ['npm test | tail -40; node e2e.mjs; echo "exit $?"', `${NODE(1)}e2e: 3 passed, 0 failed\nexit 0\n`],
+    ['pytest | tail -1; echo PASS', '1 failed, 8 passed in 0.10s\nPASS\n'],
+  ]) assert.deepEqual(notes(t, line, output), ['run-failure-hidden'], line);
   assert.deepEqual(notes(t, 'npm test | tail', NODE(1), 'All tests passed.'), ['run-failure-hidden']);
   assert.deepEqual(notes(t, 'npm test | tail', NODE(1), undefined, { background: true }), ['run-failure-hidden']);
 });
 
 test('without a summary to read the result is not known', (t) => {
-  for (const [line, output] of [['python test.py; cat x', 'hello\n'], ['pytest | head -2', '==== test session starts ====\nplatform darwin\n'], ['pytest > out.log 2>&1 &', ''], ['pytest || true', 'no tests ran in 0.01s\n'], ['test -f done || pytest', ''],
+  for (const [line, output] of [['python test.py; cat x', 'hello\n'],
+    // A failed total of one suite and the pass of another, and a sentence.
+    ['node e2e.mjs | tail -1; npm test | tail; node smoke.mjs', `e2e: 3 passed, 1 failed\n${NODE(0)}`], ['python test.py | tail -1', 'We now have 0 failed and 9 passed on Windows\n'], ['pytest | head -2', '==== test session starts ====\nplatform darwin\n'], ['pytest > out.log 2>&1 &', ''], ['pytest || true', 'no tests ran in 0.01s\n'], ['test -f done || pytest', ''],
     // What a test printed is not the summary of a runner that has its own.
     ['pytest -s | head -3', 'Upload: 2 passed, 1 failed\n'], ['npx jest --verbose | grep -i fail', '    Upload: 2 passed, 1 failed\n'], ['node --test | head -2', 'TAP version 13\n# Result: 3 passed, 1 failed\n']]) {
     assert.deepEqual(notes(t, line, output), ['run-exit-unknown'], line);
@@ -134,7 +148,7 @@ test('the summary of each runner is read, and only the last one', () => {
     ['Tests run: 8, Failures: 0, Errors: 0, Skipped: 0\nTests run: 13, Failures: 0, Errors: 1, Skipped: 0', 'fail'],
     ['3 examples, 1 failure', 'fail'], ['3 examples, 0 failures', 'pass'],
     ['3 runs, 3 assertions, 0 failures, 1 errors, 0 skips', 'fail'],
-    ['1 failed, 8 passed in 0.1s\nretry: 9 passed, 0 failed', 'pass'], ['passed: 3, failed: 2', 'fail'],
+    ['1 failed, 8 passed in 0.1s\nretry: 9 passed, 0 failed', 'fail'], ['passed: 3, failed: 2', 'fail'],
     ['OK (3 tests, 3 assertions)', 'pass'], ['Tests: 3, Assertions: 3, Failures: 1.', 'fail'],
     ['67% tests passed, 1 tests failed out of 3', 'fail'], ['100% tests passed, 0 tests failed out of 3', 'pass'],
     ['Failed!  - Failed:     1, Passed:     2, Skipped:     0', 'fail'],
@@ -146,4 +160,39 @@ test('the summary of each runner is read, and only the last one', () => {
   ]) assert.equal(runnerOutcome(output), outcome, output);
   // pytest itself: what stands behind its summary was printed by something else.
   assert.equal(runnerOutcome('1 failed, 8 passed in 0.1s\nretry: 9 passed, 0 failed', { own: true }), 'fail');
+});
+
+test('the rule: every order of what a known runner and a script say', () => {
+  const KNOWN = { pass: '9 passed in 0.10s', fail: '1 failed, 8 passed in 0.10s', none: null }, SCRIPT = { pass: 'e2e: 3 passed, 0 failed', fail: 'e2e: 2 passed, 1 failed', none: null };
+  // [known, script]: one test command with the script's line behind and in front, then the same two with several commands.
+  const WANT = {
+    'pass pass': ['pass', 'pass', 'pass', 'pass'], 'pass fail': ['fail', 'pass', 'fail', undefined], 'pass none': ['pass', 'pass', 'pass', 'pass'],
+    'fail pass': ['fail', 'fail', 'fail', 'fail'], 'fail fail': ['fail', 'fail', 'fail', 'fail'], 'fail none': ['fail', 'fail', 'fail', 'fail'],
+    'none pass': ['pass', 'pass', 'pass', 'pass'], 'none fail': ['fail', 'fail', 'fail', 'fail'], 'none none': [undefined, undefined, undefined, undefined],
+  };
+  for (const [known, a] of Object.entries(KNOWN)) for (const [script, b] of Object.entries(SCRIPT)) {
+    const orders = [[a, b], [b, a]].map((lines) => ['start', ...lines.filter(Boolean), 'end'].join('\n'));
+    assert.deepEqual([false, true].flatMap((several) => orders.map((output) => runnerOutcome(output, { several }))), WANT[`${known} ${script}`], `${known} ${script}`);
+    // A runner with a summary of its own has nothing to do with the script's line.
+    for (const output of orders) assert.equal(runnerOutcome(output, { own: true }), known === 'none' ? undefined : known, `own ${known} ${script}`);
+  }
+  // Two known runners: a failure stands in either order, but for the same command run again.
+  assert.equal(runnerOutcome(`${KNOWN.fail}\n${KNOWN.pass}`), 'fail');
+  assert.equal(runnerOutcome(`${KNOWN.pass}\n${KNOWN.fail}`, { again: true }), 'fail');
+  assert.equal(runnerOutcome(`${KNOWN.fail}\n${KNOWN.pass}`, { again: true }), 'pass');
+  // A bare FAIL gives way to counts, and to nothing else.
+  for (const [output, outcome] of [['FAIL\n3 passed, 0 failed', 'pass'], [`FAIL\n${KNOWN.pass}`, 'pass'], ['FAIL\nPASS', 'fail'], ['FAIL\nall good', 'fail'], ['3 passed, 0 failed\nFAIL', 'fail']]) assert.equal(runnerOutcome(output), outcome, output);
+});
+
+test('no line, however it is made, takes more than time by its length', () => {
+  const start = worked(), many = (line, n = 900) => `${line}\n`.repeat(n);
+  const words = 'packages/components/navigation/keyboard-navigation-and-focus-management.accessibility.integration.browser.spec.ts_renders_the_legend_of_a_chart_twice';
+  for (const line of [`${words}: 3 passed, 0 failed`, `${words}! 3 passed, 0 failed`, `3${' '.repeat(180)}x`, `passed${' '.repeat(180)}x`, '1'.repeat(190), '1.'.repeat(95), `1 passed ${'1.'.repeat(90)}`,
+    `${'a '.repeat(90)}1 passed 1 failed`, `${'- '.repeat(80)}1 passed, 0 failed`, 'Executed 1 tests, with '.repeat(17), `1 tests${' 1 failures'.repeat(35)}`, `not ok 1 ${'# '.repeat(190)}`, '='.repeat(399), 'ELIFECYCLE '.repeat(36), `1 ${'a, 1 '.repeat(60)}`]) runnerOutcome(many(line));
+  // The words of the command become a pattern too.
+  const command = (line) => hiddenExit(line, parseCommands(line), ({ argv }) => argv.includes('pytest') || argv[0] === 'npx');
+  const { echo } = command('pytest; echo "$A $B $C $D $E $?"');
+  runnerOutcome(many(' '.repeat(390)), { echo });
+  command(`npx ${'--a '.repeat(60)}x | tail`);
+  assert.ok(worked() - start < 5000, `${Math.round(worked() - start)} ms`);
 });
