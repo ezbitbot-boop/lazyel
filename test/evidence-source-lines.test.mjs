@@ -253,3 +253,19 @@ test('only a literal prefix may shorten a long fractional value', t => {
   assert.notEqual(read(3, '9007199254740993'), 'source');
   assert.equal(judge('|file|count|qty|\n|---|---|---|\n|digits.jsonl:1|240|3.14159265358979|').check, 'source');
 });
+
+test('shortening a long decimal retains at least four significant digits', t => {
+  const prefixes = ['0.0001234', '0.1000', '0.01230', '1.234', '3.141', '12.34', '123.4', '-0.001020', '-1.234', '-12.34'];
+  const values = [...prefixes.map(p => p + '56789012345678'), '1.2000000000000000001', '0.01'];
+  const { judge } = place(t, { 'qty.jsonl': values.map(n => `{"count":240,"qty":${n}}`).join('\n') });
+  const read = (i, n) => judge(`- \`qty.jsonl:${i + 1}\` count 240 qty ${n}`).check;
+  for (const [i, p] of prefixes.entries()) {
+    assert.equal(read(i, p), 'source', p);
+    assert.notEqual(read(i, p.slice(0, -1)), 'source', p);
+    assert.equal(read(i, values[i]), 'source');
+  }
+  assert.notEqual(read(0, '0.0'), 'source');
+  assert.notEqual(read(10, '1.2'), 'source');
+  assert.equal(read(10, '1.200'), 'source');
+  assert.equal(read(11, '0.01'), 'source');
+});
