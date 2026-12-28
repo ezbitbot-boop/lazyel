@@ -90,3 +90,20 @@ test('equations preserve signs, zero and the limit of exact integer arithmetic',
   for (const value of ['-300','0']) assert.equal(recount('100 + 200 = '+value, {items:[]})[0].right, 300);
   assert.deepEqual(recount('9007199254740991 + 2 + 1 = 9007199254740994', {items:[]}), []);
 });
+
+import { assessQuality } from '../lib/quality.mjs';
+import { context } from '../fixtures/kit.mjs';
+
+test('a marked list item needs its original state and multiplicity', t => {
+  const box = sandbox(t);
+  const quality = (source, artifact) => {
+    writeFileSync(join(box.workspace,'source.md'),source);
+    writeFileSync(join(box.workspace,'result.md'),artifact);
+    return assessQuality(context(box),'report',{source:'source.md',artifact:'result.md'}).ok;
+  };
+  assert.equal(quality('- [ ] 결제 승인','- [x] 결제 승인'), false);
+  assert.equal(quality('- [x] 주문 2건 승인','- [ ] 주문 2건 승인'), false);
+  assert.equal(quality('- [ ] 방문은 30건이다.','- [x] 방문은 30건이다.'), true);
+  assert.equal(quality('- 배송 2건\n- 배송 2건','- 배송 2건'), false);
+  assert.equal(quality('- 배송 2건\n- 배송 2건','- 배송 2건\n- 배송 2건'), true);
+});
