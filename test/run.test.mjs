@@ -1611,3 +1611,13 @@ test('choosing a reporter still uses Node discovery', t => {
     assert.ok(nothingRan('node --test ' + arg, 'ok 1 - auto.test.js\n# pass 1\n', workspace));
   }
 });
+
+test('the first diagnostic and the last line remain available in failed check receipts', t => {
+  for (const length of [1, 1024, 65535, 131072, 262140, 262144, 262145, 300000, 400000, 524288]) {
+    const output = 'first diagnostic\n' + 'row\n'.repeat(Math.ceil(length / 4)) + 'last line';
+    const { ctx, opened } = started(t, { exec: fakeExec([{ exit: 1, output }]) });
+    const [step] = checkRun(ctx).results;
+    assert.equal(step.verdict, 'failed');
+    assert.ok(readFileSync(join(opened.dir, step.log), 'utf8').endsWith(output));
+  }
+});
