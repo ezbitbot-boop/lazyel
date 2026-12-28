@@ -65,3 +65,18 @@ test('a consumer observation binds to artifact bytes without trying to decode th
   f.put(f.criterion.artifact, Buffer.from([0, 1, 254]));
   assert.deepEqual(f.audit().unconfirmed, ['consumer']);
 });
+
+test('the aggregate byte limit leaves earlier failures visible', t => {
+  const f = setup(t);
+  const extra = Array.from({ length:21 }, (_, i) => {
+    const artifact = 'part' + i + '.txt';
+    f.put(artifact, Buffer.alloc(200 * 1024, 65));
+    return { ...f.criterion, artifact, id:'part' + i };
+  });
+  f.manifest([f.record('fail')], [f.criterion, ...extra]);
+  const audit = f.audit();
+  assert.deepEqual(audit.failed, ['consumer']);
+  assert.ok(audit.readBytes <= 4 * 1024 * 1024);
+  assert.match(audit.incomplete[0].reason, /한도/);
+  assert.ok(audit.unconfirmed.includes('part20'));
+});
