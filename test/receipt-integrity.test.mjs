@@ -42,3 +42,12 @@ test('a human review cannot survive replacement of its evidence after a passing 
   put('review.txt', 'withdrawn');
   assert.notEqual(reportRun(ctx).report?.outcome.word, '확인됨');
 });
+
+test('dot alone cannot turn skipped Node cases into a verified receipt', t => {
+  const cmd = 'node --test --test-reporter=dot sample.test.mjs';
+  const {ctx, put} = start(t, '실패하는 테스트를 고쳐 줘', cmd, shellExec);
+  put('sample.test.mjs', "import test from 'node:test'; test.skip('pending',()=>{})");
+  assert.equal(checkRun(ctx).results[0].verdict, 'inconclusive');
+  put('sample.test.mjs', "import test from 'node:test'; test('ready',()=>{})");
+  assert.equal(checkRun(ctx).results[0].verdict, 'verified');
+});
