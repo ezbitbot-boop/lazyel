@@ -700,3 +700,19 @@ test('ten independent UTF-8 tasks retain the registered status across directory 
   assert.equal(result.status, 0);
   assert.deepEqual(result.body.tasks.map(task => task.value.status), Array(10).fill('확인'));
 });
+
+test('a present but malformed Stop record is distinct from a conversation still waiting', t => {
+  const f = kit(t);
+  assert.equal(f.cli('use', f.spec).status, 0);
+  const bad = [null, {}, [], { receipt: {} }, { receipt: { status: 1 } }];
+  for (const [i, value] of bad.entries()) {
+    const id = 'broken-' + i;
+    f.event('SessionStart', {}, {}, id);
+    f.write(join(f.box.home, 'contract', 'receipts', digest(JSON.stringify([f.root, id])) + '.json'), JSON.stringify(value));
+  }
+  f.event('SessionStart', {}, {}, 'waiting');
+  const { sealed } = JSON.parse(f.cli('status', '--json').out);
+  assert.equal(sealed.length, bad.length + 1);
+  assert.equal(sealed.filter(s => s.status === null).length, 1);
+  assert.equal(sealed.filter(s => s.status === OFF && s.stored === null && s.note).length, bad.length);
+});
