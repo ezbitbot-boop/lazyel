@@ -578,3 +578,16 @@ test('ok-X1: a count above zero, a failed test that took 0.5s and an ERROR line 
   const box = sandbox(t);
   for (const text of ['결과: FAIL 2, WARN 1\n', 'FAIL 0.5s test/a.test.js\n', 'ERROR cannot connect\n', 'ERROR: 0 is not a port\n', 'FAIL 0, then FAIL src/a.js\n']) assert.equal(verdictOf(box, text), 'failure', text);
 });
+
+test('doctor requires a directory for the nearest existing home ancestor', t => {
+  const box = sandbox(t);
+  const inspect = home => homeWarnings(runDoctor({ home, workspace: box.workspace, env: { LAZYEL_HOME: home } }));
+  const file = join(box.home, 'note');
+  writeFileSync(file, '', { mode: 0o755 });
+  assert.equal(inspect(file)[0]?.level, 'WARN');
+  for (let depth = 1; depth <= 10; depth++) {
+    const home = join(box.home, 'sub/'.repeat(depth));
+    assert.deepEqual(inspect(home), []);
+    assert.equal(existsSync(home), false);
+  }
+});

@@ -71,7 +71,7 @@ node "$env:USERPROFILE\.gemini\config\plugins\lazyel\bin\lazyel" doctor
 결과: FAIL 0, WARN 1 (통과)
 ```
 
-WARN 1은 `hooks.fired`다. 이 명령은 대화를 지정하지 않아 처음에는 정상이다. 이제 Antigravity를 완전히 껐다 켠다.
+WARN 1은 `hooks.fired`다. 대화 ID를 지정하지 않으면 훅이 이미 실행됐어도 이 경고가 나온다. 이제 Antigravity를 완전히 껐다 켠다.
 
 **폴더를 신뢰해야 라젤이 켜진다.** Antigravity 2.43.0(2026-12-22)부터 [작업 폴더 신뢰](https://antigravity.google/docs/changelog)가 차례로 켜지는 중이다. 신뢰하지 않은 폴더는 제한 모드로 열리고, 저장소 훅과 플러그인의 실행 부분이 막힌다. 위처럼 홈 폴더에 설치한 라젤의 훅도 막히는지는 실제 기기에서 확인하지 못했다 [미확인].
 
