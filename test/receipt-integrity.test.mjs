@@ -87,3 +87,10 @@ test('unittest OK requires an executed test', () => {
   assert.equal(result(3,3), undefined);
   assert.equal(result(3,2), 'pass');
 });
+
+import { nothingRan } from '../lib/guards/check-output.mjs';
+
+test('an up-to-date make target did not exercise its recipe', () => {
+  assert.ok(nothingRan('make test',"make: 'test' is up to date."));
+  assert.equal(nothingRan('make test','node suite.mjs\n10 tests passed'), null);
+});
