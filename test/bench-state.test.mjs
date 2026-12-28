@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { sandbox } from '../fixtures/kit.mjs';
 import { loadConfig } from '../lib/config.mjs';
 import { loadBench, readLog, writeState } from '../lib/bench-scores.mjs';
+import { assign } from '../lib/bench-route.mjs';
 import { applyPending } from '../lib/bench-loop.mjs';
 import { buildExport } from '../lib/bench-publish.mjs';
 import { readJson, ROOT } from '../lib/util.mjs';
@@ -44,4 +45,18 @@ test('a failed local queue read preserves the previous export and reports the pr
   const result = build();
   assert.match(result.problems.join(' '), /pending\.json/);
   assert.deepEqual(JSON.parse(result.files[file]).items, items);
+});
+
+const record = (model, pack, level = 'high') => ({ kind, model, level, env, pack, date:'2026-12-22', n:10, score:10, max:10 });
+const pick = setup => assign(setup.bench, setup.config, setup.home, kind, { env });
+
+test('measurement without a baseline keeps a pinned seat and its fallback evidence', t => {
+  const f = setup(t);
+  assert.equal(pick(f).label, 'neon:high');
+  f.queue({ id:'m', kind, env, type:'measure', records:[record('helium', 'm')] });
+  assert.equal(f.apply().changes.length, 0);
+  assert.equal(pick(f).label, 'neon:high');
+  assert.equal(pick(f).fallback, 'all-env');
+  writeState(f.home, 'models.json', { added:{}, removed:['neon'] });
+  assert.equal(pick(f).label, 'helium:high');
 });
