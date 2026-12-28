@@ -51,3 +51,15 @@ test('dot alone cannot turn skipped Node cases into a verified receipt', t => {
   put('sample.test.mjs', "import test from 'node:test'; test('ready',()=>{})");
   assert.equal(checkRun(ctx).results[0].verdict, 'verified');
 });
+
+test('a different staged version does not replace the installation', t => {
+  const {workspace:pluginDir, dir, home} = sandbox(t), config = {update:{pluginDir}};
+  const from = join(dir, 'src'), doctor = () => ({ok:true});
+  install(pluginDir, '1.0.0');
+  install(from, '2.0.0');
+  const pending = update({home,config,from,doctor,rename:busy});
+  assert.equal(pending.status, 'staged');
+  install(pending.staged,'3.0.0');
+  assert.equal(finishStaged({home,config,doctor}).status, 'failed');
+  assert.equal(installedVersion(pluginDir), '1.0.0');
+});
