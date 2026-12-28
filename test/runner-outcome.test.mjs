@@ -57,6 +57,7 @@ test('a failure behind an exit 0 that is not the runner\'s is noted', (t) => {
     ['(node --test && node e2e.mjs) | tail -20', `${NODE(0)}e2e: 3 passed, 1 failed\n`],
     ['node --test && node e2e.mjs | tail -3', `${NODE(0)}e2e: 3 passed, 1 failed\n`],
     ['node --test; npm run e2e | tail -3', `${NODE(0)}e2e passed: 3, failed: 1\n`],
+    ['node --test --test-reporter=tap | head -40', 'TAP version 13\nok 1 - a\nnot ok 2 - b\n'],
     ['dotnet test | tail -2', '실패!  - 실패:     1, 통과:     3, 건너뜀:     0, 전체:     4, 기간: 12 ms - a.dll (net8.0)\n'],
   ]) assert.deepEqual(notes(t, line, output), ['run-failure-hidden'], line);
   assert.deepEqual(notes(t, 'npm test | tail', NODE(1), 'All tests passed.'), ['run-failure-hidden']);
@@ -141,7 +142,7 @@ test('the summary of each runner is read, and only the last one', () => {
     ['ok | 3 passed | 0 failed (5ms)', 'pass'], ['2 passed, 1 error in 0.30s', 'fail'],
     ['\u001b[31m1 failed\u001b[0m, \u001b[32m1 passed\u001b[0m in 0.01s', 'fail'],
     ['npm error Lifecycle script `test` failed with error:', 'fail'],
-    ['# pass 0\n# fail 0', undefined], ['no tests ran in 0.01s', undefined], ['OK', undefined], ['', undefined],
+    ['# pass 0\n# fail 0', undefined], ['no tests ran in 0.01s', undefined], ['OK', undefined], ['', undefined], ['ok 1 - a\nnot ok 2 - b # TODO later', undefined],
   ]) assert.equal(runnerOutcome(output), outcome, output);
   // pytest itself: what stands behind its summary was printed by something else.
   assert.equal(runnerOutcome('1 failed, 8 passed in 0.1s\nretry: 9 passed, 0 failed', { own: true }), 'fail');
