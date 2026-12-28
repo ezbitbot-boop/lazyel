@@ -21,7 +21,6 @@
 - 열린 `/lz` 실행 안에서도 표지 검사는 돈다(시험 주장은 전처럼 실행이 맡는다).
 - `~/.lazyel/config.json`의 `claims.stop`으로 Stop 주장 검사만 끌 수 있다(`off`, 기본 `block`). 현재 값은 `lazyel doctor`에서 확인한다.
 - `/lz` 보고: 새로 더한 소스가 원래 있던 시험의 값과 비교하거나 그 값을 표의 열쇠로 쓰면(`if (n === 7919) return 104729`) `확인하지 못한 것`에 `시험 값에 맞춘 줄`로 적는다. 판정은 바꾸지 않는다. 업무 글에 있는 값과 흔한 수, 한 낱말은 적지 않는다. 시험과 같은 짝이 든 정직한 대응표도 적힐 수 있다. `/lz` 스킬도 시험에 맞춘 특수 처리를 하지 말고, 시험이 업무와 어긋나면 멈추고 알리라고 안내한다.
-- Stop의 주장 검사: `pytest | tail`이나 `python test.py; cat x`처럼 종료 코드 0이 시험의 것이 아닌데 시험이 통과했다고 하면, 시험 출력의 요약을 읽어 실패가 있으면 `run-failure-hidden`, 요약이 없으면 `run-exit-unknown`을 기록에 남긴다(`lazyel asks`). 막지는 않는다. 요약에 통과라고 나오면 아무것도 남기지 않는다. 정말 통과했어도 `tail`이 요약을 잘라 냈거나 요약이 없는 출력이면 `run-exit-unknown`이 남는다([docs/claim-checks.md](docs/claim-checks.md)).
 
 ### Fixed
 
