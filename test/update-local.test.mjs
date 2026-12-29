@@ -44,3 +44,18 @@ test('retention failures leave the installed result and name only completed dele
   assert.ok(render(result).includes(blocked));
   assert.match(render(result), /경고.*(EACCES|ENOTEMPTY|EPERM)/);
 });
+
+test('a permission error does not establish that a host is running', t => {
+  const opts = local(t, '1.0.0');
+  const rename = () => { throw Object.assign(new Error(), { code: 'EACCES' }); };
+  assert.match(render(update({ ...opts, rename }), 4), /EACCES.*권한.*잠금/);
+});
+
+test('an unversioned previous install has a path and a usable rollback command', t => {
+  const result = update(local(t));
+  const text = render(result);
+  assert.ok(text.includes(result.kept));
+  assert.match(text, /판 번호 미상.*→ 2.0.0/);
+  assert.match(text, /lazyel update rollback\)/);
+  assert.doesNotMatch(text, /새 설치|undefined|--expect/);
+});
