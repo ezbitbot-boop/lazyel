@@ -179,3 +179,19 @@ test('each command of a passed `&&` chain has its receipt; a line that denies a 
   assert.deepEqual(missing('`npm run lint` 통과', 'npm test'), ['npm run lint']);
   for (const line of ['`npm run lint` 통과 못 함', '`npm run lint` 통과 여부는 확인하지 못했다', '`npm run lint` 통과 기준을 적었다']) assert.deepEqual(missing(line, 'npm test'), [], line);
 });
+
+test('checking syntax or existence does not run another test', t => {
+  const box = workspace(t);
+  for (const other of ['node --check','test -f','cat','node inspect.mjs']) {
+    const cmd = 'node --test test/a.test.mjs && '+other+' test/b.test.mjs';
+    const gap = impactGap(box.workspace,done(cmd),['src/util.mjs']);
+    assert.deepEqual(gap?.missed.map(row=>row.test),['test/b.test.mjs'],other);
+    assert.deepEqual([...unbackedPasses(box.workspace,['`test/b.test.mjs` 통과'],[{cmd,exit:0,verdict:'verified'}])],['test/b.test.mjs']);
+  }
+});
+
+test('an absolute test path inside the workspace narrows like its relative spelling', t => {
+  const box = workspace(t);
+  const gap = impactGap(box.workspace,done('node --test "'+join(box.workspace,'test/a.test.mjs')+'"'),['src/util.mjs']);
+  assert.deepEqual(gap.missed.map(row=>row.test),['test/b.test.mjs']);
+});
