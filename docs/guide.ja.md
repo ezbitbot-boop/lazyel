@@ -57,11 +57,11 @@ agy のヒント: 作業中の脇の質問は `/btw <質問>`（本会話の履�
 4. プラグインを有効にしたまま、新しい会話でシェルコマンドをひとつ実行させ、その応答が終わるまで待つ。現在のホスト会話 ID が分かる場合、その作業フォルダでインストール版の `node "<LAZYEL>" doctor --session "<현재 호스트 대화 ID>"`（<現在のホスト会話 ID>）を実行する。`<LAZYEL>` はインストールフォルダの `bin/lazyel` の絶対パスである。同じインストール版・フォルダ・会話で、登録フックがそれぞれ直近 15 分以内に記録された場合だけ `hooks.fired` が PASS になる。ID をホストで確認できないか WARN なら、発火したかどうかを断定しない。`hooks.model` も現在の条件の `PreToolUse.modelName` だけを表示する。この 2 項目はローカルでの観測であり、独立した証明ではない。
 ツール名を読めない `PreToolUse` は承認要求を返し、`doctor` に入力キー名だけを残す。Lazyel のフックはホストの権限・ファイルシステム分離を置き換えない。デフォルトの確認記録はローカル記録である。別途の[運用者署名](receipt-attestation.md)はその記録の完全性だけを確認し、外部作業の成功を証明しない。
 
-`doctor` の `skills.host-limit` は 2 つの場合を区別する。agy があらかじめ挿入するスキルは、YAML ヘッダを除いた本文が 24,000 B を超えると後ろが切られる。必要時に読む `SKILL.md` は、ファイル全体が 800 行または 46,080 B を超えると最後まで見るのに追加の読み込みが必要になる。どちらも WARN であり、Lazyel 自身の 8,000 B 検査とは別である。プラグイン内で `rules/` の外に置いた `GEMINI.md`・`AGENTS.md` も WARN である。
+`doctor` の `skills.host-limit` は 2 つの場合を区別する。agy があらかじめ挿入するスキルは、YAML ヘッダを除いた本文が 24,000 B を超えると後ろが切られる。必要時に読む `SKILL.md` は、ファイル全体が 800 行または 46,080 B を超えると最後まで見るのに追加の読み込みが必要になる。どちらも WARN であり、Lazyel 自身の YAML ヘッダを含むファイル全体の 8,000 B 検査とは別である。プラグイン内で `rules/` の外に置いた `GEMINI.md`・`AGENTS.md` も WARN である。
 
 `doctor` の `rules.lint` は、セッションが読む指示ファイル（`~/.gemini/GEMINI.md`、作業フォルダの `GEMINI.md`・`AGENTS.md`、Lazyel の `rules/AGENTS.md`）から、同じ指示行（空白・大文字小文字は無視）と、同じ言葉が一方では always/must・항상/반드시、他方では never/do not・절대/금지 の下にある矛盾の疑いを探す。モデルは呼ばず、ファイル:行の組だけを示し、行の内容は出さない。結果は WARN までである。
 
-常時コンテキストはバイトで測る（`lazyel budget`）: `rules/` のすべてのファイル、スキルごとの名前と説明、セッションブロック。セッションブロックが最も長いとき（表にないモデル名、壊れた設定、開いている run）の合計が 2,500 B を超えると doctor の `budget.always-on` が FAIL になる。ホストが送ったモデル名は 60 B で切り、1 行にする。フックが許可したツール呼び出しに文章を付け加えたり（20 B 超）、Stop 通知が 300 B を超えると `budget.hooks` が FAIL、8,000 B を超えるスキル本文はどのスキルでも `skills` が FAIL である。
+常時コンテキストはバイトで測る（`lazyel budget`）: `rules/` のすべてのファイル、スキルごとの名前と説明、セッションブロック。セッションブロックが最も長いとき（表にないモデル名、壊れた設定、開いている run）の合計から、インストール先のパスが `~/.gemini/config/plugins/lazyel` より長い分を引いても 2,500 B を超えると doctor の `budget.always-on` が FAIL になる。パスの長さだけで超える場合は WARN になる。ホストが送ったモデル名は 60 B で切り、1 行にする。フックが許可したツール呼び出しに文章を付け加えたり（20 B 超）、Stop 通知が 300 B を超えると `budget.hooks` が FAIL、YAML ヘッダを含む `SKILL.md` 全体が 8,000 B を超えると `skills` が FAIL である。
 
 更新は人がコマンドで行う: `node bin/lazyel update check`（比較のみ）、`node bin/lazyel update`（最新の安定版タグを取得し doctor で確認してから置き換え、失敗なら自動で戻す）、`node bin/lazyel update rollback`。初回インストールはリポジトリのコピーから `node bin/lazyel update --from .` である。自動確認・自動インストールはない。詳細は [bench-router.md](bench-router.md)（韓国語）。
 

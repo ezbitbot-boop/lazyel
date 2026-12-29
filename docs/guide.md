@@ -57,11 +57,11 @@ agy 팁: 작업 중 곁질문은 `/btw <질문>`(본 대화 기록에 안 남음
 4. 플러그인을 켠 채 새 대화에서 셸 명령 하나를 시키고 그 응답이 끝날 때까지 기다린다. 현재 호스트 대화 ID를 알 수 있을 때, 그 작업 폴더에서 설치본의 `node "<LAZYEL>" doctor --session "<현재 호스트 대화 ID>"`를 실행한다. `<LAZYEL>`은 설치 폴더의 `bin/lazyel` 절대 경로다. 같은 설치본·폴더·대화에서 등록 훅이 각각 최근 15분에 기록된 경우만 `hooks.fired`가 PASS다. ID를 호스트에서 확인할 수 없거나 WARN이면 발화 여부를 단정하지 않는다. `hooks.model`도 현재 조건의 `PreToolUse.modelName`만 표시한다. 이 두 항목은 로컬 관측이지 독립 증명이 아니다.
 도구 이름을 읽을 수 없는 `PreToolUse`는 승인 요청을 반환하고 `doctor`에 입력 키 이름만 남긴다. Lazyel 훅은 호스트 권한·파일시스템 격리를 대체하지 않는다. 기본 확인 기록은 로컬에 남는 파일이다. 별도의 [운영자 서명](receipt-attestation.md)은 그 기록의 무결성만 확인하며 외부 작업 성공을 증명하지 않는다.
 
-`doctor`의 `skills.host-limit`은 두 경우를 구별한다. agy가 미리 삽입하는 스킬은 YAML 헤더를 뺀 본문이 24,000 B를 넘으면 뒤가 잘린다. 필요할 때 읽는 `SKILL.md`는 파일 전체가 800줄 또는 46,080 B를 넘으면 끝까지 보려면 추가 읽기가 필요하다. 둘 다 WARN이며 라젤 자체의 8,000 B 검사는 별개다. 플러그인 안에서 `rules/` 밖에 둔 `GEMINI.md`·`AGENTS.md`도 WARN이다.
+`doctor`의 `skills.host-limit`은 두 경우를 구별한다. agy가 미리 삽입하는 스킬은 YAML 헤더를 뺀 본문이 24,000 B를 넘으면 뒤가 잘린다. 필요할 때 읽는 `SKILL.md`는 파일 전체가 800줄 또는 46,080 B를 넘으면 끝까지 보려면 추가 읽기가 필요하다. 둘 다 WARN이며 라젤 자체의 YAML 헤더 포함 파일 전체 8,000 B 검사는 별개다. 플러그인 안에서 `rules/` 밖에 둔 `GEMINI.md`·`AGENTS.md`도 WARN이다.
 
 `doctor`의 `rules.lint`는 세션이 읽는 지시 파일(`~/.gemini/GEMINI.md`, 작업 폴더의 `GEMINI.md`·`AGENTS.md`, Lazyel의 `rules/AGENTS.md`)에서 같은 지시 줄(공백·대소문자 무시)과 같은 말이 한쪽은 항상·반드시, 다른 쪽은 절대·금지 아래 있는 상충 의심을 찾는다. 모델을 부르지 않고 파일:줄 쌍만 보이며 줄 내용은 내보내지 않는다. 결과는 WARN까지다.
 
-상시 문맥은 바이트로 잰다(`lazyel budget`): `rules/`의 모든 파일, 스킬마다 이름과 설명, 세션 블록. 세션 블록이 가장 길 때(표에 없는 모델 이름, 깨진 설정, 열린 실행)의 합계가 2,500 B를 넘으면 doctor의 `budget.always-on`이 FAIL이다. 호스트가 보낸 모델 이름은 60 B에서 자르고 한 줄로 만든다. 훅이 허용된 도구 호출에 글을 붙이거나(20 B 초과) Stop 알림이 300 B를 넘으면 `budget.hooks`가 FAIL이고, 8,000 B를 넘는 스킬 본문은 어느 스킬이든 `skills`가 FAIL이다.
+상시 문맥은 바이트로 잰다(`lazyel budget`): `rules/`의 모든 파일, 스킬마다 이름과 설명, 세션 블록. 세션 블록이 가장 길 때(표에 없는 모델 이름, 깨진 설정, 열린 실행)의 합계에서 설치 경로가 기준 경로(`~/.gemini/config/plugins/lazyel`)보다 긴 만큼을 빼도 2,500 B를 넘으면 doctor의 `budget.always-on`이 FAIL이다. 경로 길이 때문에만 한도를 넘으면 WARN이다. 호스트가 보낸 모델 이름은 60 B에서 자르고 한 줄로 만든다. 훅이 허용된 도구 호출에 글을 붙이거나(20 B 초과) Stop 알림이 300 B를 넘으면 `budget.hooks`가 FAIL이고, YAML 헤더를 포함한 `SKILL.md` 전체가 8,000 B를 넘으면 `skills`가 FAIL이다.
 
 업데이트는 사람이 명령으로 한다: `node bin/lazyel update check`(비교만), `node bin/lazyel update`(최신 안정판 태그를 받아 doctor 확인 뒤 교체, 실패면 자동 되돌림), `node bin/lazyel update rollback`. 첫 설치는 저장소 사본에서 `node bin/lazyel update --from .`이다. 자동 확인·자동 설치는 없다. 자세한 것은 [bench-router.md](bench-router.md).
 
