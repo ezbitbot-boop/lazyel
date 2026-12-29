@@ -100,5 +100,21 @@ test('same year follows independent report and edition chronology', () => {
     artifact:ids.map(i=>passages['A-P'+i]+' [A-P'+i+'@v1]').join('\n')}).status;
   assert.equal(check(3,2),'failed');
   assert.equal(check(1,2),'verified');
-  assert.equal(check(2),'inconclusive');
+  // On its own the sentence claims no more than the passage does.
+  assert.equal(check(2),'verified');
+  assert.equal(check(1,4),'failed');
+});
+
+test('a sentence that names no year leaves the year of the one before it', () => {
+  const passages = {'A-P1':'2024년 매출은 10원이었다.', 'A-P2':'직원은 5명이었다.', 'A-P3':'같은 해 이익은 2원이었다.', 'A-P4':'2025년 매출은 8원이었다.'};
+  const page = JSON.stringify({source:'A',edition:'v1',passages});
+  const catalog = JSON.stringify({editions:[{source:'A',edition:'v1',path:'a',sha256:hash(page)}]});
+  const check = (...lines) => boundPassages({catalog,pin:hash(catalog),read:()=>page,
+    artifact:lines.map(([i,text]) => (text ?? passages['A-P'+i])+' [A-P'+i+'@v1]').join('\n')}).status;
+  assert.equal(check([1],[2],[3]),'verified');
+  assert.equal(check([1],[3]),'verified');
+  assert.equal(check([3,'이익은 2원이었다.']),'verified');
+  assert.equal(check([3,'2024년 이익은 2원이었다.']),'verified');
+  assert.equal(check([3,'2025년 이익은 2원이었다.']),'failed');
+  assert.equal(check([4],[2],[3]),'failed');
 });
