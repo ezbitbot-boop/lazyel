@@ -562,3 +562,23 @@ test('an I/O error cannot consume a submitted result as a failed audit', async t
   }
   assert.equal(ingest().status, 'graded');
 });
+
+test('a failed grade save resumes the audited result once', {skip:process.platform==='win32'}, t => {
+  const env = setup(t);
+  const made = pack(env, { kinds:['doc_judgment'] });
+  writeResult(made,'neon-high.json',{track:'swarm',candidate:'neon:high',model:'gemini-4-neon-high',time_s:40,answers:hiddenAnswers(env,made)});
+  idle(made,'workflow','helium:high','helium:xhigh','carbon:medium');
+  const ingest = () => ingestPack({...made.common,target:made.id,now:NOW+1});
+  const dir = join(env.box.home,'bench');
+  chmodSync(dir,0o500);
+  try { assert.throws(ingest,/EACCES/); } finally { chmodSync(dir,0o700); }
+  // Changing a result after the save error cannot obtain another grading.
+  const results = join(made.packDir, 'results');
+  const submitted = readdirSync(results).find(name => name.includes('neon') && name.endsWith('.json'));
+  writeFileSync(join(results, submitted), '{}');
+  const result = ingest();
+  assert.equal(result.status,'graded');
+  assert.equal(result.decisions[0].ranking[0].wrong.length,0);
+  assert.equal(ingest().status,'audit-fail');
+  assert.equal(readState(env.box.home,'pending.json').items.length,1);
+});
