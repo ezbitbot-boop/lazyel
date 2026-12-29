@@ -124,3 +124,26 @@ test('recovery after a failed applies log respects a subsequent model removal', 
   f.apply();
   assert.deepEqual(readJson(f.path('active.json')),before);
 });
+
+const exportTable = (f,published={}) => buildExport({...f,routing:f.config.routing,env,published,
+  baseTable:readJson(join(ROOT,'config/bench-scores.json'))});
+
+for (const separator of ['T',' ']) test('local timestamp without suffix uses UTC in ranking and export '+separator, t => {
+  const f=setup(t);
+  const at='2026-12-22'+separator+'10:00';
+  writeState(f.home,'scores.json',{records:[{kind,model:'helium',level:'high',env,score:9,max:10,date:'2026-12-22',at,source:'selftest'}]});
+  assert.equal(pick(f).label,'helium:high');
+  const out=exportTable(f);
+  assert.deepEqual(out.problems,[]);
+  const row=JSON.parse(out.files['config/bench-scores.json']).kinds[kind].records.at(-1);
+  assert.equal(row.at,'2026-12-22T10:00Z');
+  assert.equal(readJson(f.path('scores.json')).records[0].at,at);
+});
+
+test('latest score and edition boundary retain sub-millisecond precision', t => {
+  const f=setup(t);
+  const row={kind,model:'helium',level:'high',env,max:10,date:'2026-12-22',source:'selftest'};
+  writeState(f.home,'scores.json',{records:[{...row,score:9,at:'2026-12-22T10:00:00.000999Z'},
+    {...row,score:1,at:'2026-12-22T10:00:00.000001Z'}]});
+  assert.equal(pick(f).row.norm,0.9);
+});
