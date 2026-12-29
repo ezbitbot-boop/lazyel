@@ -109,3 +109,10 @@ test('continuation names may begin with a number or punctuation', t => {
     assert.equal(report(t,source,table).checks.missing,1);
   }
 });
+
+test('separate numbered rows sharing a title require separate evidence', () => {
+  const source = '|번호|내용|\n|---|---|\n|101|보류|\n|205|보류|';
+  assert.deepEqual(missing(source,'101 보류'),[[4,'보류']]);
+  assert.deepEqual(missing(source,source),[]);
+  assert.deepEqual(missing(source,'101 보류\n205 보류'),[]);
+});
