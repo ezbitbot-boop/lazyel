@@ -741,3 +741,17 @@ test('a missing independent CSV leaves a decidable mismatch in the same task', t
   assert.equal(status,1);
   assert.deepEqual(body.tasks[0].value.fields.map(x=>[x.pointer,x.status]),[[pointer,'불일치'],['/qty',OFF]]);
 });
+
+test('all JSON outputs require a formula and parse regardless of extension case', t => {
+  const f = kit(t);
+  const spec = f.manifest.batch[0].spec;
+  spec.outputs.push('other.JSON');
+  f.write(f.spec,f.manifest);
+  f.submit('no'); f.put('report.md','summary'); f.put('other.JSON','{');
+  assert.notEqual(f.cli('check',f.root,'--spec',f.spec).status,0);
+  spec.proof['other.JSON'] = spec.proof[output];
+  f.write(f.spec,f.manifest);
+  assert.equal(f.checkJson().status,2);
+  f.put('other.JSON',{claims:{'a/b~':['no']}});
+  assert.equal(f.checkJson().status,0);
+});
