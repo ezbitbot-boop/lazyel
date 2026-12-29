@@ -89,3 +89,17 @@ test('unclaimed rollback copies are offered newest first independently of direct
   const result=rollback({home,config:{update:{pluginDir}},doctor:()=>({ok:true}),running:()=>false});
   assert.equal(result.version,'2.0.0');
 });
+
+test('rollback without a version returns to the previous build of the same version number', t => {
+  const {workspace,home}=sandbox(t);
+  const pluginDir=join(workspace,'installed'),from=join(workspace,'source');
+  install(pluginDir,'0.3.3');
+  writeFileSync(join(pluginDir,'build'),'old');
+  install(from,'0.3.3');
+  writeFileSync(join(from,'build'),'new');
+  const options={home,config:{update:{pluginDir}},doctor:()=>({ok:true}),running:()=>false};
+  assert.equal(update({...options,from}).status,'installed');
+  assert.equal(readFileSync(join(pluginDir,'build'),'utf8'),'new');
+  assert.equal(rollback(options).status,'installed');
+  assert.equal(readFileSync(join(pluginDir,'build'),'utf8'),'old');
+});
