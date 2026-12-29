@@ -12,7 +12,8 @@ import { join } from 'node:path';
 import { ROOT, sandbox } from '../fixtures/kit.mjs';
 import { main } from '../lib/cli.mjs';
 import { handle } from '../lib/hooks.mjs';
-import { check, finishStaged, gitEnv, installedVersion, listKept, rollback, takeOverLock, update } from '../lib/update.mjs';
+import { check, finishStaged, gitEnv, installedVersion, listKept, rollback, update } from '../lib/update.mjs';
+import { takeOverLock } from '../lib/util.mjs';
 import { gitExecutable, gitItself, restrictToUser, systemTool } from '../lib/win-acl.mjs';
 
 const git = (cwd, ...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', ...args], { cwd, encoding: 'utf8' }).trim();

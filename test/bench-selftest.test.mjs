@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { chmodSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, rmdirSync, symlinkSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { sandbox } from '../fixtures/kit.mjs';
@@ -581,4 +581,19 @@ test('a failed grade save resumes the audited result once', {skip:process.platfo
   assert.equal(result.decisions[0].ranking[0].wrong.length,0);
   assert.equal(ingest().status,'audit-fail');
   assert.equal(readState(env.box.home,'pending.json').items.length,1);
+});
+
+test('a grading killed before it finished does not lock its pack for good', t => {
+  const env = setup(t);
+  const made = pack(env, { kinds:['doc_judgment'] });
+  writeResult(made,'neon-high.json',{track:'swarm',candidate:'neon:high',model:'gemini-4-neon-high',time_s:40,answers:hiddenAnswers(env,made)});
+  idle(made,'workflow','helium:high','helium:xhigh','carbon:medium');
+  const lock = join(made.hidden,'grading.lock');
+  const ingest = () => ingestPack({...made.common,target:made.id,now:NOW+1});
+  writeFileSync(lock, String(process.pid));
+  assert.throws(ingest, /진행 중/);
+  const gone = spawnSync(process.execPath, ['-e','']).pid;
+  writeFileSync(lock, String(gone));
+  assert.equal(ingest().status,'graded');
+  assert.equal(existsSync(lock),false);
 });
