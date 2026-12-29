@@ -207,3 +207,18 @@ test('a launcher or a runner of the project still names the tests it is given', 
   assert.deepEqual(python('python3 -m pytest -c ci.ini tests/test_a.py'),['tests/test_a.py']);
   assert.equal(python('python3 -m py_compile tests/test_a.py'),undefined);
 });
+
+test('a Node suite receipt does not prove that a skipped member passed', () => {
+  const footer = (pass, skip) => `# tests ${pass + skip}\n# suites 0\n# pass ${pass}\n# fail 0\n# cancelled 0\n# skipped ${skip}\n`;
+  const a = 'node --test a.test.mjs', b = 'node --test b.test.mjs';
+  const absent = (cmd, output, subject) => [...unbackedPasses('.', ['`' + subject + '` passed.'],
+    [{ cmd, verdict: 'verified', exit: 0 }], () => output)];
+  const chain = a + ' && ' + b, mixed = a + ' b.test.mjs';
+  for (const subject of ['b.test.mjs', b]) {
+    assert.deepEqual(absent(chain, footer(1, 0) + footer(0, 1), subject), [subject]);
+  }
+  assert.deepEqual(absent(chain, footer(1, 0) + footer(0, 1), 'a.test.mjs'), []);
+  assert.deepEqual(absent(mixed, footer(1, 1), 'b.test.mjs'), ['b.test.mjs']);
+  assert.deepEqual(absent(mixed, footer(1, 1), mixed), []);
+  assert.deepEqual(absent(b, footer(1, 1), 'b.test.mjs'), []);
+});
