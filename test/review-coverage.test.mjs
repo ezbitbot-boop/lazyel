@@ -123,3 +123,13 @@ test('report keeps obligations after a comment opener in an example', t => {
   assert.equal(checks.sourceItems,2);
   assert.equal(checks.missing,1);
 });
+
+for (const cell of ['10분','3시간 이내','5 pcs','1.5kg','10,000원 (VAT 포함)','2026년 상반기','3월 말','12시 30분','(없음)','2~3일 소요','1,200 EUR','24시간']) {
+  test('a quantity or a note under a blank cell names no row: ' + cell, () => assert.deepEqual(missing(table + '| |'+cell+'| |', '문구'), []));
+}
+
+test('rows sharing a title may be reported in any shape that keeps both', () => {
+  const source = '|번호|내용|\n|---|---|\n|101|보류|\n|205|보류|';
+  for (const text of ['101번 보류, 205번 보류','보류 (101, 205)','101번과 205번은 보류','|보류|101|\n|보류|205|','- 보류\n- 보류','두 건 모두 보류','보류: 101~205번']) assert.deepEqual(missing(source,text),[],text);
+  for (const text of ['#101 보류','보류 (101)','101번은 보류, 205원 청구']) assert.deepEqual(missing(source,text),[[4,'보류']],text);
+});
