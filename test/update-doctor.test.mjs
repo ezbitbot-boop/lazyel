@@ -28,7 +28,7 @@ test('update --from passes the real doctor in staging and after installation', t
       const archive = git('archive', version);
       assert.equal(archive.status, 0);
       mkdirSync(plugin);
-      const unpack = spawnSync('tar', ['-xf', '-', '-C', plugin], { input: archive.stdout });
+      const unpack = spawnSync('tar', ['-xf', '-'], { cwd: plugin, input: archive.stdout });
       assert.equal(unpack.status, 0, unpack.stderr.toString());
     }
     const env = { ...process.env, HOME: home, USERPROFILE: home, LAZYEL_HOME: join(home, '.lazyel'), LAZYEL_CHECK: '' };
