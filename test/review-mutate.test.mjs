@@ -29,7 +29,7 @@ for (const [command, output] of [
 ]) test('mutate allows product smoke check ' + command, t => {
   const {path, run, source} = experiment(t);
   const result = run(command.replace('ABS', () => path));
-  assert.equal(result.status, 'verified');
+  assert.equal(result.status, 'verified', result.reason);
   assert.deepEqual(result.checks.map(c => c.result), ['missed','caught']);
   assert.equal(result.checks[0].tail.join('\n'), output);
   assert.equal(readFileSync(path, 'utf8'), source);
