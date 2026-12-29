@@ -4,6 +4,9 @@
 
 ### Changed
 
+- `lazyel update`가 새 판을 설치 전 확인에서 거절하던 문제(`budget.hooks` FAIL)를 고쳤다. `lazyel update rollback`은 이전 판과 지금 판의 번호가 같아도 바로 앞 설치본으로 되돌린다. 보관 순서 파일(`versions.json`)이 깨졌으면 보관본을 지우지 않고 멈추고 복구 방법을 알린다.
+- Windows에서 `TEMP`가 짧은 이름(`RUNNER~1`)이면 `mutate`가 늘 판정불가로 끝나던 문제를 고쳤다. 판정불가의 까닭에 검사 이름과 바뀐 점을 적는다.
+- 완료 확인이 시험 파일을 읽거나 문법만 검사했으면 그 시험을 돌린 것으로 세지 않는다. 제목이 파일 이름과 같은 시험은 돌린 것으로 센다.
 - 스킬 설명과 본문 리플로 길잡이, 근거 표지 명세(`docs/evidence-markers.md`)를 영어로 바꿔 모델이 읽는 토큰을 줄였다. 한국어 명세는 [docs/evidence-markers.ko.md](docs/evidence-markers.ko.md)에 있고 영어판이 기준이다. 슬래시 메뉴의 설명도 영어로 보인다. 답과 보고는 전처럼 한국어로 한다.
 - README를 처음 온 사람용으로 짧게 다시 썼다. 자세한 설명은 [docs/guide.md](docs/guide.md)로 옮겼다(영어·일본어·중국어판도 같다).
 - **Stop의 주장 검사가 막는 대상을 바꿨다.** 문장을 읽어 판단하던 규칙(원문에 없는 수치·날짜·인용·이름, 실행·편집 주장, 약한 근거 단정 등)은 이제 막지 않는다. 줄 번호와 규칙 이름을 기록에만 남기고(`lazyel asks`의 `note`) Stop은 조용하다. `lazyel quality report`의 지적은 그대로다.
