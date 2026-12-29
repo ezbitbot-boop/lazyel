@@ -112,3 +112,15 @@ for (const file of ['changes.jsonl', 'applies.jsonl']) {
     assert.deepEqual(readJson(f.path('pending.json')).items.map(i => i.id), ['later']);
   });
 }
+
+test('recovery after a failed applies log respects a subsequent model removal', {skip:process.platform==='win32'}, async t => {
+  const f=setup(t);
+  f.queue(change('initial'));
+  writeFileSync(f.path('applies.jsonl'),'',{mode:0o400});
+  try { assert.throws(f.apply,{code:'EACCES'}); } finally { chmodSync(f.path('applies.jsonl'),0o600); }
+  const {removeModel}=await import('../lib/bench-loop.mjs');
+  removeModel({...f,name:'helium'});
+  const before=readJson(f.path('active.json'));
+  f.apply();
+  assert.deepEqual(readJson(f.path('active.json')),before);
+});
