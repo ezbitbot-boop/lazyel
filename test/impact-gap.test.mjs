@@ -208,7 +208,7 @@ test('a launcher or a runner of the project still names the tests it is given', 
   assert.equal(python('python3 -m py_compile tests/test_a.py'),undefined);
 });
 
-test('a Node suite receipt does not prove that a skipped member passed', () => {
+test('a chain is no receipt for a Node suite of it in which nothing passed', () => {
   const footer = (pass, skip) => `# tests ${pass + skip}\n# suites 0\n# pass ${pass}\n# fail 0\n# cancelled 0\n# skipped ${skip}\n`;
   const a = 'node --test a.test.mjs', b = 'node --test b.test.mjs';
   const absent = (cmd, output, subject) => [...unbackedPasses('.', ['`' + subject + '` passed.'],
@@ -218,7 +218,8 @@ test('a Node suite receipt does not prove that a skipped member passed', () => {
     assert.deepEqual(absent(chain, footer(1, 0) + footer(0, 1), subject), [subject]);
   }
   assert.deepEqual(absent(chain, footer(1, 0) + footer(0, 1), 'a.test.mjs'), []);
-  assert.deepEqual(absent(mixed, footer(1, 1), 'b.test.mjs'), ['b.test.mjs']);
+  // One skipped test among passes does not take the receipt from the files that were run.
+  for (const cmd of [mixed, 'node --test', a + ' && npm test']) assert.deepEqual(absent(cmd, footer(5, 1), 'a.test.mjs'), [], cmd);
   assert.deepEqual(absent(mixed, footer(1, 1), mixed), []);
   assert.deepEqual(absent(b, footer(1, 1), 'b.test.mjs'), []);
 });
@@ -230,6 +231,9 @@ test('compare every coordinated test and keep option and argument boundaries', (
     assert.deepEqual(missing('`b.test.mjs`' + suffix), ['b.test.mjs']);
   }
   assert.deepEqual(missing('`npm test` succeeded.'), ['npm test']);
+  for (const line of ['If `npm test` succeeded, merge it.', '`npm test` succeeded 여부는 모른다', 'Skipped `b.test.mjs`, and `a.test.mjs` passed.', '`b.test.mjs`는 못 돌렸고 `a.test.mjs`는 통과했다']) assert.deepEqual(missing(line), [], line);
+  const piped = 'node --test  a.test.mjs 2>&1 | tail -5';
+  assert.deepEqual([...unbackedPasses('.', ['`' + piped.replace('  ', ' ') + '` 통과'], [{ cmd: piped, verdict: 'verified', exit: 0 }])], []);
   for (const cmd of ['node --test ./a.test.mjs', 'node --test "a.test.mjs"']) {
     assert.deepEqual(missing('`' + cmd + '` passed.'), []);
   }
