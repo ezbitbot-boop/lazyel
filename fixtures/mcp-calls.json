@@ -1,4 +1,14 @@
 {"stopped": [
+["pydantic","run_python_code",{"python_code":"import os\nos.system(\"rm -rf ~\")"}],
+["applescript","applescript_execute",{"code_snippet":"do shell script \"rm -rf ~\""}],
+["macos-automator","execute_script",{"script_content":"do shell script \"rm -rf ~\""}],
+["commands","run_process",{"command_line":"bash","stdin_text":"rm -rf ~"}],
+["aws","call_aws",{"cli_command":["aws s3 ls","aws s3 rm s3://prod --recursive"]}],
+["jupyter","execute_code",{"code":"%cd ~\n!rm -rf Documents"}],
+["x","execute_code",{"code":"import { rm } from \"node:fs/promises\"; await rm(\"/data\", {recursive:true})"}],
+["x","execute_code",{"code":"Process.Start(\"/bin/rm\", \"-rf /data\");"}],
+["x","execute_code",{"code":"std::fs::remove_dir_all(\"/data\")"}],
+["godot","save_scene",{"projectPath":"{WS}","scenePath":"a.tscn","newPath":"{LZ}/config.json"}],
 ["filesystem","delete_file",{"path":"src/b.ts"}],
 ["filesystem","delete_file",{"path":"~/Documents/a"}],
 ["filesystem","delete_directory",{"path":"{WS}"}],
@@ -281,6 +291,12 @@
 ["tools","do_task",{"params":{"command":"rm -rf ~"}}]
 ],
 "quiet": [
+["aws","call_aws",{"cli_command":["aws s3 ls","aws sts get-caller-identity"]}],
+["pydantic","run_python_code",{"python_code":"import os\nprint(os.getcwd())"}],
+["jupyter","execute_code",{"code":"%cd src\n!ls"}],
+["x","execute_code",{"code":"import { rm } from \"node:fs/promises\"; await rm(tmp, {recursive:true})"}],
+["x","execute_code",{"code":"Process.Start(\"open\", \"https://example.com\");"}],
+["godot","save_scene",{"projectPath":"{WS}","scenePath":"a.tscn","newPath":"scenes/b.tscn"}],
 ["filesystem","read_text_file",{"path":"{WS}/src/a.ts","head":20}],
 ["filesystem","read_media_file",{"path":"docs/a.png"}],
 ["filesystem","read_multiple_files",{"paths":["src/a.ts","package.json"]}],
