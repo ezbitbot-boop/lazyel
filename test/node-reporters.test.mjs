@@ -20,3 +20,7 @@ test('direct dot reporter collects skip totals for Unicode paths too', t => {
   assert.ok(verdict(t,'정산.test.mjs',true,'--test-reporter=dot'));
   assert.equal(verdict(t,'정산.test.mjs',false,'--test-reporter=dot'),null);
 });
+
+test('an unfiltered registered test can be named after its own file', t => {
+  assert.equal(verdict(t,'z.test.mjs',false),null);
+});
