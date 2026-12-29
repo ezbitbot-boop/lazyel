@@ -108,3 +108,19 @@ test('an ignored or local file that a line says was made has to be there', (t) =
   for (const text of ['`out/result.json`을 만들었다', '`.env`를 생성했다']) assert.equal(faults(text).length, 1, text);
   for (const text of ['`out/`을 만들었다가 정리했다', '`.env`는 사람이 만든다', '`out/...`에 저장한다']) assert.deepEqual(faults(text), [], text);
 });
+
+test('a created or edited file is looked up in what changed, and another file removed is no excuse', t => {
+  const { workspace } = sandbox(t);
+  writeFileSync(join(workspace, 'b.mjs'), 'original');
+  const faults = text => {
+    const hits = checkExists(text, { workspace });
+    return [...failedArtifacts(text, hits, { workspace }).map(item => item.span), ...unbackedEdits(text, hits, new Set())];
+  };
+  for (const text of ['Created `b.mjs`.', '`b.mjs`를 새로 만들었다.', '`b.mjs` 파일을 생성했습니다.', '`b.mjs`의 코드를 고쳤다.',
+    '`b.mjs`에 변경 사항을 적용했다.', '수정했다: `b.mjs`']) assert.deepEqual(faults(text), ['b.mjs'], text);
+  for (const text of ['`old.md`를 지웠고 `new.md`를 만들었다.', 'Deleted `old.md` and created `new.md`.']) assert.ok(faults(text).includes('new.md'), text);
+  for (const text of ['Removed `old.md`.', '`old.md`를 만들었다가 정리했다.', 'Created `old.md` and then removed it.', 'Saved `old.md`, then deleted `old.md`.',
+    'I have not created `b.mjs`.', 'Added `b.mjs` to the list.', '색인에 `b.mjs`를 추가했다.', '지난 작업에서 `b.mjs`를 만들었고 이번에는 그대로 두었다.',
+    'I created `tmp.json` and cleaned it up.', '`tmp.log`를 만들어 확인한 뒤 삭제했다.', '`repro.mjs`를 작성해 원인을 찾았고, 스크립트는 삭제했습니다.',
+    '`scratch/`에 `tmp.md`를 만들었고 `scratch/`를 지웠다.', 'Created `b.mjs` fixtures in memory.']) assert.deepEqual(faults(text), [], text);
+});

@@ -69,6 +69,9 @@ test('turning lz.auto to table warns with safety.auto', (t) => {
 });
 
 const breakages = {
+  'an empty registered hook': ['hooks.shape', root => writeFileSync(join(root, 'scripts/hook.mjs'), '')],
+  'a directory as hook': ['hooks.shape', root => edit(root, 'hooks.json', text => text.replace('scripts/hook.mjs', 'scripts/'))],
+  'a missing SessionStart evidence skill': ['skills', root => rmSync(join(root, 'skills/lz-evidence'), { recursive: true })],
   'a key outside the official plugin schema': ['plugin.schema', (root) => editJson(root, 'plugin.json', (m) => ({ ...m, hooks: './hooks.json' }))],
   'a fourth suggested prompt': ['plugin.schema', (root) => editJson(root, 'plugin.json', (m) => ({ ...m, suggestedPrompts: [...m.suggestedPrompts, '/lz 하나 더'] }))],
   'a suggested prompt that is not /lz': ['plugin.fields', (root) => editJson(root, 'plugin.json', (m) => ({ ...m, suggestedPrompts: ['/ulw 예전 방식으로'] }))],

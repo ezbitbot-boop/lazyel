@@ -307,3 +307,19 @@ test('an encoding, a hash, a runtime member, a hook, a local file and a known to
   writeFileSync(join(workspace, 'src', 'own.mjs'), 'export const make = 1, useState = 2;\n');
   for (const span of ['make', 'useState']) assert.equal(found(span), true, span);
 });
+
+test('quoted examples hide identifiers only inside their own quote', t => {
+  const workspace = makeWorkspace(t);
+  const hits = checkExists('> ~~~js\n> `ghostFunction()`\n> ~~~\n`visible.mjs`', { workspace });
+  assert.deepEqual(hits.map(hit => [hit.line, hit.span]), [[4, 'visible.mjs']]);
+});
+
+test('a different report cannot reuse the closing path inspection', t => {
+  const workspace = makeWorkspace(t);
+  const run = { id: 'demo', task: 'fix parser', brief: { goal: 'fix parser', done: [] },
+    classification: { independent: { required: false }, estimate: { text: '0.1%' } } };
+  const inspection = { text: 'Updated `src/app.mjs`.', hits: [], suspect: [] };
+  const result = buildReport(run, [{ type: 'open', fallbacks: [] }], { did: ['Created `missing.md`.'] },
+    true, undefined, { workspace, inspection });
+  assert.match(result.text, /없음: `missing.md`/);
+});

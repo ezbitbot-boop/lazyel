@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { researchCitations } from '../lib/guards/research-citations.mjs';
+import { httpDestinations, researchCitations } from '../lib/guards/research-citations.mjs';
 
 test('a link and a bare citation retain the same balanced parentheses in their URL', () => {
   const url = 'https://a.test/article_(one)';
@@ -47,4 +47,15 @@ test('one page under several spellings is one source, and the machine itself is 
 
 test('a floor written in words is a floor', () => {
   for (const [task, floor] of [['출처를 세 개 이상 인용', 3], ['출처 10여 개', 10], ['Cite at least three sources.', 3], ['URL 두 개 이하', null]]) assert.equal(researchCitations(task, '').minUrls, floor, task);
+});
+
+test('a comment opener in an example cannot hide later citations', () => {
+  const report = '~~~html\n<!--\n~~~\n[one](https://one.test/ok)\n[two](https://two.test/ok)\n<!-- https://hidden.test';
+  const counts = researchCitations('cite two sources', report);
+  assert.deepEqual([counts.urls, counts.hosts, counts.minUrls], [2, 2, 2]);
+});
+
+test('the URL-only iterator preserves matching parentheses and source order', () => {
+  assert.deepEqual([...httpDestinations('[ref](https://one.test/a_(b))와 http://two.test/x.')],
+    ['https://one.test/a_(b)', 'http://two.test/x']);
 });

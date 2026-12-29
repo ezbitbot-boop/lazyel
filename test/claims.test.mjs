@@ -60,3 +60,14 @@ test('neutral lines and partial-word matches are not claims', () => {
 
   assert.deepEqual(findClaims(input), []);
 });
+
+test('uncertainty, progress and negation apply to their own predicate', () => {
+  for (const line of ['통과했는지 모릅니다.', '시험이 통과했다고 말할 수 없다.', 'I cannot confirm the tests passed.',
+    'Still working on it.', 'Not yet verified.', 'Tests are not yet verified.', 'Neither fixed nor verified.']) {
+    assert.deepEqual(findClaims(line), [], line);
+  }
+  for (const line of ['Still working on it, but tests passed.', 'Working on Windows.', '통과했는지 보고 고쳤다.',
+    'I cannot confirm the tests passed, but the build succeeded.', 'Not yet verified, but fixed.']) {
+    assert.deepEqual(findClaims(line), [line]);
+  }
+});

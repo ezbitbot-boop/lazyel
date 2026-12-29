@@ -57,11 +57,11 @@ agy 提示：工作中的旁支问题用 `/btw <问题>`（不留在主对话记
 4. 在启用插件的状态下，在新对话中让它执行一条 shell 命令，并等待该回应结束。在能得知当前宿主对话 ID 时，在该工作文件夹中运行安装副本的 `node "<LAZYEL>" doctor --session "<현재 호스트 대화 ID>"`（即当前宿主对话 ID）。`<LAZYEL>` 是安装文件夹中 `bin/lazyel` 的绝对路径。只有在同一安装副本、文件夹、对话中，已注册的各钩子都在最近 15 分钟内有记录时，`hooks.fired` 才是 PASS。若无法在宿主上确认 ID 或为 WARN，则不断定是否已触发。`hooks.model` 也只显示当前条件下的 `PreToolUse.modelName`。这两项是本地观测，不是独立证明。
 无法读取工具名称的 `PreToolUse` 会返回审批请求，并只在 `doctor` 中留下输入键名。Lazyel 钩子不能替代宿主权限和文件系统隔离。默认确认记录是本地记录。另行的[操作者签名](receipt-attestation.md)只确认该记录的完整性，不证明外部操作成功。
 
-`doctor` 的 `skills.host-limit` 区分两种情况。agy 预先插入的技能，去掉 YAML 头后的正文超过 24,000 B 时后部会被截断。按需读取的 `SKILL.md`，整个文件超过 800 行或 46,080 B 时，要看到结尾需要额外读取。两者都是 WARN，与 Lazyel 自身的 8,000 B 检查是两回事。插件中放在 `rules/` 之外的 `GEMINI.md`、`AGENTS.md` 也是 WARN。
+`doctor` 的 `skills.host-limit` 区分两种情况。agy 预先插入的技能，去掉 YAML 头后的正文超过 24,000 B 时后部会被截断。按需读取的 `SKILL.md`，整个文件超过 800 行或 46,080 B 时，要看到结尾需要额外读取。两者都是 WARN，与 Lazyel 自身对含 YAML 头的整个文件进行的 8,000 B 检查是两回事。插件中放在 `rules/` 之外的 `GEMINI.md`、`AGENTS.md` 也是 WARN。
 
 `doctor` 的 `rules.lint` 检查会话加载的指令文件（`~/.gemini/GEMINI.md`、工作文件夹的 `GEMINI.md`、`AGENTS.md`，以及 Lazyel 的 `rules/AGENTS.md`）中重复的指令行（忽略空白和大小写），以及疑似冲突：同样的话一处在 always/must（항상/반드시）之下，另一处在 never/do not（절대/금지）之下。不调用模型，只显示文件:行号对，不输出行内容，结果最多为 WARN。
 
-常驻上下文按字节计量（`lazyel budget`）：`rules/` 中的所有文件、每个技能的名称和描述、会话块。会话块最长时（表中没有的模型名、损坏的设置、打开的运行）的合计超过 2,500 B，doctor 的 `budget.always-on` 即为 FAIL。宿主发来的模型名截断到 60 B 并合为一行。钩子在被允许的工具调用上附加文字（超过 20 B）或 Stop 通知超过 300 B 时 `budget.hooks` 为 FAIL；任何技能的正文超过 8,000 B 时 `skills` 为 FAIL。
+常驻上下文按字节计量（`lazyel budget`）：`rules/` 中的所有文件、每个技能的名称和描述、会话块。会话块最长时（表中没有的模型名、损坏的设置、打开的运行）的合计扣除安装路径比 `~/.gemini/config/plugins/lazyel` 多出的字节后仍超过 2,500 B，doctor 的 `budget.always-on` 即为 FAIL。仅因路径过长而超限时为 WARN。宿主发来的模型名截断到 60 B 并合为一行。钩子在被允许的工具调用上附加文字（超过 20 B）或 Stop 通知超过 300 B 时 `budget.hooks` 为 FAIL；包含 YAML 头的整个 `SKILL.md` 超过 8,000 B 时 `skills` 为 FAIL。
 
 更新由人通过命令进行：`node bin/lazyel update check`（只比较）、`node bin/lazyel update`（获取最新稳定版标签，经 doctor 确认后替换，失败则自动回滚）、`node bin/lazyel update rollback`。首次安装是在仓库副本中运行 `node bin/lazyel update --from .`。没有自动检查和自动安装。详见 [bench-router.md](bench-router.md)。
 

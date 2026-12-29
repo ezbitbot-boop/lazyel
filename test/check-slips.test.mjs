@@ -304,3 +304,22 @@ test('files a command did change: the lock file of each package manager', () => 
   for (const [file, ...argv] of [['bun.lock', 'bun', 'install'], ['bun.lock', 'bun', 'add', 'x'], ['uv.lock', 'uv', 'add', 'x'], ['uv.lock', 'uv', 'sync'], ['uv.lock', 'uv', 'run', 'x'], ['Cargo.lock', 'cargo', 'build'], ['poetry.lock', 'poetry', 'lock'], ['Cargo.lock', 'cargo', 'update'], ['Gemfile.lock', 'bundle', 'install'], ['composer.lock', 'composer', 'require', 'x']]) assert.deepEqual(rules(`\`${file}\`을 수정했습니다.`, argv), [], argv.join(' '));
   for (const [file, ...argv] of [['bun.lock', 'bun', 'test'], ['uv.lock', 'uv', 'pip', 'list'], ['Cargo.lock', 'cargo', 'fmt'], ['package-lock.json', 'npm', 'run', 'build']]) assert.deepEqual(rules(`\`${file}\`을 수정했습니다.`, argv), ['edit-not-observed'], argv.join(' '));
 });
+
+test('read claims attach to a file through modifiers, but explicit non-reads need no receipt', t => {
+  const { box, ctx } = working(t, { task: '사용법 문서를 정리해 줘', extra: { reportSessionId: 'c-1' } });
+  put(box.workspace, { 'note.md': 'Updated notes.\n' });
+  checkRun(ctx);
+  const did = ['화면 확인 완료 여부는 알 수 없다.', 'No UI checks passed because none ran.',
+    '`photo.png`를 열 수 없었다.', '`photo.png` was not opened.', '|`photo.png`|미열람|',
+    'I did not read the entire `other.md`.'];
+  assert.equal(reportRun(ctx, { did }).report.outcome.verdict, 'verified');
+});
+
+test('short modifiers do not stand in for evidence of a read', t => {
+  const { box, ctx } = working(t, { task: '사용법 문서를 정리해 줘', extra: { reportSessionId: 'c-1' } });
+  put(box.workspace, { 'note.md': 'Updated notes.\n' });
+  checkRun(ctx);
+  const did = ['`guide.md` 파일을 검토했다.', '`intro.md`의 내용을 읽었다.', 'I read the entire `note.md`.'];
+  const { report } = reportRun(ctx, { did });
+  assert.equal(report.outcome.unverified.filter(item => item.name === '읽기 미확인').length, 3);
+});
