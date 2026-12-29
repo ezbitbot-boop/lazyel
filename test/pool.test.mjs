@@ -136,3 +136,13 @@ test('a balance entered between two rows in the same millisecond includes only t
   appendLedger(home, { ts, id:'뒤', low:1, high:2, assumed:true });
   assert.equal(readPool(home, now + 1).remaining, 38);
 });
+
+test('the decimal stop line is inclusive even after repeated estimates', t => {
+  const {home} = sandbox(t);
+  const estimate = estimatePool({element:'helium',quota});
+  const {asOf:ts} = writePool(home,13.57);
+  for(let id=1;id<=35;id++) appendLedger(home,{...estimate,id,ts});
+  const pool = readPool(home);
+  assert.equal(poolGuard({size:'light',pool,estimate,thresholds:{stopBelowPercent:10}}).action,'stop');
+  assert.equal(pool.remaining,10);
+});
