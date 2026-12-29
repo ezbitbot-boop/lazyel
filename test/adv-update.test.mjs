@@ -448,3 +448,16 @@ test('a damaged retention order never authorizes pruning by folder mtime', t => 
     assert.deepEqual(readdirSync(join(home,'versions')).sort(), ['one','two']);
   }
 });
+
+test('a relative installation link remains usable through rollback', {skip:process.platform==='win32'}, t => {
+  const { home, workspace } = sandbox(t);
+  const pluginDir = join(workspace,'installed');
+  const real = copy(join(workspace,'real'),'1.0.0');
+  symlinkSync('real',pluginDir);
+  const opts = {home, config:{update:{pluginDir}}, from:copy(join(workspace,'source'),'2.0.0'),doctor:ok,running:noHost};
+  assert.equal(update(opts).status,'installed');
+  assert.equal(listKept(home)[0]?.version,'1.0.0');
+  assert.equal(rollback(opts).status,'installed');
+  assert.equal(installedVersion(pluginDir),'1.0.0');
+  assert.equal(installedVersion(real),'1.0.0');
+});
