@@ -307,3 +307,9 @@ test('an encoding, a hash, a runtime member, a hook, a local file and a known to
   writeFileSync(join(workspace, 'src', 'own.mjs'), 'export const make = 1, useState = 2;\n');
   for (const span of ['make', 'useState']) assert.equal(found(span), true, span);
 });
+
+test('quoted examples hide identifiers only inside their own quote', t => {
+  const workspace = makeWorkspace(t);
+  const hits = checkExists('> ~~~js\n> `ghostFunction()`\n> ~~~\n`visible.mjs`', { workspace });
+  assert.deepEqual(hits.map(hit => [hit.line, hit.span]), [[4, 'visible.mjs']]);
+});
