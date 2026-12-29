@@ -718,3 +718,13 @@ test('a present but malformed Stop record is distinct from a conversation still 
   assert.equal(sealed.filter(s => s.status === null).length, 1);
   assert.equal(sealed.filter(s => s.status === OFF && s.stored === null && s.note).length, bad.length);
 });
+
+test('contract use refuses a home inside the workspace before pinning', t => {
+  const f = kit(t);
+  const home = join(f.root,'.lazyel');
+  const result = spawnSync(process.execPath,[join(ROOT,'bin/lazyel'),'contract','use',f.spec],
+    {cwd:f.root,env:{...f.baseEnv, LAZYEL_HOME:home},encoding:'utf8'});
+  assert.notEqual(result.status,0);
+  assert.match(result.stdout+result.stderr,/작업 폴더 밖/);
+  assert.equal(existsSync(join(home,'contract','selected.json')),false);
+});
