@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { sandbox } from '../fixtures/kit.mjs';
 import { loadConfig } from '../lib/config.mjs';
 import { loadBench, readState } from '../lib/bench-scores.mjs';
-import { assertSynthetic, createPack, ingestPack, probeCapabilities, submitResult } from '../lib/bench-selftest.mjs';
+import { assertSynthetic, auditPack, createPack, ingestPack, probeCapabilities, submitResult } from '../lib/bench-selftest.mjs';
 import { gradeItem, runHiddenTests } from '../lib/bench-grade.mjs';
 
 const NOW = Date.parse('2026-12-19T09:00:00Z');
@@ -596,4 +596,14 @@ test('a grading killed before it finished does not lock its pack for good', t =>
   writeFileSync(lock, String(gone));
   assert.equal(ingest().status,'graded');
   assert.equal(existsSync(lock),false);
+});
+
+test('standalone pack audit is read-only and honors the prior grading flag', t => {
+  const { hidden, packDir } = pack(setup(t), { kinds: ['doc_judgment'] });
+  const manifest = JSON.parse(readFileSync(join(hidden, 'manifest.json'), 'utf8'));
+  const input = { hidden, packDir, manifest, results: [] };
+  const before = readdirSync(hidden);
+  assert.deepEqual(auditPack(input), { verdict: 'PASS', findings: [] });
+  assert.equal(auditPack({ ...input, first: false }).verdict, 'FAIL');
+  assert.deepEqual(readdirSync(hidden), before);
 });
