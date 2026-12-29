@@ -24,3 +24,12 @@ test('direct dot reporter collects skip totals for Unicode paths too', t => {
 test('an unfiltered registered test can be named after its own file', t => {
   assert.equal(verdict(t,'z.test.mjs',false),null);
 });
+
+test('a file that registers a test under a condition and runs none proves nothing', t => {
+  const {workspace:cwd} = sandbox(t);
+  writeFileSync(join(cwd,'off.test.mjs'), "import test from 'node:test'; if (process.argv.includes('--never')) test('sum',()=>{});");
+  const cmd = 'node --test off.test.mjs';
+  const run = shellExec(cmd,{cwd,timeoutMs:30000});
+  assert.equal(run.exit,0,run.output);
+  assert.ok(nothingRan(cmd,run.output,cwd,run));
+});
