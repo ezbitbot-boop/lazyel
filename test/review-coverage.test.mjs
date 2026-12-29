@@ -101,3 +101,11 @@ test('cover keeps item names, even near a status or in the first column', () => 
     ['||연필|완료|','연필'], ['|완료||','완료'], ['|1|완료|','완료'], ['| | 완료 | 2 |','완료'],
   ]) assert.deepEqual(missing(table + row, '문구'), [[4, key]], row);
 });
+
+test('continuation names may begin with a number or punctuation', t => {
+  for (const name of ['2차 검수','(추가) 검수']) {
+    const source = table + '| |'+name+'| |';
+    assert.deepEqual(missing(source,'문구'),[[4,name]]);
+    assert.equal(report(t,source,table).checks.missing,1);
+  }
+});
