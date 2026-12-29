@@ -222,3 +222,18 @@ test('a Node suite receipt does not prove that a skipped member passed', () => {
   assert.deepEqual(absent(mixed, footer(1, 1), mixed), []);
   assert.deepEqual(absent(b, footer(1, 1), 'b.test.mjs'), []);
 });
+
+test('compare every coordinated test and keep option and argument boundaries', () => {
+  const missing = line => [...unbackedPasses('.', [line], [{ cmd: 'node --test a.test.mjs', verdict: 'verified', exit: 0 }])];
+  for (const suffix of [' and `a.test.mjs` passed', ', `a.test.mjs` 모두 통과했다', ' 및 `a.test.mjs` 둘 다 통과',
+    ' has passed.', ' **passed**', '도 전부 통과']) {
+    assert.deepEqual(missing('`b.test.mjs`' + suffix), ['b.test.mjs']);
+  }
+  assert.deepEqual(missing('`npm test` succeeded.'), ['npm test']);
+  for (const cmd of ['node --test ./a.test.mjs', 'node --test "a.test.mjs"']) {
+    assert.deepEqual(missing('`' + cmd + '` passed.'), []);
+  }
+  for (const cmd of ['node --test --test-only a.test.mjs', 'node --test "a.test.mjs b.test.mjs"']) {
+    assert.deepEqual(missing('`' + cmd + '` passed.'), [cmd]);
+  }
+});
