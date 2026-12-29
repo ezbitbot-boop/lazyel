@@ -728,3 +728,16 @@ test('contract use refuses a home inside the workspace before pinning', t => {
   assert.match(result.stdout+result.stderr,/작업 폴더 밖/);
   assert.equal(existsSync(join(home,'contract','selected.json')),false);
 });
+
+test('a missing independent CSV leaves a decidable mismatch in the same task', t => {
+  const f = kit(t);
+  const spec = f.manifest.batch[0].spec;
+  spec.sources['qty.csv'] = digest('n\n1\n');
+  spec.proof[output]['/qty'] = ['sum',['cell','qty.csv',2,'n']];
+  f.write(f.spec,f.manifest);
+  f.put(output,{claims:{'a/b~':['yes']},qty:1});
+  f.put('report.md','summary');
+  const {status,body} = f.checkJson();
+  assert.equal(status,1);
+  assert.deepEqual(body.tasks[0].value.fields.map(x=>[x.pointer,x.status]),[[pointer,'불일치'],['/qty',OFF]]);
+});
