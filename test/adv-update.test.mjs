@@ -427,3 +427,24 @@ test('post-doctor cleanup reports its error and releases the update lock', { ski
   } finally { chmodSync(staging, 0o700); }
   assert.equal(update({ ...options, doctor: ok }).status, 'installed');
 });
+
+test('a damaged retention order never authorizes pruning by folder mtime', t => {
+  const { home, workspace } = sandbox(t);
+  const pluginDir = copy(join(workspace, 'installed'), '3.0.0');
+  const from = copy(join(workspace, 'source'), '4.0.0');
+  const record = join(home, 'versions.json');
+  const one = copy(join(home, 'versions', 'one'), '1.0.0');
+  copy(join(home, 'versions', 'two'), '2.0.0');
+  utimesSync(one, 2e9, 2e9);
+  writeFileSync(record, JSON.stringify({one:{seq:1},two:{seq:2}}));
+  assert.deepEqual(listKept(home).map(x => x.name), ['two','one']);
+  const opts = { home, config:{ update:{pluginDir,keep:2} }, from, doctor:ok, running:noHost };
+  for (const bad of ['{','null','[]','{"one":{"seq":"1"}}']) {
+    writeFileSync(record, bad);
+    assert.throws(() => update(opts), /versions.json/);
+    assert.throws(() => rollback(opts), /versions.json/);
+    assert.equal(readFileSync(record,'utf8'), bad);
+    assert.equal(installedVersion(pluginDir),'3.0.0');
+    assert.deepEqual(readdirSync(join(home,'versions')).sort(), ['one','two']);
+  }
+});
