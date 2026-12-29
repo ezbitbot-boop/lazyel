@@ -182,7 +182,7 @@ test('each command of a passed `&&` chain has its receipt; a line that denies a 
 
 test('checking syntax or existence does not run another test', t => {
   const box = workspace(t);
-  for (const other of ['node --check','test -f','cat','node inspect.mjs']) {
+  for (const other of ['node --check','test -f','cat','node -c','node src/a.mjs && git diff --']) {
     const cmd = 'node --test test/a.test.mjs && '+other+' test/b.test.mjs';
     const gap = impactGap(box.workspace,done(cmd),['src/util.mjs']);
     assert.deepEqual(gap?.missed.map(row=>row.test),['test/b.test.mjs'],other);
@@ -194,4 +194,16 @@ test('an absolute test path inside the workspace narrows like its relative spell
   const box = workspace(t);
   const gap = impactGap(box.workspace,done('node --test "'+join(box.workspace,'test/a.test.mjs')+'"'),['src/util.mjs']);
   assert.deepEqual(gap.missed.map(row=>row.test),['test/b.test.mjs']);
+});
+
+test('a launcher or a runner of the project still names the tests it is given', t => {
+  const box = workspace(t);
+  const passes = cmd => [...unbackedPasses(box.workspace,['`test/a.test.mjs` 통과','`test/b.test.mjs` 통과'],[{cmd:'node --test test/a.test.mjs && '+cmd,exit:0,verdict:'verified'}])];
+  for (const cmd of ['npx vitest run test/b.test.mjs','bun test test/b.test.mjs','tsx test/b.test.mjs','node scripts/run.mjs test/b.test.mjs','timeout 60 node --test test/b.test.mjs']) {
+    assert.deepEqual(passes(cmd),[],cmd);
+  }
+  for (const cmd of ['npx vitest run test/other.test.mjs','tsx test/other.test.mjs','eslint test/b.test.mjs']) assert.deepEqual(passes(cmd),['test/b.test.mjs'],cmd);
+  const python = cmd => namedTests([{cmd}],() => false)?.files;
+  assert.deepEqual(python('python3 -m pytest -c ci.ini tests/test_a.py'),['tests/test_a.py']);
+  assert.equal(python('python3 -m py_compile tests/test_a.py'),undefined);
 });
