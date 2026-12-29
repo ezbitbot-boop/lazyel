@@ -6,6 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { validate } from '../lib/schema.mjs';
 import { readSkills } from '../lib/budget.mjs';
 import { GUARDED_TOOLS } from '../lib/hooks.mjs';
+import { EAGER_MCP } from '../lib/tool-routes.mjs';
 import { gitExecutable } from '../lib/win-acl.mjs';
 import { ROOT } from '../fixtures/kit.mjs';
 
@@ -137,7 +138,7 @@ test('hooks.json registers three events through one script', () => {
   const hooks = json('hooks.json');
   assert.deepEqual(Object.keys(hooks), ['lazyel-core']);
   assert.deepEqual(Object.keys(hooks['lazyel-core']).sort(), ['PreToolUse', 'SessionStart', 'Stop']);
-  assert.deepEqual(new Set(hooks['lazyel-core'].PreToolUse[0].matcher.split('|')), new Set(GUARDED_TOOLS));
+  assert.deepEqual(new Set(hooks['lazyel-core'].PreToolUse[0].matcher.split('|')), new Set([...GUARDED_TOOLS, EAGER_MCP]));
   for (const file of ['scripts/hook.mjs', 'bin/lazyel']) {
     const stat = statSync(join(ROOT, file));
     assert.ok(stat.isFile());
