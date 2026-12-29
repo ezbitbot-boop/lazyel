@@ -55,5 +55,6 @@ test('distinguish completed external work from edits to completion messages', ()
   for (const line of ['배포를 완료했다.', '배포가 완료되었습니다.', '푸시를 마쳤다.', 'Opened a pull request.',
     'Neither pushed nor deployed, but opened the PR.']) assert.equal(effectClaim(line), 'outward', line);
   for (const line of ['배포 완료 안내 문구를 수정했다.', '배포 완료 토스트를 추가했다.', '배포를 완료하지 않았다.',
-    '배포가 완료되지 않았다.', 'Neither pushed nor deployed.']) assert.equal(effectClaim(line), null, line);
+    '배포가 완료되지 않았다.', 'Neither pushed nor deployed.', '배포를 완료하려면 승인이 필요하다.', '배포가 완료되면 알린다.',
+    '배포가 완료된 뒤의 절차를 적었다.', '배포가 완료되었는지 모른다.', '푸시를 마쳤다고 볼 수 없다.', '배포를 완료해야 보인다.']) assert.equal(effectClaim(line), null, line);
 });
