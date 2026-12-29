@@ -147,3 +147,13 @@ test('latest score and edition boundary retain sub-millisecond precision', t => 
     {...row,score:1,at:'2026-12-22T10:00:00.000001Z'}]});
   assert.equal(pick(f).row.norm,0.9);
 });
+
+test('a truncated usage line cannot replace a published summary', t => {
+  const f=setup(t);
+  f.queue();
+  const file='bench/router/usage-summary.json',rows=[{kind,env,n:5}];
+  writeFileSync(f.path('usage.jsonl'),JSON.stringify({kind,model:'neon',level:'high',env,ok:true})+'\n{"kind":');
+  const out=exportTable(f,{[file]:JSON.stringify({rows})});
+  assert.match(out.problems.join(' '),/usage.jsonl.*2/);
+  assert.deepEqual(JSON.parse(out.files[file]).rows,rows);
+});
