@@ -116,3 +116,10 @@ test('separate numbered rows sharing a title require separate evidence', () => {
   assert.deepEqual(missing(source,source),[]);
   assert.deepEqual(missing(source,'101 보류\n205 보류'),[]);
 });
+
+test('report keeps obligations after a comment opener in an example', t => {
+  const source = '- 포장\n~~~html\n<!--\n~~~\n- 발송\n<!-- 설명 -->';
+  const {checks} = report(t,source,'- 포장');
+  assert.equal(checks.sourceItems,2);
+  assert.equal(checks.missing,1);
+});
