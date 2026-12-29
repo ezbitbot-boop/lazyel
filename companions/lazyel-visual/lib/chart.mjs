@@ -8,6 +8,9 @@ function measure({ plot, series, axisMax }) {
     return nodes[0];
   }
   function color(el) {
+    for (let node = el; node; node = node.parentElement) {
+      if (Number(getComputedStyle(node).opacity) < 1) throw Error('Solid opaque series color required');
+    }
     const css = getComputedStyle(el);
     if (css.backgroundImage !== 'none' || !/^rgb\(/.test(css.backgroundColor)) throw Error('Solid opaque series color required');
     return css.backgroundColor;

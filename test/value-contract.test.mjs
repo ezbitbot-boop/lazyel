@@ -702,3 +702,56 @@ test('ten independent UTF-8 tasks retain the registered status across directory 
   assert.equal(result.status, 0);
   assert.deepEqual(result.body.tasks.map(task => task.value.status), Array(10).fill('확인'));
 });
+
+test('a present but malformed Stop record is distinct from a conversation still waiting', t => {
+  const f = kit(t);
+  assert.equal(f.cli('use', f.spec).status, 0);
+  const bad = [null, {}, [], { receipt: {} }, { receipt: { status: 1 } }];
+  for (const [i, value] of bad.entries()) {
+    const id = 'broken-' + i;
+    f.event('SessionStart', {}, {}, id);
+    f.write(join(f.box.home, 'contract', 'receipts', digest(JSON.stringify([f.root, id])) + '.json'), JSON.stringify(value));
+  }
+  f.event('SessionStart', {}, {}, 'waiting');
+  const { sealed } = JSON.parse(f.cli('status', '--json').out);
+  assert.equal(sealed.length, bad.length + 1);
+  assert.equal(sealed.filter(s => s.status === null).length, 1);
+  assert.equal(sealed.filter(s => s.status === OFF && s.stored === null && s.note).length, bad.length);
+});
+
+test('contract use refuses a home inside the workspace before pinning', t => {
+  const f = kit(t);
+  const home = join(f.root,'.lazyel');
+  const result = spawnSync(process.execPath,[join(ROOT,'bin/lazyel'),'contract','use',f.spec],
+    {cwd:f.root,env:{...f.baseEnv, LAZYEL_HOME:home},encoding:'utf8'});
+  assert.notEqual(result.status,0);
+  assert.match(result.stdout+result.stderr,/작업 폴더 밖/);
+  assert.equal(existsSync(join(home,'contract','selected.json')),false);
+});
+
+test('a missing independent CSV leaves a decidable mismatch in the same task', t => {
+  const f = kit(t);
+  const spec = f.manifest.batch[0].spec;
+  spec.sources['qty.csv'] = digest('n\n1\n');
+  spec.proof[output]['/qty'] = ['sum',['cell','qty.csv',2,'n']];
+  f.write(f.spec,f.manifest);
+  f.put(output,{claims:{'a/b~':['yes']},qty:1});
+  f.put('report.md','summary');
+  const {status,body} = f.checkJson();
+  assert.equal(status,1);
+  assert.deepEqual(body.tasks[0].value.fields.map(x=>[x.pointer,x.status]),[[pointer,'불일치'],['/qty',OFF]]);
+});
+
+test('all JSON outputs require a formula and parse regardless of extension case', t => {
+  const f = kit(t);
+  const spec = f.manifest.batch[0].spec;
+  spec.outputs.push('other.JSON');
+  f.write(f.spec,f.manifest);
+  f.submit('no'); f.put('report.md','summary'); f.put('other.JSON','{');
+  assert.notEqual(f.cli('check',f.root,'--spec',f.spec).status,0);
+  spec.proof['other.JSON'] = spec.proof[output];
+  f.write(f.spec,f.manifest);
+  assert.equal(f.checkJson().status,2);
+  f.put('other.JSON',{claims:{'a/b~':['no']}});
+  assert.equal(f.checkJson().status,0);
+});

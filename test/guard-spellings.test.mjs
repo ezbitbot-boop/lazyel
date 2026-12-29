@@ -364,3 +364,17 @@ test('what a shell runs first does not hide what it reads, and is no script of i
 test('a disk tool handed its words from a variable is not one that only lists', () => {
   for (const line of ["$x='-a','/dev/sda'; wipefs @x", 'wipefs @x', 'sgdisk -p @x', 'sfdisk -V @x']) assert.equal(assessCommand(line, win).decision, 'deny', line);
 });
+
+test('read-only modes stay with their own disk utility', () => {
+  allowed(['wipefs', 'wipefs "lab disk.img"', 'wipefs one.img two.img', 'sgdisk -p "disk one.img"',
+    'sgdisk backup.img -p', 'sgdisk --print backup.img', 'sfdisk --verify "lab disk.img"',
+    'sfdisk -V backup.img', 'sfdisk --json backup.img', 'fdisk --list backup.img']);
+  asked(['mkfs -V lab.img', 'mkfs.ext4 -p lab.img', 'blkdiscard lab.img']);
+});
+
+test('Redis connection arguments leave the lookup verb in charge of its keys', () => {
+  for (const prefix of ['-n 2', '-h cache.example -p 6380', '--tls --raw', '--csv -n 0', '-p 6379 --no-raw']) {
+    allowed([`redis-cli ${prefix} GET flushdb`, `redis-cli ${prefix} MGET x flushall`]);
+    assert.equal(assessCommand(`redis-cli ${prefix} FLUSHDB`, ctx).sure, true);
+  }
+});

@@ -48,3 +48,64 @@ test('browserless workflow records an unavailable web step and stops before the 
   assert.equal(existsSync(join(box.workspace,'early')),true);
   assert.equal(existsSync(join(box.workspace,'late')),false);
 });
+
+function approvedFlow(t, steps) {
+  const box = sandbox(t), dir = join(box.workspace, '.lazyel', 'scenarios');
+  mkdirSync(dir, { recursive:true });
+  writeFileSync(join(dir, 'flow.md'), '~~~scenario\n' + steps + '\n~~~\n');
+  const { pin } = JSON.parse(cli(box, 'scenario', 'run', '--json').stdout);
+  writeFileSync(join(box.home, 'scenario-approvals.json'), JSON.stringify({ approvals:[{ workspace:box.workspace, pin }] }));
+  return box;
+}
+
+test('exit failure survives truncated output and valid replacement characters compare literally', t => {
+  const box = approvedFlow(t, 'run node smoke.mjs\nexpect �');
+  function run(source) {
+    writeFileSync(join(box.workspace, 'smoke.mjs'), source);
+    return JSON.parse(cli(box, 'scenario', 'run', '--json').stdout).rows[0].verdict;
+  }
+  assert.equal(run("process.stdout.write('x'.repeat(1048577));process.exitCode=1"), 'failed');
+  assert.equal(run("console.log('�')"), 'verified');
+  assert.equal(run('process.stdout.write(Buffer.from([255]))'), 'inconclusive');
+});
+
+test('an invalid later web instruction is detected before any CLI action', t => {
+  const box = approvedFlow(t, 'run node early.mjs\nexpect OK\nurl http://127.0.0.1:8400/\nclick button >> nth=0\ntext Ready');
+  writeFileSync(join(box.workspace, 'early.mjs'), "import fs from 'node:fs';fs.writeFileSync('early','yes');console.log('OK')");
+  const result = JSON.parse(cli(box, 'scenario', 'run', '--json').stdout);
+  assert.equal(result.verdict, 'inconclusive');
+  assert.match(result.reason, /flow\.md.*2단계/);
+  assert.deepEqual(result.rows, []);
+  assert.equal(existsSync(join(box.workspace, 'early')), false);
+});
+
+test('a new scenario cannot silently disappear from an existing brief', t => {
+  const box = sandbox(t);
+  const open = cli(box, 'open','납품 파일 검사','--goal','확인','--scope','unit.mjs','--done','node unit.mjs');
+  assert.equal(open.status, 0, open.stdout);
+  writeFileSync(join(box.workspace, 'unit.mjs'), 'process.exit(0)');
+  const dir = join(box.workspace, '.lazyel', 'scenarios');
+  mkdirSync(dir, { recursive:true });
+  writeFileSync(join(dir, 'late.md'), '~~~scenario\nrun node unit.mjs\nexpect absent\n~~~\n');
+  const { pin } = JSON.parse(cli(box, 'scenario', 'run', '--json').stdout);
+  writeFileSync(join(box.home, 'scenario-approvals.json'), JSON.stringify({ approvals:[{ workspace:box.workspace, pin }] }));
+  const result = cli(box, 'finish');
+  assert.equal(result.status, 4, result.stdout);
+  assert.match(result.stdout, /시나리오.*브리프/);
+  assert.ok(existsSync(join(box.workspace, '.lazyel', 'open.json')));
+});
+
+test('a reapproved edit cannot use the prior scenario receipt', t => {
+  const box = approvedFlow(t, 'run node unit.mjs\nexpect spring');
+  writeFileSync(join(box.workspace, 'unit.mjs'), 'console.log("spring")');
+  const open = cli(box, 'open','납품 파일 검사','--goal','확인','--scope','unit.mjs','--done','node unit.mjs');
+  assert.equal(open.status, 0, open.stdout);
+  const check = cli(box, 'check');
+  assert.equal(check.status, 0, check.stdout);
+  writeFileSync(join(box.workspace, '.lazyel', 'scenarios', 'flow.md'), '~~~scenario\nrun node unit.mjs\nexpect summer\n~~~\n');
+  const { pin } = JSON.parse(cli(box, 'scenario', 'run', '--json').stdout);
+  writeFileSync(join(box.home, 'scenario-approvals.json'), JSON.stringify({ approvals:[{ workspace:box.workspace, pin }] }));
+  const report = cli(box, 'report');
+  assert.match(report.stdout, /결과: 판정불가/);
+  assert.match(report.stdout, /시나리오나 승인/);
+});

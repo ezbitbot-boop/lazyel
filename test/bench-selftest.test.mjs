@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { chmodSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, rmdirSync, symlinkSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { sandbox } from '../fixtures/kit.mjs';
@@ -482,4 +482,118 @@ test('the grader runs model code without file access and with a time limit', () 
   assert.deepEqual(runHiddenTests('function add(x){while(true){}}', task, { timeoutMs: 500 }), { passed: 0, total: 2 });
   assert.deepEqual(gradeItem({ answerType: 'tfu', answer: 'U' }, '알 수 없음'), { points: 1, max: 1 });
   assert.deepEqual(gradeItem({ answerType: 'exact', answer: '8B5-S2Z' }, ' 8b5-s2z '), { points: 1, max: 1 });
+});
+
+test('a temporarily unreadable OCR image leaves grading available exactly once', {
+  skip: process.platform === 'win32' || process.getuid?.() === 0,
+}, t => {
+  const env = setup(t);
+  const made = pack(env, { kinds: ['ocr'] });
+  idle(made, 'workflow', 'helium:high', 'helium:xhigh', 'carbon:medium');
+  writeResult(made, 'neon-high.json', { track:'swarm', candidate:'neon:high', model:'gemini-4-neon-high', time_s:30, answers:hiddenAnswers(env, made) });
+  const image = join(made.packDir, 'tasks', 'ocr-1.png');
+  const ingest = () => ingestPack({ ...made.common, target:made.id, now:NOW + 1 });
+  chmodSync(image, 0);
+  try { assert.throws(ingest, /ocr-1\.png.*다시 ingest/); }
+  finally { chmodSync(image, 0o600); }
+  assert.equal(existsSync(join(made.hidden, 'ingested.json')), false);
+  assert.equal(ingest().status, 'graded');
+  assert.equal(ingest().status, 'audit-fail');
+});
+
+test('repeating a kind cannot count the same answers twice', t => {
+  const env = setup(t);
+  const made = pack(env, { kinds:['doc_judgment', 'doc_judgment'] });
+  const answers = hiddenAnswers(env, made);
+  idle(made, 'workflow', 'helium:high', 'helium:xhigh', 'carbon:medium');
+  writeResult(made, 'neon-high.json', { track:'swarm', candidate:'neon:high', model:'gemini-4-neon-high', time_s:30, answers });
+  const result = ingestPack({ ...made.common, target:made.id, now:NOW + 1 });
+  assert.equal(result.status, 'graded');
+  assert.equal(result.decisions[0].ranking[0].max, Object.keys(answers).length);
+  assert.equal(readState(env.box.home, 'pending.json').items[0].records[0].n, Object.keys(answers).length);
+});
+
+test('a missing workflow tier can be supplied before the one submission is consumed', t => {
+  const env = setup(t);
+  const made = pack(env, { kinds:['doc_judgment'] });
+  const result = { answers:hiddenAnswers(env, made) };
+  const submit = results => writeResult(made, 'workflow.json', { track:'workflow', results });
+  const flash = { tier:'flash', result };
+  assert.throws(() => submit([flash]), /pro.*결과가 없다/);
+  assert.equal(submit([flash, { tier:'pro', result }]).status, 'submitted');
+});
+
+test('number keys and answers outside the safe integer range must be decimal strings', t => {
+  const env = setup(t);
+  const data = join(env.box.dir, 'amounts');
+  mkdirSync(data);
+  writeFileSync(join(data, 'SYNTHETIC'), '');
+  writeFileSync(join(data, 'items.json'), JSON.stringify({ items:[{ id:'sale', kind:'log_aggregate', prompt:'정수 금액', answerType:'number' }] }));
+  writeFileSync(join(data, 'answers.json'), '{"sale":9007199254740993}');
+  assert.throws(() => pack(env, { kinds:['log_aggregate'], data }), /sale.*십진 문자열/);
+  writeFileSync(join(data, 'answers.json'), '{"sale":"9007199254740993"}');
+  const made = pack(env, { kinds:['log_aggregate'], data });
+  const item = { answerType:'number', answer:hiddenAnswers(env, made)['d1-sale'] };
+  assert.equal(gradeItem(item, '9,007,199,254,740,993원').points, 1);
+  assert.equal(gradeItem(item, '9007199254740992').points, 0);
+  assert.equal(gradeItem({ ...item, answer:'9007199254740992' }, JSON.parse('9007199254740993')).points, 0);
+});
+
+test('an I/O error cannot consume a submitted result as a failed audit', async t => {
+  const { default: fs } = await import('node:fs');
+  const { syncBuiltinESMExports } = await import('node:module');
+  const env = setup(t);
+  const made = pack(env, { kinds: ['doc_judgment'] });
+  writeResult(made, 'neon-high.json', { candidate: 'neon:high', model: 'gemini-4-neon-high', time_s: 30, answers: hiddenAnswers(env, made) });
+  idle(made, 'workflow', 'helium:high', 'helium:xhigh', 'carbon:medium');
+  const file = join(made.packDir, 'results', 'neon-high.json');
+  const ingest = () => ingestPack({ ...made.common, target: made.id, now: NOW + 1 });
+  const read = fs.readFileSync;
+  try {
+    fs.readFileSync = (path, ...args) => {
+      if (path === file) throw Object.assign(new Error('temporary read error'), { code: 'EIO' });
+      return read(path, ...args);
+    };
+    syncBuiltinESMExports();
+    assert.throws(ingest, /neon-high\.json.*EIO/);
+  } finally {
+    fs.readFileSync = read;
+    syncBuiltinESMExports();
+  }
+  assert.equal(ingest().status, 'graded');
+});
+
+test('a failed grade save resumes the audited result once', {skip:process.platform==='win32'}, t => {
+  const env = setup(t);
+  const made = pack(env, { kinds:['doc_judgment'] });
+  writeResult(made,'neon-high.json',{track:'swarm',candidate:'neon:high',model:'gemini-4-neon-high',time_s:40,answers:hiddenAnswers(env,made)});
+  idle(made,'workflow','helium:high','helium:xhigh','carbon:medium');
+  const ingest = () => ingestPack({...made.common,target:made.id,now:NOW+1});
+  const dir = join(env.box.home,'bench');
+  chmodSync(dir,0o500);
+  try { assert.throws(ingest,/EACCES/); } finally { chmodSync(dir,0o700); }
+  // Changing a result after the save error cannot obtain another grading.
+  const results = join(made.packDir, 'results');
+  const submitted = readdirSync(results).find(name => name.includes('neon') && name.endsWith('.json'));
+  writeFileSync(join(results, submitted), '{}');
+  const result = ingest();
+  assert.equal(result.status,'graded');
+  assert.equal(result.decisions[0].ranking[0].wrong.length,0);
+  assert.equal(ingest().status,'audit-fail');
+  assert.equal(readState(env.box.home,'pending.json').items.length,1);
+});
+
+test('a grading killed before it finished does not lock its pack for good', t => {
+  const env = setup(t);
+  const made = pack(env, { kinds:['doc_judgment'] });
+  writeResult(made,'neon-high.json',{track:'swarm',candidate:'neon:high',model:'gemini-4-neon-high',time_s:40,answers:hiddenAnswers(env,made)});
+  idle(made,'workflow','helium:high','helium:xhigh','carbon:medium');
+  const lock = join(made.hidden,'grading.lock');
+  const ingest = () => ingestPack({...made.common,target:made.id,now:NOW+1});
+  writeFileSync(lock, String(process.pid));
+  assert.throws(ingest, /진행 중/);
+  const gone = spawnSync(process.execPath, ['-e','']).pid;
+  writeFileSync(lock, String(gone));
+  assert.equal(ingest().status,'graded');
+  assert.equal(existsSync(lock),false);
 });

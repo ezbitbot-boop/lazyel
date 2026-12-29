@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, writeFileSync, existsSync, symlinkSync, statSync } from 'node:fs';
+import { chmodSync, mkdirSync, readFileSync, writeFileSync, existsSync, symlinkSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { FIXTURES, sandbox } from '../fixtures/kit.mjs';
 import { loadConfig } from '../lib/config.mjs';
@@ -457,4 +457,78 @@ test('CLI: route, feedback --list, loop status and route --history speak Korean 
   assert.match(out, /대기 묶음: 0개 — 적용 정책 next_release/);
   assert.equal(await run(['models', 'add', 'gemini-lithium-high']), 0);
   assert.match(out, /lithium 등록/);
+});
+
+test('the sample for a supported change is the shared questions, regardless of seat count', t => {
+  const env = setup(t);
+  const made = solvedPack(env, ['doc_judgment']);
+  const key = answersOf(made);
+  put(made, 'neon-high.json', { candidate:'neon:high', model:'gemini-4-neon-high', time_s:30, answers:{ ...key, 'doc-1':flip(key['doc-1']) } });
+  put(made, 'helium-high.json', { candidate:'helium:high', model:'gemini-helium-high', time_s:20, answers:key });
+  ingestPack({ ...env.common, target:made.id, now:NOW + 1 });
+  const [item] = readState(env.home, 'pending.json').items;
+  assert.equal(item.type, 'change');
+  assert.equal(item.records.length, 2);
+  assert.equal(item.n, Object.keys(key).length);
+});
+
+test('direct link and FIFO inputs are never opened or assigned', { skip: process.platform === 'win32' }, async t => {
+  const env = setup(t);
+  const alias = join(env.box.dir, 'alias.txt'), fifo = join(env.box.dir, 'inbox');
+  writeFileSync(join(env.box.dir, 'target.txt'), 'hello');
+  symlinkSync('target.txt', alias);
+  const link = route(env, alias);
+  assert.deepEqual(link.links, ['alias.txt']);
+  assert.deepEqual(link.files, []);
+  assert.deepEqual(link.subtasks, []);
+  const { spawnSync } = await import('node:child_process');
+  assert.equal(spawnSync('mkfifo', [fifo]).status, 0);
+  const result = spawnSync(process.execPath, ['bin/lazyel', 'route', fifo, '--json'], {
+    env: { ...process.env, LAZYEL_HOME: env.home }, timeout: 10000, encoding: 'utf8',
+  });
+  assert.equal(result.status, 4, result.stderr);
+  const plan = JSON.parse(result.stdout);
+  assert.equal(plan.incomplete, true);
+  assert.deepEqual(plan.errors, [{ path: 'inbox', code: 'NOT_REGULAR_FILE' }]);
+  assert.deepEqual(plan.files, []);
+});
+
+test('unreadable files and folders leave siblings in a saved partial route', {
+  skip: process.platform === 'win32' || process.getuid?.() === 0,
+}, t => {
+  const env = setup(t), root = join(env.box.dir, 'sample');
+  mkdirSync(root);
+  writeFileSync(join(root, 'ok.txt'), 'hello');
+  writeFileSync(join(root, 'bad.txt'), 'hello', { mode: 0 });
+  mkdirSync(join(root, 'bad'), 0);
+  try {
+    const plan = route(env, root);
+    assert.deepEqual(plan.files.map(f => f.path), ['ok.txt']);
+    assert.deepEqual(plan.subtasks[0].files, ['ok.txt']);
+    assert.equal(plan.incomplete, true);
+    assert.deepEqual(plan.errors.map(e => e.path).sort(), ['bad', 'bad.txt']);
+    assert.match(renderPlan(env.bench, env.config, plan), /불완전한 배정/);
+    assert.deepEqual(readState(env.home, join('plans', plan.id + '.json')).errors, plan.errors);
+  } finally { chmodSync(join(root, 'bad'), 0o700); }
+});
+
+test('a report does not take inputs away from explicit file classification', t => {
+  const env = setup(t);
+  const root = extracted(env.box.dir);
+  const plain = kinds(route(env, root, '파일 분류해줘'));
+  const both = kinds(route(env, root, '파일 분류해줘 그리고 보고서 써줘'));
+  assert.ok(plain.mechanical.files.length);
+  assert.deepEqual(both.mechanical.files, plain.mechanical.files);
+  assert.deepEqual(both.report_conclusion.files, []);
+});
+
+test('PDF covers both document categories without widening the request to plain text', t => {
+  const env = setup(t);
+  const root = join(extracted(env.box.dir), 'docs');
+  writeFileSync(join(root, 'note.txt'), 'hello');
+  writeFileSync(join(root, 'another.txt'), '%PDF-1.7\n1 0 obj <</Type /Font>> endobj\n');
+  assert.deepEqual(kinds(route(env, root, 'OCR PDF only')).ocr.files, ['another.txt', 'contract.pdf', 'scan.pdf']);
+  for (const task of ['OCR document', 'OCR PDF and document']) {
+    assert.deepEqual(kinds(route(env, root, task)).ocr.files, ['another.txt', 'contract.pdf', 'note.txt', 'scan.pdf']);
+  }
 });

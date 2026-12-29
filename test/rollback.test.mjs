@@ -2,7 +2,7 @@ import '../fixtures/isolated-git.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
-import {existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync} from 'node:fs';
+import {chmodSync, existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {sandbox, ROOT, NEON, mark} from '../fixtures/kit.mjs';
 import {main} from '../lib/cli.mjs';
@@ -153,4 +153,51 @@ for (const [name, tracked] of [['tracked', true], ['untracked', false]]) test(`a
   assert.deepEqual([readFileSync(join(cwd,'item'),'utf8'),readFileSync(join(cwd,'z'),'utf8')],['before','before']);
   apply(true)[1]();
   assert.deepEqual([readFileSync(join(cwd,'item/part'),'utf8'),readFileSync(join(cwd,'z'),'utf8')],['after','after']);
+});
+
+function trackedNote(t, attributes = '') {
+  const box = sandbox(t), { workspace } = box;
+  const git = (...args) => execFileSync('git', ['-c','user.name=Fixture','-c','user.email=test@example.org',...args], { cwd:workspace });
+  const sub = join(workspace, 'sub'), file = join(sub, 'note.txt');
+  git('init', '-q');
+  mkdirSync(sub);
+  writeFileSync(file, 'base\n');
+  if (attributes) writeFileSync(join(workspace, '.gitattributes'), attributes);
+  git('add', '.');
+  git('commit', '-qm', 'base');
+  const ctx = context(box, { model:NEON, realTree:true });
+  const { run } = openRun(ctx, { task:'edit note' });
+  function restore(undo = false) {
+    const preview = rollbackRun(ctx, run.id, { undo });
+    assert.match(preview, /note\.txt/);
+    ctx.session.rollbackApproval = { workspace, command:`rollback ${run.id}${undo ? ' --undo' : ''} --yes` };
+    return rollbackRun(ctx, run.id, { undo, yes:true });
+  }
+  return { file, sub, restore };
+}
+
+test('a failed undo leaves its original target available for another preview and retry', {
+  skip: process.platform === 'win32' || process.getuid?.() === 0,
+}, t => {
+  const { file, sub, restore } = trackedNote(t);
+  writeFileSync(file, 'edit\n');
+  restore();
+  chmodSync(file, 0o444);
+  chmodSync(sub, 0o555);
+  try { assert.throws(() => restore(true), /적용 직전 백업/); }
+  finally { chmodSync(sub, 0o755); chmodSync(file, 0o644); }
+  restore(true);
+  assert.equal(readFileSync(file, 'utf8'), 'edit\n');
+});
+
+test('a lossy ident expansion is reported before overwriting the working copy', t => {
+  const { file, restore } = trackedNote(t, '*.txt ident\n');
+  const original = 'edited\n$Id: LOCAL-77 $\n';
+  writeFileSync(file, original);
+  assert.throws(() => restore(), /note\.txt.*속성 변환/);
+  assert.equal(readFileSync(file, 'utf8'), original);
+  writeFileSync(file, 'ordinary edit\n');
+  restore();
+  restore(true);
+  assert.equal(readFileSync(file, 'utf8'), 'ordinary edit\n');
 });

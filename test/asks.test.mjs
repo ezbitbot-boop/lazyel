@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { appendFileSync, chmodSync, mkdirSync, readFileSync, readdirSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, mkdirSync, readFileSync, readdirSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { context, NEON, ROOT, sandbox } from '../fixtures/kit.mjs';
@@ -292,4 +292,26 @@ test('doctor counts the claim notices of the last day beside the confirmation re
   recordDecision(env, 'nudge', 'Stop', { decision: 'continue', guard: 'runStop', reason: '/lz 실행 [가림]' });
   const doctor = JSON.parse((await cli('doctor', '--json')).text);
   assert.match(doctor.checks.find(c => c.id === 'hooks.asks').message, /확인 요청 0건.*주장 검사 알림 2건/);
+});
+
+test('an oversized restored journal is reported and retains recent marks on rotation', async t => {
+  const { env, asks, dir } = setup(t);
+  const add = reason => recordDecision(env, 'restored', 'define_subagent', { decision: 'ask', guard: 'onSubagent', reason });
+  const file = join(dir, sessionDigest('restored') + '.jsonl');
+  add('이전');
+  const row = readFileSync(file, 'utf8').replace('"mark":null', '"mark":"fp"');
+  writeFileSync(file, '\n'.repeat(1048576 - Buffer.byteLength(row)) + row);
+  assert.equal((await asks()).recent[0].mark, 'fp');
+  appendFileSync(file, '\n');
+  assert.equal((await asks()).unreadable, 1);
+  add('다음');
+  assert.ok(statSync(file).size <= 1048576);
+  assert.deepEqual((await asks()).recent.map(r => [r.reason, r.mark]), [['다음', null], ['이전', 'fp']]);
+});
+
+test('a retained decision is dated by its own timestamp after restoring a journal', async t => {
+  const { env, asks, dir } = setup(t);
+  recordDecision(env, 'old-mtime', 'define_subagent', { decision: 'ask', guard: 'onSubagent', reason: '예시' });
+  utimesSync(join(dir, sessionDigest('old-mtime') + '.jsonl'), 1, 1);
+  assert.equal((await asks()).asks, 1);
 });

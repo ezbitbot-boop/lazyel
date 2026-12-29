@@ -5,7 +5,7 @@ import test from 'node:test';
 import { pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { sandbox } from '../fixtures/kit.mjs';
 import { loadConfig } from '../lib/config.mjs';
@@ -389,4 +389,75 @@ test('a broken update-check.json does not stop a finished update from applying t
   writeFileSync(join(w.home, 'update-check.json'), '{broken');
   const result = update({ ...w.o, applyPending: () => '적용함' });
   assert.deepEqual([result.status, result.version, result.applied], ['installed', '0.3.0', '적용함']);
+});
+
+test('an inaccessible pending record cannot turn a deferred rollback into staging garbage', t => {
+  const { dir, home } = sandbox(t);
+  const pluginDir = copy(join(dir, 'installed'), '1.0.0');
+  const options = { home, config: { update: { pluginDir } }, doctor: ok, running: noHost };
+  const from = copy(join(dir, 'candidate'), '1.1.0');
+  update({ ...options, from });
+  const busy = () => { throw Object.assign(new Error('busy'), { code: 'EBUSY' }); };
+  const pending = rollback({ ...options, rename: busy });
+  const record = join(home, 'update-pending.json');
+  renameSync(record, record + '.saved');
+  mkdirSync(record);
+  assert.throws(() => update({ ...options, from }), error => ['EISDIR', 'EPERM', 'EACCES'].includes(error.code));
+  assert.equal(installedVersion(pending.staged), '1.0.0');
+  assert.equal(existsSync(join(home, 'update.lock')), false);
+  renameSync(record, record + '.bad');
+  renameSync(record + '.saved', record);
+  assert.equal(finishStaged(options).status, 'installed');
+  assert.equal(installedVersion(pluginDir), '1.0.0');
+});
+
+test('post-doctor cleanup reports its error and releases the update lock', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, t => {
+  const { dir, home } = sandbox(t);
+  const pluginDir = copy(join(dir, 'installed'), '1.0.0');
+  const from = copy(join(dir, 'candidate'), '1.1.0');
+  const options = { home, config: { update: { pluginDir } }, from, running: noHost };
+  const staging = join(home, 'staging');
+  const refuse = () => {
+    chmodSync(staging, 0o500);
+    return { ok: false, failures: ['bad candidate'] };
+  };
+  try {
+    assert.throws(() => update({ ...options, doctor: refuse }), { code: 'EACCES' });
+    assert.equal(existsSync(join(home, 'update.lock')), false);
+  } finally { chmodSync(staging, 0o700); }
+  assert.equal(update({ ...options, doctor: ok }).status, 'installed');
+});
+
+test('a damaged retention order never authorizes pruning by folder mtime', t => {
+  const { home, workspace } = sandbox(t);
+  const pluginDir = copy(join(workspace, 'installed'), '3.0.0');
+  const from = copy(join(workspace, 'source'), '4.0.0');
+  const record = join(home, 'versions.json');
+  const one = copy(join(home, 'versions', 'one'), '1.0.0');
+  copy(join(home, 'versions', 'two'), '2.0.0');
+  utimesSync(one, 2e9, 2e9);
+  writeFileSync(record, JSON.stringify({one:{seq:1},two:{seq:2}}));
+  assert.deepEqual(listKept(home).map(x => x.name), ['two','one']);
+  const opts = { home, config:{ update:{pluginDir,keep:2} }, from, doctor:ok, running:noHost };
+  for (const bad of ['{','null','[]','{"one":{"seq":"1"}}']) {
+    writeFileSync(record, bad);
+    assert.throws(() => update(opts), /versions.json/);
+    assert.throws(() => rollback(opts), /versions.json/);
+    assert.equal(readFileSync(record,'utf8'), bad);
+    assert.equal(installedVersion(pluginDir),'3.0.0');
+    assert.deepEqual(readdirSync(join(home,'versions')).sort(), ['one','two']);
+  }
+});
+
+test('a relative installation link remains usable through rollback', {skip:process.platform==='win32'}, t => {
+  const { home, workspace } = sandbox(t);
+  const pluginDir = join(workspace,'installed');
+  const real = copy(join(workspace,'real'),'1.0.0');
+  symlinkSync('real',pluginDir);
+  const opts = {home, config:{update:{pluginDir}}, from:copy(join(workspace,'source'),'2.0.0'),doctor:ok,running:noHost};
+  assert.equal(update(opts).status,'installed');
+  assert.equal(listKept(home)[0]?.version,'1.0.0');
+  assert.equal(rollback(opts).status,'installed');
+  assert.equal(installedVersion(pluginDir),'1.0.0');
+  assert.equal(installedVersion(real),'1.0.0');
 });

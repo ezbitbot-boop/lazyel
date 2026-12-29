@@ -102,3 +102,47 @@ test('remaining pool is user-entered, shrinks by later estimates, and expires af
   assert.deepEqual([day9.known, day9.stale], [false, true]);
   assert.throws(() => writePool(home, 120), RangeError);
 });
+
+test('a report retry cannot charge the same run again or shift it across a pool reset', t => {
+  const { home } = sandbox(t);
+  const start = Date.parse('2026-12-01T00:00:00Z');
+  const entry = { ts:new Date(start).toISOString(), id:'r1', assumed:true, low:1, high:2 };
+  appendLedger(home, entry);
+  writePool(home, 40, start + 1);
+  appendLedger(home, { ...entry, ts:new Date(start + 2).toISOString() });
+  assert.equal(readPool(home, start + 3).remaining, 40);
+  assert.deepEqual(JSON.parse(readFileSync(join(home, 'pool-ledger.jsonl'), 'utf8')), entry);
+  assert.throws(() => appendLedger(home, { ...entry, high:3 }), /추정치/);
+});
+
+test('a broken estimate cannot increase the balance or cancel a known stop', t => {
+  const { home } = sandbox(t);
+  const now = Date.parse('2026-12-01T00:00:00Z');
+  writePool(home, 6, now);
+  const ts = new Date(now + 1).toISOString();
+  appendLedger(home, { ts, low:0, high:1 });
+  appendLedger(home, { ts, low:0, high:-2 });
+  const pool = readPool(home, now + 2);
+  assert.deepEqual([pool.known, pool.remaining, pool.spentSince, pool.invalid], [false, null, 1, 1]);
+  assert.equal(poolGuard({ pool, thresholds:{ stopBelowPercent:5 } }).action, 'stop');
+});
+
+test('a balance entered between two rows in the same millisecond includes only the later row', t => {
+  const { home } = sandbox(t);
+  const now = Date.parse('2026-12-01T00:00:00Z'), ts = new Date(now).toISOString();
+  appendLedger(home, { ts, id:'앞', low:1, high:2, assumed:true });
+  writePool(home, 40, now);
+  assert.equal(readPool(home, now + 1).remaining, 40);
+  appendLedger(home, { ts, id:'뒤', low:1, high:2, assumed:true });
+  assert.equal(readPool(home, now + 1).remaining, 38);
+});
+
+test('the decimal stop line is inclusive even after repeated estimates', t => {
+  const {home} = sandbox(t);
+  const estimate = estimatePool({element:'helium',quota});
+  const {asOf:ts} = writePool(home,13.57);
+  for(let id=1;id<=35;id++) appendLedger(home,{...estimate,id,ts});
+  const pool = readPool(home);
+  assert.equal(poolGuard({size:'light',pool,estimate,thresholds:{stopBelowPercent:10}}).action,'stop');
+  assert.equal(pool.remaining,10);
+});

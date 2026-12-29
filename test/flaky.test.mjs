@@ -91,3 +91,28 @@ test('a check mixed on one tree that passes later is let through, and the receip
   const { report } = reportRun(ctx);
   assert.match(report.text, /\n- 다시 돌려야 함: `node --test`은 같은 작업 폴더에서 통과와 실패가 섞였다/);
 });
+
+test('reruns must pass a test and the log explains a zero-exit skip', t => {
+  const { ctx, exec } = briefed(t, ['A', 'A']);
+  exec.script = [FAIL];
+  checkRun(ctx);
+  const skip = { exit:0, output:'# pass 0\n# skipped 1\n' };
+  exec.script = [PASS, skip, skip];
+  const second = checkRun(ctx);
+  const [step] = second.results;
+  assert.equal(step.verdict, 'inconclusive');
+  assert.deepEqual(step.flaky, { reruns:2, passes:0 });
+  assert.match(step.reason, /통과한 시험이 하나도 없다/);
+  assert.doesNotMatch(second.warnings.join('\n'), /모두 통과/);
+  assert.match(readFileSync(join(second.dir, step.log), 'utf8'), /재실행 2.*\n# pass 0/);
+});
+
+test('the log includes the failed rerun with its own output', t => {
+  const { ctx, exec } = briefed(t, ['A', 'A']);
+  exec.script = [FAIL];
+  checkRun(ctx);
+  exec.script = [PASS, PASS, { exit:1, output:'not ok 1 - invoice lost row 7\n' }];
+  const result = checkRun(ctx);
+  const log = readFileSync(join(result.dir, result.results[0].log), 'utf8');
+  assert.match(log, /재실행 2 exit=1.*\nnot ok 1 - invoice lost row 7/);
+});

@@ -99,3 +99,12 @@ test('a Korean argument is accepted; a missing input file is named as the reason
   source("console.log(require('./fn.cjs'))");
   assert.match(compareGolden(ctx,found,initial).reason,/Node 권한 오류/);
 });
+
+test('permission startup warnings do not erase binary stderr or product warning text', t => {
+  const {ctx,found,source} = fixture(t);
+  const warning = '(node:0) ExperimentalWarning: Permission is an experimental feature\n';
+  source(`process.stderr.write(Buffer.from([255,0]));process.stderr.write(${JSON.stringify(warning)})`);
+  const {digest} = captureGolden(ctx,found,['node probe.cjs']);
+  const {entries:[entry]} = JSON.parse(readFileSync(join(found.dir,'golden',digest)));
+  assert.deepEqual(Buffer.from(entry.stderr,'base64'), Buffer.concat([Buffer.from([255,0]),Buffer.from(warning)]));
+});

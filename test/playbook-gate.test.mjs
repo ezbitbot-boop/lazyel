@@ -94,3 +94,11 @@ test('a task with no playbook, and a brief with no done check at all, are not he
   const noCheck = opened(t);
   assert.equal(cli(noCheck, ['brief', '--goal', '붙여 넣을 프롬프트', '--scope', 'PROMPT.txt', '--no-check', '사람이 눈으로 본다']).code, 0);
 });
+
+test('an expected rejection remains a negative control and cannot satisfy the required helper', t => {
+  const box = opened(t);
+  writeFileSync(join(box.workspace, 'PROMPT.txt'), FREEHAND);
+  const command = `${LAZYEL} prompt-lint PROMPT.txt`;
+  assert.equal(brief(box, [command], ['--expect','1']).code, 2);
+  assert.equal(brief(box, [command], ['--expect','1','--done',`${LAZYEL} prompt-lint good.txt`,'--expect','0']).code, 0);
+});

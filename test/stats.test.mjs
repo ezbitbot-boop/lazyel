@@ -148,3 +148,15 @@ test('only readable, nonempty reports settle the ten closed claim returns', t =>
   for (const { dir } of listRuns(box.workspace)) writeFileSync(join(dir, 'report.md'), '  \n');
   assert.deepEqual(gateStats(box.workspace).gates.claims, {returned: 10, corrected: 0, unknown: 10});
 });
+
+test('stats distinguish unreadable runs and incomplete step histories from zero', async t => {
+  const {workspace} = sandbox(t);
+  const {mkdirSync}=await import('node:fs');
+  const dir=join(workspace,'.lazyel','runs','broken');
+  mkdirSync(dir,{recursive:true});
+  writeFileSync(join(dir,'run.json'),'{');
+  const display=()=>statsLines(gateStats(workspace)).join('\n');
+  assert.match(display(),/읽지 못한 실행 1/);
+  writeFileSync(join(dir,'run.json'),JSON.stringify({id:'broken',classification:{},state:'closed',outcome:'verified',head:{n:4}}));
+  assert.match(display(),/부분 집계/);
+});

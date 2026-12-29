@@ -15,7 +15,11 @@ function measure(selector) {
     let left = 0, right = document.documentElement.clientWidth, top = -Infinity, bottom = Infinity;
     for (let el = walker.currentNode.parentElement; el; el = el.parentElement) {
       const css = getComputedStyle(el), box = el.getBoundingClientRect();
-      if (css.display === 'none' || css.visibility !== 'visible' || Number(css.opacity) === 0) return { reason: 'hidden text', lines };
+      if (css.position === 'fixed') {
+        top = Math.max(top, 0);
+        bottom = Math.min(bottom, document.documentElement.clientHeight ?? Infinity);
+      }
+      if (css.display === 'none' || (el === walker.currentNode.parentElement && css.visibility !== 'visible') || Number(css.opacity) === 0) return { reason: 'hidden text', lines };
       if (['clip','hidden','scroll','auto'].includes(css.overflowX)) {
         left = Math.max(left, box.left + el.clientLeft); right = Math.min(right, box.left + el.clientLeft + el.clientWidth);
       }

@@ -160,3 +160,26 @@ test('a decoded time is checked in ISO form, with a Korean zone or date, to the 
   }
   assert.deepEqual([bad('Event 7 UTC 1970-01-02 00:00:00.250', jq), bad('Event 7 UTC 1970-01-02 00:00:00.750', jq), bad('Event 9 UTC 1971-01-01 00:00:00', jq)], [0, 1, 0]);
 });
+
+test('each SQL table edge is independent of a blank value on the other edge', () => {
+  for (const [left, right] of [['|', ''], ['', '|'], ['|', '|'], ['', '']]) {
+    for (const [note, bin] of [['', 'A'], ['ok', ''], ['', '']]) {
+      const command = 'psql -d lab -c "select note, id, stock, bin from harvest;"';
+      const stdout = `${left} note | id | stock | bin ${right}\n------+----+-------+-----\n${left} ${note} | 51 | 7 | ${bin} ${right}\n(1 row)\n`;
+      const lines = ['id=51 stock=7', 'id=51 stock=8'];
+      assert.deepEqual(queryFindings({ commands: [{ command, stdout, exit: 0 }], lines }), [finding(2, 'sql-row')], stdout);
+    }
+  }
+});
+
+test('explicit DISTINCT stays bound to its field beside a unit and a plain aggregate', () => {
+  const commands = [query('SELECT SUM(weight) AS total, SUM(DISTINCT weight) AS unique_mass, AVG(weight) AS mean, AVG(DISTINCT weight) AS unique_mean FROM cargo',
+    'total\tunique_mass\tmean\tunique_mean\n24\t18\t4\t6')];
+  for (const field of ['weight', 'cargo.weight']) {
+    for (const suffix of ['', '개', '개입니다.', ' bytes', '회']) {
+      const lines = [`cargo SUM(DISTINCT ${field}): 18.00${suffix}`, `cargo AVG(DISTINCT ${field}): 6${suffix}`,
+        `cargo SUM(DISTINCT ${field}): 24${suffix}`, `cargo AVG(DISTINCT ${field}): 4${suffix}`];
+      assert.deepEqual(queryFindings({ commands, lines }), [finding(3, 'sql-aggregate'), finding(4, 'sql-aggregate')], lines.join());
+    }
+  }
+});

@@ -123,3 +123,39 @@ test('lettering that says no is copy to draw, not a negative instruction', () =>
   assert.equal(lintImagePrompt(sign).errors.some((item) => item.id === 'negative'), false);
   assert.equal(lintImagePrompt(swap('\nAR 3:4', ', no people\nAR 3:4')).errors.some((item) => item.id === 'negative'), true);
 });
+
+test('both aspect ratio dimensions must be positive integers', () => {
+  for (const ratio of ['0:4','3:0','00:01']) assert.deepEqual(errorIds(swap('3:4', ratio)), ['ar-end']);
+  for (const ratio of ['1:1','16:9','03 : 04']) assert.deepEqual(errorIds(swap('3:4', ratio)), []);
+});
+
+test('quality words are literal inside printed lettering only', () => {
+  assert.deepEqual(errorIds(swap('"냥이다방"', '"8K CINEMA"')), []);
+  assert.deepEqual(errorIds(swap('"냥이다방"', '\n“8K”')), []);
+  assert.deepEqual(errorIds(swap('고운 그레인', '"8K"')), ['quality-tag']);
+  assert.deepEqual(errorIds(swap('상단 중앙', '8K 상단 중앙')), ['quality-tag']);
+});
+
+test('empty copy and empty labels are not content, while continuation lines count', () => {
+  assert.deepEqual(errorIds(GOOD.replace(/Text-in-image:.*/, 'Text-in-image: " "')), ['text-quote']);
+  assert.deepEqual(errorIds(GOOD.replace(/Lighting:.*/, 'Lighting:  ')), ['section']);
+  assert.deepEqual(errorIds(swap('Lighting: ', 'Lighting:\n  ')), []);
+});
+
+test('quality and prompt-lint accept the same BOM-marked prompt', t => {
+  const box = sandbox(t);
+  for (const be of [false,true]) {
+    const data = Buffer.from('\uFEFF' + GOOD, 'utf16le');
+    writeFileSync(join(box.workspace,'PROMPT.txt'), be ? data.swap16() : data);
+    assert.equal(cli(box, ['prompt-lint','PROMPT.txt']).code, 0);
+    assert.equal(cli(box, ['quality','image-prompt','--artifact','PROMPT.txt']).code, 0);
+  }
+});
+
+test('a missing input keeps diagnostics from the other files and exits 2', t => {
+  const box = sandbox(t);
+  writeFileSync(join(box.workspace, 'BAD.txt'), swap('AR 3:4', ''));
+  const result = cli(box, ['prompt-lint','gone.txt','BAD.txt','--json']);
+  assert.equal(result.code, 2);
+  assert.deepEqual(JSON.parse(result.out).files.map(f => f.errors[0].id), ['read','ar-end']);
+});
