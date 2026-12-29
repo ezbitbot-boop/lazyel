@@ -157,3 +157,13 @@ test('a truncated usage line cannot replace a published summary', t => {
   assert.match(out.problems.join(' '),/usage.jsonl.*2/);
   assert.deepEqual(JSON.parse(out.files[file]).rows,rows);
 });
+
+test('an unreadable pending queue has unknown counts', async t => {
+  const f=setup(t);
+  f.queue();
+  writeFileSync(f.path('pending.json'),'{');
+  const {loopStatus}=await import('../lib/bench-loop.mjs');
+  const {pending}=loopStatus(f);
+  assert.deepEqual([pending.count,pending.changes,pending.next.pending],[null,null,null]);
+  assert.match(pending.problem,/pending.json/);
+});
