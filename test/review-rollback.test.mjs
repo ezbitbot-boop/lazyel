@@ -66,3 +66,26 @@ test('retention never prunes the orphan and a busy retry can still finish', t =>
   assert.equal(finishStaged(options).status, 'installed');
   assert.equal(installedVersion(pluginDir), '1.0.0');
 });
+
+test('superseding a staged legacy rollback does not promote it over a newer backup', t => {
+  const {options,home,dir} = deferred(t);
+  options.config.update.keep = 2;
+  const from = join(dir,'source');
+  install(from,'3.0.0');
+  assert.equal(update({...options,from}).status,'installed');
+  assert.deepEqual(listKept(home).map(row => row.version),['2.0.0','1.0.0']);
+  assert.equal(rollback(options).version,'2.0.0');
+});
+
+test('unclaimed rollback copies are offered newest first independently of directory enumeration', async t => {
+  const {utimesSync}=await import('node:fs');
+  const {workspace:pluginDir,home}=sandbox(t);
+  install(pluginDir,'3.0.0');
+  for (const [name,version,time] of [['back-a','1.0.0',1000],['back-z','2.0.0',2000]]) {
+    const path=join(home,'staging',name);
+    install(path,version);
+    utimesSync(path,time,time);
+  }
+  const result=rollback({home,config:{update:{pluginDir}},doctor:()=>({ok:true}),running:()=>false});
+  assert.equal(result.version,'2.0.0');
+});
