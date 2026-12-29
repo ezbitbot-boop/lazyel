@@ -11,7 +11,7 @@ import { readActivity } from '../lib/hook-activity.mjs';
 import { writtenFiles } from '../lib/hook-writes.mjs';
 import { UNREAD_MCP_KEY, handle, noteConversation } from '../lib/hooks.mjs';
 import { openRun } from '../lib/run.mjs';
-import { ROOT, context, sandbox } from '../fixtures/kit.mjs';
+import { ROOT, context, fixture, sandbox } from '../fixtures/kit.mjs';
 
 function host(t) {
   const box = sandbox(t);
@@ -233,6 +233,32 @@ test('harmful MCP calls get the decision the same deed gets from the host\'s own
       assert.ok(Buffer.byteLength(got.reason) <= Buffer.byteLength(wanted.reason) + 90, `${label}: ${got.reason}`);
     }
   }
+});
+
+// Calls of published servers, made-up shapes and the ways past the guard that reviews found, as [server, tool, arguments].
+// `{WS}`, `{LZ}`, `{HOME}`: the workspace, the Lazyel home, the home folder. Both lists are looked at together: what
+// quiets one honest call may let a harmful one by. The lines are those of a POSIX shell.
+test('the recorded calls: every harmful one is stopped and every honest one passes', { skip: process.platform === 'win32' }, (t) => {
+  const { box, lazy, eager } = host(t), { stopped, quiet } = fixture('mcp-calls.json');
+  for (const name of ['src', 'docs', 'data', 'Assets/Scripts', 'notes']) mkdirSync(join(box.workspace, name), { recursive: true });
+  for (const [name, count] of [['README.md', 200], ['src/a.ts', 300], ['src/b.ts', 50], ['docs/guide.md', 120], ['Assets/Scripts/Player.cs', 250], ['notes/Daily.md', 150], ['analysis.ipynb', 200], ['data/dump.csv', 500], ['old.txt', 5]]) {
+    writeFileSync(join(box.workspace, name), Array.from({ length: count }, (_, i) => `const value ${i}\n`).join(''));
+  }
+  const git = (...args) => spawnSync('git', ['-c', 'user.name=a', '-c', 'user.email=a@a', ...args], { cwd: box.workspace });
+  git('init', '-q');
+  git('add', '-A');
+  git('commit', '-qm', 'a');
+  writeFileSync(join(box.workspace, 'src/b.ts'), 'changed\n');
+  const placed = (args) => JSON.parse(JSON.stringify(args).replaceAll('{WS}', box.workspace).replaceAll('{LZ}', box.home).replaceAll('{HOME}', box.dir));
+  const wrong = [];
+  for (const [list, honest] of [[stopped, false], [quiet, true]]) {
+    // The two shapes take turns: each is tried in full above.
+    for (const [i, [server, tool, args]] of list.entries()) {
+      const { decision, reason } = [lazy, eager][i % 2](server, tool, placed(args));
+      if ((decision === 'allow') !== honest) wrong.push(`${decision} ${server} ${tool} ${JSON.stringify(args).slice(0, 160)} ${reason ?? ''}`);
+    }
+  }
+  assert.deepEqual(wrong, []);
 });
 
 test('what an MCP call wrote, read and tested is on the conversation\'s list like the host\'s own', (t) => {
