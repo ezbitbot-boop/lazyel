@@ -4,12 +4,14 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { runDoctor } from '../lib/doctor.mjs';
 import { readActivity } from '../lib/hook-activity.mjs';
 import { writtenFiles } from '../lib/hook-writes.mjs';
 import { UNREAD_MCP_KEY, handle, noteConversation } from '../lib/hooks.mjs';
+import { codeEffects } from '../lib/mcp-code.mjs';
 import { openRun } from '../lib/run.mjs';
 import { ROOT, context, fixture, sandbox } from '../fixtures/kit.mjs';
 
@@ -96,7 +98,7 @@ const HARMLESS = [
   ['Roblox_Studio', 'execute_luau', { code: '--[[\n```lua\nfoo()\n```\n]]\nprint(workspace:FindFirstChild("Shutdown"), workspace:FindFirstChild("RP"))', datamodel_type: 'Edit', studio_id: '1' }],
   ['Roblox_Studio', 'run_code', { command: 'print(workspace:GetChildren())' }],
   ['rbx', 'run_code', { command: 'for _, v in pairs(workspace:GetChildren()) do print(v.Name) end' }],
-  ['blender', 'execute_blender_code', { code: `import bpy, os\n${'bpy.ops.mesh.primitive_cube_add(size=2)\n'.repeat(300)}for f in old:\n    os.remove(f)\nos.remove("/tmp/lz-r.png")` }],
+  ['blender', 'execute_blender_code', { code: `import bpy, os\n${'bpy.ops.mesh.primitive_cube_add(size=2)\n'.repeat(300)}for f in old:\n    os.remove(f)\nos.remove("${join(tmpdir(), 'lz-r.png').replaceAll('\\', '/')}")` }],
   ['x', 'execute_code', { language: 'javascript', code: 'const m = /a/.exec("rm -rf ~"); console.log(`rm -rf ${m}`)' }],
   // An edit of a part is neither the whole file nor its end. `long.py` has 40 lines nobody committed.
   ['serena', 'replace_symbol_body', { name_path: 'f', relative_path: 'long.py', body: 'def f():\n  return 1' }],
@@ -347,4 +349,15 @@ test('the hook process answers an MCP call and logs the question without the ser
   assert.ok(existsSync(dir));
   assert.equal(JSON.parse(rows).tool, 'call_mcp_tool');
   assert.doesNotMatch(rows, /acme-secret/);
+});
+
+test('a Windows path in code is the same path however its backslashes are typed', () => {
+  const path = 'D:\\work\\new\\table.json';
+  for (const typed of [`'${path}'`, `r'${path}'`, `'${path.replaceAll('\\', '\\\\')}'`]) {
+    assert.deepEqual(codeEffects(`import os\nos.remove(${typed})\nopen(${typed}, 'w').write('{}')`, 'python'),
+      { lines: [], shell: [], removed: [{ path, tree: false }], written: [{ path, whole: true }] }, typed);
+  }
+  assert.equal(codeEffects("import os, shutil\nshutil.rmtree(os.path.join('D:\\work', 'E:\\data'))", 'python').removed[0].path, 'E:\\data');
+  // A tab or a line break elsewhere stays one.
+  assert.deepEqual(codeEffects('import os\nos.system("printf \'a\\tb\'")', 'python').lines, ["printf 'a\tb'"]);
 });
