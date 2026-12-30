@@ -29,8 +29,16 @@ export function sandbox(t, { userConfig = null } = {}) {
   if (userConfig !== null) {
     writeFileSync(join(home, 'config.json'), typeof userConfig === 'string' ? userConfig : JSON.stringify(userConfig));
   }
-  // On Windows a program that has just ended may hold its folder a moment longer.
-  t?.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 12, retryDelay: 250 }));
+  // On Windows a program that has just ended may hold its folder a moment longer. `maxRetries` of Node 22 does not try
+  // again for a folder inside `dir`.
+  t?.after(async () => {
+    for (let left = 40; ; left -= 1) {
+      try { return rmSync(dir, { recursive: true, force: true }); } catch (error) {
+        if (!left || !['EBUSY', 'EPERM', 'ENOTEMPTY'].includes(error.code)) throw error;
+        await new Promise((next) => setTimeout(next, 250));
+      }
+    }
+  });
   return { dir, workspace, home };
 }
 
