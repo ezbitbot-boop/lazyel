@@ -399,7 +399,7 @@ test('ok-U1: nothing staged applies nothing, and a put-off rollback is no releas
 
 const checked = (over) => {
   const lines = [];
-  renderCheck({ installed: '0.3.3', latest: '0.3.3', pluginDir: '/p/lazyel', remoteUrl: 'file:///r', newer: false, ahead: false, ...over }, (line) => { lines.push(line); return 0; });
+  renderCheck({ installed: '1.0.0', latest: '1.0.0', pluginDir: '/p/lazyel', remoteUrl: 'file:///r', newer: false, ahead: false, ...over }, (line) => { lines.push(line); return 0; });
   return lines.join('\n');
 };
 test('U2: without any stable tag, update check does not say the copy is the latest', () => {
@@ -410,7 +410,7 @@ test('U2: without any stable tag, update check does not say the copy is the late
 });
 test('ok-U2: the latest copy is called that, and an older one hears of the new version', () => {
   assert.match(checked({}), /최신이다/);
-  assert.match(checked({ installed: '0.3.2', newer: true }), /새 판 v0\.3\.3 있음/);
+  assert.match(checked({ installed: '0.3.3', newer: true }), /새 판 v1\.0\.0 있음/);
 });
 
 // ---- bench router ------------------------------------------------------------------------------
