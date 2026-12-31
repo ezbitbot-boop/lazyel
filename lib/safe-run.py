@@ -2,9 +2,9 @@
 folder it was started in. The first thing it tries beyond that ends it on the spot, before it is done.
 
 Python tells an audit hook what a program is about to do, whatever the program calls it. Only the events named here
-pass, so one that is new to Python ends the run as well. The hook never raises: a script could catch that. This is no
-wall against code that corrupts the memory of Python itself. The words refused below keep a script away from the parts
-of Python that reach the watch, and `lazyel safe` is not offered for a script that names them.
+pass, so one that is new to Python ends the run as well. The hook never raises: a script could catch that. This
+keeps an honest script from a mistake; it is no prison. The words refused below keep a script away from the parts of Python
+that reach the watch, and `lazyel safe` is not offered for a script that names them.
 """
 import sys
 
@@ -124,7 +124,7 @@ def begin():
                 head = head.decode("latin-1")
             return head in ("//", "\\\\", "/\\", "\\/") or path[:3] in ("\\??", b"\\??", "/??", b"/??")
 
-        closed, lost = tuple(job["closed"]), settled(job["home"]).rstrip(separator) + separator
+        closed, lost = tuple(job["closed"]), (settled(job["home"]).rstrip(separator) + separator).lower()
 
         def read(path):
             if kind(path) in (number, none):
@@ -135,7 +135,8 @@ def begin():
                 stop("다른 컴퓨터나 장치의 경로를 열려 했다")
             path = path if kind(path) is text else decode(path)
             at = place(path) or path
-            if (at + separator).startswith(lost) and not (at + separator).startswith(spare):
+            # Either letter case opens the same folder on the usual disks of macOS and Windows.
+            if (at + separator).lower().startswith(lost) and not (at + separator).startswith(spare):
                 stop("라젤의 기록을 열려 했다")
             if closed:
                 named = plain("NFC", at).lower().replace("\\", "/")
@@ -175,7 +176,7 @@ def begin():
                 if kind(args[0]) is number and event == "os.truncate":
                     return
                 at = place(args[0]) if kind(args[0]) is text and (event == "os.truncate" or (kind(args[-1]) is number and args[-1] == -1)) else None
-                if at is None or not (at in mine or at.startswith(spare)):
+                if at is None or not ((at in mine and at.startswith(root)) or at.startswith(spare)):
                     stop("이 실행이 만들지 않은 것을 지우거나 고치려 했다")
             elif event == "os.add_dll_directory":
                 if kind(args[0]) is not text or not at_home(args[0]):

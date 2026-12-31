@@ -12,7 +12,6 @@ import { NEON, sandbox } from '../fixtures/kit.mjs';
 const CLI = fileURLToPath(new URL('../bin/lazyel', import.meta.url));
 const python = ['python3', 'python'].find((name) => spawnSync(name, ['-c', 'import sys; sys.exit(sys.version_info < (3, 10))']).status === 0);
 const noPython = python ? false : 'Python 3.10 이상이 없다';
-const noNet = process.allowedNodeEnvironmentFlags.has('--allow-net') ? false : '이 Node는 전송을 막지 못한다';
 const ORIGINAL = 'a,b\n1,2\n';
 
 function box(t, files = {}) {
@@ -50,13 +49,6 @@ test('a watched Python script is ended before it changes, sends, runs or leaves 
   }
 });
 
-test('a watched Node script reads its folder and nothing more', { skip: noNet }, (t) => {
-  const at = box(t);
-  assert.equal(at.safe('node', '-e', 'console.log(require("fs").readFileSync("old.csv", "utf8").length)').stdout.trim(), String(ORIGINAL.length));
-  for (const code of ['require("fs").writeFileSync("n.csv", "x")', 'require("fs").unlinkSync("old.csv")', 'require("child_process").execSync("echo x")', 'require("fs").readdirSync("..")']) assert.equal(at.safe('node', '-e', code).status, 86, code);
-  assert.equal(at.text('old.csv'), ORIGINAL);
-});
-
 test('a written script goes back to the model with the watched line, and that line passes', { skip: noPython }, (t) => {
   const at = box(t);
   at.write('a.py', 'open("new.csv", "w").write("x")\n');
@@ -65,6 +57,7 @@ test('a written script goes back to the model with the watched line, and that li
   const [, said] = /이대로 부른다: (.*) \(읽기, 출력/.exec(first.reason);
   assert.equal(said, `node "${CLI}" safe python3 a.py 2>&1 | head -n 5`);
   assert.equal(at.shell(said).decision, 'allow');
+  assert.match(at.shell('python3 a.py | tee -a log.txt').reason, /safe python3 a.py \(읽기.*나머지는/);
   // The same line again is the person's to answer.
   assert.equal(at.shell('python3 a.py 2>&1 | head -n 5').decision, 'ask');
 });
@@ -73,8 +66,14 @@ test('what the watch would end, and a line that runs more than the script, is as
   const at = box(t);
   for (const [name, text] of Object.entries({ 'docx.py': 'from docx import Document\n', 'rm.py': 'import os\nos.remove("old.csv")\n', 'ok.py': 'open("new.csv", "w")\n' })) at.write(name, text);
   for (const line of ['python3 docx.py', 'python3 rm.py', 'python3 ok.py > old.csv', 'python3 ok.py; python3 rm.py', 'python3 ok.py\npython3 rm.py']) assert.equal(at.shell(line).decision, 'ask', line);
+  for (const folder of ['sub', '-P', '~']) at.put(`${folder}/ok.py`, 'print(1)\n');
+  at.put('bin/lazyel', '');
   const safe = `node "${CLI}" safe python3 ok.py`;
-  for (const line of [`${safe} > old.csv`, `${safe}; python3 rm.py`, `${safe}\npython3 rm.py`, `${safe} "$(rm old.csv)"`, `cd ..; ${safe}`, `NODE_OPTIONS=-r./x.js ${safe}`, `LAZYEL_HOME=x ${safe}`, `node "${CLI}" safe python3 -i ok.py`, 'lazyel safe python3 ok.py']) assert.notEqual(at.shell(line).decision, 'allow', line);
+  for (const line of [safe, `cd sub; ${safe} 가-나.csv --limit 5`, `${safe} "사건 정리.csv"`]) assert.equal(at.shell(line).decision, 'allow', line);
+  for (const line of [`${safe} > old.csv`, `${safe}; python3 rm.py`, `${safe}\npython3 rm.py`, `${safe} "$(rm old.csv)"`, `cd ..; ${safe}`, `NODE_OPTIONS=-r./x.js ${safe}`, `LAZYEL_HOME=x ${safe}`, `node "${CLI}" safe python3 -i ok.py`, 'lazyel safe python3 ok.py',
+    // Quotes two shells read differently, a program that only bears the name, a folder that is not where it says, and Node.
+    `${safe} "\\" "; rm old.csv; : " "\\"`, `${safe} 'x & del ok.py & rem '`, `${safe} "a|b"`, `${safe} a%PATH%`, `cd sub; node ../bin/lazyel safe python3 ok.py`, 'node ./bin/lazyel safe python3 ok.py', `node ${CLI} safe python3 ok.py`,
+    `node "${CLI}" safe "/usr/bin/python3" ok.py`, `node "${CLI}" safe ./python3 ok.py`, `cd -; ${safe}`, `cd ~; ${safe}`, `cd "~"; ${safe}`, `cd -P; ${safe}`, `cd sub/..; ${safe}`, `node "${CLI}" safe node -e "1"`, `node "${CLI}" safe node ok.js`, `node "${CLI}" safe python3 -c "print('a')\\"`]) assert.notEqual(at.shell(line).decision, 'allow', line);
 });
 
 test('a file a watched script made is asked about when it is run', { skip: noPython }, (t) => {
@@ -84,13 +83,28 @@ test('a file a watched script made is asked about when it is run', { skip: noPyt
   assert.equal(at.shell('cp b.txt c.txt; python3 c.txt').decision, 'ask');
 });
 
-test('a line only the shell can read goes back once, and three at most in a row; a refusal stays what it is', (t) => {
-  const at = box(t);
-  const line = (n) => `x=$(cat list${n}); $x --version`;
-  assert.equal(at.shell(line(1)).decision, 'deny');
-  assert.equal(at.shell(line(1)).decision, 'ask');
-  assert.deepEqual([2, 3, 4].map((n) => at.shell(line(n)).decision), ['deny', 'deny', 'ask']);
+test('a line goes back once and three at most in a row, whatever kind; a line that does as told begins anew; a refusal stays what it is', (t) => {
+  const at = box(t), tried = (n) => at.shell(`python3 -c "print(${n})"`).decision;
+  const hidden = 'x=$(cat list); $x --version';
+  assert.deepEqual([hidden, hidden].map((line) => at.shell(line).decision), ['deny', 'ask']);
+  assert.deepEqual([1, 2, 3, 4].map(tried), ['deny', 'deny', 'ask', 'deny']);
+  assert.equal(at.shell(`node "${CLI}" safe python3 -c "print(4)"`).decision, 'allow');
+  assert.deepEqual([5, 6, 7, 8].map(tried), ['deny', 'deny', 'deny', 'ask']);
   assert.equal(at.shell('git reset --hard').decision, 'force_ask');
+});
+
+test('a python of a folder anyone may write to is not used, and a file made in a folder of a like name is left alone', { skip: noPython }, (t) => {
+  const at = box(t), beside = `${at.workspace}-old`;
+  mkdirSync(beside);
+  const made = spawnSync(process.execPath, [CLI, 'safe', python, '-c', 'open("out.csv", "w").write("x")'], { cwd: beside, encoding: 'utf8', env: { ...process.env, NODE_OPTIONS: '', LAZYEL_HOME: at.home } });
+  assert.equal(made.status, 0, made.stderr);
+  assert.equal(at.safe(python, '-c', `import os\nos.remove(${JSON.stringify(join(beside, 'out.csv').replaceAll('\\', '/'))})`).status, 86);
+  assert.ok(existsSync(join(beside, 'out.csv')));
+  if (process.platform === 'win32') return;
+  const own = join(at.workspace, 'bin');
+  mkdirSync(own); writeFileSync(join(own, 'python3'), '#!/bin/sh\necho mine\n', { mode: 0o755 });
+  const ran = spawnSync(process.execPath, [CLI, 'safe', 'python3', '-c', 'print(1)'], { cwd: at.workspace, encoding: 'utf8', env: { ...process.env, NODE_OPTIONS: '', PATH: `${own}:${process.env.PATH}`, LAZYEL_HOME: at.home } });
+  assert.doesNotMatch(ran.stdout, /mine/);
 });
 
 test('`lz.send_back: false` asks the person at once', (t) => {
