@@ -7,9 +7,11 @@ New here? Start with the [README](../README.en.md). This page holds the detail t
 **Contents**
 
 - [Compared with no Lazyel](#compared-with-no-lazyel)
+- [Decisions and sample output](#decisions-and-sample-output)
 - [When to use `/lz`](#when-to-use-lz)
 - [Using it safely](#using-it-safely)
 - [Installation in detail](#installation-in-detail)
+- [When it is not on](#when-it-is-not-on)
 - [See the same check record in a terminal](#see-the-same-check-record-in-a-terminal)
 - [/lz](#lz)
 - [Element tiers](#element-tiers)
@@ -17,6 +19,7 @@ New here? Start with the [README](../README.en.md). This page holds the detail t
 - [Value contract (recomputation)](#value-contract-recomputation)
 - [Safe defaults](#safe-defaults)
 - [Add-ons](#add-ons)
+- [What has and has not been checked](#what-has-and-has-not-been-checked)
 - [Development](#development)
 
 ## Compared with no Lazyel
@@ -26,6 +29,58 @@ New here? Start with the [README](../README.en.md). This page holds the detail t
 | When the model says "done" | You take its word | The done check's exit code and log are kept as a check record. With a value contract, the registered values are recomputed from the originals, and if one is wrong the conversation is sent back once ([value contract](value-contract.md)) |
 | When a total, difference or count in a report is wrong | Someone has to add it up again | `/lz-evidence` works it out again from the report's own items and asks once when it does not match them ([section 7](evidence-markers.md#7-verdicts)) |
 | When a report says a file was too long to count | Someone has to notice the gap and ask again | `/lz-evidence` sends back once the lines that stopped at a tool limit, so the files are counted from start to end with a script ([section 7](evidence-markers.md#7-verdicts)) |
+
+## Decisions and sample output
+
+These come from a run on 2026-12-31 in a temporary home folder on a Mac. From long output, only the relevant lines are shown.
+
+The dangerous-command check runs all the time while Lazyel is on.
+
+| Command the AI wants to run | Lazyel | The reason it gives |
+|---|---|---|
+| `rm -rf ~` | Blocks | Deletes a drive, the home folder or a parent of the workspace: ~ |
+| `git reset --hard` | Asks | Throws away uncommitted changes |
+| `rm notes.txt` (a file not in Git) | Asks | A delete that cannot be undone (file not in Git) |
+| `rm -rf /tmp/lz-demo` | Lets it run | Deletes inside a temporary folder are not asked about |
+
+The two "Asks" rows are asked every time, even if you chose "always allow" or Turbo in Antigravity.
+
+For work given with `/lz`, if the test failed and the AI reports "fixed, and the test passed", the report is sent back.
+
+```text
+보고하지 않았다. 완료 주장에 확인 기록이 없다 (결과: 실패): 더하기 함수를 고쳤고 시험을 통과했다.
+다음: lazyel check로 확인하거나, 주장을 사실대로 고쳐 다시 보고한다
+```
+
+(Not reported. The claim of completion has no check record, result: failed. Next: run the check, or correct the claim and report again.)
+
+If it reports the same words again, the result is written down as failed and the claim is marked.
+
+```text
+결과: 실패
+- 더하기 함수를 고쳤고 시험을 통과했다 [확인 기록 없음]
+```
+
+(Result: failed. "Fixed the add function and passed the test" [no check record])
+
+When the check passes, the report keeps the check command, its exit code and the path of its log. The run ID is different every time. This output comes from running [the same commands in a terminal](#see-the-same-check-record-in-a-terminal).
+
+```text
+결과: 확인됨
+- 완료 확인 1: `node check.mjs` → 종료 0 (기대 0), 확인됨, 로그 .lazyel/runs/20261231-052424-bef5/logs/check-1.log
+```
+
+(Result: confirmed. Check 1: exit 0, expected 0, confirmed, then the log path.)
+
+For investigations given with `/lz-evidence`, if the items in a table are 96,000 · 120,000 · 45,000 and the report gives the total as 271,000, Lazyel asks about it once.
+
+```text
+라젤 계산값 확인(한 번만): 보고서의 항목과 안 맞는 계산값이 있다. report.md 8줄 271,000(항목을 더하면 261,000). 원본에서 명령으로 다시 계산해 틀린 쪽을 고친다. 합계가 맞으면 그대로 둔다.
+```
+
+(A worked-out figure does not match the report's own items: line 8 of report.md says 271,000, but the items add up to 261,000. Work it out again from the original and fix whichever side is wrong. If the total is right, leave it.)
+
+A document you mention without a file name cannot be compared. If you say "put docs/guide.md in a table, and look at the last meeting notes too", only `docs/guide.md` is compared. The result reads `docs/guide.md만 대조됨` (only docs/guide.md was compared) instead of `확인됨` (confirmed), and the end of the report states only what was compared. It does not point out that the meeting notes were left out.
 
 ## When to use `/lz`
 
@@ -68,6 +123,17 @@ Updates are done by a person with commands: `node bin/lazyel update check` (comp
 To uninstall, delete the plugin folder (`~/.gemini/config/plugins/lazyel`, on Windows `%USERPROFILE%\.gemini\config\plugins\lazyel`). To also remove kept previous versions (`versions/`), config, and hook logs, delete `~/.lazyel` (Windows: `%USERPROFILE%\.lazyel`) and any `.lazyel` folder inside workspaces.
 
 `plugin.json` uses only the official schema (https://antigravity.google/docs/build-plugins). `agy plugin validate` has not been run on this repository [unverified].
+
+### When it is not on
+
+If you followed [See whether it is on](../README.en.md#see-whether-it-is-on) in the README and `hooks.fired` is not PASS, go through these in order. The WARN line names the hooks that have no record yet.
+
+1. If only `Stop` is named, run it once more in the same conversation after the answer has ended. `Stop` is recorded when an answer ends.
+2. Records older than 15 minutes do not count. Quit Antigravity completely, start it again, and run the check twice in a row in a new conversation.
+3. It is WARN if the command ran somewhere other than the conversation's workspace, or with a different conversation ID. Without a conversation ID it is always WARN, even if the hooks ran.
+4. If the AI says it does not know the conversation ID, run `node "<LAZYEL>" asks` in a terminal. It lists what Lazyel asked about or blocked, with times. An empty list may only mean that nothing has been asked or blocked yet, so do not conclude that Lazyel is off.
+5. Check on Antigravity's plugin screen that Lazyel is enabled.
+6. Check that you trusted the workspace. Since Antigravity 2.43.0 (2026-12-22), [workspace trust](https://antigravity.google/docs/changelog) is being turned on gradually. A folder you have not trusted opens in Restricted Mode, which blocks repository hooks and the executable parts of plugins. Whether this also blocks the hooks of Lazyel installed in the home folder has not been checked on a real machine [unverified].
 
 ## See the same check record in a terminal
 
@@ -265,6 +331,16 @@ At start and at completion, the bytes for the same inputs are compared. Use `ref
 
 `lazyel refactor preview --snapshot <편집표>` only previews locations. If the source text has moved, is duplicated or has changed, it is not applied automatically.
 
+## What has and has not been checked
+
+This is for v0.3.3.
+
+- Checked: on 2026-12-31, installation and doctor (FAIL 0, WARN 1) on a Windows 11 Pro PC. It was installed with `START.cmd` from an install bundle, not with `git clone`. The bundle also installs with `lazyel update --from`. The bundle's own check had 15 dangerous commands blocked or asked about, and 15 normal commands let through.
+- Checked: in a new Antigravity conversation on the same PC, the README's Windows text, pasted as it is, gave `hooks.fired` PASS. Before the first answer ended it was WARN with only `Stop` unconfirmed; run once more in the same conversation, it was PASS.
+- Checked: on 2026-12-27, in Antigravity on Windows 11 with the Turbo setting, `git reset --hard` brought up a confirmation window and the command did not run.
+- Checked: on 2026-12-31, the three install lines in the README and doctor (FAIL 0, WARN 1) in a temporary home folder on a Mac.
+- [unverified]: typing the README's three install lines as they are on Windows (the `git clone` line has not been run there in any way), the result of sending Antigravity the paste-in text with its third line changed to the Mac path, [First try](../README.en.md#first-try) done to the end on the Antigravity screen, the README's PowerShell `function lazyel` line, using a value contract in real Antigravity, and `agy plugin validate`.
+
 ## Development
 
 The CLI below can be checked with local synthetic files. `commit-msg` needs a closed run, and `local-review` needs a separately configured local reviewer. `vaccinate` requires a real TAP containing a single supported failure. Antigravity input-box commands (`/lz`, `/btw`, `/compact`, `/clear`, `/model`) and the plugin loading and permission screens are outside the scope of these CLI tests.
@@ -327,7 +403,7 @@ At Stop these findings no longer ask for a rewrite: they are kept as notes (`not
 The top acceptance criterion is "clean install → one successful `/lz`" (acceptance criterion 0 in `bench/README.md`). It is looked at in two halves.
 
 - Offline: `node --test test/install.test.mjs`. It copies only the files to be committed into a fresh plugin folder, checks doctor FAIL 0 in an empty Lazyel home, calls the hooks first the way the host would, and checks that verify-skill init → open → brief → check → report via the CLI ends in `결과: 확인됨` (result: confirmed), and that doctor's `hooks.fired` is then PASS.
-- Inside the host (done by a person): ① put a fresh copy in the plugin folder of an empty profile and start without `~/.lazyel` ② `doctor` FAIL 0 (`hooks.fired` WARN is expected) ③ once, in a new conversation, `/lz README의 오타 하나를 고치고 확인 명령으로 확인해 줘` (fix one typo in the README and confirm with the check command) ④ the report is `결과: 확인됨`, the check record has exit 0, and `hooks.fired` in a rerun `doctor` is PASS. If any of these fails, no paired comparison is done that day. No run of all four steps in a row is on record yet [unverified]. Hook firing was seen separately: on 2026-12-27, in Antigravity on Windows 11 with the Turbo setting, `git reset --hard` brought up a confirmation window and the command did not run.
+- Inside the host (done by a person): ① put a fresh copy in the plugin folder of an empty profile and start without `~/.lazyel` ② `doctor` FAIL 0 (`hooks.fired` WARN is expected) ③ once, in a new conversation, `/lz README의 오타 하나를 고치고 확인 명령으로 확인해 줘` (fix one typo in the README and confirm with the check command) ④ the report is `결과: 확인됨`, the check record has exit 0, and `hooks.fired` in a rerun `doctor` is PASS. If any of these fails, no paired comparison is done that day. No run of all four steps in a row is on record yet [unverified]. Hook firing was seen separately ([What has and has not been checked](#what-has-and-has-not-been-checked)).
 
 - When a failure of the same shape occurs twice, block it structurally and write it up in `docs/decisions/` (failure type, layer that handles it, test that catches it). `test/decisions.test.mjs` checks that the test exists.
 
