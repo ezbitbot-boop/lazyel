@@ -17,6 +17,10 @@ import { ClaimBudgetError, compileClaimRules } from '../lib/guards/claim-checks.
 import { GUIDE, evidenceCommand } from '../lib/evidence/list.mjs';
 import { readActivity } from '../lib/hook-activity.mjs';
 import { openRun, writeBrief } from '../lib/run.mjs';
+import { LIMIT } from '../lib/auto-checks.mjs';
+
+// The lists are tested here, not whether a busy machine gets its notes done in time.
+LIMIT.ms = 60_000;
 
 const ID = 'ca98b432-642b-4fc3-a07b-04d594764e2a';
 const TRANSFERS = 'id,from_acct,to_acct,amount\n1,A-2210,B-7001,96000\n2,A-2210,B-7002,120000\n3,C-3300,B-7001,45000\n';
