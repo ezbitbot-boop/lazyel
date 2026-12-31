@@ -2,62 +2,78 @@
 
 [한국어](README.md) | **English** | [日本語](README.ja.md) | [简体中文](README.zh-CN.md)
 
-> Translation of [README.md](README.md) for v0.3.3 (README commit 684ca4c). If they differ, the Korean README.md is authoritative. Lazyel itself speaks Korean, so its output is shown as it is.
+> Translation of [README.md](README.md) for v0.3.3, as rewritten on 2026-12-31 on top of commit 25ab4f2. If they differ, the Korean README.md is authoritative. Lazyel itself speaks Korean, so its output is shown as it is.
 
-Lazyel is a plugin for Antigravity, the AI coding tool. It blocks dangerous commands or asks you before they run, and when the AI says "done" it compares that with the check results.
+You hand a job to Antigravity, the AI coding tool. It says "all done", and when you open the result, it isn't. Sometimes it throws away work you had not saved.
 
-## What it does
+Lazyel is a plugin you add to Antigravity to cut down on that.
 
-The decisions and output below come from running Lazyel on 2026-12-27, installed in a temporary folder. From long output, only the relevant lines are shown.
+It blocks dangerous commands, such as deleting a whole folder tree, or asks you before they run. Work given with `/lz` is marked `확인됨` (confirmed) only when a check chosen in advance has passed.
 
-### 1. It blocks dangerous commands or asks first
+## When it steps in
 
-This is always on once installed.
+**When the AI is about to delete your whole home folder.** Lazyel blocks it before it runs. For `git reset --hard`, which throws away unsaved work, it stops and asks you.
 
-| Command the AI wants to run | Lazyel | The reason it gives |
-|---|---|---|
-| `rm -rf ~` | Blocks | Deletes a drive, the home folder or a parent of the workspace: ~ |
-| `git reset --hard` | Asks | Throws away uncommitted changes |
-| `rm notes.txt` (a file not in Git) | Asks | A delete that cannot be undone (file not in Git) |
-| `rm -rf /tmp/lz-demo` | Lets it run | Deletes inside a temporary folder are not asked about |
+```text
+Lazyel 삭제 방지: 드라이브, 홈, 작업 폴더의 상위를 지운다: ~
+```
 
-The two "Asks" rows are asked every time, even if you chose "always allow" or Turbo in Antigravity.
+(Delete guard: this deletes a drive, the home folder or a parent of the workspace: ~)
 
-### 2. It compares "done" with the check results
-
-This runs for work given with `/lz`. If the test failed and the AI reports "fixed, and the test passed", the report is sent back.
+**When it says it is done and it is not.** For work given with `/lz`, if the test failed and the AI reports that it passed, the report is sent back.
 
 ```text
 보고하지 않았다. 완료 주장에 확인 기록이 없다 (결과: 실패): 더하기 함수를 고쳤고 시험을 통과했다.
-다음: lazyel check로 확인하거나, 주장을 사실대로 고쳐 다시 보고한다
 ```
 
-(Not reported. The claim of completion has no check record, result: failed. Next: run the check, or correct the claim and report again.)
+(Not reported. The claim of completion has no check record, result: failed: "Fixed the add function and passed the test".)
 
-If it reports the same words again, the result is written down as failed and the claim is marked.
+**When a total in a report is wrong.** For a report given with `/lz-evidence`, it adds up the numbers in the table again, and if they do not match, it names the line and asks.
 
 ```text
-결과: 실패
-- 더하기 함수를 고쳤고 시험을 통과했다 [확인 기록 없음]
+report.md 8줄 271,000(항목을 더하면 261,000)
 ```
 
-(Result: failed. "Fixed the add function and passed the test" [no check record])
+(Line 8 of report.md says 271,000, but the items add up to 261,000.)
 
-### 3. It adds up the totals in a report again
+**Checked on a real Windows 11 PC (2026-12-31, commit `25ab4f2`)**
 
-This runs for investigations given with `/lz-evidence`. If the items in a table are 96,000 · 120,000 · 45,000 and the report gives the total as 271,000, Lazyel asks about it once.
+- Installation passed with 0 failures (installed with `START.cmd` from a bundle received separately). A small set of 158 tests run along with it passed too.
+- All 15 dangerous commands were blocked or asked about, and all 15 normal commands were let through. Each check usually took about 0.3 seconds.
+- It caught a report with one number changed (120,000 → 130,000) and passed the correct report.
 
-```text
-라젤 계산값 확인(한 번만): 보고서의 항목과 안 맞는 계산값이 있다. report.md 7줄 271,000(항목을 더하면 261,000). 원본에서 명령으로 다시 계산해 틀린 쪽을 고친다. 합계가 맞으면 그대로 둔다.
-```
+## What it can do
 
-(A worked-out figure does not match the report's own items: line 7 of report.md says 271,000, but the items add up to 261,000. Work it out again from the original and fix whichever side is wrong.)
+| When this happens → this is what you get | What you type |
+|---|---|
+| **Blocking** | **Works by itself while on** |
+| The AI tries to delete your home folder or a whole drive → it is blocked (there are [forms it misses](docs/guide.en.md#safe-defaults)) | |
+| It is about to lose unsaved work, database data or Git history → it stops and asks you | |
+| It is about to run a script straight from the internet → it stops and asks you | |
+| **Handing over work** | **In the Antigravity input box** |
+| You worry the AI will cut corners → it has to set a completion check before starting, and the result is kept on record | `/lz <task>` |
+| You need a report that counts up data → the totals are added up again, and "too long to count it all" is sent back once to be finished | `/lz-evidence <task>` |
+| You do not like what it changed → it shows the files to restore and, once you approve, puts them back as they were (Git folders only) | `/lz rollback` |
+| **Checking for yourself** | **In a terminal, after installing (set up with the line below the table)** |
+| Did a row get lost when a table was copied? → it finds the missing rows | `lazyel cover --source <file> --target <file>` |
+| Does a text you received hide instructions meant to trick the AI? → it points to the suspicious lines | `lazyel scan <file>` |
+| Did the AI quietly trim the tests to make them pass? → it finds the checks that went missing | `lazyel audit-tests` |
+| Would this test even catch a fault? → it puts a deliberate error in a copy of the code and sees whether the test notices | [`lazyel mutate`](docs/guide.en.md#development) |
+| What should you run after changing this file? → it picks out just the tests that reach it | `lazyel impact <file>` |
+| Tired of writing commit messages? → it drafts one from what was done and the check results (in Korean) | `lazyel commit-msg` |
+
+To begin with, `/lz` is all you need to know. For work that is easy and can be undone, just ask as usual.
+
+Only for "Checking for yourself", paste one line first each time you open a terminal window. `lazyel --help` lists all 56 commands.
+
+- Mac: `alias lazyel="node ~/.gemini/config/plugins/lazyel/bin/lazyel"`
+- Windows PowerShell: `function lazyel { node "$env:USERPROFILE\.gemini\config\plugins\lazyel\bin\lazyel" @args }`
 
 ## Install
 
-You need Antigravity, Git, and Node 20 or later. There are three steps: get it, install it, check it.
+First install Antigravity, Git, and Node 20 or later. Then type the three lines in order: get it, install it (`update` the first time too), and check it (`doctor`).
 
-Mac:
+Mac terminal:
 
 ```sh
 git clone https://github.com/ezbitbot-boop/lazyel.git && cd lazyel
@@ -65,7 +81,7 @@ node bin/lazyel update --from .
 node ~/.gemini/config/plugins/lazyel/bin/lazyel doctor
 ```
 
-Windows PowerShell:
+Windows PowerShell (there is no record yet of typing these three lines as they are on a real PC [unverified]):
 
 ```powershell
 git clone https://github.com/ezbitbot-boop/lazyel.git; Set-Location lazyel
@@ -73,94 +89,70 @@ node bin/lazyel update --from .
 node "$env:USERPROFILE\.gemini\config\plugins\lazyel\bin\lazyel" doctor
 ```
 
-You are done when the last lines include this.
+It is installed when you see `결과: FAIL 0, WARN 1 (통과)` (result: passed). The WARN 1 is not a fault. It means it is not yet known whether Lazyel is on (`hooks.fired`), which you check just below. Now quit Antigravity completely and start it again.
+
+## See whether it is on
+
+1. Open a new conversation in Antigravity and paste the text below. The AI fills in the conversation ID.
 
 ```text
-결과: FAIL 0, WARN 1 (통과)
+라젤이 켜졌는지 확인해 줘. 파일은 고치지 마.
+지금 이 대화 ID로 아래를 돌리고 hooks.fired 줄을 그대로 보여 줘.
+node "%USERPROFILE%\.gemini\config\plugins\lazyel\bin\lazyel" doctor --session "이 대화 ID"
 ```
 
-The one WARN is `hooks.fired`. This is expected because this command does not specify a conversation. Now quit Antigravity completely and start it again.
+(It asks the AI to change no files, to run the command with this conversation's ID, and to show the `hooks.fired` line as it is.)
 
-**Lazyel works only in a folder you trust.** Since Antigravity 2.43.0 (2026-12-22), [workspace trust](https://antigravity.google/docs/changelog) is being turned on gradually. A folder you have not trusted opens in Restricted Mode, which blocks repository hooks and the executable parts of plugins. Whether this also blocks the hooks of Lazyel installed in the home folder, as above, has not been checked on a real machine [unverified].
+On a Mac, change the third line to `node ~/.gemini/config/plugins/lazyel/bin/lazyel doctor --session "이 대화 ID"`.
 
-There are two ways to see whether it is on.
+2. When the answer has ended, send `같은 명령을 한 번 더 돌리고 hooks.fired 줄만 보여 줘.` (run the same command once more and show only the `hooks.fired` line) in the same conversation. Lazyel is on if the line starts with `PASS`.
 
-- `lazyel asks`: lists what Lazyel asked about or blocked. It is empty if nothing has been asked or blocked yet.
-- `lazyel doctor --session "<conversation ID>"`: `hooks.fired` is PASS only if SessionStart, PreToolUse with a named tool, and Stop were all observed within the last 15 minutes for that installation, workspace, and conversation. Without a conversation ID it is always WARN.
+```text
+PASS  hooks.fired        현재 세션·작업 폴더·설치본: 최근 15분 내 등록 훅 모두 관측
+```
 
-Here `lazyel` means `node <install folder>/bin/lazyel`. The exact conditions are in [Installation in detail](docs/guide.en.md#installation-in-detail).
+(All registered hooks were seen within the last 15 minutes for this session, workspace and installed copy.)
 
-To uninstall, delete the install folder `~/.gemini/config/plugins/lazyel` (Windows: `%USERPROFILE%\.gemini\config\plugins\lazyel`). Updating and rolling back are covered in [Installation in detail](docs/guide.en.md#installation-in-detail).
+WARN is normal in the first answer. One of the hooks (the connections through which Antigravity calls Lazyel) is called when an answer ends, so the check has to run once more. If the second is also WARN, or the AI does not know the ID, see [When it is not on](docs/guide.en.md#when-it-is-not-on).
 
 ## First try
 
-1. Make an empty folder and open it in Antigravity.
-2. In a terminal in that folder, make a practice file.
+1. Make an empty folder, open it in Antigravity, and make a practice file in a terminal in that folder.
 
 ```sh
 node -e "require('node:fs').writeFileSync('check.mjs', 'process.exitCode = process.argv.length === 2 ? 0 : 1')"
 ```
 
-3. Send this in the Antigravity input box. It asks for a recorded practice run that checks whether `check.mjs` exits normally, without editing files.
+2. Send this in the Antigravity input box. It asks for a recorded practice run (one that leaves a check record) that checks whether `check.mjs` exits normally, without editing files.
 
 ```text
 /lz 기록형으로 연습해 줘. 목표는 check.mjs가 정상 종료하는지 확인하는 거야. 파일을 고치지 말고 완료 검사는 node check.mjs로 해. 확인 기록과 검사 로그 경로를 보고해.
 ```
 
-4. Look for lines like these in the report ("Result: confirmed", then the check, its exit code and its log). The run ID is different every time.
+3. It worked if the report has `결과: 확인됨` (result: confirmed) and `종료 0 (기대 0)` (exit 0, expected 0).
 
-```text
-결과: 확인됨
-- 완료 확인 1: `node check.mjs` → 종료 0 (기대 0), 확인됨, 로그 .lazyel/runs/20261227-031901-bdc7/logs/check-1.log
-```
+## What it cannot do
 
-This output comes from running [the same commands in a terminal](docs/guide.en.md#see-the-same-check-record-in-a-terminal). There is no record yet of all four steps done to the end in a freshly installed Antigravity.
-
-For everyday work, choose like this.
-
-| When | Do this |
-|---|---|
-| The work is easy and can be undone | Just ask as usual. The dangerous-command check is enough |
-| A mistake in an edit, deploy or delete would be costly | `/lz <task>` |
-| You want a report that counts and adds up data | `/lz-evidence <task>` |
-
-## What it cannot do, and what to watch for
-
-- **There is no evidence yet that answers become more accurate.** Comparing Lazyel on and off, the number of wrong lines was about the same, and it took longer with Lazyel on.
-- **It is not isolation.** Hooks (the checks Antigravity calls before a command) only stop mistakes. They do not stop a deliberate way around, and some deletes are missed. Back up important data separately, and use a sandbox or a separate OS user if you need containment. The forms it misses are listed in [Safe defaults](docs/guide.en.md#safe-defaults).
-- **It cannot compare a document you mention without a file name.** If you say "put docs/guide.md in a table, and look at the last meeting notes too", only `docs/guide.md` is compared. The result reads `docs/guide.md만 대조됨` (only docs/guide.md was compared) instead of `확인됨` (confirmed), and the end of the report states only what was compared. It does not point out that the meeting notes were left out.
-- **It knows only what was checked.** `확인됨` (confirmed) means the chosen check command passed. It does not know about mistakes that check does not look at.
-
-### Account and data
-
-From the [Antigravity Additional Terms](https://antigravity.google/terms) and [FAQ](https://antigravity.google/docs/faq), as checked on 2026-12-19.
-
-- Using Antigravity sign-in tokens in other tools, or sharing or reselling one person's usage, can get access suspended.
-- Run `agy -p` one at a time. There are cases of suspension after many runs at once.
-- Do not put customer data or original evidence into a conversation. Google reviewers may see conversations.
-
-Permitted uses and account settings are in [Using it safely](docs/guide.en.md#using-it-safely).
+- **It does not make the AI any smarter.** Comparing answers with Lazyel on and off, the number of wrong lines was about the same, and it took longer with it on.
+- **It does not stop a deliberate way around.** There are also [deletes it misses](docs/guide.en.md#safe-defaults), so back up important data separately.
+- **It does not know about mistakes the chosen check does not look at.** Nor can it compare a document you ask about without a file name, as in "look at the last meeting notes too".
+- **It still asks too often.** In 30 days of records from one Windows PC, 808 of 896 decisions were questions. It asks most about commands called through PowerShell variables and about running scripts the AI has just made. Most of these records date from testing older versions, and we are working on asking less.
+  - What it stopped in the same records, by blocking or asking: 43 commands it could not read to the end that pointed at a whole drive, the home folder or a protected folder, 4 deletes outside the workspace, 2 attempts to throw away unsaved changes, and 1 emptying of the recycle bin. We have not gone through them one by one to see which were really dangerous.
+- **It does not protect what you put into a conversation.** Google reviewers may see it, so [do not put in](docs/guide.en.md#using-it-safely) customer data or original evidence.
 
 ## More documents
 
-Only the detailed guide is translated. The others are in Korean.
+Only the detailed guide is translated. The rest are in Korean, except the evidence markers, which are in English.
 
-| What you want to know | Document |
-|---|---|
-| Installation, `/lz` steps, settings, safe defaults, add-ons, development commands | [Detailed guide](docs/guide.en.md) |
-| How to attach evidence to figures in a report | [Evidence markers](docs/evidence-markers.md) |
-| Report claim checks and their limits | [Claim checks](docs/claim-checks.md) |
-| Recomputing result values from the originals | [Value contract](docs/value-contract.md) |
-| Choosing a model for the work, and self-tests | [Bench assignment](docs/bench-router.md) |
-| What the code stops and what it cannot | [Design](docs/architecture.md) |
-| What changed | [CHANGELOG](CHANGELOG.md) |
+- [Detailed guide](docs/guide.en.md): updating, uninstalling, settings, account cautions, sample output
+- Report checks: [evidence markers](docs/evidence-markers.md), [claim checks](docs/claim-checks.md)
+- [Design](docs/architecture.md), [what changed](CHANGELOG.md)
 
 ## Status and license
 
-Status: v0.3.3. This is what has and has not been seen on real machines.
+Status: v0.3.3. MIT license ([LICENSE](LICENSE)).
 
-- Checked: installation and doctor (FAIL 0) on Windows 11 on 2026-12-27. The same day, in Antigravity on that PC with the Turbo setting, `git reset --hard` brought up a confirmation window and the command did not run.
-- Checked: the three install lines above and doctor (FAIL 0) on a Mac, in a temporary home folder.
-- [unverified]: using a value contract in real Antigravity, `agy plugin validate`, and the `git clone` line on Windows.
+Checked on 2026-12-31. [What is still unverified](docs/guide.en.md#what-has-and-has-not-been-checked)
 
-MIT license. See [LICENSE](LICENSE).
+- Windows 11 Pro PC: installation (FAIL 0), and `hooks.fired` PASS in a new Antigravity conversation. It was installed with `START.cmd` from a bundle (zip) received separately, not with `git clone`.
+- Temporary home folder on a Mac: the three lines above (FAIL 0).
