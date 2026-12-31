@@ -57,7 +57,7 @@ report.md 8줄 271,000(항목을 더하면 261,000)
 | **Letting you know** | **By itself when you use `/lz` or `/lz-evidence`; in a terminal to look on your own** |
 | Does a text you received hide instructions meant to trick the AI? → it points to the suspicious lines | `lazyel scan <file>` |
 | Did the AI quietly trim the tests to make them pass? → it finds the checks that went missing | `lazyel audit-tests` |
-| What should you run after changing this file? → it picks out just the tests that reach it | `lazyel impact <file>` |
+| What should you run after changing this file? → it picks out just the tests that reach it (by itself only when no done check was set) | `lazyel impact <file>` |
 | **Checking for yourself** | **In a terminal, after installing (set up with the line below the table)** |
 | Did a row get lost when a table was copied? → it finds the missing rows | `lazyel cover --source <file> --target <file>` |
 | Would this test even catch a fault? → it puts a deliberate error in a copy of the code and sees whether the test notices | [`lazyel mutate`](docs/guide.en.md#development) |

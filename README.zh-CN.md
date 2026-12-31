@@ -57,7 +57,7 @@ report.md 8줄 271,000(항목을 더하면 261,000)
 | **提醒** | **用 `/lz` 或 `/lz-evidence` 交办时自动进行；想单独查看时在终端里** |
 | 收到的文字里有没有藏着骗 AI 的指令 → 指出可疑的行 | `lazyel scan <file>` |
 | AI 是不是悄悄删减测试才通过的 → 找出少掉的检查 | `lazyel audit-tests` |
-| 改了这个文件该跑哪些测试 → 只挑出相关的测试 | `lazyel impact <file>` |
+| 改了这个文件该跑哪些测试 → 只挑出相关的测试（只有没定完成检查时才自动进行） | `lazyel impact <file>` |
 | **自己检查** | **安装后在终端里（先做表格下方的一行准备）** |
 | 抄表格时有没有漏行 → 找出漏掉的行 | `lazyel cover --source <file> --target <file>` |
 | 这个测试真能发现故障吗 → 在代码副本里故意放一个错误，看测试能不能发现 | [`lazyel mutate`](docs/guide.zh-CN.md#开发) |

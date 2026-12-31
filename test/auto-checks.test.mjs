@@ -4,9 +4,12 @@ import { appendFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } f
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { NEON, mark, sandbox } from '../fixtures/kit.mjs';
+import { LIMIT } from '../lib/auto-checks.mjs';
 import { main } from '../lib/cli.mjs';
 import { noteActivity } from '../lib/hook-activity.mjs';
 
+// What is found is tested here, not how fast a busy machine finds it.
+LIMIT.ms = 60_000;
 const id = '786c3b8e-4cb7-499e-88e2-82f654c6fb62';
 const source = '주문 원본.md', output = 'report.md';
 const list = '- 포장\n- 발송\n';
@@ -213,7 +216,12 @@ test('earlier checks leave the reading of the conversation its time, and a half-
   const step = (row) => appendFileSync(box.log, JSON.stringify(row) + '\n');
   step({ type: 'PLANNER_RESPONSE', step_index: 4, tool_calls: [{ name: 'read_url_content' }] });
   step({ type: 'GENERIC', status: 'DONE', step_index: 5, content: web });
-  for (let n = 7; n < 11; n++) { box.put('price.mjs', `export const n = ${n};\n`); await box.cli('check'); }
+  // A clock that leaps: this one check is measured as having taken more than the whole limit.
+  let clock = 0;
+  const leap = t.mock.method(performance, 'now', () => clock += 20_000);
+  box.put('price.mjs', changed['price.mjs']);
+  await box.cli('check');
+  leap.mock.restore();
   const { out } = await box.cli('report');
   assert.match(out, /scan .*override/);
   assert.doesNotMatch(out, /읽지 못한 기록/);
