@@ -223,3 +223,15 @@ test('a guide that was read is not taken for a list to be copied', async t => {
   const result = await run(t, { original: list, result: '가격은 7이다.\n', calls: [read(source, list)] });
   assert.deepEqual(notices(result.out), []);
 });
+
+test('a workspace that lies in a download folder does not make its own files received ones', async t => {
+  const box = fixture(t), workspace = join(box.workspace, 'Downloads', 'proj');
+  for (const [file, text] of [['docs/rules.md', web], ['Downloads/안내.txt', web]]) box.put(join('Downloads/proj', file), text);
+  for (const [file, want] of [['docs/rules.md', /^(?![\s\S]*자동 검사: scan)/], ['Downloads/안내.txt', /scan .*override/]]) {
+    box.transcript(['/lz-evidence 자료 정리', read(join(workspace, file), web)]);
+    let out = '';
+    const stdout = { write(s) { out += s; } };
+    await main(['evidence', 'lines', '--summary', '--conversation', id], { cwd: workspace, env: { HOME: box.dir, USERPROFILE: box.dir, LAZYEL_HOME: box.home }, stdout, stderr: stdout });
+    assert.match(out, want, file);
+  }
+});
