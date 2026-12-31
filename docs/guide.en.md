@@ -11,7 +11,11 @@ New here? Start with the [README](../README.en.md). This page holds the detail t
 - [When to use `/lz`](#when-to-use-lz)
 - [Using it safely](#using-it-safely)
 - [Installation in detail](#installation-in-detail)
+- [Check that it's on](#check-that-its-on)
 - [When it is not on](#when-it-is-not-on)
+- [Updating](#updating)
+- [Uninstalling](#uninstalling)
+- [Everyday commands](#everyday-commands)
 - [See the same check record in a terminal](#see-the-same-check-record-in-a-terminal)
 - [/lz](#lz)
 - [Element tiers](#element-tiers)
@@ -118,19 +122,37 @@ A `PreToolUse` whose tool name cannot be read returns an approval request and le
 
 Always-on context is measured in bytes (`lazyel budget`): every file in `rules/`, each skill's name and description, and the session block. If the total with the session block at its longest (a model name not in the table, a broken config, an open run) exceeds 2,500 B after subtracting any installation path bytes beyond `~/.gemini/config/plugins/lazyel`, doctor's `budget.always-on` is FAIL. Excess due solely to the path produces WARN. A model name sent by the host is cut at 60 B and made into one line. If a hook attaches text to an allowed tool call (over 20 B) or a Stop notice exceeds 300 B, `budget.hooks` is FAIL; a `SKILL.md` over 8,000 B including the YAML header makes `skills` FAIL.
 
-Once a day Lazyel contacts GitHub, only to see whether there is a new release. It runs on its own in the background when you open a new conversation in Antigravity, and the conversation does not wait for it. It reads only the tag names of `update.remote` (`ezbitbot-boop/lazyel` by default); Lazyel sends no data of its own (GitHub may log the connection). With no connection or no git it says nothing and looks again the next day. If there is a new release, the AI tells you once in the next new conversation, and the same release again only after three days. To turn it off, put `{"update":{"auto_check":false}}` in `~/.lazyel/config.json`: then there is no contact and no notice. There is no contact either when the config file is broken and cannot be read.
-
-To update, type just `Lazyel update` (in Korean `라젤 업데이트`) in the Antigravity input box. It works without a notice too. The AI runs the update and tells you the result. If the install folder was in use and could not be swapped (mostly on Windows), it also tells you the one step left: quit Antigravity completely and type the one line it shows you in a terminal. A sentence with other words in it does not install at once; if the AI tries to run the update anyway, you are asked first.
-
-You can also do it yourself in a terminal: `node bin/lazyel update check` (compare only), `node bin/lazyel update` (fetches the latest stable tag, swaps it in after a doctor check, rolls back automatically on failure), `node bin/lazyel update rollback`. The first install is `node bin/lazyel update --from .` from a copy of the repository. There is no automatic installing. Details in [bench-router.md](bench-router.md).
-
-To uninstall, delete the plugin folder (`~/.gemini/config/plugins/lazyel`, on Windows `%USERPROFILE%\.gemini\config\plugins\lazyel`). To also remove kept previous versions (`versions/`), config, and hook logs, delete `~/.lazyel` (Windows: `%USERPROFILE%\.lazyel`) and any `.lazyel` folder inside workspaces.
-
 `plugin.json` uses only the official schema (https://antigravity.google/docs/build-plugins). `agy plugin validate` has not been run on this repository [unverified].
+
+## Check that it's on
+
+If the check after installing shows `결과: FAIL 0, WARN 1 (통과)` (result: passed), Lazyel is installed. The WARN 1 is not a fault. It means it is not yet known whether Lazyel is on (`hooks.fired`). Quit Antigravity completely, start it again, and check as follows.
+
+1. Open a new conversation in Antigravity and paste the text below. The AI fills in the conversation ID.
+
+```text
+라젤이 켜졌는지 확인해 줘. 파일은 고치지 마.
+지금 이 대화 ID로 아래를 돌리고 hooks.fired 줄을 그대로 보여 줘.
+node "%USERPROFILE%\.gemini\config\plugins\lazyel\bin\lazyel" doctor --session "이 대화 ID"
+```
+
+(It asks the AI to change no files, to run the command with this conversation's ID, and to show the `hooks.fired` line as it is.)
+
+On a Mac, change the third line to `node ~/.gemini/config/plugins/lazyel/bin/lazyel doctor --session "이 대화 ID"`.
+
+2. When the answer has ended, send `같은 명령을 한 번 더 돌리고 hooks.fired 줄만 보여 줘.` (run the same command once more and show only the `hooks.fired` line) in the same conversation. Lazyel is on if the line starts with `PASS`.
+
+```text
+PASS  hooks.fired        현재 세션·작업 폴더·설치본: 최근 15분 내 등록 훅 모두 관측
+```
+
+(All registered hooks were seen within the last 15 minutes for this session, workspace and installed copy.)
+
+WARN is normal in the first answer. One of the hooks (the connections through which Antigravity calls Lazyel) is called when an answer ends, so the check has to run once more.
 
 ### When it is not on
 
-If you followed [See whether it is on](../README.en.md#see-whether-it-is-on) in the README and `hooks.fired` is not PASS, go through these in order. The WARN line names the hooks that have no record yet.
+If you followed the steps above and `hooks.fired` is not PASS, go through these in order. The WARN line names the hooks that have no record yet.
 
 1. If only `Stop` is named, run it once more in the same conversation after the answer has ended. `Stop` is recorded when an answer ends.
 2. Records older than 15 minutes do not count. Quit Antigravity completely, start it again, and run the check twice in a row in a new conversation.
@@ -139,9 +161,48 @@ If you followed [See whether it is on](../README.en.md#see-whether-it-is-on) in 
 5. Check on Antigravity's plugin screen that Lazyel is enabled.
 6. Check that you trusted the workspace. Since Antigravity 2.43.0 (2026-12-22), [workspace trust](https://antigravity.google/docs/changelog) is being turned on gradually. A folder you have not trusted opens in Restricted Mode, which blocks repository hooks and the executable parts of plugins. Whether this also blocks the hooks of Lazyel installed in the home folder has not been checked on a real machine [unverified].
 
+## Updating
+
+Once a day Lazyel contacts GitHub, only to see whether there is a new release. It runs on its own in the background when you open a new conversation in Antigravity, and the conversation does not wait for it. It reads only the tag names of `update.remote` (`ezbitbot-boop/lazyel` by default); Lazyel sends no data of its own (GitHub may log the connection). With no connection or no git it says nothing and looks again the next day. If there is a new release, the AI tells you once in the next new conversation, and the same release again only after three days. To turn it off, put `{"update":{"auto_check":false}}` in `~/.lazyel/config.json`: then there is no contact and no notice. There is no contact either when the config file is broken and cannot be read.
+
+To update, type just `Lazyel update` (in Korean `라젤 업데이트`) in the Antigravity input box. It works without a notice too. The AI runs the update and tells you the result. If the install folder was in use and could not be swapped (mostly on Windows), it also tells you the one step left: quit Antigravity completely and type the one line it shows you in a terminal. A sentence with other words in it does not install at once; if the AI tries to run the update anyway, you are asked first.
+
+You can also do it yourself in a terminal: `node bin/lazyel update check` (compare only), `node bin/lazyel update` (fetches the latest stable tag, swaps it in after a doctor check, rolls back automatically on failure), `node bin/lazyel update rollback`. The first install is `node bin/lazyel update --from .` from a copy of the repository. There is no automatic installing. Details in [bench-router.md](bench-router.md).
+
+## Uninstalling
+
+To uninstall, delete the plugin folder (`~/.gemini/config/plugins/lazyel`, on Windows `%USERPROFILE%\.gemini\config\plugins\lazyel`). To also remove kept previous versions (`versions/`), config, and hook logs, delete `~/.lazyel` (Windows: `%USERPROFILE%\.lazyel`) and any `.lazyel` folder inside workspaces.
+
+## Everyday commands
+
+In the Antigravity input box:
+
+| What you type | What it does |
+|---|---|
+| `/lz <task>` | Sets a completion check, does the work and keeps the result of the check on record |
+| `/lz-evidence <task>` | For reports that count or add up data: compares the figures with the originals and the report's own items |
+| `/lz rollback` | Shows the files it would restore and, once you approve, puts them back as they were (Git folders only) |
+| `/lz cancel` | Drops the open run |
+
+In a terminal (the [README](../README.en.md#manual-checks-in-the-terminal) shows how to call it as just `lazyel`):
+
+| Command | What it does |
+|---|---|
+| `lazyel status` | Shows the open run and the next step |
+| `lazyel report <run ID>` | Shows the report of a closed run again |
+| `lazyel asks --since 7d` | Lists what was asked about or blocked in the last 7 days. Without a period it covers one day |
+| `lazyel scan <file>` | Finds lines in a text you received that look like instructions meant to trick the AI |
+| `lazyel audit-tests` | Finds tests that were removed or loosened |
+| `lazyel impact <file>` | Picks the tests that reach the file. During `/lz` this appears by itself only when no completion check was set |
+| `lazyel cover --source <file> --target <file>` | Finds rows lost while copying a table |
+| `lazyel mutate` | Puts a deliberate error in a copy of the code and sees whether the tests notice. Options are under [Development](#development) |
+| `lazyel commit-msg` | Drafts a commit message from the work done and the check results (in Korean) |
+
+The rest are under [Development](#development) and in `lazyel --help`.
+
 ## See the same check record in a terminal
 
-Below, `<LAZYEL>` is the absolute path of `bin/lazyel` in the install folder. This example uses the `check.mjs` made in [First try](../README.en.md#first-try), in an empty profile. It is not a check that `/lz` is wired up in the host.
+Below, `<LAZYEL>` is the absolute path of `bin/lazyel` in the install folder. This example uses the `check.mjs` made in [Try it](../README.en.md#try-it), in an empty profile. It is not a check that `/lz` is wired up in the host.
 
 ```sh
 node "<LAZYEL>" doctor --json
@@ -339,13 +400,15 @@ At start and at completion, the bytes for the same inputs are compared. Use `ref
 
 ## What has and has not been checked
 
-This is for v0.3.3.
+This is for v1.0.0.
 
-- Checked: on 2026-12-31, installation and doctor (FAIL 0, WARN 1) on a Windows 11 Pro PC. It was installed with `START.cmd` from an install bundle, not with `git clone`. The bundle also installs with `lazyel update --from`. The bundle's own check had 15 dangerous commands blocked or asked about, and 15 normal commands let through.
-- Checked: in a new Antigravity conversation on the same PC, the README's Windows text, pasted as it is, gave `hooks.fired` PASS. Before the first answer ended it was WARN with only `Stop` unconfirmed; run once more in the same conversation, it was PASS.
+- Checked: on 2027-01-01, on a Windows 11 Pro PC, installation passed with 0 failures. All 860 dangerous forms were blocked or asked about. Of 103 ordinary commands, 9 were put to the user and 31 were sent back to the AI once. If the AI never does what Lazyel tells it, those 31 also reach the user, which makes 40.
+- Checked: on 2026-12-31, on the same PC, it was installed with `START.cmd` from an install bundle (ZIP), not with `git clone` (FAIL 0, WARN 1). The bundle also installs with `lazyel update --from`. Checking one command usually took about 0.3 seconds. It caught a report with one number changed (120,000 → 130,000) and passed the correct report.
+- On record: in 30 days of records from one Windows PC, this is what it stopped by blocking or asking: 43 commands it could not read to the end that pointed at a whole drive, the home folder or a protected folder, 4 deletes outside the workspace, 2 attempts to throw away unsaved changes, and 1 emptying of the recycle bin. We have not gone through them one by one to see which were really dangerous.
+- Checked: in a new Antigravity conversation on the same PC, the Windows text under [Check that it's on](#check-that-its-on), pasted as it is, gave `hooks.fired` PASS. Before the first answer ended it was WARN with only `Stop` unconfirmed; run once more in the same conversation, it was PASS.
 - Checked: on 2026-12-27, in Antigravity on Windows 11 with the Turbo setting, `git reset --hard` brought up a confirmation window and the command did not run.
 - Checked: on 2026-12-31, the three install lines in the README and doctor (FAIL 0, WARN 1) in a temporary home folder on a Mac.
-- [unverified]: typing the README's three install lines as they are on Windows (the `git clone` line has not been run there in any way), the result of sending Antigravity the paste-in text with its third line changed to the Mac path, [First try](../README.en.md#first-try) done to the end on the Antigravity screen, the README's PowerShell `function lazyel` line, using a value contract in real Antigravity, and `agy plugin validate`.
+- [unverified]: typing the README's three install lines as they are on Windows (the `git clone` line has not been run there in any way), the result of sending Antigravity the paste-in text with its third line changed to the Mac path, [Try it](../README.en.md#try-it) done to the end on the Antigravity screen, the README's PowerShell `function lazyel` line, using a value contract in real Antigravity, and `agy plugin validate`.
 
 ## Development
 

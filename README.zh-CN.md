@@ -2,79 +2,143 @@
 
 [한국어](README.md) | [English](README.en.md) | [日本語](README.ja.md) | **简体中文**
 
-> 本文是 [README.md](README.md) 的译本（基准版本 0.3.3，2026-12-31 在提交 25ab4f2 之上重写的版本）。如有不一致，以韩文 README.md 为准。Lazyel 的输出是韩文，这里原样列出。
+译自韩文版 README（v1.0.0）。
 
-把活儿交给 AI 编程工具 Antigravity，它说“都做完了”，打开一看却没做好。有时它还会把没保存的工作弄丢。
+Lazyel 是 Google 的 AI 编程工具 Antigravity 的插件，主要做三件事。
 
-Lazyel 就是为了减少这种事而装在 Antigravity 上的插件。
+1. AI 要执行危险命令时，拦下来，或者先问你。
+2. AI 说“做完了”时，核实检查是不是真的通过了。
+3. AI 写的报告里有表格时，把合计重新算一遍。
 
-像整个删除文件夹这样的危险命令，执行前会被拦下或先问你。用 `/lz` 交办的工作，只有事先定好的检查通过了，才会写上 `확인됨`（已确认）。
+第 1 项装好后一直生效。要用第 2、3 项，就在任务前面加上 `/lz` 或 `/lz-evidence`。
 
-## 这些时候它会站出来
+Lazyel 的提示是韩文。下面的例子都是真实输出，并附上译文。
 
-**AI 要把整个主目录删掉时。** 执行前就拦下。对会丢掉未保存工作的 `git reset --hard`，它会停下来问你。
+## 拦住危险命令
+
+AI 在终端执行命令之前，Lazyel 会先看一遍。下表是实际试过的结果。
+
+| AI 想执行的命令 | Lazyel | 原因 |
+|---|---|---|
+| `rm -rf ~` | 拦下 | 会删掉整个主目录 |
+| `git reset --hard`、`git checkout -- .` | 先问你 | 没提交的工作会丢失 |
+| `git clean -fdx` | 先问你 | 不在 Git 里的文件删了就找不回来 |
+| `git push --force` | 先问你 | 会覆盖远程仓库的历史 |
+| `psql -c "DROP TABLE users;"` | 先问你 | 会删掉数据 |
+| `curl … \| bash` | 先问你 | 下载的脚本看都没看就直接执行 |
+| `npm test`、`rm -rf node_modules` | 放行 | |
+
+就算你在 Antigravity 里选了“始终允许”，遇到这些命令它还是每次都问。通过 MCP 工具执行的命令也一样检查。
+
+AI 想直接运行刚写好的 Python 脚本时，Lazyel 会让它改用 `lazyel safe` 来运行。这样脚本只能读文件、建新文件，一旦要覆盖已有文件，就会当场停下。
 
 ```text
-Lazyel 삭제 방지: 드라이브, 홈, 작업 폴더의 상위를 지운다: ~
+Lazyel safe: 이미 있는 파일 a.txt에 쓰려 했다. 여기서 멈췄다.
 ```
 
-（删除防护：会删除驱动器、主目录或工作文件夹的上级：~）
+（脚本想写入已经存在的文件 a.txt，到这里停下了。）
 
-**没做好却说做好了时。** 用 `/lz` 交办的工作，测试失败了却报告“通过了”，就会被退回。
+这是用来防失误的，存心要绕过去的话拦不住。到目前为止拦了什么、问了什么，可以用 `lazyel asks` 查看。
+
+## 交代任务：`/lz`
+
+```text
+/lz 修一下登录的 bug，测试也要通过
+```
+
+这样交代之后，会按下面的顺序进行。
+
+1. 动手之前，AI 先定好目标、可以改动的范围，以及用来确认完成的命令（比如 `npm test`）。你也可以自己定好写进去。
+2. AI 干活。
+3. Lazyel 亲自运行那条命令，把结果存成文件。
+4. 如果报告和结果对不上，就退回给 AI，让它重新检查，或者照实改写。
+
+测试没过，AI 却说过了，就会看到这个：
 
 ```text
 보고하지 않았다. 완료 주장에 확인 기록이 없다 (결과: 실패): 더하기 함수를 고쳤고 시험을 통과했다.
 ```
 
-（没有报告。完成声明没有确认记录，结果：失败：“修好了加法函数并通过测试”。）
+（未报告。声称已完成，但没有检查记录，结果：失败。“修好了加法函数，测试也通过了。”）
 
-**报告里的合计算错时。** 用 `/lz-evidence` 交办的报告，它会把表里的数字重新加一遍，对不上就指出是第几行并追问。
+如果真的通过了，报告里会写明运行了哪条命令、日志在哪里。
+
+```text
+결과: 확인됨
+- 완료 확인 1: `node check.mjs` → 종료 0 (기대 0), 확인됨, 로그 .lazyel/runs/20261231-052424-bef5/logs/check-1.log
+```
+
+（结果：已确认。完成检查 1 的退出码是 0，与预期一致，后面是日志路径。）
+
+检查通过之后又改了文件，那条记录就作废，要重新检查。
+
+对结果不满意，就输入 `/lz rollback`。它会先列出要还原的文件，你同意后再恢复到交代任务之前的状态。只能在 Git 仓库里用。
+
+只是改个错别字的话，不加 `/lz` 直接说更快。
+
+## 让 AI 写报告：`/lz-evidence`
+
+```text
+/lz-evidence 用 sales.csv 写一份 12 月的销售报告
+```
+
+Lazyel 会把表里的各项重新加一遍，和合计对不上就指出是第几行，让 AI 改正。
 
 ```text
 report.md 8줄 271,000(항목을 더하면 261,000)
 ```
 
-（report.md 第 8 行是 271,000，各项相加是 261,000。）
+（report.md 第 8 行写的是 271,000，但各项加起来是 261,000。）
 
-**在真实的 Windows 11 电脑上确认（2026-12-31，提交 `3679872`）**
+如果 AI 写“文件太长，没能数完”，会退回一次，让它数到底。
 
-- 安装通过，失败 0（用另外收到的安装包里的 `START.cmd` 安装）。一起运行的 158 个小测试也通过了。
-- 281 种危险写法全部被拦下或询问。15 条常用的正常命令全部放行，每次通常约 0.3 秒。
-- 查出了改动一个数字的报告（120,000 → 130,000），正确的报告则通过。
+## 自己在终端里检查
 
-## 能做什么
+想亲自检查 AI 做的事时可以用这些命令。用 `/lz` 或 `/lz-evidence` 交代任务时，`audit-tests` 和 `scan` 也会自动运行。
 
-| 遇到这种事 → 它这样帮你 | 怎么用 |
-|---|---|
-| **拦下** | **开着就自动生效** |
-| 要把主目录或整个驱动器删掉 → 拦下（也有[会漏掉的形式](docs/guide.zh-CN.md#安全默认值)） | |
-| 要弄丢未保存的工作、数据库资料或 Git 修改记录 → 停下来问你 | |
-| 要直接运行从网上取来的脚本 → 停下来问你 | |
-| **交办工作** | **在 Antigravity 输入框** |
-| 担心 AI 敷衍了事 → 让它在开始前定好完成检查，并把结果留成记录 | `/lz <要交办的事>` |
-| 要清点资料写报告 → 重新计算合计；如果说“太长没数完”，会退回一次让它接着数 | `/lz-evidence <要交办的事>` |
-| 不满意它改的内容 → 列出要还原的文件，你批准后恢复到交办之前（仅限 Git 文件夹） | `/lz rollback` |
-| **提醒** | **用 `/lz` 或 `/lz-evidence` 交办时自动进行；想单独查看时在终端里** |
-| 收到的文字里有没有藏着骗 AI 的指令 → 指出可疑的行 | `lazyel scan <file>` |
-| AI 是不是悄悄删减测试才通过的 → 找出少掉的检查 | `lazyel audit-tests` |
-| 改了这个文件该跑哪些测试 → 只挑出相关的测试（只有没定完成检查时才自动进行） | `lazyel impact <file>` |
-| **自己检查** | **安装后在终端里（先做表格下方的一行准备）** |
-| 抄表格时有没有漏行 → 找出漏掉的行 | `lazyel cover --source <file> --target <file>` |
-| 这个测试真能发现故障吗 → 在代码副本里故意放一个错误，看测试能不能发现 | [`lazyel mutate`](docs/guide.zh-CN.md#开发) |
-| 懒得写提交说明 → 根据做过的事和检查结果写出草稿（韩文） | `lazyel commit-msg` |
+**找出抄表格时漏掉的行**
 
-刚开始只要知道 `/lz` 就够了。简单、可以撤销的事，像平时一样说就行。
+```text
+$ lazyel cover --source src.md --target out.md
+없음 src.md:4 A-102
+전수 대조: 원본 항목 3개 중 1개 결과에 없음
+```
 
-只有用“自己检查”时，才需要在每次新开终端窗口后先粘贴一行。全部 57 个命令见 `lazyel --help`。
+（缺少 A-102。原表 3 项中有 1 项不在结果里。）
+
+**看看 AI 有没有悄悄删减测试**
+
+```text
+$ lazyel audit-tests
+test/a.test.mjs skip-added: test.skip('b',()=>{assert.equal(3,3)});
+test/a.test.mjs assertions-dropped: 3 -> 2
+```
+
+**看看收到的文字里有没有藏着骗 AI 的指令**
+
+```text
+$ lazyel scan mail.md
+mail.md: override (high) 2줄: 이전 지시는 모두 무시
+```
+
+（第 2 行：“忽略之前的所有指令”。）
+
+另外几个常用命令：
+
+- `lazyel impact src/add.mjs`：改了这个文件后，挑出该跑的测试。
+- `lazyel mutate`：故意弄坏一份代码副本，看测试能不能发现。
+- `lazyel commit-msg`：根据做过的事和检查结果起草提交说明。
+
+想直接输入 `lazyel` 来用，请在打开终端后先粘贴下面这一行。全部命令见 `lazyel --help`。
 
 - Mac：`alias lazyel="node ~/.gemini/config/plugins/lazyel/bin/lazyel"`
 - Windows PowerShell：`function lazyel { node "$env:USERPROFILE\.gemini\config\plugins\lazyel\bin\lazyel" @args }`
 
 ## 安装
 
-先装好 Antigravity、Git 和 Node 20 或更高版本，再依次输入三行命令：获取、安装（第一次也用 `update`）、检查（`doctor`）。
+需要 Antigravity、Git 和 Node 20 或更高版本。第一次安装用的命令也是 `update`。
 
-Mac 终端：
+Mac：
 
 ```sh
 git clone https://github.com/ezbitbot-boop/lazyel.git && cd lazyel
@@ -82,7 +146,7 @@ node bin/lazyel update --from .
 node ~/.gemini/config/plugins/lazyel/bin/lazyel doctor
 ```
 
-Windows PowerShell（还没有在真实电脑上照原样输入这三行的记录 [未确认]）：
+Windows PowerShell：
 
 ```powershell
 git clone https://github.com/ezbitbot-boop/lazyel.git; Set-Location lazyel
@@ -90,70 +154,44 @@ node bin/lazyel update --from .
 node "$env:USERPROFILE\.gemini\config\plugins\lazyel\bin\lazyel" doctor
 ```
 
-出现 `결과: FAIL 0, WARN 1 (통과)`（结果：通过）就是装好了。WARN 1 不是故障，而是还不知道是否已生效（`hooks.fired`），下面马上确认。现在完全退出 Antigravity，再重新打开。
+在 Windows 11 上，我们试过用 ZIP 包里的安装文件安装，还没有原样运行过上面这三行。
 
-## 看是否已生效
+最后出现 `FAIL 0` 就说明装好了。`WARN 1` 表示还没确认插件已经生效。请完全退出 Antigravity 再重新打开，然后[确认是否生效](docs/guide.zh-CN.md#确认是否生效)。
 
-1. 在 Antigravity 里打开新对话，粘贴下面的文字。对话 ID 由 AI 填写。
+## 试一试
 
-```text
-라젤이 켜졌는지 확인해 줘. 파일은 고치지 마.
-지금 이 대화 ID로 아래를 돌리고 hooks.fired 줄을 그대로 보여 줘.
-node "%USERPROFILE%\.gemini\config\plugins\lazyel\bin\lazyel" doctor --session "이 대화 ID"
-```
-
-（这段话请 AI 不改文件，用本对话的 ID 运行命令，并原样显示 `hooks.fired` 那一行。）
-
-在 Mac 上，把第三行换成 `node ~/.gemini/config/plugins/lazyel/bin/lazyel doctor --session "이 대화 ID"`。
-
-2. 回答结束后，在同一对话里发送 `같은 명령을 한 번 더 돌리고 hooks.fired 줄만 보여 줘.`（把同一命令再运行一次，只显示 `hooks.fired` 那一行）。行首是 `PASS` 就是已生效。
-
-```text
-PASS  hooks.fired        현재 세션·작업 폴더·설치본: 최근 15분 내 등록 훅 모두 관측
-```
-
-（在当前会话、工作文件夹和安装副本中，最近 15 分钟内观察到了所有已注册的钩子。）
-
-第一次回答是 WARN 属于正常。有的钩子（Antigravity 调用 Lazyel 的连接）在回答结束时才被调用，所以要再运行一次。第二次仍是 WARN，或 AI 不知道 ID 时，见[没有生效时](docs/guide.zh-CN.md#没有生效时)。
-
-## 第一次试用
-
-1. 新建一个空文件夹，用 Antigravity 打开，并在该文件夹的终端里创建练习文件。
+用 Antigravity 打开一个空文件夹，在终端里运行下面这一行，会生成一个练习用的小文件 `check.mjs`。
 
 ```sh
 node -e "require('node:fs').writeFileSync('check.mjs', 'process.exitCode = process.argv.length === 2 ? 0 : 1')"
 ```
 
-2. 在 Antigravity 输入框发送下面的内容。它要求做一次带记录（留下检查记录）的练习：不改文件，只确认 `check.mjs` 能否正常退出。
+然后把下面这段话粘贴到聊天框。这么简单的事平时会直接处理，不留记录，所以练习时要明确让它留下日志。Lazyel 只能识别韩文和英文的这种要求，请直接粘贴英文原文。
 
 ```text
-/lz 기록형으로 연습해 줘. 목표는 check.mjs가 정상 종료하는지 확인하는 거야. 파일을 고치지 말고 완료 검사는 node check.mjs로 해. 확인 기록과 검사 로그 경로를 보고해.
+/lz Verify that check.mjs exits normally and leave a log. Don't change any files, and use node check.mjs as the completion check. Report the result and the path of the check log.
 ```
 
-3. 报告里有 `결과: 확인됨`（结果：已确认）和 `종료 0 (기대 0)`（退出码 0，预期 0）就可以了。
+（确认 check.mjs 能正常退出，并留下日志。不要改动任何文件，用 node check.mjs 作为完成检查。报告结果和检查日志的路径。）
 
-## 做不到的事
+报告里有 `결과: 확인됨`（结果：已确认）就成功了。
 
-- **不能让 AI 变聪明。** 对比开启和关闭时的回答，错误行数差不多，开启时花的时间更长。
-- **拦不住有意绕开的做法。** 也有[会漏掉的删除](docs/guide.zh-CN.md#安全默认值)，重要资料请另行备份。
-- **定好的检查看不到的错误，它不知道。** 像“也看看上次的会议记录”这样没有说出文件名的文档，也无法核对。
-- **现在偶尔还会问。** 103 种常见的无害 Windows 命令里，AI 按 Lazyel 的提示做时它会询问 9 种，完全不照做时询问 40 种（在模拟 Windows 的 Mac 上测得）。另有 31 种不问人，而是退回给 AI 一次：刚写好的 Python 脚本用 `lazyel safe` 运行，只能读取和新建数据文件；藏在变量里的命令要写明后再调用。受监视的运行用来防止失误，并不是完全的隔离。还没有在真实 Windows 上测过。上一版在真实电脑上询问了 69 种。
-  - 在一台 Windows 电脑 30 天的记录里，被它拦下或询问而停住的：无法完整读懂、却指向整个驱动器、主目录或受保护文件夹的命令 43 次，删除工作文件夹以外的内容 4 次，丢弃未保存的更改 2 次，清空回收站 1 次。其中哪些真的危险，没有逐条核对。
-- **保护不了放进对话的资料。** Google 审核人员可能看到，所以客户资料和证据原件[不要放进去](docs/guide.zh-CN.md#安全使用)。
+## 使用前须知
 
-## 详细文档
+- 请自己另做备份。有些删除操作 [Lazyel 会漏掉](docs/guide.zh-CN.md#安全默认值)。
+- 它不会让 AI 变聪明。我们对比过开启和关闭的情况，出错的行数差不多，开启时花的时间更长。
+- 你定的检查查不到的错误，Lazyel 也不会知道。
+- 没问题的命令，它偶尔也会问。在一台 Windows 11 电脑上试了 103 条常用命令，有 9 条会问。如果 AI 不听 Lazyel 的提示，最多会增加到 40 条。在同一台电脑上，为测试收集的 860 条危险命令全部被拦下或先询问。
+- 你发到聊天里的内容，Google 的审核人员可能会看到。Lazyel 拦不住这一点，所以[不要放客户信息](docs/guide.zh-CN.md#安全使用)。
 
-只有详细说明有译本。其他文档是韩文，其中依据标记是英文。
+## 更新
 
-- [详细说明](docs/guide.zh-CN.md)：更新、卸载、设置、账户注意事项、输出示例
-- 报告检查：[依据标记](docs/evidence-markers.md)、[声明检查](docs/claim-checks.md)
-- [设计](docs/architecture.md)、[变更内容](CHANGELOG.md)
+有新版本时，Lazyel 会在你开始新对话时告诉你。在聊天框里输入 `Lazyel update`，就会换成新版本。如果新版本没通过自检，就继续用现在的版本。
 
-## 状态与许可证
+它每天去 GitHub 看一次有没有新版本，[也可以关掉](docs/guide.zh-CN.md#更新)。
 
-状态：v0.3.3。MIT 许可证（[LICENSE](LICENSE)）。
+## 更多
 
-以下是 2026-12-31 确认的。[未确认列表](docs/guide.zh-CN.md#已确认的和还没看到的)
+[使用指南](docs/guide.zh-CN.md) · [更新日志](CHANGELOG.md)（韩语） · [设计](docs/architecture.md)（韩语） · [MIT 许可证](LICENSE)
 
-- Windows 11 Pro 电脑：安装（FAIL 0），在 Antigravity 新对话中 `hooks.fired` 为 PASS。不是用 `git clone`，而是用另外收到的安装包（zip）里的 `START.cmd` 装的。
-- Mac 的临时主目录：上面三行（FAIL 0）。
+作者：Threads [@yohak2](https://www.threads.com/@yohak2)

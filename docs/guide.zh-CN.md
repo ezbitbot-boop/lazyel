@@ -11,7 +11,11 @@
 - [何时使用 `/lz`](#何时使用-lz)
 - [安全使用](#安全使用)
 - [安装详情](#安装详情)
+- [确认是否生效](#确认是否生效)
 - [没有生效时](#没有生效时)
+- [更新](#更新)
+- [卸载](#卸载)
+- [常用命令](#常用命令)
 - [在终端查看同样的确认记录](#在终端查看同样的确认记录)
 - [/lz](#lz)
 - [元素等级](#元素等级)
@@ -118,19 +122,37 @@ agy 提示：工作中的旁支问题用 `/btw <问题>`（不留在主对话记
 
 常驻上下文按字节计量（`lazyel budget`）：`rules/` 中的所有文件、每个技能的名称和描述、会话块。会话块最长时（表中没有的模型名、损坏的设置、打开的运行）的合计扣除安装路径比 `~/.gemini/config/plugins/lazyel` 多出的字节后仍超过 2,500 B，doctor 的 `budget.always-on` 即为 FAIL。仅因路径过长而超限时为 WARN。宿主发来的模型名截断到 60 B 并合为一行。钩子在被允许的工具调用上附加文字（超过 20 B）或 Stop 通知超过 300 B 时 `budget.hooks` 为 FAIL；包含 YAML 头的整个 `SKILL.md` 超过 8,000 B 时 `skills` 为 FAIL。
 
-Lazyel 每天连接 GitHub 一次，只看有没有新版本。它在 Antigravity 里打开新对话时于后台单独运行，对话不会等它。读取的只有 `update.remote`（默认 `ezbitbot-boop/lazyel`）的标签名，Lazyel 不另外发送任何资料（GitHub 可能留有连接记录）。连不上或没有 git 时不作声，第二天再看。有新版本时，AI 会在下一个新对话里告知一次，同一版本要过 3 天才会再提。要关闭，就在 `~/.lazyel/config.json` 里写 `{"update":{"auto_check":false}}`，之后既不连接也不提示。设置文件损坏、无法读取时也不连接。
-
-要更新，只需在 Antigravity 输入框里输入 `Lazyel update`（韩文为 `라젤 업데이트`）。没有收到提示也可以用。AI 会运行更新并告诉你结果。如果安装文件夹正在使用而无法替换（多见于 Windows），它还会告诉你剩下的一步：完全退出 Antigravity，在终端里输入 AI 给出的那一行。夹杂其他文字的句子不会直接安装；如果 AI 仍要运行更新，会先问你。
-
-也可以自己在终端里操作：`node bin/lazyel update check`（只比较）、`node bin/lazyel update`（获取最新稳定版标签，经 doctor 确认后替换，失败则自动回滚）、`node bin/lazyel update rollback`。首次安装是在仓库副本中运行 `node bin/lazyel update --from .`。没有自动安装。详见 [bench-router.md](bench-router.md)。
-
-卸载时请删除插件文件夹（`~/.gemini/config/plugins/lazyel`，Windows 为 `%USERPROFILE%\.gemini\config\plugins\lazyel`）。如需一并删除保留的旧版（`versions/`）、配置与钩子日志，请同时删除 `~/.lazyel`（Windows 为 `%USERPROFILE%\.lazyel`）及各工作文件夹中的 `.lazyel`。
-
 `plugin.json` 只使用官方 schema（https://antigravity.google/docs/build-plugins）。尚未在本仓库运行过 `agy plugin validate` [未确认]。
+
+## 确认是否生效
+
+安装后的检查出现 `결과: FAIL 0, WARN 1 (통과)`（结果：通过）就是装好了。WARN 1 不是故障，而是还不知道是否已生效（`hooks.fired`）。完全退出 Antigravity 再重新打开，然后这样确认。
+
+1. 在 Antigravity 里打开新对话，粘贴下面的文字。对话 ID 由 AI 填写。
+
+```text
+라젤이 켜졌는지 확인해 줘. 파일은 고치지 마.
+지금 이 대화 ID로 아래를 돌리고 hooks.fired 줄을 그대로 보여 줘.
+node "%USERPROFILE%\.gemini\config\plugins\lazyel\bin\lazyel" doctor --session "이 대화 ID"
+```
+
+（这段话请 AI 不改文件，用本对话的 ID 运行命令，并原样显示 `hooks.fired` 那一行。）
+
+在 Mac 上，把第三行换成 `node ~/.gemini/config/plugins/lazyel/bin/lazyel doctor --session "이 대화 ID"`。
+
+2. 回答结束后，在同一对话里发送 `같은 명령을 한 번 더 돌리고 hooks.fired 줄만 보여 줘.`（把同一命令再运行一次，只显示 `hooks.fired` 那一行）。行首是 `PASS` 就是已生效。
+
+```text
+PASS  hooks.fired        현재 세션·작업 폴더·설치본: 최근 15분 내 등록 훅 모두 관측
+```
+
+（在当前会话、工作文件夹和安装副本中，最近 15 分钟内观察到了所有已注册的钩子。）
+
+第一次回答是 WARN 属于正常。有的钩子（Antigravity 调用 Lazyel 的连接）在回答结束时才被调用，所以要再运行一次。
 
 ### 没有生效时
 
-按 README 的[看是否已生效](../README.zh-CN.md#看是否已生效)做了，`hooks.fired` 仍不是 PASS 时，依次查看。WARN 行会写出还没有记录的钩子名称。
+按上面的步骤做了，`hooks.fired` 仍不是 PASS 时，依次查看。WARN 行会写出还没有记录的钩子名称。
 
 1. 如果只有 `Stop`，等回答结束后，在同一对话里再运行一次。`Stop` 在回答结束时才会记录。
 2. 超过 15 分钟的记录不算。完全退出 Antigravity 再打开，在新对话里连续运行两次。
@@ -139,9 +161,48 @@ Lazyel 每天连接 GitHub 一次，只看有没有新版本。它在 Antigravit
 5. 在 Antigravity 的插件界面查看 Lazyel 是否已启用。
 6. 查看是否信任了工作文件夹。从 Antigravity 2.43.0（2026-12-22）起，[工作区信任](https://antigravity.google/docs/changelog)正在逐步启用。未信任的文件夹以受限模式打开，仓库钩子和插件的可执行部分会被拦住。装在主目录里的 Lazyel，其钩子是否也会被拦住，还没有在真机上确认 [未确认]。
 
+## 更新
+
+Lazyel 每天连接 GitHub 一次，只看有没有新版本。它在 Antigravity 里打开新对话时于后台单独运行，对话不会等它。读取的只有 `update.remote`（默认 `ezbitbot-boop/lazyel`）的标签名，Lazyel 不另外发送任何资料（GitHub 可能留有连接记录）。连不上或没有 git 时不作声，第二天再看。有新版本时，AI 会在下一个新对话里告知一次，同一版本要过 3 天才会再提。要关闭，就在 `~/.lazyel/config.json` 里写 `{"update":{"auto_check":false}}`，之后既不连接也不提示。设置文件损坏、无法读取时也不连接。
+
+要更新，只需在 Antigravity 输入框里输入 `Lazyel update`（韩文为 `라젤 업데이트`）。没有收到提示也可以用。AI 会运行更新并告诉你结果。如果安装文件夹正在使用而无法替换（多见于 Windows），它还会告诉你剩下的一步：完全退出 Antigravity，在终端里输入 AI 给出的那一行。夹杂其他文字的句子不会直接安装；如果 AI 仍要运行更新，会先问你。
+
+也可以自己在终端里操作：`node bin/lazyel update check`（只比较）、`node bin/lazyel update`（获取最新稳定版标签，经 doctor 确认后替换，失败则自动回滚）、`node bin/lazyel update rollback`。首次安装是在仓库副本中运行 `node bin/lazyel update --from .`。没有自动安装。详见 [bench-router.md](bench-router.md)。
+
+## 卸载
+
+卸载时请删除插件文件夹（`~/.gemini/config/plugins/lazyel`，Windows 为 `%USERPROFILE%\.gemini\config\plugins\lazyel`）。如需一并删除保留的旧版（`versions/`）、配置与钩子日志，请同时删除 `~/.lazyel`（Windows 为 `%USERPROFILE%\.lazyel`）及各工作文件夹中的 `.lazyel`。
+
+## 常用命令
+
+在 Antigravity 输入框里用的：
+
+| 输入 | 作用 |
+|---|---|
+| `/lz <要交办的事>` | 先定好完成检查再干活，并把检查结果留成记录 |
+| `/lz-evidence <要交办的事>` | 用于清点或合计资料的报告，把数值与原件和各项明细核对 |
+| `/lz rollback` | 列出要还原的文件，你批准后恢复到交办之前（仅限 Git 文件夹） |
+| `/lz cancel` | 放弃打开的运行 |
+
+在终端里用的（怎样只输入 `lazyel` 就能调用，见 [README](../README.zh-CN.md#自己在终端里检查)）：
+
+| 命令 | 作用 |
+|---|---|
+| `lazyel status` | 查看打开的运行和下一步 |
+| `lazyel report <运行 ID>` | 再次查看已关闭运行的报告 |
+| `lazyel asks --since 7d` | 查看最近 7 天询问或拦下的记录。不写时间范围就是一天 |
+| `lazyel scan <file>` | 在收到的文字里找出疑似骗 AI 的指令 |
+| `lazyel audit-tests` | 找出被删减或放宽的测试 |
+| `lazyel impact <file>` | 挑出与该文件相关的测试。在 `/lz` 中，只有没定完成检查时才会自动出现 |
+| `lazyel cover --source <file> --target <file>` | 找出抄表格时漏掉的行 |
+| `lazyel mutate` | 在代码副本里故意放一个错误，看测试能不能发现。选项见[开发](#开发) |
+| `lazyel commit-msg` | 根据做过的事和检查结果写出提交说明草稿（韩文） |
+
+其余命令见[开发](#开发)和 `lazyel --help`。
+
 ## 在终端查看同样的确认记录
 
-下面的 `<LAZYEL>` 是安装文件夹中 `bin/lazyel` 的绝对路径。本示例在空配置下使用[第一次试用](../README.zh-CN.md#第一次试用)中创建的 `check.mjs`。它不是检查宿主中 `/lz` 是否已接通的测试。
+下面的 `<LAZYEL>` 是安装文件夹中 `bin/lazyel` 的绝对路径。本示例在空配置下使用[试一试](../README.zh-CN.md#试一试)中创建的 `check.mjs`。它不是检查宿主中 `/lz` 是否已接通的测试。
 
 ```sh
 node "<LAZYEL>" doctor --json
@@ -338,13 +399,15 @@ Lazyel 只读取同级文件夹中的 `lazyel.addon.json`。不加载插件扩�
 
 ## 已确认的和还没看到的
 
-以 v0.3.3 为准。
+以 v1.0.0 为准。
 
-- 已确认：2026-12-31，在一台 Windows 11 Pro 电脑上安装并检查（FAIL 0，WARN 1）。不是用 `git clone`，而是用安装包里的 `START.cmd` 装的。安装包也是用 `lazyel update --from` 安装。同一安装包的检查中，15 条危险命令被拦下或询问，15 条正常命令放行。
-- 已确认：在同一台电脑的 Antigravity 新对话中，原样粘贴 README 的 Windows 用文字，得到 `hooks.fired` PASS。第一次回答结束之前是只有 `Stop` 未确认的 WARN，在同一对话里再运行一次后变为 PASS。
+- 已确认：2027-01-01，在一台 Windows 11 Pro 电脑上安装通过，失败 0。860 种危险写法全部被拦下或询问。103 条常用的正常命令中，9 条询问了用户，31 条退回给 AI 一次。如果 AI 完全不照提示做，这 31 条也会来问用户，合计 40 条。
+- 已确认：2026-12-31，在同一台电脑上，不是用 `git clone`，而是用安装包（ZIP）里的 `START.cmd` 安装（FAIL 0，WARN 1）。安装包也是用 `lazyel update --from` 安装。检查一条命令通常约 0.3 秒。查出了改动一个数字的报告（120,000 → 130,000），正确的报告则通过。
+- 记录：一台 Windows 电脑 30 天的记录里，被它拦下或询问而停住的有：无法完整读懂、却指向整个驱动器、主目录或受保护文件夹的命令 43 次，删除工作文件夹以外的内容 4 次，丢弃未保存的更改 2 次，清空回收站 1 次。其中哪些真的危险，没有逐条核对。
+- 已确认：在同一台电脑的 Antigravity 新对话中，原样粘贴 [确认是否生效](#确认是否生效)里的 Windows 用文字，得到 `hooks.fired` PASS。第一次回答结束之前是只有 `Stop` 未确认的 WARN，在同一对话里再运行一次后变为 PASS。
 - 已确认：2026-12-27，在 Windows 11 的 Antigravity Turbo 设置下，`git reset --hard` 弹出了确认窗口，命令没有执行。
 - 已确认：2026-12-31，在 Mac 的临时主目录中运行 README 的三行安装命令并检查（FAIL 0，WARN 1）。
-- [未确认]：在 Windows 上照原样输入 README 的三行安装命令（`git clone` 那一行没有以任何方式运行过）、把粘贴文字的第三行换成 Mac 路径后发给 Antigravity 的结果、在 Antigravity 界面里把[第一次试用](../README.zh-CN.md#第一次试用)做完、README 中 PowerShell 的 `function lazyel` 那一行、在真实 Antigravity 中使用值契约、`agy plugin validate`。
+- [未确认]：在 Windows 上照原样输入 README 的三行安装命令（`git clone` 那一行没有以任何方式运行过）、把粘贴文字的第三行换成 Mac 路径后发给 Antigravity 的结果、在 Antigravity 界面里把[试一试](../README.zh-CN.md#试一试)做完、README 中 PowerShell 的 `function lazyel` 那一行、在真实 Antigravity 中使用值契约、`agy plugin validate`。
 
 ## 开发
 
