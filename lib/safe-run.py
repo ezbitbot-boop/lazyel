@@ -10,7 +10,7 @@ import sys
 
 
 def begin():
-    import _thread, builtins, encodings.cp949, encodings.idna, genericpath, io, json, locale, os, re, site, stat, tempfile, types, unicodedata, warnings
+    import _thread, builtins, encodings.cp949, encodings.idna, genericpath, io, json, locale, os, re, shutil, site, stat, tempfile, types, unicodedata, warnings
     windows = os.name == "nt"
     with open(sys.argv[1], encoding="utf-8") as file:
         job = json.load(file)
@@ -277,6 +277,8 @@ def begin():
     # Parts of the library that reach memory, other programs or this watch. They answer as if they were not installed.
     from importlib import _bootstrap_external as loader
     loader.cache_from_source = cached(loader.cache_from_source)
+    # A temporary folder is taken away by whole paths, which the hook can place.
+    shutil._use_fd_functions = False
     tempfile.tempdir = job["temp"]
     sys.path_hooks[:] = [one for one in sys.path_hooks if getattr(one, "__name__", "") != "zipimporter"]
     sys.path_importer_cache.clear()
