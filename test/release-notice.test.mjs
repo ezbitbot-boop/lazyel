@@ -211,6 +211,27 @@ test('every session is told what the words do, and the guard lets exactly that c
   assert.notEqual(ask('라젤 업데이트', `GIT_SSH_COMMAND=x node "${cli}" update`), 'allow');
 });
 
+test('the words count once in a conversation, only where a person types, and not with a config nobody can read', (t) => {
+  const w = setUp(t, { latest: '9.0.0' });
+  const cli = join(ROOT, 'bin', 'lazyel');
+  const ask = (ids, lastUserInput = '라젤 업데이트') => handle('PreToolUse', {
+    cwd: w.workspace, workspacePaths: [w.workspace], modelName: 'gemini-4-neon-high', lastUserInput, ...ids,
+    toolCall: { id: 't', name: 'run_command', args: { CommandLine: `node "${cli}" update`, Cwd: w.workspace } },
+  }, w.env).decision;
+  assert.equal(ask({ conversationId: 'one', rootConversationId: 'one' }), 'allow');
+  assert.equal(ask({ conversationId: 'one', rootConversationId: 'one' }), 'force_ask');
+  for (const said of ['라젤 업데이트', 'lazyel update']) {
+    assert.equal(ask({ conversationId: 'sub', rootConversationId: 'one' }, said), 'force_ask');
+    assert.equal(ask({}, said), 'force_ask');
+  }
+  // What a model started does not use up what the person is to be told.
+  const start = (ids) => JSON.stringify(handle('SessionStart', { cwd: w.workspace, workspacePaths: [w.workspace], modelName: 'gemini-4-neon-high', ...ids }, w.env));
+  assert.doesNotMatch(start({ conversationId: 'sub', rootConversationId: 'one' }), /is out/);
+  assert.match(start({ conversationId: 'two' }), /v9\.0\.0 is out/);
+  writeFileSync(join(w.home, 'config.json'), '{ broken');
+  assert.equal(ask({ conversationId: 'three' }), 'force_ask');
+});
+
 test('on Windows the path in the command is safe inside the quotes, and nothing in it is a deletion', () => {
   for (const path of ['C:\\Users\\me\\.gemini\\config\\plugins\\lazyel\\bin\\lazyel', 'C:\\Users\\홍 길동\\.gemini\\config\\plugins\\lazyel\\bin\\lazyel']) {
     assert.equal(isSafeCliPath(path, 'win32'), true);

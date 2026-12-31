@@ -157,7 +157,8 @@ def begin():
                 if kind(path) is number:
                     return
                 read(path)
-                if path[-4:] in (".pyc", b".pyc") and not at_home(path):
+                # One that is not there yet has no place to follow, and nothing in it to read.
+                if path[-4:] in (".pyc", b".pyc") and there(path) and not at_home(path):
                     stop("미리 바꿔 둔 파이썬 파일을 읽으려 했다")
                 if kind(flags) is not number or flags & writing:
                     # A path from the top: `os.open` can be handed the folder a relative one starts in.

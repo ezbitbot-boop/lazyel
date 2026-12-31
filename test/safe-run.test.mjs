@@ -35,7 +35,8 @@ test('a watched Python script reads, prints and makes new files, and may write i
 test('a script that goes wrong by itself shows its own error and ends as it would, and may run again', { skip: noPython }, (t) => {
   const at = box(t, { 'bug.py': 'rows = {"a": 1}\nprint(rows["금액"])\n', 'letters.py': 'print("a"\n', 'gone.py': 'open("없는 파일.csv")\n', 'part.py': 'import 없는부품\n', 'caught.py': 'import traceback\ntry:\n    1 / 0\nexcept ZeroDivisionError:\n    traceback.print_exc()\n', 'ask.py': 'import argparse\np = argparse.ArgumentParser()\np.add_argument("src")\np.parse_args()\n', 'exit.py': 'import sys\nsys.exit("끝")\n' });
   for (const [name, status, says] of [['bug', 1, /line 2[\s\S]*KeyError: '금액'/], ['letters', 1, /SyntaxError/], ['gone', 1, /FileNotFoundError/], ['part', 1, /ModuleNotFoundError/], ['caught', 0, /ZeroDivisionError/], ['ask', 2, /usage:[\s\S]*src/], ['exit', 1, /끝/]]) {
-    const ran = at.safe(python, `${name}.py`);
+    // In UTF-8, as Python writes an error in the letters of the machine it runs on.
+    const ran = at.safe(python, '-X', 'utf8', `${name}.py`);
     assert.equal(ran.status, status, `${name}: ${ran.stderr}`);
     assert.match(ran.stderr, says, name);
     assert.doesNotMatch(ran.stderr, /Lazyel|safe-run/, name);
