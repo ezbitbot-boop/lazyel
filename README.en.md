@@ -30,7 +30,7 @@ Lazyel reads each terminal command right before the AI runs it. These are result
 
 Lazyel asks about these every time, even if you picked "always allow" in Antigravity. Commands run through MCP tools are checked too.
 
-When the AI tries to run a Python script it has just written, Lazyel tells it to run the script through `lazyel safe` instead. The script can then read files and create new ones, but Lazyel stops it if it tries to overwrite an existing file.
+If a Python script the AI has just written only reads files, Lazyel lets it run. Otherwise it tells the AI to run it through `lazyel safe`. There the script can read files and create new data files in the current folder, but Lazyel stops it if it tries to overwrite an existing file.
 
 ```text
 Lazyel safe: 이미 있는 파일 a.txt에 쓰려 했다. 여기서 멈췄다.
@@ -38,7 +38,7 @@ Lazyel safe: 이미 있는 파일 a.txt에 쓰려 했다. 여기서 멈췄다.
 
 (It tried to write to a.txt, which already exists. Stopped here.)
 
-This is there to catch mistakes. It won't stop someone who is determined to get around it. Run `lazyel asks` to see what was blocked or questioned, and why.
+This is there to catch mistakes. It won't stop someone who is determined to get around it. Run `lazyel asks` to see what was blocked or questioned in the last day, and why.
 
 ## Running a task with `/lz`
 
@@ -72,7 +72,7 @@ If they did pass, the report says which command ran and where the log is.
 
 If a file changes after the check passed, that record no longer counts and the check has to run again.
 
-If you don't like the result, type `/lz rollback`. It shows which files it would restore and puts them back once you approve. This only works in a Git repo.
+If you don't like the result, type `/lz rollback`. It shows which files it would restore and puts them back once you approve. New files the AI created are left in place. This only works in a Git repo.
 
 For something like a one-word typo, skip `/lz` and just ask.
 
@@ -100,7 +100,9 @@ Use these when you want to check the AI's work yourself. `audit-tests` and `scan
 
 ```text
 $ lazyel cover --source src.md --target out.md
+…
 없음 src.md:4 A-102
+…
 전수 대조: 원본 항목 3개 중 1개 결과에 없음
 ```
 
@@ -111,7 +113,9 @@ $ lazyel cover --source src.md --target out.md
 ```text
 $ lazyel audit-tests
 test/a.test.mjs skip-added: test.skip('b',()=>{assert.equal(3,3)});
+…
 test/a.test.mjs assertions-dropped: 3 -> 2
+…
 ```
 
 **Look for instructions hidden in a file to trick the AI**
@@ -119,6 +123,7 @@ test/a.test.mjs assertions-dropped: 3 -> 2
 ```text
 $ lazyel scan mail.md
 mail.md: override (high) 2줄: 이전 지시는 모두 무시
+…
 ```
 
 (Line 2: "ignore all previous instructions".)
@@ -156,7 +161,7 @@ node "$env:USERPROFILE\.gemini\config\plugins\lazyel\bin\lazyel" doctor
 
 On Windows 11 we've only tested the installer from a ZIP package. We haven't run these three lines there yet.
 
-If the last line shows `FAIL 0`, it is installed. `WARN 1` means Lazyel hasn't detected an active session yet. Quit Antigravity completely, start it again, and [check that it's on](docs/guide.en.md#check-that-its-on).
+If you see `FAIL 0` near the end, it is installed. `WARN 1` means Lazyel hasn't detected an active session yet. Quit Antigravity completely, start it again, and [check that it's on](docs/guide.en.md#check-that-its-on).
 
 ## Try it
 

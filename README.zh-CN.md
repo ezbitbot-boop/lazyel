@@ -30,7 +30,7 @@ AI 在终端执行命令之前，Lazyel 会先看一遍。下表是实际试过�
 
 就算你在 Antigravity 里选了“始终允许”，遇到这些命令它还是每次都问。通过 MCP 工具执行的命令也一样检查。
 
-AI 想直接运行刚写好的 Python 脚本时，Lazyel 会让它改用 `lazyel safe` 来运行。这样脚本只能读文件、建新文件，一旦要覆盖已有文件，就会当场停下。
+AI 刚写好的 Python 脚本如果只是读文件，就直接放行。否则 Lazyel 会让 AI 改用 `lazyel safe` 来运行。这样脚本只能读文件，以及在当前文件夹里新建数据文件，一旦要覆盖已有文件，就会当场停下。
 
 ```text
 Lazyel safe: 이미 있는 파일 a.txt에 쓰려 했다. 여기서 멈췄다.
@@ -38,7 +38,7 @@ Lazyel safe: 이미 있는 파일 a.txt에 쓰려 했다. 여기서 멈췄다.
 
 （脚本想写入已经存在的文件 a.txt，到这里停下了。）
 
-这是用来防失误的，存心要绕过去的话拦不住。到目前为止拦了什么、问了什么，可以用 `lazyel asks` 查看。
+这是用来防失误的，存心要绕过去的话拦不住。最近一天拦了什么、问了什么，可以用 `lazyel asks` 查看。
 
 ## 交代任务：`/lz`
 
@@ -72,7 +72,7 @@ Lazyel safe: 이미 있는 파일 a.txt에 쓰려 했다. 여기서 멈췄다.
 
 检查通过之后又改了文件，那条记录就作废，要重新检查。
 
-对结果不满意，就输入 `/lz rollback`。它会先列出要还原的文件，你同意后再恢复到交代任务之前的状态。只能在 Git 仓库里用。
+对结果不满意，就输入 `/lz rollback`。它会先列出要还原的文件，你同意后再恢复到交代任务之前的状态。AI 新建的文件不会删除，会留在原处。只能在 Git 仓库里用。
 
 只是改个错别字的话，不加 `/lz` 直接说更快。
 
@@ -100,7 +100,9 @@ report.md 8줄 271,000(항목을 더하면 261,000)
 
 ```text
 $ lazyel cover --source src.md --target out.md
+…
 없음 src.md:4 A-102
+…
 전수 대조: 원본 항목 3개 중 1개 결과에 없음
 ```
 
@@ -111,7 +113,9 @@ $ lazyel cover --source src.md --target out.md
 ```text
 $ lazyel audit-tests
 test/a.test.mjs skip-added: test.skip('b',()=>{assert.equal(3,3)});
+…
 test/a.test.mjs assertions-dropped: 3 -> 2
+…
 ```
 
 **看看收到的文字里有没有藏着骗 AI 的指令**
@@ -119,6 +123,7 @@ test/a.test.mjs assertions-dropped: 3 -> 2
 ```text
 $ lazyel scan mail.md
 mail.md: override (high) 2줄: 이전 지시는 모두 무시
+…
 ```
 
 （第 2 行：“忽略之前的所有指令”。）
@@ -156,7 +161,7 @@ node "$env:USERPROFILE\.gemini\config\plugins\lazyel\bin\lazyel" doctor
 
 在 Windows 11 上，我们试过用 ZIP 包里的安装文件安装，还没有原样运行过上面这三行。
 
-最后出现 `FAIL 0` 就说明装好了。`WARN 1` 表示还没确认插件已经生效。请完全退出 Antigravity 再重新打开，然后[确认是否生效](docs/guide.zh-CN.md#确认是否生效)。
+结尾处出现 `FAIL 0` 就说明装好了。`WARN 1` 表示还没确认插件已经生效。请完全退出 Antigravity 再重新打开，然后[确认是否生效](docs/guide.zh-CN.md#确认是否生效)。
 
 ## 试一试
 

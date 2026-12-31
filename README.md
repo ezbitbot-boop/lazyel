@@ -26,13 +26,13 @@ AI가 터미널 명령을 실행하기 직전에 라젤이 먼저 읽습니다. 
 
 Antigravity에서 "항상 허용"을 골라 두었어도 이런 명령은 매번 물어봅니다. MCP 도구가 실행하는 명령도 똑같이 검사합니다.
 
-AI가 방금 만든 파이썬 스크립트를 바로 실행하려 하면, 라젤이 AI에게 `lazyel safe`를 붙여 다시 실행하라고 합니다. 이렇게 돌리면 읽기와 새 파일 만들기만 됩니다. 이미 있는 파일을 덮어쓰려 하면 그 자리에서 멈춥니다.
+AI가 방금 만든 파이썬 스크립트가 파일을 읽기만 하면 그냥 둡니다. 그렇지 않으면 AI에게 `lazyel safe`를 붙여 다시 실행하라고 합니다. 이렇게 돌리면 파일을 읽고 지금 폴더에 새 자료 파일을 만드는 것만 됩니다. 이미 있는 파일을 덮어쓰려 하면 그 자리에서 멈춥니다.
 
 ```text
 Lazyel safe: 이미 있는 파일 a.txt에 쓰려 했다. 여기서 멈췄다.
 ```
 
-실수를 막으려는 장치라서, 작정하고 돌아가는 길까지 막지는 못합니다. 지금까지 무엇을 막고 물었는지는 `lazyel asks`로 볼 수 있습니다.
+실수를 막으려는 장치라서, 작정하고 돌아가는 길까지 막지는 못합니다. 최근 하루 동안 무엇을 막고 물었는지는 `lazyel asks`로 볼 수 있습니다.
 
 ## 일 맡기기: `/lz`
 
@@ -62,7 +62,7 @@ Lazyel safe: 이미 있는 파일 a.txt에 쓰려 했다. 여기서 멈췄다.
 
 검사를 통과한 뒤에 파일을 또 고치면 그 기록은 무효가 되고, 다시 검사해야 합니다.
 
-결과가 마음에 안 들면 `/lz rollback`을 치세요. 되돌릴 파일을 먼저 보여 주고, 승인하면 맡기기 전으로 돌립니다. Git 폴더에서만 됩니다.
+결과가 마음에 안 들면 `/lz rollback`을 치세요. 되돌릴 파일을 먼저 보여 주고, 승인하면 맡기기 전으로 돌립니다. AI가 새로 만든 파일은 지우지 않고 남겨 둡니다. Git 폴더에서만 됩니다.
 
 오타 하나 고치는 정도면 `/lz` 없이 그냥 시키는 게 빠릅니다.
 
@@ -88,7 +88,9 @@ AI가 한 일을 직접 확인하고 싶을 때 씁니다. `audit-tests`와 `sca
 
 ```text
 $ lazyel cover --source src.md --target out.md
+…
 없음 src.md:4 A-102
+…
 전수 대조: 원본 항목 3개 중 1개 결과에 없음
 ```
 
@@ -97,7 +99,9 @@ $ lazyel cover --source src.md --target out.md
 ```text
 $ lazyel audit-tests
 test/a.test.mjs skip-added: test.skip('b',()=>{assert.equal(3,3)});
+…
 test/a.test.mjs assertions-dropped: 3 -> 2
+…
 ```
 
 **받은 글에 AI를 속이는 지시가 숨어 있는지 보기**
@@ -105,6 +109,7 @@ test/a.test.mjs assertions-dropped: 3 -> 2
 ```text
 $ lazyel scan mail.md
 mail.md: override (high) 2줄: 이전 지시는 모두 무시
+…
 ```
 
 이 밖에 자주 쓰는 명령입니다.
@@ -140,7 +145,7 @@ node "$env:USERPROFILE\.gemini\config\plugins\lazyel\bin\lazyel" doctor
 
 윈도우 11에서는 ZIP 묶음에 든 설치 파일로 깔아 봤습니다. 위 세 줄을 그대로 쳐 보지는 못했습니다.
 
-마지막에 `FAIL 0`이 나오면 설치된 것입니다. `WARN 1`은 아직 켜진 걸 확인하지 못했다는 뜻입니다. Antigravity를 완전히 껐다 켠 다음 [켜졌는지 확인](docs/guide.md#켜졌는지-보기)하면 됩니다.
+끝부분에 `FAIL 0`이 나오면 설치된 것입니다. `WARN 1`은 아직 켜진 걸 확인하지 못했다는 뜻입니다. Antigravity를 완전히 껐다 켠 다음 [켜졌는지 확인](docs/guide.md#켜졌는지-보기)하면 됩니다.
 
 ## 처음 써 보기
 
