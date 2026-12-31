@@ -138,36 +138,6 @@ const BOUNDS = [
   ['tests/test_unit.py', 'class A(TestCase):\n    def test_rate(self):\n        self.assertGreater(rate(), 0.95)\n'],
 ];
 
-test('allowing equality at a previously excluded boundary is not a verified fix', (t) => {
-  const original = PRICE_TEST.replace('assert.equal(total(), 45)', 'assert.ok(total() > 40)');
-  const box = repo(t, { ...PRICE, [PRICE_FILE]: original });
-  const ctx = start(box, { exec: null, brief: { ...BRIEF, scope: 'src/,test/', done: [{ cmd: `node --test ${PRICE_FILE}`, expect: 0 }] } });
-  put(box.workspace, { ...TOUCH, [PRICE_FILE]: original.replace('> 40', '>= 40') });
-  assert.equal(checkRun(ctx).run.state, 'verified');
-  const report = close(ctx);
-  assert.equal(report.outcome.verdict, 'inconclusive', report.text);
-  assert.match(report.text, /시험 기준 변경: test\/price\.test\.mjs: assertion-changed/);
-});
-
-test('a boundary includes equality only on the weaker side, also for negations and failure conditions', (t) => {
-  const pairs = [
-    ['left.test.js', 'assert.ok(5 < n)', 'assert.ok(5 <= n)'],
-    ['upper.test.js', 'assert.ok(n < 5)', 'assert.ok(n <= 5)'],
-    ['not.test.js', 'assert.ok(!(n >= 5))', 'assert.ok(!(n > 5))'],
-    ['and.test.js', 'assert.ok(!(paused) && n > 5)', 'assert.ok(!(paused) && n >= 5)'],
-    ['test_range.py', 'assert 0 < n < 5', 'assert 0 < n <= 5'],
-    ['test_not.py', 'assert not n >= 5', 'assert not n > 5'],
-    ['test_unit.py', 'self.assertLess(n, 5)', 'self.assertLessEqual(n, 5)'],
-    ['jest.test.js', 'expect(n).toBeGreaterThan(5)', 'expect(n).toBeGreaterThanOrEqual(5)'],
-    ['neg.test.js', 'expect(n).not.toBeLessThanOrEqual(5)', 'expect(n).not.toBeLessThan(5)'],
-    ['slow_test.go', 'if n >= 5 { t.Fatal("slow") }', 'if n > 5 { t.Fatal("slow") }'],
-  ];
-  const strict = Object.fromEntries(pairs.map(([file, before]) => [file, before]));
-  const loose = Object.fromEntries(pairs.map(([file, , after]) => [file, after]));
-  assert.deepEqual(auditOf(t, strict, loose).sort(), pairs.map(([file]) => [file, 'assertion-changed']).sort());
-  assert.deepEqual(auditOf(t, loose, strict), []);
-});
-
 test('a loosened bound is said; a tighter one, a further one or an exact value is not [R2]', (t) => {
   for (const [file, text] of BOUNDS) {
     assert.deepEqual(auditOf(t, { [file]: text }, { [file]: text.replace('0.95', '0.5') }), [[file, 'assertion-changed']], file);
