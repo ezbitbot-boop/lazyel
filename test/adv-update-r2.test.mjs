@@ -102,6 +102,36 @@ test('B2: `lazyel update --finish` is the only way to finish; with nothing pendi
   assert.equal(status, 2);
 });
 
+test('empty update selectors never choose the latest release, a backup or a waiting copy', async (t) => {
+  const { dir, home, workspace } = sandbox(t);
+  tempHome(t, dir);
+  const pluginDir = copy(join(dir, '설치 폴더'), '2.0.0');
+  const remote = copy(join(dir, '가짜 원격'), '3.0.0');
+  const backup = copy(join(home, 'versions', '1.0.0'), '1.0.0');
+  const staged = copy(join(home, 'staging', 'new-1'), '4.0.0');
+  for (const path of [remote, backup, staged]) {
+    mkdirSync(join(path, 'bin'));
+    writeFileSync(join(path, 'bin', 'lazyel'), 'console.log(JSON.stringify({ok:true, checks:[]}))');
+  }
+  git(remote, 'init', '--quiet', '-b', 'main');
+  git(remote, 'add', 'plugin.json', 'bin/lazyel');
+  git(remote, 'commit', '--quiet', '-m', 'release');
+  git(remote, 'tag', 'v3.0.0');
+  writeFileSync(join(home, 'config.json'), JSON.stringify({ update: { remote, pluginDir } }));
+  const pending = join(home, 'update-pending.json');
+  writeFileSync(pending, JSON.stringify({ staged, pluginDir, version: '4.0.0' }));
+  for (const args of [['--from='], ['--from', ''], ['--tag='], ['rollback', '--expect='],
+    ['rollback', '--expect', 'v'], ['--finish', '--from=']]) {
+    const out = capture();
+    const code = await main(['update', ...args], { cwd: workspace, env: { ...process.env, LAZYEL_HOME: home }, stdout: out.stream });
+    assert.equal(code, 2, `${args.join(' ')}: ${out.text()}`);
+    assert.equal(installedVersion(pluginDir), '2.0.0');
+    assert.equal(installedVersion(backup), '1.0.0');
+    assert.equal(installedVersion(staged), '4.0.0');
+    assert.ok(existsSync(pending));
+  }
+});
+
 test('B2: the hook force_asks `lazyel update --finish` unless the person typed exactly that', (t) => {
   const box = realpathSync.native(mkdtempSync(join(tmpdir(), 'lazyel-r2-hook-')));
   const home = tempHome(t, box);
