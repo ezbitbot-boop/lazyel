@@ -52,6 +52,17 @@ test('dot alone cannot turn skipped Node cases into a verified receipt', t => {
   assert.equal(checkRun(ctx).results[0].verdict, 'verified');
 });
 
+test('dot checks keep quoted paths and patterns separate from reporter options', t => {
+  const file = '정산 검증.test.mjs';
+  const name = 'only --test-reporter=dot here';
+  const cmd = `node --test --test-name-pattern "${name}" --test-reporter dot "${file}"`;
+  const {ctx, put} = start(t, '계산 시험 통과', cmd, shellExec);
+  put(file, `import test from 'node:test'; test.skip('${name}',()=>{})`);
+  assert.equal(checkRun(ctx).results[0].verdict, 'inconclusive');
+  put(file, `import test from 'node:test'; test('${name}',()=>{})`);
+  assert.equal(checkRun(ctx).results[0].verdict, 'verified');
+});
+
 test('a different staged version does not replace the installation', t => {
   const {workspace:pluginDir, dir, home} = sandbox(t), config = {update:{pluginDir}};
   const from = join(dir, 'src'), doctor = () => ({ok:true});

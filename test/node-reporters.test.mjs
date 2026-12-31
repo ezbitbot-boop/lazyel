@@ -21,6 +21,17 @@ test('direct dot reporter collects skip totals for Unicode paths too', t => {
   assert.equal(verdict(t,'정산.test.mjs',false,'--test-reporter=dot'),null);
 });
 
+test('dot reports no passes for skipped tests in a quoted path with spaces', t => {
+  const {workspace:cwd} = sandbox(t);
+  writeFileSync(join(cwd,'정산 검증.test.mjs'), "import test from 'node:test'; test.skip('sum',()=>{});");
+  for (const quote of process.platform === 'win32' ? ['"'] : ['"', "'"]) {
+    const cmd = `node --test --test-reporter=dot ${quote}정산 검증.test.mjs${quote}`;
+    const run = shellExec(cmd,{cwd,timeoutMs:30000});
+    assert.equal(run.exit,0,run.output);
+    assert.match(nothingRan(cmd,run.output,cwd,run) ?? '', /통과한 시험이 하나도 없다/);
+  }
+});
+
 test('an unfiltered registered test can be named after its own file', t => {
   assert.equal(verdict(t,'z.test.mjs',false),null);
 });
