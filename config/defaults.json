@@ -4,6 +4,7 @@
     "workers": "session",
     "auto": "off",
     "auto_features": true,
+    "auto_checks": true,
     "features": [],
     "intent": false,
     "sketch": false,
