@@ -164,6 +164,29 @@ test('final regression is not a baseline; its failure still prevents completion'
   assert.equal(readFileSync(join(box.workspace, 'calls'), 'utf8'), 'F');
 });
 
+test('late check options cannot silently run or close on the old brief', t => {
+  const box = sandbox(t);
+  writeFileSync(join(box.workspace, 'qty.mjs'), 'process.exitCode = Number.isInteger(Number(process.argv[2])) ? 0 : 1;');
+  const args = ['--goal', '수량 검사', '--scope', 'qty.mjs', '--done', 'node qty.mjs 5'];
+  assert.equal(cli(box, ['open', '주문 수량 검사', ...args]).code, 0);
+  const reject = (command, option, value) => {
+    const result = cli(box, [command, option, value]);
+    assert.equal(result.code, 2, result.out);
+    assert.ok(result.out.includes(option), result.out);
+  };
+  reject('check', '--done', 'node qty.mjs x');
+  reject('finish', '--final-done', 'node qty.mjs x');
+  reject('finish', '--expect', '1');
+  reject('finish', '--no-check', '사람이 확인');
+  // A mistaken call must not consume the chance to correct the brief before the first check.
+  assert.equal(cli(box, ['brief', ...args, '--done', 'node qty.mjs x', '--expect', '0', '--expect', '1']).code, 0);
+  assert.equal(cli(box, ['check']).code, 0);
+  reject('report', '--final-done', 'node qty.mjs x');
+  const report = cli(box, ['report', '--json']);
+  assert.equal(report.code, 0, report.out);
+  assert.equal(JSON.parse(report.out).outcome, 'verified');
+});
+
 test('criterion-bound finish leaves a checked run open when reopen evidence is missing', async t => {
   const box = sandbox(t), hash = text => createHash('sha256').update(text).digest('hex');
   const write = (file,text) => writeFileSync(join(box.workspace,file),text);
