@@ -132,6 +132,7 @@ test('offline or without git the check ends silently, keeps the last record and 
   for (const [index, env] of [w.env, { ...noGit, PATH: empty }].entries()) {
     const now = NOW + index * DAY;
     const child = startDailyCheck(env, { now });
+    child.ref(); // The hook does not wait for it; this test does.
     const [code] = await once(child, 'exit');
     assert.equal(code, 0);
     assert.deepEqual(json(w.record), { latest: '9.0.0' });
