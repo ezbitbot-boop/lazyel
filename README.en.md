@@ -65,7 +65,7 @@ report.md 8줄 271,000(항목을 더하면 261,000)
 
 To begin with, `/lz` is all you need to know. For work that is easy and can be undone, just ask as usual.
 
-Only for "Checking for yourself", paste one line first each time you open a terminal window. `lazyel --help` lists all 56 commands.
+Only for "Checking for yourself", paste one line first each time you open a terminal window. `lazyel --help` lists all 57 commands.
 
 - Mac: `alias lazyel="node ~/.gemini/config/plugins/lazyel/bin/lazyel"`
 - Windows PowerShell: `function lazyel { node "$env:USERPROFILE\.gemini\config\plugins\lazyel\bin\lazyel" @args }`
@@ -137,7 +137,7 @@ node -e "require('node:fs').writeFileSync('check.mjs', 'process.exitCode = proce
 - **It does not make the AI any smarter.** Comparing answers with Lazyel on and off, the number of wrong lines was about the same, and it took longer with it on.
 - **It does not stop a deliberate way around.** There are also [deletes it misses](docs/guide.en.md#safe-defaults), so back up important data separately.
 - **It does not know about mistakes the chosen check does not look at.** Nor can it compare a document you ask about without a file name, as in "look at the last meeting notes too".
-- **It still asks often.** Of 103 common, harmless Windows commands it asks about 40 (measured on a Mac standing in for Windows). The version before asked about 69 on a real PC. It keeps asking about code typed into the line (`python -c`) and about new scripts that write files or use outside packages such as pandas.
+- **It still asks now and then.** Of 103 common, harmless Windows commands it asks about 8 (measured on a Mac standing in for Windows, taking it that the AI does what Lazyel tells it). It sends 32 back to the AI once instead of asking you: a script the AI has just written runs under `lazyel safe`, which lets it only read and make new data files, and a command hidden in variables has to be spelled out. Not measured on real Windows yet. The version before asked about 69 on a real PC.
   - In 30 days of records from one Windows PC it stopped, by blocking or asking: 43 commands it could not read to the end that pointed at a whole drive, the home folder or a protected folder, 4 deletes outside the workspace, 2 attempts to throw away unsaved changes, and 1 emptying of the recycle bin. We have not gone through them one by one to see which were really dangerous.
 - **It does not protect what you put into a conversation.** Google reviewers may see it, so [do not put in](docs/guide.en.md#using-it-safely) customer data or original evidence.
 

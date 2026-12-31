@@ -5,6 +5,7 @@
     "auto": "off",
     "auto_features": true,
     "auto_checks": true,
+    "send_back": true,
     "features": [],
     "intent": false,
     "sketch": false,

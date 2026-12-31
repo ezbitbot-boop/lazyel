@@ -65,7 +65,7 @@ report.md 8줄 271,000(항목을 더하면 261,000)
 
 刚开始只要知道 `/lz` 就够了。简单、可以撤销的事，像平时一样说就行。
 
-只有用“自己检查”时，才需要在每次新开终端窗口后先粘贴一行。全部 56 个命令见 `lazyel --help`。
+只有用“自己检查”时，才需要在每次新开终端窗口后先粘贴一行。全部 57 个命令见 `lazyel --help`。
 
 - Mac：`alias lazyel="node ~/.gemini/config/plugins/lazyel/bin/lazyel"`
 - Windows PowerShell：`function lazyel { node "$env:USERPROFILE\.gemini\config\plugins\lazyel\bin\lazyel" @args }`
@@ -137,7 +137,7 @@ node -e "require('node:fs').writeFileSync('check.mjs', 'process.exitCode = proce
 - **不能让 AI 变聪明。** 对比开启和关闭时的回答，错误行数差不多，开启时花的时间更长。
 - **拦不住有意绕开的做法。** 也有[会漏掉的删除](docs/guide.zh-CN.md#安全默认值)，重要资料请另行备份。
 - **定好的检查看不到的错误，它不知道。** 像“也看看上次的会议记录”这样没有说出文件名的文档，也无法核对。
-- **现在还是常常会问。** 103 种常见的无害 Windows 命令里，它会询问 40 种（在模拟 Windows 的 Mac 上测得）。上一版在真实电脑上询问了 69 种。直接写在命令行里的代码（`python -c`）和会写文件或使用 pandas 等外部包的新脚本，仍然会问。
+- **现在偶尔还会问。** 103 种常见的无害 Windows 命令里，它会询问 8 种（在模拟 Windows 的 Mac 上测得，并假定 AI 按 Lazyel 的提示重新调用）。另有 32 种不问人，而是退回给 AI 一次：刚写好的脚本用 `lazyel safe` 运行，只能读取和新建数据文件；藏在变量里的命令要写明后再调用。还没有在真实 Windows 上测过。上一版在真实电脑上询问了 69 种。
   - 在一台 Windows 电脑 30 天的记录里，被它拦下或询问而停住的：无法完整读懂、却指向整个驱动器、主目录或受保护文件夹的命令 43 次，删除工作文件夹以外的内容 4 次，丢弃未保存的更改 2 次，清空回收站 1 次。其中哪些真的危险，没有逐条核对。
 - **保护不了放进对话的资料。** Google 审核人员可能看到，所以客户资料和证据原件[不要放进去](docs/guide.zh-CN.md#安全使用)。
 
