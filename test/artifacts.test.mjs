@@ -33,6 +33,40 @@ test('the report names an empty produced file and an evidence file older than th
   assert.match(report.text, /기계 확인: 존재 4개 중 0개 없음, 슬롭 0건, 산출물 의심 2건\n- 빈 파일: `out\/result\.json`\n- 실행을 열기 전 파일: `out\/old\.log`\n/);
 });
 
+test('an old input and a new output on the same line are not two new artifacts', t => {
+  const box = sandbox(t), ctx = context(box, { realTree: true });
+  for (const name of ['guide.md', 'data.csv']) {
+    const file = join(box.workspace, name);
+    writeFileSync(file, 'orders\n');
+    utimesSync(file, 1577836800, 1577836800);
+  }
+  openRun(ctx, { task: '주문 목록을 만들어 줘' });
+  writeBrief(ctx, { goal: '주문 목록 작성', done: [{ cmd: 'test -s result.md' }], scope: 'result.md' });
+  const result = join(box.workspace, 'result.md');
+  writeFileSync(result, 'orders\n');
+  const fresh = new Date('2026-12-06T00:01:00Z');
+  utimesSync(result, fresh, fresh);
+  checkRun(ctx);
+  const did = ['`guide.md`를 참고해 `result.md`를 만들었다.', '`guide.md`와 `data.csv`를 참고하여 `result.md`에 저장했다.',
+    '`data.csv`를 바탕으로 `result.md`를 작성했다.', 'Created `result.md` from `guide.md`.'];
+  const { report } = reportRun(ctx, { did });
+  assert.equal(report.outcome.verdict, 'verified');
+  assert.doesNotMatch(report.text, /산출물 의심/);
+});
+
+test('a source reference does not excuse a stale or missing destination', t => {
+  const { workspace } = sandbox(t);
+  const file = join(workspace, 'guide.md');
+  writeFileSync(file, 'orders\n');
+  utimesSync(file, 1577836800, 1577836800);
+  const faults = text => failedArtifacts(text, checkExists(text, { workspace }), { workspace, openedAt: '2026-12-06T00:00:00Z' }).map(item => item.span);
+  assert.deepEqual(faults('`guide.md`를 읽고 `missing.md`를 만들었다.'), ['missing.md']);
+  for (const text of ['`guide.md`를 참고해 `guide.md`에 저장했다.', 'Created `guide.md` from `guide.md`.',
+    '`guide.md`를 작성하고 `guide.md`를 참고해 `missing.md`를 만들었다.']) {
+    assert.ok(faults(text).includes('guide.md'), text);
+  }
+});
+
 test('a passing receipt cannot support an edit to an unchanged file in the same report', t => {
   const box = sandbox(t), ctx = context(box, { realTree: true });
   const put = (name, text) => writeFileSync(join(box.workspace, name), text);
