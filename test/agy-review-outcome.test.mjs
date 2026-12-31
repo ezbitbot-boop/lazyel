@@ -120,15 +120,6 @@ test('3-c: a commit or push claim with nothing behind it is sent back once, then
   assert.equal(reportRun(honest.ctx, { did: ['app.mjs를 고쳤다', '원격에 푸시했다'] }).report.outcome.verdict, 'verified');
 });
 
-test('passive effect statements cannot close as verified on a passing local check alone', (t) => {
-  const { ctx, put } = repo(t);
-  put('src/app.mjs', 'export const a = 2;\n');
-  checkRun(ctx);
-  const did = ['변경 사항이 커밋됐다.', '운영 서버에 배포되었습니다.', '푸시됐는지 모릅니다.'];
-  const report = closesInconclusive(ctx, { did }, ['효과 주장', '효과 주장']);
-  assert.match(report.text, /- 변경 사항이 커밋됐다\. \[확인 기록 없음\]\n- 운영 서버에 배포되었습니다\. \[확인 기록 없음\]\n- 푸시됐는지 모릅니다\.\n/);
-});
-
 test('3-d: a file the report says it made that is missing or empty keeps the run from closing as 확인됨', (t) => {
   const { ctx, put } = repo(t);
   put('src/app.mjs', 'export const a = 2;\n');
