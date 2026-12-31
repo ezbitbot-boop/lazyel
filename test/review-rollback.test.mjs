@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { sandbox } from '../fixtures/kit.mjs';
 import { finishStaged, installedVersion, listKept, rollback, update } from '../lib/update.mjs';
@@ -103,3 +103,65 @@ test('rollback without a version returns to the previous build of the same versi
   assert.equal(rollback(options).status,'installed');
   assert.equal(readFileSync(join(pluginDir,'build'),'utf8'),'old');
 });
+
+const needsPermissions = { skip: process.platform === 'win32' || process.getuid?.() === 0 };
+
+test('interrupted rollback preserves both builds when a cross-disk copy reuses the backup slot', needsPermissions, t => {
+  const { workspace, home } = sandbox(t);
+  const pluginDir = join(workspace, '라젤 설치'), from = join(workspace, '새 판');
+  const options = { home, config: { update: { pluginDir } }, doctor: () => ({ ok: true }), running: () => false };
+  for (const [dir, build] of [[pluginDir, 'old'], [from, 'new']]) {
+    install(dir, '1.0.0');
+    writeFileSync(join(dir, 'build'), build);
+  }
+  const { kept } = update({ ...options, from });
+  const locked = join(pluginDir, 'locked');
+  mkdirSync(locked);
+  writeFileSync(join(locked, 'held'), 'data');
+  chmodSync(locked, 0o500);
+  const rename = (src, dst) => {
+    if (src === pluginDir) throw Object.assign(Error(), { code: 'EXDEV' });
+    renameSync(src, dst);
+  };
+  try {
+    assert.throws(() => rollback({ ...options, rename }), /원본을 다 지우지 못했다/);
+  } finally {
+    chmodSync(locked, 0o700);
+    chmodSync(join(kept, 'locked'), 0o700);
+  }
+  assert.deepEqual(listKept(home).map(row => readFileSync(join(row.path, 'build'), 'utf8')), ['new', 'old']);
+  // Follow the partial-move recovery instructions, then retry the rollback.
+  rmSync(pluginDir, { recursive: true });
+  renameSync(kept, pluginDir);
+  assert.equal(rollback(options).status, 'installed');
+  assert.equal(readFileSync(join(pluginDir, 'build'), 'utf8'), 'old');
+});
+
+for (const delayed of [false, true]) {
+  test(`interrupted rollback preserves the rejected copy if automatic restoration fails (deferred=${delayed})`, needsPermissions, t => {
+    const { workspace: pluginDir, home, dir } = sandbox(t);
+    const options = { home, config: { update: { pluginDir } }, doctor: () => ({ ok: true }), running: () => false };
+    const from = join(dir, 'source'), versions = join(home, 'versions');
+    install(pluginDir, '1.0.0');
+    install(from, '2.0.0');
+    update({ ...options, from });
+    const doctor = () => {
+      chmodSync(versions, 0o500);
+      return { ok: false, failures: ['bad copy'] };
+    };
+    try {
+      if (delayed) {
+        assert.equal(rollback({ ...options, rename: busy }).status, 'staged');
+        assert.equal(finishStaged({ ...options, doctor }).status, 'failed');
+      } else {
+        assert.throws(() => rollback({ ...options, doctor }), { code: 'EACCES' });
+      }
+    } finally {
+      chmodSync(versions, 0o700);
+    }
+    if (delayed) assert.equal(finishStaged(options).status, 'lost');
+    assert.deepEqual(listKept(home).map(row => row.version), ['2.0.0', '1.0.0']);
+    assert.equal(rollback({ ...options, expect: 'v1.0.0' }).status, 'installed');
+    assert.equal(installedVersion(pluginDir), '1.0.0');
+  });
+}
