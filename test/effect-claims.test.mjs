@@ -51,6 +51,22 @@ test('naming a commit, a push event or two merged helpers claims no commit and n
   for (const line of ['`git push`를 실행했다', 'Merged feature/login into main', 'Pushed to origin/main', '배포 완료']) assert.equal(effectClaim(line, at), 'outward', line);
 });
 
+test('passive effect statements need evidence, unlike questions, conditions and quoted messages', () => {
+  const at = { openHead: 'a', head: 'a' };
+  assert.equal(effectClaim('변경 사항이 커밋됐다.', at), 'commit');
+  assert.equal(effectClaim('변경 사항이 커밋됐다.', { ...at, head: 'b' }), null);
+  for (const line of ['운영 서버에 배포되었습니다.', '수정 사항이 원격에 푸시됐습니다.', 'PR이 머지되었다.',
+    '스테이징에 배포됨', '새 버전이 배포됐어요.', '배포됐다. 이후 작업은 보류했다.']) {
+    assert.equal(effectClaim(line, at), 'outward', line);
+  }
+  assert.equal(effectClaim('운영 서버에 배포되었습니다.', { effects: [{ status: 'done', receipt: 'fixture-42' }] }), null);
+  for (const line of ['배포되었는지 모릅니다.', '배포됐다고 단정할 수 없다.', '아직 배포되지 않았습니다.',
+    '아직 안 배포됐습니다.', 'PR이 머지됐다면 알립니다.', '“배포되었습니다.” 문구를 수정했다.',
+    '원격에 푸시됐어요?', '배포됨 상태를 추가했다.', '커밋됐는지 확인하지 못했다.']) {
+    assert.equal(effectClaim(line, at), null, line);
+  }
+});
+
 test('distinguish completed external work from edits to completion messages', () => {
   for (const line of ['배포를 완료했다.', '배포가 완료되었습니다.', '푸시를 마쳤다.', 'Opened a pull request.',
     'Neither pushed nor deployed, but opened the PR.']) assert.equal(effectClaim(line), 'outward', line);
