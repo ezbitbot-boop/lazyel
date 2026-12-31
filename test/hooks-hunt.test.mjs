@@ -172,3 +172,11 @@ test('beside it: a copy out of the record, and one that has nothing to do with i
   }
   for (const line of ['Move-Item a.txt b.txt -ErrorAction Stop', 'mi a.txt -Destination b.txt']) assert.equal(shell(box, line), 'allow', line);
 });
+
+test('a file this conversation wrote is asked about where a PowerShell name on the line holds it', (t) => {
+  const box = sandbox(t);
+  put(box.workspace, { 'a.py': 'import os\nos.remove("b")\n', 'tools/check.py': 'print(1)\n' });
+  create(box, 'a.py', 'import os\nos.remove("b")\n');
+  for (const line of ['$p = "a.py"; python $p', "$P='a.py'\npython $p", '$p = "tools/check.py"; $p = "a.py"; python $p', '$p = "a.py"; python ${p}']) assert.notEqual(shell(box, line), 'allow', line);
+  for (const line of ['$p = "tools/check.py"; python $p', "$p = '$p'; python $p"]) assert.equal(shell(box, line), 'allow', line);
+});

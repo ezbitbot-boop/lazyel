@@ -109,12 +109,19 @@ test('no core, hook or CLI file starts a run on its own or reaches the network',
   // same Node under the permission model to run model code against hidden tests, and the bench
   // publisher, which starts git and gh and refuses the base branch, and the look the delete guard
   // takes at what Git does not have, which starts git alone and only to list names, commits and the settings for line ends,
-  // and the evidence check's questions to a database, which start this same Node on that file alone, to be ended in time.
+  // and the evidence check's questions to a database, which start this same Node on that file alone, to be ended in time,
+  // and the notes under a report, which start this same Node on their one reader, to be ended in time,
+  // and the watched run of a script, which starts Python under its audit hook,
+  // and the session start, which once a day leaves this CLI's own release check running behind it.
   const usesChildProcess = readdirSync(join(ROOT, 'lib'), { recursive: true })
     .filter((file) => file.endsWith('.mjs') && /node:child_process/.test(read(join('lib', file)))).map((file) => file.replaceAll('\\', '/'));
-  assert.deepEqual(usesChildProcess.sort(), ['bench-grade.mjs', 'bench-publish.mjs', 'evidence/ask-database.mjs', 'exec-check.mjs', 'handoff.mjs', 'run.mjs', 'unsaved.mjs', 'update.mjs', 'win-acl.mjs']);
+  assert.deepEqual(usesChildProcess.sort(), ['auto-checks.mjs', 'bench-grade.mjs', 'bench-publish.mjs', 'evidence/ask-database.mjs', 'exec-check.mjs', 'handoff.mjs', 'release-notice.mjs', 'run.mjs', 'safe-run.mjs', 'unsaved.mjs', 'update.mjs', 'win-acl.mjs']);
   assert.deepEqual([...read('lib/evidence/ask-database.mjs').matchAll(/spawn(?:Sync)?\(([^{]+),/g)].map((match) => match[1]), ["process.execPath, ['--no-warnings', SELF, 'run']"]);
   assert.match(read('lib/evidence/ask-database.mjs'), /^const SELF = fileURLToPath\(import\.meta\.url\);$/m);
+  assert.deepEqual([...read('lib/auto-checks.mjs').matchAll(/spawn(?:Sync)?\(([^{]+),/g)].map((match) => match[1]), ['process.execPath, [worker]']);
+  assert.match(read('lib/auto-checks.mjs'), /^const worker = fileURLToPath\(new URL\('\.\/auto-checks-worker\.mjs', import\.meta\.url\)\);$/m);
+  assert.deepEqual([...read('lib/release-notice.mjs').matchAll(/\brun\(([^{]+),/g)].map((match) => match[1]), ["process.execPath, [join(root, 'bin', 'lazyel'), 'update', 'daily']"]);
+  assert.deepEqual([...read('lib/safe-run.mjs').matchAll(/spawn(?:Sync)?\(\s*([\w.]+)[(,]/g)].map((match) => match[1]), ['interpreter']);
   assert.deepEqual([...read('lib/unsaved.mjs').matchAll(/spawn(?:Sync)?\(\s*([\w.]+)\s*,/g)].map((match) => match[1]), ['GIT']);
   assert.deepEqual([...new Set([...read('lib/unsaved.mjs').matchAll(/\bask\('([\w-]+)'/g)].map((match) => match[1]))], ['ls-files', 'rev-list', 'check-attr', 'config']);
   assert.deepEqual([...read('lib/bench-grade.mjs').matchAll(/spawnSync\(([^,]+),/g)].map((match) => match[1]), ['process.execPath']);

@@ -41,11 +41,13 @@ const shell = CommandLine => ({ name: 'run_command', args: { CommandLine } });
 test('a certain loss is recorded as force_ask under the name of its guard, alone or beside something unread', async t => {
   const { hook, asks } = setup(t);
   for (const line of ['git reset --hard', 'powershell -Command "git reset --hard"', '& $tool; git reset --hard']) assert.equal(hook('one', shell(line)).decision, 'force_ask', line);
+  // Sent back to the model once, asked of the person when it comes again.
+  assert.equal(hook('one', shell('& $tool x')).decision, 'deny');
   assert.equal(hook('one', shell('& $tool x')).decision, 'ask');
   const data = await asks('--since', '1d');
   assert.equal(data.asks, 4);
   assert.deepEqual([data.guards['git-reset-hard'], data.guards['opaque-command']], [3, 1]);
-  assert.deepEqual(data.recent.map((row) => row.decision), ['ask', 'force_ask', 'force_ask', 'force_ask']);
+  assert.deepEqual(data.recent.map((row) => row.decision), ['ask', 'deny', 'force_ask', 'force_ask', 'force_ask']);
 });
 
 test('asks counts only emitted decisions, groups repetitions across conversations and marks one event', async t => {

@@ -83,7 +83,10 @@ try {
     output = event === 'PreToolUse' ? { decision: 'force_ask', reason: `Lazyel: 훅 입력이 ${why}. 이 호출은 사람이 확인한다` } : {};
   } else {
     hooks = await import('../lib/hooks.mjs');
-    const judge = () => hooks.handle(event, input ?? {}, process.env, { spent: performance.now() });
+    const judge = () => {
+      const answer = hooks.handle(event, input ?? {}, process.env, { spent: performance.now() });
+      return event === 'PreToolUse' ? hooks.sentBack(input ?? {}, process.env, answer) : answer;
+    };
     output = event !== 'PreToolUse' ? judge() : withinTime(judge, JUDGE_MS - performance.now())
       ?? { decision: 'force_ask', reason: `Lazyel: ${JUDGE_MS / 1000}초 안에 다 읽지 못한 호출이다. 사람이 확인한다` };
     // No JSON at all: nobody knows what the call is.
@@ -96,6 +99,10 @@ try {
 // observable even when the event was unreadable or the guards failed to load.
 process.stdout.write(`${JSON.stringify(output)}\n`, async error => {
   if (error) return;
+  if (hooks && event === 'SessionStart') {
+    const { startDailyCheck } = await import('../lib/release-notice.mjs');
+    startDailyCheck(process.env);
+  }
   if (hooks && event === 'PreToolUse') hooks.noteConversation(input ?? {}, process.env, output);
   // A Stop that stayed silent may still have notes for the journal.
   const note = hooks && event === 'Stop' && !output.decision ? hooks.noteDescription(output) : null;

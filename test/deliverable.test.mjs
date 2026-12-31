@@ -28,6 +28,37 @@ test('classify five artifact shapes without reclassifying parser implementation 
   }
 });
 
+test('empty artifact or CSV column arguments cannot silently drop a required comparison', async t => {
+  const box = sandbox(t), env = { LAZYEL_HOME: box.home, LAZYEL_HEADLESS: '1' };
+  const cli = async (...args) => {
+    let text = '';
+    const code = await main(args, { cwd: box.workspace, env, stdout: { write(s) { text += s; } } });
+    return { code, text };
+  };
+  const task = '주문 CSV를 내보내 줘';
+  const source = 'id,amount,주문 번호,정산 금액\n1,30,A,10\n2,40,B,20\n';
+  writeFileSync(`${box.workspace}/input.csv`, source);
+  writeFileSync(`${box.workspace}/count.mjs`, `import {readFileSync} from 'node:fs';
+    import assert from 'node:assert/strict';
+    assert.equal(readFileSync('out.csv','utf8').trim().split('\\n').length, 3);`);
+  const base = ['--source', 'input.csv', '--goal', task, '--scope', 'out.csv', '--done', 'node count.mjs'];
+  const artifact = ['--artifact', 'out.csv'], id = ['--id', '주문 번호'], amount = ['--amount', '정산 금액'];
+  for (const prefix of [['open', task], ['brief']]) {
+    if (prefix[0] === 'brief') assert.equal((await cli('open', task)).code, 0);
+    for (const args of [['--artifact='], ['--id', '', ...artifact, ...amount], ['--amount=', ...artifact, ...id]]) {
+      const { code, text } = await cli(...prefix, ...base, ...args);
+      assert.equal(code, 2, text);
+      assert.ok(text.includes(args[0].split('=')[0]), text);
+    }
+  }
+  const corrected = await cli('brief', ...base, ...artifact, ...id, ...amount);
+  assert.equal(corrected.code, 0, corrected.text);
+  // Row count and default columns agree, but the requested amounts belong to the wrong orders.
+  writeFileSync(`${box.workspace}/out.csv`, source.replace('A,10', 'B,10').replace('B,20', 'A,20'));
+  const result = await cli('finish', '--did', '주문 내보내기');
+  assert.equal(result.code, 1, result.text);
+});
+
 test('quality CLI compares an independent source and artifact, not itself or an incomplete output',async t=>{
   const box=sandbox(t), source='- 사용자당 분당 60회\n- 파일당 최대 2 MiB\n';
   writeFileSync(`${box.workspace}/facts.md`,source);
