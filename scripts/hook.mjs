@@ -99,6 +99,10 @@ try {
 // observable even when the event was unreadable or the guards failed to load.
 process.stdout.write(`${JSON.stringify(output)}\n`, async error => {
   if (error) return;
+  if (hooks && event === 'SessionStart') {
+    const { startDailyCheck } = await import('../lib/release-notice.mjs');
+    startDailyCheck(process.env);
+  }
   if (hooks && event === 'PreToolUse') hooks.noteConversation(input ?? {}, process.env, output);
   // A Stop that stayed silent may still have notes for the journal.
   const note = hooks && event === 'Stop' && !output.decision ? hooks.noteDescription(output) : null;

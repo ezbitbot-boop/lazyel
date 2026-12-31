@@ -51,6 +51,7 @@
   "update": {
     "remote": "ezbitbot-boop/lazyel",
     "pluginDir": "~/.gemini/config/plugins/lazyel",
-    "keep": 3
+    "keep": 3,
+    "auto_check": true
   }
 }

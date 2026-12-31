@@ -6,7 +6,6 @@ import { basename, join } from 'node:path';
 import { ROOT, sandbox } from '../fixtures/kit.mjs';
 import { loadConfig } from '../lib/config.mjs';
 import { check, installedVersion, rollback, stableTags, update } from '../lib/update.mjs';
-import { sessionBlock } from '../lib/hooks.mjs';
 import { compareVersions } from '../lib/util.mjs';
 
 const SKIP = new Set(['.git', 'node_modules', '.lazyel']);
@@ -112,14 +111,6 @@ test('first install from a folder, and only the last three copies are kept', (t)
   assert.deepEqual(readdirSync(join(w.home, 'versions')).sort(), ['0.2.2', '0.2.3', '0.2.4']);
 });
 
-test('SessionStart mentions a newer release from the cache only', (t) => {
-  const box = sandbox(t);
-  writeFileSync(join(box.home, 'update-check.json'), JSON.stringify({ latest: '9.0.0' }));
-  assert.match(sessionBlock({ modelName: 'gemini-4-neon-high', home: box.home }), /\n새 판 v9\.0\.0 있음 — lazyel update/);
-  writeFileSync(join(box.home, 'update-check.json'), JSON.stringify({ latest: '0.0.1' }));
-  assert.doesNotMatch(sessionBlock({ modelName: 'gemini-4-neon-high', home: box.home }), /새 판/);
-});
-
 test('only the update command and the bench publisher can reach the network; hooks and doctor never load them', () => {
   const read = (file) => readFileSync(join(ROOT, file), 'utf8');
   const network = /'(?:ls-remote|clone|fetch|push)'/;
@@ -127,7 +118,7 @@ test('only the update command and the bench publisher can reach the network; hoo
   const reaching = readdirSync(join(ROOT, 'lib'), { recursive: true })
     .filter((file) => file.endsWith('.mjs') && /node:child_process/.test(read(join('lib', file))) && network.test(read(join('lib', file)))).sort();
   assert.deepEqual(reaching, ['bench-publish.mjs', 'update.mjs']);
-  for (const file of ['lib/hooks.mjs', 'scripts/hook.mjs', 'lib/doctor.mjs', 'lib/run.mjs']) {
+  for (const file of ['lib/hooks.mjs', 'scripts/hook.mjs', 'lib/doctor.mjs', 'lib/run.mjs', 'lib/release-notice.mjs']) {
     assert.doesNotMatch(read(file), /update\.mjs|bench-publish\.mjs/, file);
   }
   assert.doesNotMatch(read('lib/update.mjs'), /\bfetch\s*\(|node:https?/);

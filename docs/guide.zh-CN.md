@@ -118,7 +118,11 @@ agy 提示：工作中的旁支问题用 `/btw <问题>`（不留在主对话记
 
 常驻上下文按字节计量（`lazyel budget`）：`rules/` 中的所有文件、每个技能的名称和描述、会话块。会话块最长时（表中没有的模型名、损坏的设置、打开的运行）的合计扣除安装路径比 `~/.gemini/config/plugins/lazyel` 多出的字节后仍超过 2,500 B，doctor 的 `budget.always-on` 即为 FAIL。仅因路径过长而超限时为 WARN。宿主发来的模型名截断到 60 B 并合为一行。钩子在被允许的工具调用上附加文字（超过 20 B）或 Stop 通知超过 300 B 时 `budget.hooks` 为 FAIL；包含 YAML 头的整个 `SKILL.md` 超过 8,000 B 时 `skills` 为 FAIL。
 
-更新由人通过命令进行：`node bin/lazyel update check`（只比较）、`node bin/lazyel update`（获取最新稳定版标签，经 doctor 确认后替换，失败则自动回滚）、`node bin/lazyel update rollback`。首次安装是在仓库副本中运行 `node bin/lazyel update --from .`。没有自动检查和自动安装。详见 [bench-router.md](bench-router.md)。
+Lazyel 每天连接 GitHub 一次，只看有没有新版本。它在 Antigravity 里打开新对话时于后台单独运行，对话不会等它。读取的只有 `update.remote`（默认 `ezbitbot-boop/lazyel`）的标签名，Lazyel 不另外发送任何资料（GitHub 可能留有连接记录）。连不上或没有 git 时不作声，第二天再看。有新版本时，AI 会在下一个新对话里告知一次，同一版本要过 3 天才会再提。要关闭，就在 `~/.lazyel/config.json` 里写 `{"update":{"auto_check":false}}`，之后既不连接也不提示。设置文件损坏、无法读取时也不连接。
+
+要更新，只需在 Antigravity 输入框里输入 `Lazyel update`（韩文为 `라젤 업데이트`）。没有收到提示也可以用。AI 会运行更新并告诉你结果。如果安装文件夹正在使用而无法替换（多见于 Windows），它还会告诉你剩下的一步：完全退出 Antigravity，在终端里输入 AI 给出的那一行。夹杂其他文字的句子不会直接安装；如果 AI 仍要运行更新，会先问你。
+
+也可以自己在终端里操作：`node bin/lazyel update check`（只比较）、`node bin/lazyel update`（获取最新稳定版标签，经 doctor 确认后替换，失败则自动回滚）、`node bin/lazyel update rollback`。首次安装是在仓库副本中运行 `node bin/lazyel update --from .`。没有自动安装。详见 [bench-router.md](bench-router.md)。
 
 卸载时请删除插件文件夹（`~/.gemini/config/plugins/lazyel`，Windows 为 `%USERPROFILE%\.gemini\config\plugins\lazyel`）。如需一并删除保留的旧版（`versions/`）、配置与钩子日志，请同时删除 `~/.lazyel`（Windows 为 `%USERPROFILE%\.lazyel`）及各工作文件夹中的 `.lazyel`。
 
@@ -294,7 +298,8 @@ V 的批准输入从工作文件夹之外的 `$LAZYEL_HOME/auto-evidence.json` �
 | 繁重的事问一次 | 只能把 `lz.ask` 设为 `always` 使其更严格 |
 | 计划阶段关闭。开启后运行用 `lazyel plan --step "…"` 提交计划，在人于宿主上批准 `lazyel plan approve` 之前，钩子拒绝文件写入，并对读取以外的命令询问人。`check` 也不运行。修改计划重新提交后批准失效。若 `LAZYEL_HEADLESS=1`，记录为默认继续并写入报告 | `open`、`brief` 的 `--plan`，或把 `lz.plan` 设为 `risky`（高风险且为 `hard`/`split`）或 `always` |
 | 升级最多 2 次，只在失败后 | 否 |
-| cron、定时器、自动重试、自动更新、`agy` 包装器 | 没有代码。基准分配的 `schedule` 适用（可选）也没有守护进程，只是在设定时刻之后第一次运行的 `lazyel` 命令应用待定批次 |
+| cron、定时器、自动重试、自动安装、`agy` 包装器 | 没有代码。基准分配的 `schedule` 适用（可选）也没有守护进程，只是在设定时刻之后第一次运行的 `lazyel` 命令应用待定批次 |
+| 新版本检查开启。每天一次，在打开新对话时只读取 GitHub 上的标签名，不安装 | 把 `update.auto_check` 设为 `false` 就不连接也不提示 |
 | 每周池低于停止标准时停止。不转到更低的模型 | 标准为 `quota.thresholds.stopBelowPercent` |
 | 防删除。只放行读到末尾的命令。拒绝删除驱动器、主目录、工作文件夹之外的内容。临时文件夹（`/tmp`、`$TMPDIR`、`%TEMP%`）内的删除不询问。如果工作文件夹本身位于临时文件夹内，其中的文件按下面的规则处理。读不到末尾的东西（`$(pwd)`、`$(mktemp …)` 之外的命令替换、进程替换、`$'…'`、用变量调用的命令、`eval`、解释器单行代码、决定写入、删除或运行对象的 PowerShell 表达式，以及不只是取值的 .NET 调用、编码后的命令）询问人，若该行指向主目录、根目录或受保护文件夹则拒绝。无法撤销的操作也询问人：整体丢弃未提交更改的 git 命令（`reset --hard`、`checkout -- .`、`restore .`、`stash clear`），不带条件的 `DELETE`、`DROP`、`TRUNCATE`，运行刚下载的脚本，清空工作文件夹之外的文件，覆盖受保护文件夹中已有的原件，在 `~/.ssh` 下写入，系统命令（`crontab -r`、`shutdown`、磁盘与卷工具），工作文件夹内无法恢复的删除（Git 中没有的文件、未提交的更改、非 Git 文件夹里原有的资料；`node_modules`、`dist`、缓存和本次对话中产生的文件不问；用 `cp`、`mv`、`Copy-Item`、`Move-Item -Force` 以对话前就有的另一个文件覆盖这类文件，以及 `sort a > a`，也会询问；用程序输出覆盖（`>`、`Set-Content`、`Out-File`）、整个文件夹或用 `*` 的复制、`git rm -f`、Git 忽略的文件以及直接删除仓库时只有标签指向的提交会漏掉），对外公开的命令（`npm publish`、`docker push` 等发布到注册表、`gh release create`、创建公开仓库；普通 `git push` 不问） 能读到末尾且明确无法撤销的命令，即使在宿主中选了“始终允许”或 Turbo，也每次都询问（`force_ask`）。目标不明的删除、下载后立即运行脚本、用文件工具更改受保护原件也一样。其余因读不懂而询问的则遵循该设置（`ask`）。 | 否。在 `/lz` 之外也运行 |
 | 先退回给 AI 一次，而不是直接问人。本次对话写的脚本和 `python -c` 要用 `lazyel safe` 运行，藏在变量或替换里的命令要写明后再调用。同一行再来一次，或者连续三次不照做，就问人。`lazyel safe` 只允许读取、输出和在当前文件夹内新建数据文件，其他操作当场停止（退出码 86）。这是用 Python 的审计钩子做到的。Node 脚本仍像以前一样问人。受监视的运行用来防止失误，并不是完全的隔离 | 把 `lz.send_back` 设为 `false` 就直接问人 |
