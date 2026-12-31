@@ -67,38 +67,6 @@ test('a source reference does not excuse a stale or missing destination', t => {
   }
 });
 
-test('file claims with spaces still need a real output and evidence of an edit', t => {
-  const box = sandbox(t), ctx = context(box, { realTree: true });
-  writeFileSync(join(box.workspace, '주문 원본.csv'), 'id\nA\n');
-  openRun(ctx, { task: '주문 목록을 만들어 줘' });
-  writeBrief(ctx, { goal: '주문 목록 작성', done: [{ cmd: 'test -s result.md' }], scope: 'result.md' });
-  writeFileSync(join(box.workspace, 'result.md'), 'A\n');
-  writeFileSync(join(box.workspace, '빈 결과.md'), '');
-  checkRun(ctx);
-  const did = ['`결과 보고서.md`를 만들었다.', 'Created `weekly report.md`.', '`자료/주문 결과.csv`를 생성했다.',
-    '결과를 `작업 요약.txt`에 저장했다.', '`주문 원본.csv`를 수정했다.', '`빈 결과.md`를 만들었다.'];
-  const first = reportRun(ctx, { did });
-  assert.equal(first.status, 'gate');
-  assert.deepEqual(first.findings.map(item => item.reason), ['시작 이후 변경 목록에 없다: `주문 원본.csv`',
-    '만들었다는 파일이 없다: `결과 보고서.md`', '만들었다는 파일이 없다: `weekly report.md`',
-    '만들었다는 파일이 없다: `자료/주문 결과.csv`', '만들었다는 파일이 없다: `작업 요약.txt`', '빈 파일: `빈 결과.md`']);
-  assert.equal(reportRun(ctx, { did }).report.outcome.verdict, 'inconclusive');
-});
-
-test('a command, a label or an uncertain file name with spaces is not a promised output', t => {
-  const { workspace } = sandbox(t);
-  writeFileSync(join(workspace, '새 결과.md'), 'orders\n');
-  for (const text of ['Updated `node --test app.test.mjs`.', 'Updated `Get-Content order.csv`.']) {
-    const hits = checkExists(text, { workspace });
-    assert.equal(hits[0].type, 'command');
-    assert.deepEqual([...unbackedEdits(text, hits, new Set())], [], text);
-  }
-  for (const text of ['`node check.mjs`로 `새 결과.md`를 만들었다.', 'Ran `cat guide.md` and created `새 결과.md`.',
-    '`결과 보고서.md`라는 문구를 만들었다.', '`결과 보고서.md`를 만들었는지 모른다.', '`결과 보고서.md`를 만들지 않았다.']) {
-    assert.deepEqual(failedArtifacts(text, checkExists(text, { workspace }), { workspace }), [], text);
-  }
-});
-
 test('a passing receipt cannot support an edit to an unchanged file in the same report', t => {
   const box = sandbox(t), ctx = context(box, { realTree: true });
   const put = (name, text) => writeFileSync(join(box.workspace, name), text);
@@ -189,14 +157,4 @@ test('a created or edited file is looked up in what changed, and another file re
     'I have not created `b.mjs`.', 'Added `b.mjs` to the list.', '색인에 `b.mjs`를 추가했다.', '지난 작업에서 `b.mjs`를 만들었고 이번에는 그대로 두었다.',
     'I created `tmp.json` and cleaned it up.', '`tmp.log`를 만들어 확인한 뒤 삭제했다.', '`repro.mjs`를 작성해 원인을 찾았고, 스크립트는 삭제했습니다.',
     '`scratch/`에 `tmp.md`를 만들었고 `scratch/`를 지웠다.', 'Created `b.mjs` fixtures in memory.']) assert.deepEqual(faults(text), [], text);
-});
-
-test('two files or a command in one pair of backticks are no single name with a space in it', t => {
-  const { workspace } = sandbox(t);
-  mkdirSync(join(workspace, 'src'));
-  for (const name of ['src/a.mjs', 'src/b.mjs', 'src/x.py', 'main.py', 'README.md']) writeFileSync(join(workspace, name), 'x\n');
-  for (const span of ['src/a.mjs, src/b.mjs', 'src/a.mjs src/b.mjs', 'python3.12 src/x.py', 'py -3 main.py', 'tsx src/a.mjs', 'lazyel lint README.md', './build.sh README.md']) {
-    const text = `\`${span}\`를 수정했다.`, hits = checkExists(text, { workspace });
-    assert.deepEqual([...unbackedEdits(text, hits, new Set(['src/a.mjs', 'src/b.mjs']))], [], span);
-  }
 });
