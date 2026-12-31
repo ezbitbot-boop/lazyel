@@ -168,6 +168,15 @@ test('a boundary includes equality only on the weaker side, also for negations a
   assert.deepEqual(auditOf(t, loose, strict), []);
 });
 
+test('a stricter end beside a negation whose reach is not known is not called weaker', (t) => {
+  for (const [file, before, after] of [
+    ['test_n.py', 'assert not paused and n >= 5', 'assert not paused and n > 5'],
+    ['test_t.py', 'self.assertTrue(not n > 5)', 'self.assertTrue(not n >= 5)'],
+    ['n_test.go', 'if !(n >= 5) { t.Fatal("low") }', 'if !(n > 5) { t.Fatal("low") }'],
+    ['n.test.js', 'assert.ok(ready && !(n > 5))', 'assert.ok(ready && !(n >= 5))'],
+  ]) assert.deepEqual(auditOf(t, { [file]: before }, { [file]: after }), [], before);
+});
+
 test('a loosened bound is said; a tighter one, a further one or an exact value is not [R2]', (t) => {
   for (const [file, text] of BOUNDS) {
     assert.deepEqual(auditOf(t, { [file]: text }, { [file]: text.replace('0.95', '0.5') }), [[file, 'assertion-changed']], file);

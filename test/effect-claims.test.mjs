@@ -74,3 +74,8 @@ test('distinguish completed external work from edits to completion messages', ()
     '배포가 완료되지 않았다.', 'Neither pushed nor deployed.', '배포를 완료하려면 승인이 필요하다.', '배포가 완료되면 알린다.',
     '배포가 완료된 뒤의 절차를 적었다.', '배포가 완료되었는지 모른다.', '푸시를 마쳤다고 볼 수 없다.', '배포를 완료해야 보인다.']) assert.equal(effectClaim(line), null, line);
 });
+
+test('됨 that tells what will happen, or names a state, is no claim that it was done', () => {
+  for (const line of ['배포 설정을 고쳤다. main에 머지되면 자동으로 배포됨.', '태그를 푸시하면 배포됨', '테스트 통과 시 자동 배포됨.', 'PR은 사람이 승인한 뒤 머지됨.', '상태 표시: 배포됨', '라벨은 상태에 따라 대기 또는 배포됨']) assert.equal(effectClaim(line, {}), null, line);
+  for (const line of ['배포됨', '새 판이 배포됨.', 'PR이 머지됨', '설정을 고치고 배포되었습니다.']) assert.equal(effectClaim(line, {}), 'outward', line);
+});

@@ -190,3 +190,13 @@ test('a created or edited file is looked up in what changed, and another file re
     'I created `tmp.json` and cleaned it up.', '`tmp.log`를 만들어 확인한 뒤 삭제했다.', '`repro.mjs`를 작성해 원인을 찾았고, 스크립트는 삭제했습니다.',
     '`scratch/`에 `tmp.md`를 만들었고 `scratch/`를 지웠다.', 'Created `b.mjs` fixtures in memory.']) assert.deepEqual(faults(text), [], text);
 });
+
+test('two files or a command in one pair of backticks are no single name with a space in it', t => {
+  const { workspace } = sandbox(t);
+  mkdirSync(join(workspace, 'src'));
+  for (const name of ['src/a.mjs', 'src/b.mjs', 'src/x.py', 'main.py', 'README.md']) writeFileSync(join(workspace, name), 'x\n');
+  for (const span of ['src/a.mjs, src/b.mjs', 'src/a.mjs src/b.mjs', 'python3.12 src/x.py', 'py -3 main.py', 'tsx src/a.mjs', 'lazyel lint README.md', './build.sh README.md']) {
+    const text = `\`${span}\`를 수정했다.`, hits = checkExists(text, { workspace });
+    assert.deepEqual([...unbackedEdits(text, hits, new Set(['src/a.mjs', 'src/b.mjs']))], [], span);
+  }
+});
