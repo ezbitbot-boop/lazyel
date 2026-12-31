@@ -388,6 +388,24 @@ test('a broken user config: doctor fails, and every run asks first with strict d
   assert.match(opened.out, /주의: 설정 파일이 유효하지 않아 엄격한 기본값으로 돈다/);
 });
 
+test('an empty expected exit cannot open a run or replace a negative check with exit zero', t => {
+  const box = sandbox(t);
+  writeFileSync(join(box.workspace, 'qty.mjs'), 'process.exitCode = Number.isInteger(Number(process.argv[2])) ? 0 : 1;');
+  const args = ['--goal', '음수 거절', '--scope', 'qty.mjs', '--done', 'node qty.mjs -1'];
+  const empty = cli(box, ['open', '주문 수량 검사', ...args, '--expect=']);
+  assert.equal(empty.code, 2, empty.out);
+  assert.match(empty.out, /--expect/);
+  assert.equal(cli(box, ['open', '주문 수량 검사', ...args, '--expect', '1']).code, 0);
+  for (const value of ['', '  ']) {
+    const rewrite = cli(box, ['brief', ...args, '--expect', '0', '--done', 'node qty.mjs 5', '--expect', value]);
+    assert.equal(rewrite.code, 2, rewrite.out);
+    assert.match(rewrite.out, /--expect/);
+  }
+  const result = cli(box, ['finish']);
+  assert.equal(result.code, 1, result.out);
+  assert.match(result.out, /종료 0 \(기대 1\)/);
+});
+
 test('bad input ends in one line and exit 2, never a stack trace', (t) => {
   const box = sandbox(t);
   const clean = (result) => {
