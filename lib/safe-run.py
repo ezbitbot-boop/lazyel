@@ -7,6 +7,7 @@ keeps an honest script from a mistake; it is no prison. The words refused below 
 that reach the watch, and `lazyel safe` is not offered for a script that names them.
 """
 import sys
+import traceback
 
 
 def begin():
@@ -323,7 +324,16 @@ def go():
         if (error.name or "").partition(".")[0] in absent or error.name in absent:
             print("Lazyel safe: 안전 실행에서 쓸 수 없는 부품 %s을 부르려 했다. 여기서 멈췄다." % error.name, file=sys.stderr)
             sys.exit(86)
-        raise
+        shown(error)
+    except Exception as error:
+        shown(error)
+
+
+def shown(error):
+    # Only the part of the script itself: the lines of this file hold words the watch refuses.
+    error.__traceback__ = error.__traceback__ and error.__traceback__.tb_next
+    traceback.print_exception(error)
+    sys.exit(1)
 
 
 go()

@@ -32,6 +32,16 @@ test('a watched Python script reads, prints and makes new files, and may write i
   assert.equal(at.text('out/요약.json'), '사람이 고침');
 });
 
+test('a script that goes wrong by itself shows its own error and ends as it would, and may run again', { skip: noPython }, (t) => {
+  const at = box(t, { 'bug.py': 'rows = {"a": 1}\nprint(rows["금액"])\n', 'letters.py': 'print("a"\n', 'gone.py': 'open("없는 파일.csv")\n', 'part.py': 'import 없는부품\n', 'caught.py': 'import traceback\ntry:\n    1 / 0\nexcept ZeroDivisionError:\n    traceback.print_exc()\n', 'ask.py': 'import argparse\np = argparse.ArgumentParser()\np.add_argument("src")\np.parse_args()\n', 'exit.py': 'import sys\nsys.exit("끝")\n' });
+  for (const [name, status, says] of [['bug', 1, /line 2[\s\S]*KeyError: '금액'/], ['letters', 1, /SyntaxError/], ['gone', 1, /FileNotFoundError/], ['part', 1, /ModuleNotFoundError/], ['caught', 0, /ZeroDivisionError/], ['ask', 2, /usage:[\s\S]*src/], ['exit', 1, /끝/]]) {
+    const ran = at.safe(python, `${name}.py`);
+    assert.equal(ran.status, status, `${name}: ${ran.stderr}`);
+    assert.match(ran.stderr, says, name);
+    assert.doesNotMatch(ran.stderr, /Lazyel|safe-run/, name);
+  }
+});
+
 test('a watched Python script is ended before it changes, sends, runs or leaves anything else', { skip: noPython }, (t) => {
   const at = box(t, { '지움.py': 'import os\nos.remove("old.csv")\n' }), outside = join(dirname(at.workspace), 'left.csv').replaceAll('\\', '/');
   for (const [name, code] of [
@@ -58,7 +68,9 @@ test('a written script goes back to the model with the watched line, and that li
   assert.equal(said, `node "${CLI}" safe python3 a.py 2>&1 | head -n 5`);
   assert.equal(at.shell(said).decision, 'allow');
   assert.match(at.shell('python3 a.py | tee -a log.txt').reason, /safe python3 a.py \(읽기.*나머지는/);
-  // The same line again is the person's to answer.
+  // A script that was mended is another one; the same line and script again is the person's to answer.
+  at.write('a.py', 'open("new2.csv", "w").write("x")\n');
+  assert.equal(at.shell('python3 a.py 2>&1 | head -n 5').decision, 'deny');
   assert.equal(at.shell('python3 a.py 2>&1 | head -n 5').decision, 'ask');
 });
 
@@ -69,7 +81,7 @@ test('what the watch would end, and a line that runs more than the script, is as
   for (const folder of ['sub', '-P', '~']) at.put(`${folder}/ok.py`, 'print(1)\n');
   at.put('bin/lazyel', '');
   const safe = `node "${CLI}" safe python3 ok.py`;
-  for (const line of [safe, `cd sub; ${safe} 가-나.csv --limit 5`, `${safe} "사건 정리.csv"`]) assert.equal(at.shell(line).decision, 'allow', line);
+  for (const line of [safe, `cd sub; ${safe} 가-나.csv --limit 5`, `${safe} "사건 정리.csv"`, `${safe} "자료 (1).csv" C:/자료/a.csv "C:\\자료 둘\\a,b.csv" "10:30"`]) assert.equal(at.shell(line).decision, 'allow', line);
   for (const line of [`${safe} > old.csv`, `${safe}; python3 rm.py`, `${safe}\npython3 rm.py`, `${safe} "$(rm old.csv)"`, `cd ..; ${safe}`, `NODE_OPTIONS=-r./x.js ${safe}`, `LAZYEL_HOME=x ${safe}`, `node "${CLI}" safe python3 -i ok.py`, 'lazyel safe python3 ok.py',
     // Quotes two shells read differently, a program that only bears the name, a folder that is not where it says, and Node.
     `${safe} "\\" "; rm old.csv; : " "\\"`, `${safe} 'x & del ok.py & rem '`, `${safe} "a|b"`, `${safe} a%PATH%`, `cd sub; node ../bin/lazyel safe python3 ok.py`, 'node ./bin/lazyel safe python3 ok.py', `node ${CLI} safe python3 ok.py`,
@@ -89,8 +101,16 @@ test('a line goes back once and three at most in a row, whatever kind; a line th
   assert.deepEqual([hidden, hidden].map((line) => at.shell(line).decision), ['deny', 'ask']);
   assert.deepEqual([1, 2, 3, 4].map(tried), ['deny', 'deny', 'ask', 'deny']);
   assert.equal(at.shell(`node "${CLI}" safe python3 -c "print(4)"`).decision, 'allow');
-  assert.deepEqual([5, 6, 7, 8].map(tried), ['deny', 'deny', 'deny', 'ask']);
+  // Another line of the same program is not what was asked for.
+  assert.deepEqual([5, 6, 7, 8].map((n) => { at.shell('python3 --version'); return n; }).map(tried), ['deny', 'deny', 'deny', 'ask']);
   assert.equal(at.shell('git reset --hard').decision, 'force_ask');
+});
+
+test('the hint keeps the name of the program, and a python of a virtual environment goes to the person', (t) => {
+  const at = box(t);
+  at.write('a.py', 'open("new.csv", "w")\n');
+  assert.match(at.shell('"/usr/local/bin/python3" a.py').reason, /safe python3 a\.py/);
+  assert.equal(at.shell('".venv/bin/python3" a.py').decision, 'ask');
 });
 
 test('a python of a folder anyone may write to is not used, and a file made in a folder of a like name is left alone', { skip: noPython }, (t) => {
