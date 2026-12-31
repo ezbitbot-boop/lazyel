@@ -55,11 +55,11 @@ report.md 8줄 271,000(항목을 더하면 261,000)
 | You need a report that counts up data → the totals are added up again, and "too long to count it all" is sent back once to be finished | `/lz-evidence <task>` |
 | You do not like what it changed → it shows the files to restore and, once you approve, puts them back as they were (Git folders only) | `/lz rollback` |
 | **Letting you know** | **By itself when you use `/lz` or `/lz-evidence`; in a terminal to look on your own** |
-| Did a row get lost when a table was copied? → it finds the missing rows | `lazyel cover --source <file> --target <file>` |
 | Does a text you received hide instructions meant to trick the AI? → it points to the suspicious lines | `lazyel scan <file>` |
 | Did the AI quietly trim the tests to make them pass? → it finds the checks that went missing | `lazyel audit-tests` |
 | What should you run after changing this file? → it picks out just the tests that reach it | `lazyel impact <file>` |
 | **Checking for yourself** | **In a terminal, after installing (set up with the line below the table)** |
+| Did a row get lost when a table was copied? → it finds the missing rows | `lazyel cover --source <file> --target <file>` |
 | Would this test even catch a fault? → it puts a deliberate error in a copy of the code and sees whether the test notices | [`lazyel mutate`](docs/guide.en.md#development) |
 | Tired of writing commit messages? → it drafts one from what was done and the check results (in Korean) | `lazyel commit-msg` |
 
@@ -137,7 +137,7 @@ node -e "require('node:fs').writeFileSync('check.mjs', 'process.exitCode = proce
 - **It does not make the AI any smarter.** Comparing answers with Lazyel on and off, the number of wrong lines was about the same, and it took longer with it on.
 - **It does not stop a deliberate way around.** There are also [deletes it misses](docs/guide.en.md#safe-defaults), so back up important data separately.
 - **It does not know about mistakes the chosen check does not look at.** Nor can it compare a document you ask about without a file name, as in "look at the last meeting notes too".
-- **It still asks often.** Of 103 common, harmless Windows commands it asks about 37 (measured on a Mac standing in for Windows). The version before asked about 69 on a real PC. It keeps asking about code typed into the line (`python -c`) and about new scripts that use outside packages such as pandas.
+- **It still asks often.** Of 103 common, harmless Windows commands it asks about 40 (measured on a Mac standing in for Windows). The version before asked about 69 on a real PC. It keeps asking about code typed into the line (`python -c`) and about new scripts that write files or use outside packages such as pandas.
   - In 30 days of records from one Windows PC it stopped, by blocking or asking: 43 commands it could not read to the end that pointed at a whole drive, the home folder or a protected folder, 4 deletes outside the workspace, 2 attempts to throw away unsaved changes, and 1 emptying of the recycle bin. We have not gone through them one by one to see which were really dangerous.
 - **It does not protect what you put into a conversation.** Google reviewers may see it, so [do not put in](docs/guide.en.md#using-it-safely) customer data or original evidence.
 

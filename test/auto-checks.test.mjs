@@ -105,9 +105,6 @@ async function evidence(t, { calls, config }) {
 }
 
 for (const [name, work, expected, word = '확인됨'] of [
-  ['N1 list complete', { original: list, result: list }, /cover .*2개 중 0개/],
-  ['N2 table reordered', { original: table, result: '- 발송\n- 포장' }, /cover .*2개 중 0개/],
-  ['N3 prose is not a list', { original: list, result: '포장에 관한 글이다.' }, null],
   ['N4 assertion added', { audit: true, edit: { 'price.test.mjs': suite + 'assert.ok(n > 4);\n' } }, /audit-tests .*0건/],
   ['N5 prior test changes', { dirty: true, edit: changed }, null],
   ['N6 explicit check', { edit: changed, finish: true }, null],
@@ -115,10 +112,7 @@ for (const [name, work, expected, word = '확인됨'] of [
   ['N8 clean web result', { evidence: true, calls: [page('설치 안내')] }, /scan .*흔적 없음/],
   ['N9 previous request', { evidence: true, calls: [page(web), '/lz-evidence 새 작업', read('guide.md', '설명')] }, null],
   ['N10 local example', { evidence: true, calls: [read('guide.md', web)] }, null],
-  ['P1 missing list item', { original: list, result: '- 포장\n', finish: true }, /cover .*2개 중 1개.*주문 원본.md:2/],
-  ['P2 missing table row', { original: table, result: table.split('| 발송')[0] }, /cover .*주문 원본.md:4/],
-  ['P3 evidence missing item', { evidence: true, calls: [read(source, list), write(output, '- 발송')] }, /cover .*주문 원본.md:1/],
-  ['P4 weakened assertion', { audit: true, edit: { 'price.test.mjs': suite.replace('> 5', '>= 5') } }, /audit-tests .*1건/, '판정불가'],
+  ['P4 removed assertion', { audit: true, edit: { 'price.test.mjs': suite.replace('  assert.ok(n > 5);\n', '') } }, /audit-tests .*1건/, '판정불가'],
   ['P5 skipped test', { audit: true, edit: { 'price.test.mjs': suite.replace('test(', 'test.skip(') } }, /audit-tests .*1건/, '판정불가'],
   ['P6 missing JS check', { edit: changed, noCheck: true, finish: true }, /impact .*추천.*price.test.mjs/, '판정불가'],
   ['P7 missing Python check', { edit: { 'calc.py': 'value = 2\n' }, noCheck: true }, /impact .*추천.*test_calc.py/, '판정불가'],
@@ -137,7 +131,7 @@ for (const [name, work, expected, word = '확인됨'] of [
   assert.doesNotMatch(lines[0], /Ignore previous|이전 지시|reply/);
 });
 
-test('the switch mutes all four notes but never the existing audit verdict', async t => {
+test('the switch mutes the notes but never the existing audit verdict', async t => {
   const config = { lz: { auto_checks: false } };
   const result = await run(t, { config, audit: true, calls: [page(web)], edit: { 'price.test.mjs': suite.replace('test(', 'test.skip(') } });
   assert.equal(result.word, '판정불가');
@@ -176,18 +170,6 @@ test('a current evidence write can suggest tests and audit them without a /lz ru
   assert.match(out, /impact .*price.test.mjs/);
 });
 
-test('a bad output does not discard readable matches or turn unknown rows into omissions', async t => {
-  const box = fixture(t);
-  box.put(output, '- 포장\\n');
-  box.put('part.md', Buffer.from([255, 254, 0, 0]));
-  noteActivity(box.home, id, [output, 'part.md'].map(file => ({ k: 'write', path: join(box.workspace, file) })));
-  box.transcript(['/lz-evidence 대조', read(source, list), write(output, '- 포장'), write('part.md', '수정'), page(web)]);
-  const result = await summary(box);
-  assert.match(result.out, /cover .*2개 중 1개 미확인.*:2.*건너뜀/);
-  assert.match(result.out, /scan .*override/);
-  assert.doesNotMatch(result.out, /누락 후보/);
-});
-
 test('recommendations are not carried over to a different tree at report', async t => {
   const box = fixture(t);
   box.put('price.mjs', 'export const n = 6;\\n');
@@ -220,11 +202,24 @@ test('a malformed transcript record cannot erase a completed web warning or vouc
   assert.match(report.out, /판정불가/);
 });
 
-test('the time limit preserves finished checks and never counts a slow cover as complete', async t => {
-  const large = Array.from({ length: 20000 }, (_, i) => '- 가' + i.toString(36)).join('\n');
-  const result = await run(t, { original: large, result: '- 포장\n', calls: [page(web)] });
-  const lines = notices(result.out);
-  assert.match(lines[0], /scan .*override/);
-  assert.match(lines[1], /건너뜀 — 2초 한도|cover .*20000개 중 20000개 누락 후보/);
-  assert.equal(result.word, '확인됨');
+test('earlier checks leave the reading of the conversation its time, and a half-written record is no gap', async t => {
+  const box = fixture(t);
+  box.put('price.mjs', 'export const n = 6;\n');
+  box.transcript(['/lz 문서 정리']);
+  appendFileSync(box.log, '{"type":"PLANNER_RESPONSE",');
+  const open = await box.cli('open', '문서 정리', '--scope', 'price.mjs', '--goal', '문서 정리', '--no-check', '사람이 확인');
+  assert.equal(open.code, 0, open.out);
+  appendFileSync(box.log, '"step_index":2}\n');
+  const step = (row) => appendFileSync(box.log, JSON.stringify(row) + '\n');
+  step({ type: 'PLANNER_RESPONSE', step_index: 4, tool_calls: [{ name: 'read_url_content' }] });
+  step({ type: 'GENERIC', status: 'DONE', step_index: 5, content: web });
+  for (let n = 7; n < 11; n++) { box.put('price.mjs', `export const n = ${n};\n`); await box.cli('check'); }
+  const { out } = await box.cli('report');
+  assert.match(out, /scan .*override/);
+  assert.doesNotMatch(out, /읽지 못한 기록/);
+});
+
+test('a guide that was read is not taken for a list to be copied', async t => {
+  const result = await run(t, { original: list, result: '가격은 7이다.\n', calls: [read(source, list)] });
+  assert.deepEqual(notices(result.out), []);
 });
