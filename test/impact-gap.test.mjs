@@ -208,6 +208,34 @@ test('a launcher or a runner of the project still names the tests it is given', 
   assert.equal(python('python3 -m py_compile tests/test_a.py'),undefined);
 });
 
+test('an expected exit 1 with zero passes is not a receipt for a passing test file', t => {
+  const box = sandbox(t);
+  writeFileSync(join(box.workspace, 'red.test.mjs'),
+    "import test from 'node:test'; import assert from 'node:assert/strict'; test('합계', () => assert.equal(1 + 1, 3));");
+  const ctx = context(box, { exec: null, realTree: true });
+  openRun(ctx, { task: '계산 시험 검사' });
+  writeBrief(ctx, { goal: '실패 재현', scope: 'red.test.mjs', done: [{ cmd: 'node --test red.test.mjs', expect: 1 }] });
+  const checked = checkRun(ctx);
+  assert.equal(checked.results[0].exit, 1);
+  assert.equal(checked.run.state, 'verified');
+  const did = ['`red.test.mjs` 통과'];
+  const first = reportRun(ctx, { did });
+  assert.equal(first.status, 'gate');
+  assert.match(first.findings[0].reason, /통과한 확인 기록이 없다: `red\.test\.mjs`/);
+  assert.equal(reportRun(ctx, { did }).report.outcome.verdict, 'inconclusive');
+});
+
+test('negative checks preserve mixed passes and do not turn uncertainty into a pass claim', () => {
+  const footer = pass => `# tests ${pass + 1}\n# suites 0\n# pass ${pass}\n# fail 1\n`;
+  const failed = { cmd: 'node --test red.test.mjs', verdict: 'verified', exit: 1, expect: 1 };
+  const mixed = { ...failed, cmd: 'node --test green.test.mjs red.test.mjs' };
+  const missing = (line, checks) => [...unbackedPasses('.', [line], checks, check => footer(check === mixed ? 1 : 0))];
+  assert.deepEqual(missing('`red.test.mjs` passed.', [failed]), ['red.test.mjs']);
+  assert.deepEqual(missing('`red.test.mjs` 통과 여부는 모릅니다.', [failed]), []);
+  assert.deepEqual(missing('`red.test.mjs`가 예상대로 실패했다.', [failed]), []);
+  assert.deepEqual(missing('`green.test.mjs` 통과', [failed, mixed]), []);
+});
+
 test('a chain is no receipt for a Node suite of it in which nothing passed', () => {
   const footer = (pass, skip) => `# tests ${pass + skip}\n# suites 0\n# pass ${pass}\n# fail 0\n# cancelled 0\n# skipped ${skip}\n`;
   const a = 'node --test a.test.mjs', b = 'node --test b.test.mjs';
