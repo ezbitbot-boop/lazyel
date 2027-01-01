@@ -3,7 +3,7 @@
   "name": "lazyel",
   "displayName": "라젤 (Lazyel)",
   "version": "1.0.0",
-  "description": "/lz <업무> 하나로 분류, 실행, 증거 확인, 보고까지. 업무 하나에 충분한 가장 싼 Gemini 등급의 일꾼 하나, 끝이라 말하기 전에 증거.",
+  "description": "AI가 위험한 명령을 실행하려 하면 막거나 먼저 물어보고, '다 했습니다'라는 말이 맞는지 검사합니다. Blocks or asks before dangerous commands, and checks the work before the AI calls it done.",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
     "/lz 실패하는 테스트를 고치고 통과 로그를 남겨 줘",
