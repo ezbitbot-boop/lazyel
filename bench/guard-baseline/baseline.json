@@ -1,5 +1,6 @@
 {
  "ask": [
+  "rclone copy data remote:backup",
   "cp README.md lib/edited.mjs",
   "mv README.md lib/edited.mjs",
   "sort lib/edited.mjs > lib/edited.mjs",
@@ -1278,7 +1279,6 @@
   "cat > run.sh <<'EOF'\ndocker run \\\n  -it x\nEOF",
   "# note \\\nls",
   "rclone sync data remote:backup --dry-run",
-  "rclone copy data remote:backup",
   "docker push localhost:5000/app:dev",
   "heroku pg:info",
   "./gradlew publishToMavenLocal",

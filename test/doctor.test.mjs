@@ -5,7 +5,7 @@ import { appendFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, w
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { renderDoctor, runDoctor } from '../lib/doctor.mjs';
-import { handle } from '../lib/hooks.mjs';
+import { GUARDED_TOOLS, handle } from '../lib/hooks.mjs';
 import { LIMITS, frontmatter, measure } from '../lib/budget.mjs';
 import { sessionDigest } from '../lib/hook-observation.mjs';
 import { FIXTURES, ROOT, sandbox } from '../fixtures/kit.mjs';
@@ -101,10 +101,11 @@ const breakages = {
   'a skill that tells the model to pass --agent': ['agents.custom', (root) => appendFileSync(join(root, 'skills/ulw/SKILL.md'), '\nRun the review with `agy -p --agent reviewer`.\n')],
   'a rule that sends work to define_subagent': ['agents.custom', (root) => appendFileSync(join(root, 'rules/AGENTS.md'), '- R1 Call define_subagent for reviews. Why: speed.\n')],
   'a matcher that no longer hands the definition tools to the guard': ['hooks.routes', (root) => edit(root, 'hooks.json', (text) => {
-    assert.ok(text.includes('|define_subagent|manage_subagents'));
-    return text.replace('|define_subagent|manage_subagents', '');
+    assert.ok(text.includes('"matcher": "*"'));
+    return text.replace('"matcher": "*"', '"matcher": "run_command|write_file|mcp_.*"');
   })],
-  'a matcher that no longer hands shell commands to the guard': ['hooks.routes', (root) => edit(root, 'hooks.json', (text) => text.replace('"run_command|', '"'))],
+  'a matcher that no longer hands shell commands to the guard': ['hooks.routes', (root) => edit(root, 'hooks.json', (text) => text.replace('"matcher": "*"', '"matcher": "(?!run_command$).*"'))],
+  'a matcher of known names alone, which a later tool would slip past': ['hooks.routes', (root) => editJson(root, 'hooks.json', (h) => { h['lazyel-core'].PreToolUse[0].matcher = [...GUARDED_TOOLS, 'mcp_.*'].join('|'); return h; })],
   'a hook group turned off': ['hooks.routes', (root) => editJson(root, 'hooks.json', (h) => ({ 'lazyel-core': { ...h['lazyel-core'], enabled: false } }))],
   'a Stop event that never reaches the Stop check': ['hooks.routes', (root) => edit(root, 'hooks.json', (text) => text.replace('hook.mjs Stop', 'hook.mjs SessionStart'))],
 };

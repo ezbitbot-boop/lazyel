@@ -16,7 +16,7 @@ const git = (cwd, ...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'u
 function setVersion(dir, version) {
   const edit = (file, change) => writeFileSync(join(dir, file), change(readFileSync(join(dir, file), 'utf8')));
   for (const file of ['package.json', 'plugin.json']) edit(file, (text) => text.replace(/"version": "[^"]+"/, `"version": "${version}"`));
-  edit('CHANGELOG.md', (text) => text.replace(/^## \d+\.\d+\.\d+/m, `## ${version}`));
+  edit('CHANGELOG.md', (text) => text.replace(/^## \d+\.\d+\.\d+(?! \(unreleased)/m, `## ${version}`));
 }
 
 // A bare "release" repository with stable tags v0.2.0 and v0.3.0, a pre-release v0.4.0-rc.1 and a

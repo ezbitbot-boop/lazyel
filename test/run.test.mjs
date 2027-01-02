@@ -707,7 +707,7 @@ test('a done check only looks: commands that leave a mark outside are refused', 
     'npm test && git push origin main', 'npm run release:publish', 'git tag v1', 'git stash',
     'bash deploy.sh', './scripts/deploy.sh', 'node deploy.mjs --prod', 'python release.py', 'make deploy-prod', 'npm run deploy:testnet', 'npm run deploy:verify-and-push', 'yarn release-it',
   ]) {
-    assert.throws(() => writeBrief(ctx, { ...BRIEF, done: [{ cmd, expect: 0 }] }), /밖에 흔적을 남기는 명령/, cmd);
+    assert.throws(() => writeBrief(ctx, { ...BRIEF, done: [{ cmd, expect: 0 }] }), /밖에 흔적을 남기는 명령|밖으로 내보낸다/, cmd);
   }
   for (const cmd of ['git diff --exit-code', 'git status --porcelain', 'curl -fsS https://example.com/health', 'node scripts/check-release.mjs', 'node --test test/deploy.test.mjs']) {
     assert.doesNotThrow(() => screenDoneCommand(cmd, ctx), cmd);

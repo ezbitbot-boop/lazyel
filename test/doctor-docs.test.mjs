@@ -95,7 +95,7 @@ test('a clean copy passes all four', (t) => {
     'package.json': '{"version": "0.1.0"}',
     'README.md': '# Lazyel 0.1.0\n\n[계약](contract/README.md#top)\n',
     'contract/README.md': '# c\n',
-    'CHANGELOG.md': '## Unreleased\n\n## 0.1.0 — 2026-12-06\n',
+    'CHANGELOG.md': '## 0.2.0 (unreleased)\n\n## 0.1.0 — 2026-12-06\n',
     'lib/run.mjs': '',
     'skills/lz/SKILL.md': '---\nname: lz\ndescription: >-\n  Runs a task: one worker\n---\n\nSee `lib/run.mjs`.\n',
   });

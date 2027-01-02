@@ -3,7 +3,7 @@
 import childProcess from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
-import { tmpdir } from 'node:os';
+import { tmpdir, userInfo } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadConfig } from '../lib/config.mjs';
@@ -19,6 +19,17 @@ export const HYDROGEN = 'gemini-4-hydrogen-high';
 export const fixture = (name) => JSON.parse(readFileSync(join(FIXTURES, name), 'utf8'));
 export const addonRegistry = () => discoverAddons({ coreRoot: ROOT, parent: join(FIXTURES, 'addons') });
 
+// On Windows a program that has just ended, or one that still works in the background, holds its folder a moment longer.
+// `maxRetries` of Node 22 does not try again for a folder inside `dir`.
+async function removed(dir) {
+  for (let left = 40; ; left -= 1) {
+    try { return rmSync(dir, { recursive: true, force: true }); } catch (error) {
+      if (!left || !['EBUSY', 'EPERM', 'ENOTEMPTY'].includes(error.code)) throw error;
+      await new Promise((next) => setTimeout(next, 250));
+    }
+  }
+}
+
 // A throwaway workspace plus a throwaway LAZYEL_HOME. Nothing in a test touches the real home.
 export function sandbox(t, { userConfig = null } = {}) {
   const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'lazyel-test-')));
@@ -29,18 +40,35 @@ export function sandbox(t, { userConfig = null } = {}) {
   if (userConfig !== null) {
     writeFileSync(join(home, 'config.json'), typeof userConfig === 'string' ? userConfig : JSON.stringify(userConfig));
   }
-  // On Windows a program that has just ended may hold its folder a moment longer. `maxRetries` of Node 22 does not try
-  // again for a folder inside `dir`.
-  t?.after(async () => {
-    for (let left = 40; ; left -= 1) {
-      try { return rmSync(dir, { recursive: true, force: true }); } catch (error) {
-        if (!left || !['EBUSY', 'EPERM', 'ENOTEMPTY'].includes(error.code)) throw error;
-        await new Promise((next) => setTimeout(next, 250));
-      }
-    }
-  });
+  t?.after(() => removed(dir));
   return { dir, workspace, home };
 }
+
+// A home, a project in it and a temp folder of its own, with the sandbox of the host known to be on. Not below `/tmp`:
+// a sandboxed command may write there, so Lazyel keeps no pictures in it.
+export function containedBox(t, { mode = 'settings', settings = { enableTerminalSandbox: true } } = {}) {
+  const base = [tmpdir(), userInfo().homedir].map((path) => realpathSync.native(path)).find((path) => !/^(?:\/private)?(?:\/tmp|\/var\/tmp)(?:\/|$)/.test(path));
+  const dir = mkdtempSync(join(base, '.lz-undo-'));
+  const user = join(dir, 'home'), workspace = join(user, '작업 폴더'), home = join(user, '.lazyel'), temp = join(dir, 'tmp'), cli = join(user, '.gemini', 'antigravity-cli');
+  for (const folder of [workspace, home, temp, cli]) mkdirSync(folder, { recursive: true });
+  const set = { HOME: user, USERPROFILE: user, TMPDIR: temp, TEMP: temp, TMP: temp }, before = Object.fromEntries(Object.keys(set).map((name) => [name, process.env[name]]));
+  Object.assign(process.env, set);
+  t.after(() => {
+    for (const [name, value] of Object.entries(before)) if (value === undefined) delete process.env[name]; else process.env[name] = value;
+    return removed(dir);
+  });
+  const configure = (lz) => writeFileSync(join(home, 'config.json'), JSON.stringify({ lz }));
+  const host = (given) => (given === null ? rmSync(join(cli, 'settings.json'), { force: true }) : writeFileSync(join(cli, 'settings.json'), typeof given === 'string' ? given : JSON.stringify(given)));
+  configure({ sandbox: mode });
+  host(settings);
+  const conversationId = '5b0c1f7e-0000-4000-8000-000000000001';
+  const input = { cwd: workspace, workspacePaths: [workspace], conversationId, modelName: NEON, lastUserInput: '/lz 이어서 해 줘', transcriptPath: join(cli, 'brain', conversationId, '.system_generated', 'logs', 'transcript.jsonl') };
+  return { dir, user, workspace, home, temp, cli, input, env: { ...process.env, LAZYEL_HOME: home }, configure, host };
+}
+
+// A line in the shell the host runs it in: `sh`, and Windows PowerShell on Windows.
+export const shell = (line, options) => (process.platform === 'win32'
+  ? childProcess.spawnSync('powershell.exe', ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', line], options) : childProcess.spawnSync('sh', ['-c', line], options));
 
 // Gives the hooks all the time they need: the clock stands and no program is cut off. They leave a question
 // open when Git takes longer than their budget, and how fast this machine is just now is not what a test asks.

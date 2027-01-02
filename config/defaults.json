@@ -6,6 +6,7 @@
     "auto_features": true,
     "auto_checks": true,
     "send_back": true,
+    "sandbox": "auto",
     "features": [],
     "intent": false,
     "sketch": false,

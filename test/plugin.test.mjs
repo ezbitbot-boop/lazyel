@@ -5,8 +5,6 @@ import { join, relative } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { validate } from '../lib/schema.mjs';
 import { readSkills } from '../lib/budget.mjs';
-import { GUARDED_TOOLS } from '../lib/hooks.mjs';
-import { EAGER_MCP } from '../lib/tool-routes.mjs';
 import { gitExecutable } from '../lib/win-acl.mjs';
 import { ROOT } from '../fixtures/kit.mjs';
 
@@ -112,15 +110,19 @@ test('no core, hook or CLI file starts a run on its own or reaches the network',
   // and the evidence check's questions to a database, which start this same Node on that file alone, to be ended in time,
   // and the notes under a report, which start this same Node on their one reader, to be ended in time,
   // and the watched run of a script, which starts Python under its audit hook,
-  // and the session start, which once a day leaves this CLI's own release check running behind it.
+  // and the session start, which once a day leaves this CLI's own release check running behind it,
+  // and the pictures of a project, whose first one this same Node takes behind the session,
+  // and the line that looks for the sandbox itself, which a shell reads (`-n`) and does not run.
   const usesChildProcess = readdirSync(join(ROOT, 'lib'), { recursive: true })
     .filter((file) => file.endsWith('.mjs') && /node:child_process/.test(read(join('lib', file)))).map((file) => file.replaceAll('\\', '/'));
-  assert.deepEqual(usesChildProcess.sort(), ['auto-checks.mjs', 'bench-grade.mjs', 'bench-publish.mjs', 'evidence/ask-database.mjs', 'exec-check.mjs', 'handoff.mjs', 'release-notice.mjs', 'run.mjs', 'safe-run.mjs', 'unsaved.mjs', 'update.mjs', 'win-acl.mjs']);
+  assert.deepEqual(usesChildProcess.sort(), ['auto-checks.mjs', 'bench-grade.mjs', 'bench-publish.mjs', 'contained.mjs', 'evidence/ask-database.mjs', 'exec-check.mjs', 'handoff.mjs', 'release-notice.mjs', 'run.mjs', 'safe-run.mjs', 'undo.mjs', 'unsaved.mjs', 'update.mjs', 'win-acl.mjs']);
   assert.deepEqual([...read('lib/evidence/ask-database.mjs').matchAll(/spawn(?:Sync)?\(([^{]+),/g)].map((match) => match[1]), ["process.execPath, ['--no-warnings', SELF, 'run']"]);
   assert.match(read('lib/evidence/ask-database.mjs'), /^const SELF = fileURLToPath\(import\.meta\.url\);$/m);
   assert.deepEqual([...read('lib/auto-checks.mjs').matchAll(/spawn(?:Sync)?\(([^{]+),/g)].map((match) => match[1]), ['process.execPath, [worker]']);
   assert.match(read('lib/auto-checks.mjs'), /^const worker = fileURLToPath\(new URL\('\.\/auto-checks-worker\.mjs', import\.meta\.url\)\);$/m);
   assert.deepEqual([...read('lib/release-notice.mjs').matchAll(/\brun\(([^{]+),/g)].map((match) => match[1]), ["process.execPath, [join(root, 'bin', 'lazyel'), 'update', 'daily']"]);
+  assert.deepEqual([...read('lib/contained.mjs').matchAll(/spawn(?:Sync)?\(([^{]+),/g)].map((match) => match[1]), ["shell, ['-n', '-c', text]"]);
+  assert.deepEqual([...read('lib/undo.mjs').matchAll(/\brun\(([^{]+),/g)].map((match) => match[1]), ["process.execPath, [join(ROOT, 'scripts', 'undo-warm.mjs'), ...words]"]);
   assert.deepEqual([...read('lib/safe-run.mjs').matchAll(/spawn(?:Sync)?\(\s*([\w.]+)[(,]/g)].map((match) => match[1]), ['interpreter']);
   assert.deepEqual([...read('lib/unsaved.mjs').matchAll(/spawn(?:Sync)?\(\s*([\w.]+)\s*,/g)].map((match) => match[1]), ['GIT']);
   assert.deepEqual([...new Set([...read('lib/unsaved.mjs').matchAll(/\bask\('([\w-]+)'/g)].map((match) => match[1]))], ['ls-files', 'rev-list', 'check-attr', 'config']);
@@ -141,11 +143,12 @@ test('no core, hook or CLI file starts a run on its own or reaches the network',
   assert.match(read('lib/run.mjs'), /spawnSync\(GIT, \[\.\.\.LOOK, 'ls-files'/);
 });
 
-test('hooks.json registers three events through one script', () => {
+test('hooks.json registers its events through one script', () => {
   const hooks = json('hooks.json');
   assert.deepEqual(Object.keys(hooks), ['lazyel-core']);
-  assert.deepEqual(Object.keys(hooks['lazyel-core']).sort(), ['PreToolUse', 'SessionStart', 'Stop']);
-  assert.deepEqual(new Set(hooks['lazyel-core'].PreToolUse[0].matcher.split('|')), new Set([...GUARDED_TOOLS, EAGER_MCP]));
+  assert.deepEqual(Object.keys(hooks['lazyel-core']).sort(), ['PostToolUse', 'PreInvocation', 'PreToolUse', 'SessionStart', 'Stop']);
+  // A tool that comes later is judged by its arguments: none is left out by name.
+  assert.equal(hooks['lazyel-core'].PreToolUse[0].matcher, '*');
   for (const file of ['scripts/hook.mjs', 'bin/lazyel']) {
     const stat = statSync(join(ROOT, file));
     assert.ok(stat.isFile());

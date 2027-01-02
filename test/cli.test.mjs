@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { main } from '../lib/cli.mjs';
 import { NEON, ROOT, fixture, mark, sandbox } from '../fixtures/kit.mjs';
+import { coreVersion } from '../lib/util.mjs';
 import { commitDraft } from '../lib/commit-msg.mjs';
 import { handle } from '../lib/hooks.mjs';
 import { writePool } from '../lib/pool.mjs';
@@ -72,14 +73,14 @@ test('help, version and unknown commands (including real bin/lazyel subprocess e
     encoding: 'utf8',
     env: { ...process.env, LAZYEL_HOME: box.home, LAZYEL_ADDONS_DIR: addons, LAZYEL_CHECK: '' },
   });
-  assert.deepEqual([bin.status, bin.stdout, bin.stderr], [0, '1.0.0\n', '']);
+  assert.deepEqual([bin.status, bin.stdout, bin.stderr], [0, `${coreVersion()}\n`, '']);
   const help = cli(box, ['help']);
   assert.equal(help.code, 0);
-  assert.match(help.out, /^lazyel 1\.0\.0/);
+  assert.match(help.out, new RegExp(`^lazyel ${coreVersion().replaceAll('.', '\\.')}`));
   // `update` is back as a person-run Cataly-style command (check / update / rollback), not the old alias.
   assert.doesNotMatch(help.out, /^\s*(?:ulw|profile)(?:\s|$)/m);
   assert.match(help.out, /^\s*update check\s/m);
-  assert.deepEqual([cli(box, ['version']).out, cli(box, []).code], ['1.0.0\n', 0]);
+  assert.deepEqual([cli(box, ['version']).out, cli(box, []).code], [`${coreVersion()}\n`, 0]);
   const unknown = cli(box, ['swarm']);
   assert.deepEqual([unknown.code, unknown.out], [2, 'lazyel: 모르는 명령: swarm. lazyel help\n']);
 });

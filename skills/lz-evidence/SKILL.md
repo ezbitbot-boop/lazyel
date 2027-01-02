@@ -27,7 +27,13 @@ Put one marker at the end of a fact line. Never drop, shorten or split content t
 - 동일·원본·조작·편집: say only what the evidence shows. Equal hashes show identical bytes, not an original.
 - What you could not check: write `확인하지 못했다`. Speak Korean.
 
-Other operations (`sum`, `min`, `max`, `first`, `rank`, `group`, `join`, `ratio`, `diff`, tables): `docs/evidence-markers.md`.
+- sum, and `min`·`max`·`avg`·`distinct` alike: `[fact op=sum src=E3 field=amount where="status=paid" value=933000]`
+- first, last or nth row in an order: `[fact op=rank src=E3 by=amount order=desc n=2 field=id value=7]`, `op=first` without `n`
+- by group, every group listed: `[fact op=group src=E3 by=status value="paid:5,refunded:1"]`, sums with `agg=sum:amount`
+- from two marked values, each with an `id=F1`: `[fact op=ratio of=F1,F2 unit=% value=83.3]`, `[fact op=diff of=F1,F2 value=41]`, across files `[fact op=join src=E3,E4 on=member_id value=3]`
+- a whole table, on the line under it: `[fact-table src=E3 cols=id,day,amount]`
+
+This is enough for most reports. Only for a form not shown here: `docs/evidence-markers.md`. A `[라젤 셈]` line after a result is Lazyel's own count over that whole file: use its figures, marked from the same read.
 
 ## 3. Finish
 

@@ -54,7 +54,9 @@ test('where a copy lands does not hang on how its options are written', () => {
   asked(['rsync -a --delete a/ ~/ --exclude node_modules', 'rsync -a --delete a/ ~/x -e ssh']);
   allowed(['rsync -a --delete a/ dist/ --exclude node_modules', 'cp -Tf a.txt b.txt', 'cp a.txt b.txt -S .bak', 'install a.sh bin/a.sh -m 755', 'cp -ft out a.txt', 'rsync -t a.txt out/', 'scp -P 22 h:a.txt a.txt']);
   asked(['scp host:/tmp/a.docx C:/work/originals/a.docx', 'scp host:/tmp/a.docx originals/a.docx', 'Copy-Item -LiteralPath x.docx originals\\a.docx', 'cp -passthru x.docx originals\\a.docx'], win);
-  allowed(['scp C:/work/originals/a.docx host:/tmp/a.docx', 'cp -LiteralPath originals\\a.docx out.docx'], win);
+  // The drive is no host and the original is only read; that it goes out is what is asked about.
+  assert.equal(assessCommand('scp C:/work/originals/a.docx host:/tmp/a.docx', win).rule, 'send-out');
+  allowed(['cp -LiteralPath originals\\a.docx out.docx'], win);
 });
 
 test('a file written over is found under every spelling of the copy', () => {
@@ -162,7 +164,7 @@ function box(t, files) {
   return async (line, id = `c-${n}`) => {
     n += 1;
     const { handle } = await import('../lib/hooks.mjs');
-    const got = handle('PreToolUse', { hookEventName: 'PreToolUse', cwd: ws, workspacePaths: [ws], conversationId: id, modelName: NEON, lastUserInput: '계속', toolCall: { id: `t${n}`, name: 'run_command', args: { CommandLine: line, Cwd: ws } } }, { LAZYEL_HOME: join(home, '.lazyel') });
+    const got = handle('PreToolUse', { hookEventName: 'PreToolUse', cwd: ws, workspacePaths: [ws], conversationId: id, modelName: NEON, lastUserInput: '/lz 계속', toolCall: { id: `t${n}`, name: 'run_command', args: { CommandLine: line, Cwd: ws } } }, { LAZYEL_HOME: join(home, '.lazyel') });
     return got.decision;
   };
 }

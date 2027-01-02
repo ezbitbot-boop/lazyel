@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { appendFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { respond } from '../lib/hooks.mjs';
+import { decisionDescription, respond } from '../lib/hooks.mjs';
 import { answerRun, checkRun, findOpen, openRun, saveRun, writeBrief } from '../lib/run.mjs';
 import { context, NEON, ROOT, sandbox } from '../fixtures/kit.mjs';
 
@@ -90,7 +90,7 @@ test('an altered brief, a broken chain or an unbound fingerprint cannot stand in
 
 test('an idle workspace and a coding run do not acquire a noncoding publication gate', t => {
   const box = sandbox(t);
-  assert.equal(shell(box, upload).decision, 'allow');
+  assert.equal(decisionDescription(shell(box, upload), 'run_command').guard, 'send-out');
   openRun(context(box, { model: NEON }), { task: 'Fix failing unit tests in parser.js' });
-  assert.equal(shell(box, upload).decision, 'allow');
+  assert.equal(decisionDescription(shell(box, upload), 'run_command').guard, 'send-out');
 });

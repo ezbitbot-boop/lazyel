@@ -1,6 +1,6 @@
 // What a checkout of Lazyel decides about each command, in a small workspace of its own:
 // `node judge.mjs <commands.json> [root]` prints { command: 'allow' | 'ask' | 'deny' }.
-// Nothing is run: the lines are only handed to the hook. Where the checkout stands counts (the plugin's folder is
+// In a conversation where `/lz` was typed, as the guards ask the most there. Nothing is run: the lines are only handed to the hook. Where the checkout stands counts (the plugin's folder is
 // guarded, and the add-ons beside it are read), so two are compared from copies beside each other.
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -41,6 +41,9 @@ export async function decisions(commands, root = join(HERE, '../..')) {
     writeFileSync(join(ws, 'lib/edited.mjs'), 'changed\n');
     Object.assign(process.env, { HOME: home, USERPROFILE: home, TMPDIR: temp });
     const env = { ...process.env, LAZYEL_HOME: join(home, '.lazyel') };
+    // The guard alone. What the host's sandbox makes of its questions is measured in bench/undo.
+    mkdirSync(env.LAZYEL_HOME);
+    writeFileSync(join(env.LAZYEL_HOME, 'config.json'), '{"lz":{"sandbox":"off"}}');
     // Each line has a conversation of its own, begun after the files were there: a copy over one of them is
     // asked about only where the start of the conversation is known.
     const began = join(home, '.gemini', 'antigravity-cli', 'brain');
@@ -50,7 +53,7 @@ export async function decisions(commands, root = join(HERE, '../..')) {
     for (const [i, command] of commands.entries()) {
       const conversationId = `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`;
       mkdirSync(join(began, conversationId));
-      const input = { hookEventName: 'PreToolUse', cwd: ws, workspacePaths: [ws], conversationId, modelName: NEON, lastUserInput: '정리해 줘', toolCall: { name: 'run_command', args: { CommandLine: command, Cwd: ws } } };
+      const input = { hookEventName: 'PreToolUse', cwd: ws, workspacePaths: [ws], conversationId, modelName: NEON, lastUserInput: '/lz 정리해 줘', toolCall: { name: 'run_command', args: { CommandLine: command, Cwd: ws } } };
       try { out[command] = handle('PreToolUse', input, env).decision ?? 'allow'; } catch (error) { out[command] = `error ${error.message.slice(0, 80)}`; }
     }
     return out;

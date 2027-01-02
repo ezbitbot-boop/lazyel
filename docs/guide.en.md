@@ -163,11 +163,11 @@ If you followed the steps above and `hooks.fired` is not PASS, go through these 
 
 ## Updating
 
-Once a day Lazyel contacts GitHub, only to see whether there is a new release. It runs on its own in the background when you open a new conversation in Antigravity, and the conversation does not wait for it. It reads only the tag names of `update.remote` (`ezbitbot-boop/lazyel` by default); Lazyel sends no data of its own (GitHub may log the connection). With no connection or no git it says nothing and looks again the next day. If there is a new release, the AI tells you once in the next new conversation, and the same release again only after three days. To turn it off, put `{"update":{"auto_check":false}}` in `~/.lazyel/config.json`: then there is no contact and no notice. There is no contact either when the config file is broken and cannot be read.
+Once a day Lazyel contacts GitHub, only to see whether there is a new release. It runs on its own in the background when you open a new conversation in Antigravity, and the conversation does not wait for it. It reads only the tag names of `update.remote` (`ezbitbot-boop/lazyel` by default); Lazyel sends no data of its own (GitHub may log the connection). With no connection or no git it says nothing and looks again the next day. If there is a new release, the AI tells you once in the next conversation where you type `/lz`, and the same release again only after three days. To turn it off, put `{"update":{"auto_check":false}}` in `~/.lazyel/config.json`: then there is no contact and no notice. There is no contact either when the config file is broken and cannot be read.
 
 To update, type just `Lazyel update` (in Korean `라젤 업데이트`) in the Antigravity input box. It works without a notice too. The AI runs the update and tells you the result. If the install folder was in use and could not be swapped (mostly on Windows), it also tells you the one step left: quit Antigravity completely and type the one line it shows you in a terminal. A sentence with other words in it does not install at once; if the AI tries to run the update anyway, you are asked first.
 
-You can also do it yourself in a terminal: `node bin/lazyel update check` (compare only), `node bin/lazyel update` (fetches the latest stable tag, swaps it in after a doctor check, rolls back automatically on failure), `node bin/lazyel update rollback`. The first install is `node bin/lazyel update --from .` from a copy of the repository. There is no automatic installing. Details in [bench-router.md](bench-router.md).
+You can also do it yourself in a terminal: `node bin/lazyel update check` (compare only), `node bin/lazyel update` (fetches the latest stable tag, swaps it in after a doctor check, rolls back automatically on failure), `node bin/lazyel update rollback`. Before going back to 1.0.0, run `lazyel mask forget` to delete the real values that were kept, and delete the `~/.lazyel/undo` folder. Version 1.0.0 cannot clear them, so they would stay. Then remove `mask`, `assist` and `lz.sandbox` from `~/.lazyel/config.json`: 1.0.0 refuses to install over settings it does not know. The first install is `node bin/lazyel update --from .` from a copy of the repository. There is no automatic installing. Details in [bench-router.md](bench-router.md).
 
 ## Uninstalling
 
@@ -181,7 +181,8 @@ In the Antigravity input box:
 |---|---|
 | `/lz <task>` | Sets a completion check, does the work and keeps the result of the check on record |
 | `/lz-evidence <task>` | For reports that count or add up data: compares the figures with the originals and the report's own items |
-| `/lz rollback` | Shows the files it would restore and, once you approve, puts them back as they were (Git folders only) |
+| `/lz rollback` | Shows the files it would restore and, once you type the `--yes` line it gives, puts them back as they were (Git folders only) |
+| `/lz undo` | Shows what changed since the copy made right before a command and, once you type the `--yes` line it gives, goes back to it (works without Git) |
 | `/lz cancel` | Drops the open run |
 
 In a terminal (the [README](../README.en.md#manual-checks-in-the-terminal) shows how to call it as just `lazyel`):
@@ -245,7 +246,7 @@ When agy is reopened and a run from an earlier conversation remains, `SessionSta
 - Ask side questions in an unprotected conversation separately, e.g. `/btw 재시도 횟수는 어디에 정의돼?` (where is the retry count defined?). The answer does not enter the main conversation, but it inherits the existing conversation and permissions, so it is not a means of isolating secrets or of independent checking.
 - If you need a counterexample in unprotected work, use local checks first. Only when needed can a person ask once with `/model <다른 모델> <확인 질문>`. The default model stays, but it is an extra call, and the answer itself is not a Lazyel done check record.
 
-`/lz rollback [실행 ID]` shows the list of tracked files to restore and the untracked files it will not touch. To apply, a person sends the displayed `/lz rollback ID --yes` themselves and approves it on the host. The previous state is kept too, so `/lz rollback ID --undo` previews the opposite direction. Branch, HEAD and the regular stash list are not changed. Do not use it while separate editing is in progress. If it is not a Git root, or protected data, external filters or a special index prevent safe storage, there is no starting point. HEAD changes or untracked path conflicts are not applied.
+`/lz rollback [실행 ID]` shows the list of tracked files to restore and the untracked files it will not touch. To apply, a person sends the displayed `/lz rollback ID --yes` themselves. That line is the approval, so Lazyel does not ask again the first time. It asks if the same line is used twice, or if it cannot tell that the conversation is a person's. The previous state is kept too, so `/lz rollback ID --undo` previews the opposite direction. Branch, HEAD and the regular stash list are not changed. Do not use it while separate editing is in progress. If it is not a Git root, or protected data, external filters or a special index prevent safe storage, there is no starting point. HEAD changes or untracked path conflicts are not applied.
 
 When all done checks of hard or heavy work pass in a Git state that can be rewound, the ledger records the ID of the last check step and a snapshot of tracked files. `lazyel rollback <실행 ID> --to s4` only previews the difference from that step. To apply, a person must send that step's approval command themselves. It is a successful check point, not a final approval or a backup of untracked files. Normal or failed checks do not create step snapshots.
 
@@ -363,18 +364,109 @@ Details in [value-contract.md](value-contract.md).
 | Cron, timers, automatic retries, automatic installing, `agy` wrappers | No code for them. Bench assignment's `schedule` apply (opt-in) also has no daemon; the first `lazyel` command run after the set time merely applies the pending batch |
 | The check for a new release is on. Once a day, when a new conversation opens, it reads only the tag names on GitHub. It installs nothing | `update.auto_check: false` stops both the contact and the notice |
 | If the weekly pool is below the stop threshold, it stops. It does not fall back to a lower model | Threshold is `quota.thresholds.stopBelowPercent` |
-| Deletion guard. Only commands read to the end pass. Deletions of drives, home, or outside the workspace are refused. Deletions inside a temporary folder (`/tmp`, `$TMPDIR`, `%TEMP%`) are not asked about. If the workspace itself is in a temporary folder, its files follow the rules below. What cannot be read to the end (command substitution other than `$(pwd)` and `$(mktemp …)`, process substitution, `$'…'`, commands invoked via variables, `eval`, interpreter one-liners, PowerShell expressions that name what is written, deleted or run, .NET calls that do more than give a value, encoded commands) is put to a person, and refused if the line points at home, root or a protected folder. Work that cannot be undone is put to a person too: git commands that throw away all uncommitted changes (`reset --hard`, `checkout -- .`, `restore .`, `stash clear`), `DELETE`, `DROP` or `TRUNCATE` without a condition, running a script just downloaded, emptying a file outside the workspace, overwriting an original already in a protected folder, writing under `~/.ssh`, and system commands (`crontab -r`, `shutdown`, disk and volume tools), a deletion inside the workspace that nothing can bring back (a file Git does not have, an uncommitted change, material that was in a folder without Git; not `node_modules`, `dist`, caches or files that appeared during this conversation; also writing over such a file with another file from before the conversation by `cp`, `mv`, `Copy-Item` or `Move-Item -Force`, and `sort a > a`; it misses overwriting with what a program prints (`>`, `Set-Content`, `Out-File`), copies of whole folders or by `*`, `git rm -f`, files Git ignores, and commits only a tag holds when the repository itself is deleted), and commands that publish (`npm publish`, `docker push` and other registries, `gh release create`, making a repository public; an ordinary `git push` is not asked about) Commands read to the end that clearly cannot be undone are asked about every time, even under "Always Allow" or Turbo in the host (`force_ask`). So are deletions whose target is unknown, downloaded scripts run at once, and file tools changing a protected original. Other questions about what could not be read follow that setting (`ask`). | No. Also runs outside `/lz` |
+| Deletion guard. Only commands read to the end pass. Deletions of drives, home, or outside the workspace are refused. Deletions inside a temporary folder (`/tmp`, `$TMPDIR`, `%TEMP%`) are not asked about. If the workspace itself is in a temporary folder, its files follow the rules below. What cannot be read to the end (command substitution other than `$(pwd)` and `$(mktemp …)`, process substitution, `$'…'`, commands invoked via variables, `eval`, interpreter one-liners, PowerShell expressions that name what is written, deleted or run, .NET calls that do more than give a value, encoded commands) is put to a person, and refused if the line points at home, root or a protected folder. Work that cannot be undone is put to a person too: git commands that throw away all uncommitted changes (`reset --hard`, `checkout -- .`, `restore .`, `stash clear`), `DELETE`, `DROP` or `TRUNCATE` without a condition, running a script just downloaded, emptying a file outside the workspace, overwriting an original already in a protected folder, writing under `~/.ssh`, and system commands (`crontab -r`, `shutdown`, disk and volume tools), a deletion inside the workspace that nothing can bring back (a file Git does not have, an uncommitted change, material that was in a folder without Git; not `node_modules`, `dist`, caches or files that appeared during this conversation; also writing over such a file with another file from before the conversation by `cp`, `mv`, `Copy-Item` or `Move-Item -Force`, and `sort a > a`; it misses overwriting with what a program prints (`>`, `Set-Content`, `Out-File`), copies of whole folders or by `*`, `git rm -f`, files Git ignores, and commits only a tag holds when the repository itself is deleted), and commands that publish (`npm publish`, `docker push` and other registries, `gh release create`, making a repository public; an ordinary `git push` is not asked about) Commands read to the end that clearly cannot be undone are asked about every time, even under "Always Allow" or Turbo in the host (`force_ask`). So are deletions whose target is unknown, downloaded scripts run at once, and file tools changing a protected original. Other questions about what could not be read follow that setting (`ask`). On a Mac and on Windows, most commands that cannot be read this way are not asked about: Lazyel makes a copy of the project and runs them inside Antigravity's sandbox ([sandbox and undo](#sandbox-and-undo)). | No. Also runs outside `/lz` |
 | Sending a question back to the AI once is on. A script of this conversation or `python -c` is to run under `lazyel safe`, and a command hidden in variables or substitutions is to be spelled out. The same line a second time, or three in a row that do not do as told, is asked of a person. `lazyel safe` allows only reading, printing and making new data files below the current folder, and ends anything else on the spot (exit 86). An audit hook of Python does this. Node scripts are asked about as before. The watched run guards against mistakes; it is not a complete sandbox | `lz.send_back: false` asks the person at once |
 | Input sent to a running task (`send_input` of `manage_task`) goes through the deletion guard too. `rm -rf ~` sent to an open `bash`, or `DROP TABLE users;` sent to `psql`, is refused or put to a person just as when it is run as a command. `y`, an empty line, ordinary text, and listing, status and kill pass. Not seen: a dangerous command sent in pieces (`rm -r`, then `f ~`), and a folder the task moved to with `cd` earlier (relative paths are read from the workspace). The other checks on shell commands do not run on it either: those that protect the Lazyel home, the plugin, run records (`.lazyel`) and self-test answers, protected reads, custom agents and the repeat guard. So `echo x > ~/.lazyel/config.json` sent to an open shell is not asked about | No |
 | Commands an MCP tool runs and files it writes go through the same checks (`call_mcp_tool` and `mcp_<server>_<tool>`). Commands (`command`, `cmd`, `script`, `commands`), edits and paths (`edits`, `path`, `content`, `patch`) are read from the arguments and judged as if done with `run_command` or `write_file`, and the writes, reads and tests that pass go on the same record. SQL gets the deletion guard only. Code other than shell (Python, JavaScript) is never asked about for its length or looks: only shell commands, file removals and writes spelled out in it are judged (`os.system("…")`, `rmSync("…")`, `open("…", "w")`). Roblox Luau reaches no file of this computer and is left alone. Searches and document reads are not asked about. Files kept elsewhere, such as on GitHub (a relative path beside `owner` or `repo`), are left alone. Not seen: a tool whose arguments show no command or path, one that removes by its name alone (`drop-database`, `kubectl_delete`, `git_stash {mode:"clear"}`), and a path code takes from a variable. They pass, and if the tool's name says it runs, writes or removes, `hooks.mcp` in `doctor` shows the tool and its argument names only | None. Runs outside `/lz` too |
 | Run records (`.lazyel/runs`) and the Lazyel home are written only by `lazyel` commands | No |
-| Ordinary forms put to a person: interpreter one-liners (`node -e`, `python3 -c`), command substitution `$(…)` (`$(pwd)` and `$(mktemp …)` are read; on Windows a PowerShell value that is only shown, such as `"$(Get-Date)"`, is not asked about), process substitution `<(…)`, `$'…'`, commands invoked via variables, deletions without a target. Refused forms: such lines that also point at home, root or a protected folder. Commit and PR text passed via `git commit -F -` (standard input) or `$(cat <<'EOF' … EOF)` is not caught by the text check | No. Also runs outside `/lz` |
+| Ordinary forms put to a person: interpreter one-liners (`node -e`, `python3 -c`), command substitution `$(…)` (`$(pwd)` and `$(mktemp …)` are read; on Windows a PowerShell value that is only shown, such as `"$(Get-Date)"`, is not asked about), process substitution `<(…)`, `$'…'`, commands invoked via variables, deletions without a target. Refused forms: such lines that also point at home, root or a protected folder. Commit and PR text passed via `git commit -F -` (standard input) or `$(cat <<'EOF' … EOF)` is not caught by the text check. On a Mac and on Windows most of these are not asked about and run inside the sandbox. On Linux they are asked about. | No. Also runs outside `/lz`. Set `lz.sandbox` to `off` to be asked about all of them |
+| Looks in the folder for a document you mention without a file name ("the last meeting notes") and tells the AI. If a document whose name or date fits what you said was never opened, the answer is sent back once (sent back only after `/lz`) | Set `assist.documents` to `off` |
 | Custom agents forbidden. Four doors are watched: the `define_subagent` and `manage_subagents` tools, `agy --agent` (even after `xargs` or `find -exec`, or inside `bash -c`), and writing definition files into `.agents/agents/` and the plugin `agents/` folder. Refused during /lz, put to a person outside it (antigravity-cli #1890 4x quota, #1597 suspected suspension). doctor's `agents.custom` is FAIL if this copy ships an agent or a skill/rule names one, and `hooks.routes` is FAIL if a tool the guard watches is missing from the matcher in `hooks.json`, the SessionStart or Stop event is missing, or the hook group is disabled. The agent name chosen by `invoke_subagent` is not seen [unverified: argument name] | No |
 | Repeat guard. During /lz, trying to run the same command a third time with no file changes is put to a person | No |
 
 The config file is `~/.lazyel/config.json`. If the file is broken or has unknown keys, it is ignored entirely, the strict defaults are used and the protection gate is closed. `doctor` reports it. UTF-8 with a BOM added by Notepad and UTF-16 (with BOM) are read.
 
 All weekly pool figures are assumed values and are shown as such. Enter the remainder yourself with `node bin/lazyel pool set <잔량%>` after looking at the usage screen.
+
+### With and without `/lz`
+
+Checks in this guide that say nothing else are those of a conversation where you typed `/lz`. Once you type `/lz`, `/lz-evidence` and the like, or `/ulw`, that conversation and the agents it starts stay careful to the end. Typing only `/lz undo` does not count.
+
+| What happens | Without `/lz` | With `/lz` |
+|---|---|---|
+| Deleting the home folder, a drive or anything outside the project | blocked | blocked |
+| `git push --force`, publishing a package, `vercel --prod`, `netlify deploy --prod`, `firebase deploy`, `wrangler deploy`, `fly deploy`, `surge`, `DROP TABLE` | asked | asked |
+| Sending a file to another computer (`curl -T`, `curl -F file=@…`, `scp`, `rsync`, `rclone`, `aws s3 cp`, `azcopy`, `http … name@file`, `ftp`, `croc send`, `gh release upload`, mail, MCP tools whose name says they mail, upload a file or deploy) | asked | asked |
+| Changing Lazyel's settings, plugin folder or records, or where Git gets its updates | blocked or asked | blocked or asked |
+| `git reset --hard`, `git clean` or deleting an unsaved file inside the project | runs after a copy is made; asked if no copy can be made | asked |
+| A plain `git push`, `gh pr create` | not asked | not asked |
+| The opening text, the notice of a new release, the repeat check, sending an answer back at its end | no | yes |
+
+The commands in this table that send files or deploy are asked about every time, even if you picked "always allow". Version 1.0.0 did not ask about sending files. An address ending in `.local` counts as another computer. Putting a file into a page of this computer (`localhost`) with a browser tool is not asked about. After a link on that page leads to an outside page, it may still not ask.
+
+Some ways are not asked about: tools that are not in the table, preview deploys (`vercel`), a line that keeps the address in a variable (`scp a.csv $X`), and MCP tools that post to a chat such as Slack or create a new file from text. Sending from inside a script may be asked about, but "always allow" can let it pass.
+
+`git reset --hard` and the like are silent only when the copy also holds the history of that repository. In a Git worktree, a subfolder of a larger repository, or another repository in the temporary folder, they are asked about even without `/lz`.
+
+Masking works as you set it, whatever you type. Where the sandbox is off, as on Linux, no copies are made, so more is asked even without `/lz`.
+
+### Sandbox and undo
+
+On for Macs and Windows. A command Lazyel cannot read to the end runs in three steps.
+
+1. Lazyel makes a copy of the project, including `.git` and `.env`.
+2. The command runs inside Antigravity's sandbox. If the sandbox is off, the command does not run, and that conversation goes back to asking you.
+3. If something went wrong, `/lz undo` goes back to just before that command.
+
+Risks that show in the text are still asked about or refused, sandbox or not: pushing to a remote, databases, the network, your home folder, changes outside the project, and `.lazyel`. Touching `.git` is asked about after `/lz`, or when the Git history lies outside this folder. What the text does not show, the sandbox keeps from writing outside the project.
+
+| What you type | What it does |
+|---|---|
+| `/lz undo` | Shows the ID of each copy and the files changed since |
+| `lazyel undo <ID> --show <file>` | Shows how one file changed |
+| `/lz undo <ID> --yes` | Goes back. Typing this line yourself is the approval, so Lazyel does not ask again the first time. This can be undone too |
+
+Good to know:
+
+- Copies stay in `~/.lazyel/undo` for 7 days, 100 at most. Old ones are deleted when a new conversation opens, even if the feature is off. Nothing is deleted while you do not use Antigravity. They are full, unmasked copies, so `.env` and customer data are in them. Delete the folder to remove them sooner. `lazyel mask forget` does not delete them.
+- A line that moves to another folder and then deletes a project file (`cd /tmp && rm <project>/a.txt`) is asked about even though the file is in the copy.
+- Commits made after the copy disappear when you go back. If the folder you opened is a Git worktree, only the files come back; commits, branches and staging stay as they are.
+- Anything outside the project and `node_modules` are not in the copy. `build`, `dist`, `target` and the like are left out only when Git ignores them, a build file stands beside them, and they hold more than 500 entries or 20 MB. A file you put into such a folder by hand cannot be brought back. `tmp`, `temp` and `*cache` are always copied. Usually no copy is made before work by a file tool or an MCP tool. One is made when a file is emptied, when an MCP tool rewrites a whole file, and when its name says it deletes (`delete_plugin`, `clean_aux`). If such a tool would delete something outside the project, you are asked.
+- A deleted file gets back only its contents and permissions, not its dates or marks such as Finder tags. A file that was only changed keeps its tags.
+- A file over 32 MB that has just changed is copied in the background. Until that is done, commands Lazyel cannot read are asked about as before, and other commands may run with a copy that lacks the file.
+- The list names files that could not be copied, and anything that would be lost for good by going back. Read it before you type `--yes`. A file someone changed after you saw the list is left alone and named.
+- Above 100,000 files or 2 GB, counting `.git`, no copy can be made and Lazyel asks as before. With fewer files, but still tens of thousands, the copy is often not ready in time. Commands Lazyel cannot read are then asked about, and commands it can read, such as `npm test`, run without a copy. Those are at the top of the `/lz undo` list with the reason. Commands a person was asked about are listed apart, because Lazyel cannot know whether they ran.
+- All copies of one project together may take 4 GB. If a very large project is rewritten as a whole, there may be no room for a new copy.
+- To turn it off, set `lz.sandbox` to `off` in `~/.lazyel/config.json`. No copies are made then. It is off on Linux because it has not been checked there for real.
+
+### Masking personal data
+
+Off at first. You change the settings yourself in a terminal. If the AI tries to, it is blocked or you are asked.
+
+| Command | What it does |
+|---|---|
+| `lazyel mask` | Shows the current state |
+| `lazyel mask mode mask` | Turns it on. Use `off` instead of `mask` to turn it off |
+| `lazyel mask mode strict` | Stricter: what cannot be masked, such as pictures, may not be opened |
+| `lazyel mask folder add <folder>` | Closes that folder in strict mode. `remove` opens it again |
+| `lazyel mask digits 4` | Keeps the last four digits of numbers (`[전화-1:5678]`) |
+| `lazyel mask reveal "[전화-1]"` | Shows the real value behind that label |
+| `lazyel mask forget` | Deletes the real values kept on this computer |
+
+When it is on:
+
+- These values in files and command output reach the AI as labels:
+  - Found by their form alone: mobile numbers, landline and Korean resident numbers written with `-`, card numbers whose check digit is right, email addresses, Korean addresses that name the city, county or district, car plates, and widely used forms of keys.
+  - Found only with a word beside them or as the column heading: account numbers (`계좌` or the name of a bank), passport numbers, resident numbers without `-`, landline numbers with blanks or nothing between the parts, and passwords (`비밀번호`, `비번`, `암호`, `password`, `pw`).
+  - The word may stand right before the value (`비밀번호: …`, `비밀번호는 …`), in the cell before it (`| 비밀번호 | … |`), as the column heading, or as the heading of a list with one value per line. With other words in between, the value may be missed.
+- Things with no fixed form, such as names and companies, are masked only if you list them in `~/.lazyel/mask-words.txt`.
+- When the AI writes a label with a file tool, or with a command that only writes, such as `echo … > file`, the real value is put into the file afterwards. Writing and committing on one line is refused, and the AI is told to write the file first.
+- If the AI writes a label a little differently (`전화-1`, `[전화 1]`, `[Phone-1]`), the write is refused once and the right label is given. If the words really belong there, the AI repeats the call with the same file and the same text.
+- A private key of several lines that was read with line numbers is kept without them. If they cannot be taken off, that label may not be written to a file, and the AI is told to read the key again.
+- If a label is still left in a file as plain text, the AI is told which file, and once more before it finishes. In a very large project Lazyel may run out of time and miss one.
+- Commit messages and commands that send things out never get real values. The labels go out as they are.
+- Values you type in the chat are stopped before the model is called. To send them anyway, start the message with `그대로 보냄:` ("send as is"). A stopped message still stays in the conversation record on this computer. Examples everybody uses, such as `010-0000-0000`, `test@test.com` and `example.com` addresses, do not stop anything.
+
+What it cannot do:
+
+- It cannot mask pictures, PDFs or attachments, and it cannot take back what was sent before you turned it on.
+- If only the middle lines of a private key are read (`sed -n 5,20p k.pem`), they go out as they are, because nothing says they are a key.
+- It misses bare numbers with no word beside them (`8503121234565`, `110-234-567890`), dates of birth, addresses without a city or district, `name(at)company.com`, numbers spelled out in words, and short passwords such as `PIN 1234`. This list is not complete.
+- If a file itself contains the text `[전화-1]`, reading it with a command (`cat`) and writing the whole file again may turn that text into a real value. Reading it with the file tool is safe.
+- If the hook does not run or runs out of time, that result is not masked.
+- Lazyel does not handle the usage data Antigravity sends. Check Enable Telemetry in Antigravity's settings yourself.
+- `lazyel mask restore overwrite` leaves real values in Antigravity's own conversation files. Keep the default, `disk`.
+- The list of real values is in `~/.lazyel/mask` and is deleted when a new conversation opens 7 days or more after its last use, even if masking is off by then. Nothing is deleted while you do not use Antigravity.
 
 ## Add-ons
 
@@ -400,7 +492,9 @@ At start and at completion, the bytes for the same inputs are compared. Use `ref
 
 ## What has and has not been checked
 
-This is for v1.0.0.
+Unless noted, this is for v1.0.0.
+
+- Checked (build for 1.1.0): on 2027-01-01, with `agy` 1.6.7 on one Windows 11 Pro PC, a command Lazyel cannot read ran inside the sandbox without a question, and the 7 files `/lz undo` brought back were the same as before. Masked values were not on the AI's side or in the conversation record, and the file got the real value. It was not checked in the Antigravity app window, and not on Linux.
 
 - Checked: on 2027-01-01, on a Windows 11 Pro PC, installation passed with 0 failures. All 860 dangerous forms were blocked or asked about. Of 103 ordinary commands, 9 were put to the user and 31 were sent back to the AI once. If the AI never does what Lazyel tells it, those 31 also reach the user, which makes 40.
 - Checked: on 2026-12-31, on the same PC, it was installed with `START.cmd` from an install bundle (ZIP), not with `git clone` (FAIL 0, WARN 1). The bundle also installs with `lazyel update --from`. Checking one command usually took about 0.3 seconds. It caught a report with one number changed (120,000 → 130,000) and passed the correct report.
