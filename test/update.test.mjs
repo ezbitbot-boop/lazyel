@@ -11,12 +11,11 @@ import { compareVersions } from '../lib/util.mjs';
 const SKIP = new Set(['.git', 'node_modules', '.lazyel']);
 const git = (cwd, ...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', ...args], { cwd, encoding: 'utf8' }).trim();
 
-// A Lazyel copy at another version: package.json, plugin.json, the README status and the newest
-// CHANGELOG heading move together, as the doctor's version check expects.
+// A Lazyel copy at another version: package.json, plugin.json and the newest CHANGELOG heading move
+// together, as the doctor's version check expects.
 function setVersion(dir, version) {
   const edit = (file, change) => writeFileSync(join(dir, file), change(readFileSync(join(dir, file), 'utf8')));
   for (const file of ['package.json', 'plugin.json']) edit(file, (text) => text.replace(/"version": "[^"]+"/, `"version": "${version}"`));
-  edit('README.md', (text) => text.replace(/상태: v[\d.]+\./, `상태: v${version}.`));
   edit('CHANGELOG.md', (text) => text.replace(/^## \d+\.\d+\.\d+/m, `## ${version}`));
 }
 

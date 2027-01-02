@@ -29,11 +29,10 @@ test('every language of the README and the guide links to the others at the top'
   }
 });
 
-test('translations name the version and README commit they follow', () => {
+test('translations name the version they follow', () => {
   for (const file of FILES.slice(1)) {
     const top = read(file).split('\n').slice(0, 8).join('\n');
-    assert.match(top, /0\.\d+\.\d+/, file);
-    assert.match(top, /\b[0-9a-f]{7,40}\b/, file);
+    assert.match(top, /(?<![\d.])1\.\d+\.\d+/, file);
   }
 });
 

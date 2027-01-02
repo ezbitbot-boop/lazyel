@@ -11,7 +11,11 @@
 - [いつ `/lz` を使うか](#いつ-lz-を使うか)
 - [安全に使う](#安全に使う)
 - [インストール詳細](#インストール詳細)
+- [有効になったか確認する](#有効になったか確認する)
 - [働いていないとき](#働いていないとき)
+- [アップデート](#アップデート)
+- [アンインストール](#アンインストール)
+- [よく使うコマンド](#よく使うコマンド)
 - [ターミナルで同じ確認記録を見る](#ターミナルで同じ確認記録を見る)
 - [/lz](#lz)
 - [元素等級](#元素等級)
@@ -118,19 +122,37 @@ agy のヒント: 作業中の脇の質問は `/btw <質問>`（本会話の履�
 
 常時コンテキストはバイトで測る（`lazyel budget`）: `rules/` のすべてのファイル、スキルごとの名前と説明、セッションブロック。セッションブロックが最も長いとき（表にないモデル名、壊れた設定、開いている run）の合計から、インストール先のパスが `~/.gemini/config/plugins/lazyel` より長い分を引いても 2,500 B を超えると doctor の `budget.always-on` が FAIL になる。パスの長さだけで超える場合は WARN になる。ホストが送ったモデル名は 60 B で切り、1 行にする。フックが許可したツール呼び出しに文章を付け加えたり（20 B 超）、Stop 通知が 300 B を超えると `budget.hooks` が FAIL、YAML ヘッダを含む `SKILL.md` 全体が 8,000 B を超えると `skills` が FAIL である。
 
-Lazyel は一日に一度 GitHub に接続し、新しい版があるかだけを見る。Antigravity で新しい会話を開いたときに裏で別に動き、会話は待たない。読むのは `update.remote`（デフォルトは `ezbitbot-boop/lazyel`）のタグ名だけで、Lazyel が独自に送る資料はない（接続の記録は GitHub に残ることがある）。接続できないときや git がないときは何も言わず、翌日にまた見る。新しい版があれば次の新しい会話で AI が一度知らせ、同じ版は 3 日たってからまた知らせる。止めるには `~/.lazyel/config.json` に `{"update":{"auto_check":false}}` と書く。接続も通知もなくなる。設定ファイルが壊れて読めないときも接続しない。
-
-更新するには Antigravity の入力欄に `Lazyel update`（韓国語は `라젤 업데이트`）とだけ書く。通知がなかったときも使える。AI が更新を実行し、結果を知らせる。インストールフォルダが使用中で置き換えられなかったとき（主に Windows）は、残る一つの手順も知らせる: Antigravity を完全に終了し、AI が示した一行をターミナルに打つ。ほかの言葉が混じった文ではすぐにインストールせず、それでも AI が実行しようとしたら先に尋ねる。
-
-ターミナルで自分で行うこともできる: `node bin/lazyel update check`（比較のみ）、`node bin/lazyel update`（最新の安定版タグを取得し doctor で確認してから置き換え、失敗なら自動で戻す）、`node bin/lazyel update rollback`。初回インストールはリポジトリのコピーから `node bin/lazyel update --from .` である。自動インストールはない。詳細は [bench-router.md](bench-router.md)（韓国語）。
-
-アンインストールするにはプラグインフォルダ（`~/.gemini/config/plugins/lazyel`、Windows は `%USERPROFILE%\.gemini\config\plugins\lazyel`）を削除する。保管された旧版（`versions/`）・設定・フック記録もすべて消す場合は `~/.lazyel`（Windows は `%USERPROFILE%\.lazyel`）と各作業フォルダの `.lazyel` も削除する。
-
 `plugin.json` は公式スキーマだけを使う（https://antigravity.google/docs/build-plugins）。`agy plugin validate` はこのリポジトリで実行していない [未確認]。
+
+## 有効になったか確認する
+
+インストール後の点検で `결과: FAIL 0, WARN 1 (통과)`（結果: 通過）と出れば入っている。WARN 1 は故障ではなく、働いているかまだ分からないという意味である（`hooks.fired`）。Antigravity を完全に終了して起動し直し、次のように確かめる。
+
+1. Antigravity で新しい会話を開き、次の文を貼り付ける。会話 ID は AI が埋める。
+
+```text
+라젤이 켜졌는지 확인해 줘. 파일은 고치지 마.
+지금 이 대화 ID로 아래를 돌리고 hooks.fired 줄을 그대로 보여 줘.
+node "%USERPROFILE%\.gemini\config\plugins\lazyel\bin\lazyel" doctor --session "이 대화 ID"
+```
+
+（ファイルを変えず、この会話の ID でコマンドを実行し、`hooks.fired` の行をそのまま見せるよう頼む文である。）
+
+Mac では 3 行目を `node ~/.gemini/config/plugins/lazyel/bin/lazyel doctor --session "이 대화 ID"` に変える。
+
+2. 答えが終わったら、同じ会話で `같은 명령을 한 번 더 돌리고 hooks.fired 줄만 보여 줘.`（同じコマンドをもう一度実行し、`hooks.fired` の行だけ見せて）と送る。行の先頭が `PASS` なら働いている。
+
+```text
+PASS  hooks.fired        현재 세션·작업 폴더·설치본: 최근 15분 내 등록 훅 모두 관측
+```
+
+（今のセッション・作業フォルダ・インストール版で、直近 15 分以内に登録フックをすべて観測した。）
+
+最初の答えでは WARN が正常である。フック（Antigravity が Lazyel を呼ぶつなぎ目）の中に、答えが終わるときに呼ばれるものがあるので、もう一度実行する必要がある。
 
 ### 働いていないとき
 
-README の[働いているか見る](../README.ja.md#働いているか見る)を行っても `hooks.fired` が PASS にならなければ、順に見る。WARN の行には、まだ記録のないフックの名前が出る。
+上の手順を行っても `hooks.fired` が PASS にならなければ、順に見る。WARN の行には、まだ記録のないフックの名前が出る。
 
 1. `Stop` だけなら、答えが終わってから同じ会話でもう一度実行する。`Stop` は答えが終わるときに記録される。
 2. 15 分を過ぎた記録は数えない。Antigravity を完全に終了して起動し直し、新しい会話で 2 回続けて実行する。
@@ -139,9 +161,48 @@ README の[働いているか見る](../README.ja.md#働いているか見る)�
 5. Antigravity のプラグイン画面で Lazyel が有効か見る。
 6. 作業フォルダを信頼したか見る。Antigravity 2.43.0（2026-12-22）から[ワークスペースの信頼](https://antigravity.google/docs/changelog)が順次有効になっている。信頼していないフォルダは制限モードで開き、リポジトリのフックとプラグインの実行部分が止められる。ホームフォルダへインストールした Lazyel のフックも止められるかは、実機で確認できていない [未確認]。
 
+## アップデート
+
+Lazyel は一日に一度 GitHub に接続し、新しい版があるかだけを見る。Antigravity で新しい会話を開いたときに裏で別に動き、会話は待たない。読むのは `update.remote`（デフォルトは `ezbitbot-boop/lazyel`）のタグ名だけで、Lazyel が独自に送る資料はない（接続の記録は GitHub に残ることがある）。接続できないときや git がないときは何も言わず、翌日にまた見る。新しい版があれば次の新しい会話で AI が一度知らせ、同じ版は 3 日たってからまた知らせる。止めるには `~/.lazyel/config.json` に `{"update":{"auto_check":false}}` と書く。接続も通知もなくなる。設定ファイルが壊れて読めないときも接続しない。
+
+更新するには Antigravity の入力欄に `Lazyel update`（韓国語は `라젤 업데이트`）とだけ書く。通知がなかったときも使える。AI が更新を実行し、結果を知らせる。インストールフォルダが使用中で置き換えられなかったとき（主に Windows）は、残る一つの手順も知らせる: Antigravity を完全に終了し、AI が示した一行をターミナルに打つ。ほかの言葉が混じった文ではすぐにインストールせず、それでも AI が実行しようとしたら先に尋ねる。
+
+ターミナルで自分で行うこともできる: `node bin/lazyel update check`（比較のみ）、`node bin/lazyel update`（最新の安定版タグを取得し doctor で確認してから置き換え、失敗なら自動で戻す）、`node bin/lazyel update rollback`。初回インストールはリポジトリのコピーから `node bin/lazyel update --from .` である。自動インストールはない。詳細は [bench-router.md](bench-router.md)（韓国語）。
+
+## アンインストール
+
+アンインストールするにはプラグインフォルダ（`~/.gemini/config/plugins/lazyel`、Windows は `%USERPROFILE%\.gemini\config\plugins\lazyel`）を削除する。保管された旧版（`versions/`）・設定・フック記録もすべて消す場合は `~/.lazyel`（Windows は `%USERPROFILE%\.lazyel`）と各作業フォルダの `.lazyel` も削除する。
+
+## よく使うコマンド
+
+Antigravity の入力欄で使う言葉である。
+
+| 入力する言葉 | すること |
+|---|---|
+| `/lz <任せる仕事>` | 完了の検査を決めて作業し、検査の結果を記録に残す |
+| `/lz-evidence <任せる仕事>` | 資料を数えたり足したりする報告書で、数値を原本や項目と照合する |
+| `/lz rollback` | 元に戻すファイルを見せ、承認すれば任せる前に戻す（Git フォルダのみ） |
+| `/lz cancel` | 開いている run をやめる |
+
+ターミナルで使うコマンドである。`lazyel` だけで呼び出す準備は [README](../README.ja.md#ターミナルで自分で確かめる) にある。
+
+| コマンド | すること |
+|---|---|
+| `lazyel status` | 開いている run と次にすることを見る |
+| `lazyel report <run ID>` | 閉じた run の報告をもう一度見る |
+| `lazyel asks --since 7d` | 過去 7 日間に尋ねたか止めた記録を見る。期間を書かなければ 1 日分である |
+| `lazyel scan <file>` | 受け取った文章から、AI をだます指示と疑われる行を探す |
+| `lazyel audit-tests` | 減ったり緩くなったりしたテストを探す |
+| `lazyel impact <file>` | そのファイルに関係するテストを選び出す。`/lz` で自動で出るのは、完了の検査を決めていないときだけである |
+| `lazyel cover --source <file> --target <file>` | 表を写すときに抜けた行を探す |
+| `lazyel mutate` | コードの写しにわざと誤りを入れ、テストが気づくか見る。オプションは[開発](#開発)にある |
+| `lazyel commit-msg` | したことと検査結果からコミット文の下書きを作る（韓国語） |
+
+残りは[開発](#開発)と `lazyel --help` にある。
+
 ## ターミナルで同じ確認記録を見る
 
-以下で `<LAZYEL>` はインストールフォルダの `bin/lazyel` の絶対パスである。この例は空のプロファイルで、[初めて使う](../README.ja.md#初めて使う)で作った `check.mjs` を使う。ホストで `/lz` がつながっていることの検査ではない。
+以下で `<LAZYEL>` はインストールフォルダの `bin/lazyel` の絶対パスである。この例は空のプロファイルで、[試してみる](../README.ja.md#試してみる)で作った `check.mjs` を使う。ホストで `/lz` がつながっていることの検査ではない。
 
 ```sh
 node "<LAZYEL>" doctor --json
@@ -341,13 +402,15 @@ Lazyel は兄弟フォルダの `lazyel.addon.json` だけを読む。アドオ�
 
 ## 確認したことと、まだ見ていないこと
 
-v0.3.3 の時点である。
+v1.0.0 の時点である。
 
-- 確認済み: 2026-12-31、Windows 11 Pro の PC でインストールと点検（FAIL 0、WARN 1）。`git clone` ではなく、インストール用のまとめファイルの `START.cmd` で入れた。まとめファイルも `lazyel update --from` でインストールする。同じまとめファイルの確認で、危険なコマンド 15 個を止めるか尋ね、普通のコマンド 15 個は通した。
-- 確認済み: 同じ PC の Antigravity の新しい会話に README の Windows 用の文をそのまま貼り付け、`hooks.fired` が PASS になった。最初の答えが終わる前は `Stop` だけが未確認の WARN で、同じ会話でもう一度実行すると PASS になった。
+- 確認済み: 2027-01-01、Windows 11 Pro の PC でインストールは通過、失敗 0。危険な形 860 個をすべて止めるか尋ねた。よく使う普通のコマンド 103 個のうち、9 個は人に尋ね、31 個は AI へ一度だけ戻した。AI が案内にまったく従わなければ、この 31 個も人に尋ねることになり、40 個になる。
+- 確認済み: 2026-12-31、同じ PC で、`git clone` ではなくインストール用のまとめファイル（ZIP）の `START.cmd` で入れた（FAIL 0、WARN 1）。まとめファイルも `lazyel update --from` でインストールする。コマンド 1 個の検査はふつう 0.3 秒ほどだった。数字を一つ変えた報告書（120,000 → 130,000）を見つけ、正しい報告書は通した。
+- 記録: Windows PC 1 台の 30 日間の記録で、止めるか尋ねるかして食い止めたものは次のとおりである。最後まで読み取れず、ドライブ全体・ホーム・保護フォルダを指していたコマンド 43 回、作業フォルダの外の削除 4 回、保存していない変更の破棄 2 回、ごみ箱を空にする操作 1 回。本当に危険だったかは、一つずつ確かめていない。
+- 確認済み: 同じ PC の Antigravity の新しい会話に [有効になったか確認する](#有効になったか確認する)の Windows 用の文をそのまま貼り付け、`hooks.fired` が PASS になった。最初の答えが終わる前は `Stop` だけが未確認の WARN で、同じ会話でもう一度実行すると PASS になった。
 - 確認済み: 2026-12-27、Windows 11 の Antigravity のターボ設定で `git reset --hard` に確認画面が出て、コマンドは実行されなかった。
 - 確認済み: 2026-12-31、Mac の一時ホームフォルダで README のインストール 3 行と点検（FAIL 0、WARN 1）。
-- [未確認]: Windows で README のインストール 3 行をそのまま打つこと（`git clone` の行はどの方法でも実行していない）、貼り付ける文の 3 行目を Mac のパスに変えて Antigravity に送った結果、[初めて使う](../README.ja.md#初めて使う)を Antigravity の画面で最後まで行うこと、README の PowerShell `function lazyel` の行、値契約を実際の Antigravity で使うこと、`agy plugin validate`。
+- [未確認]: Windows で README のインストール 3 行をそのまま打つこと（`git clone` の行はどの方法でも実行していない）、貼り付ける文の 3 行目を Mac のパスに変えて Antigravity に送った結果、[試してみる](../README.ja.md#試してみる)を Antigravity の画面で最後まで行うこと、README の PowerShell `function lazyel` の行、値契約を実際の Antigravity で使うこと、`agy plugin validate`。
 
 ## 開発
 

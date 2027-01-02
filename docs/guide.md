@@ -11,7 +11,11 @@
 - [언제 `/lz`를 쓰나](#언제-lz를-쓰나)
 - [안전하게 쓰기](#안전하게-쓰기)
 - [설치 자세히](#설치-자세히)
+- [켜졌는지 보기](#켜졌는지-보기)
 - [안 켜졌을 때](#안-켜졌을-때)
+- [업데이트](#업데이트)
+- [지우기](#지우기)
+- [자주 쓰는 명령](#자주-쓰는-명령)
 - [터미널에서 같은 확인 기록 보기](#터미널에서-같은-확인-기록-보기)
 - [/lz](#lz)
 - [원소 등급](#원소-등급)
@@ -110,19 +114,33 @@ agy 팁: 작업 중 곁질문은 `/btw <질문>`(본 대화 기록에 안 남음
 
 상시 문맥은 바이트로 잰다(`lazyel budget`): `rules/`의 모든 파일, 스킬마다 이름과 설명, 세션 블록. 세션 블록이 가장 길 때(표에 없는 모델 이름, 깨진 설정, 열린 실행)의 합계에서 설치 경로가 기준 경로(`~/.gemini/config/plugins/lazyel`)보다 긴 만큼을 빼도 2,500 B를 넘으면 doctor의 `budget.always-on`이 FAIL이다. 경로 길이 때문에만 한도를 넘으면 WARN이다. 호스트가 보낸 모델 이름은 60 B에서 자르고 한 줄로 만든다. 훅이 허용된 도구 호출에 글을 붙이거나(20 B 초과) Stop 알림이 300 B를 넘으면 `budget.hooks`가 FAIL이고, YAML 헤더를 포함한 `SKILL.md` 전체가 8,000 B를 넘으면 `skills`가 FAIL이다.
 
-라젤은 하루에 한 번 GitHub에 접속해 새 판이 있는지만 본다. Antigravity에서 새 대화를 열 때 뒤에서 따로 돌고, 대화는 기다리지 않는다. 받는 것은 `update.remote`(기본 `ezbitbot-boop/lazyel`)의 태그 이름뿐이고, 라젤이 따로 보내는 자료는 없다(접속 기록은 GitHub에 남을 수 있다). 접속이 안 되거나 git이 없으면 아무 말 없이 다음 날 다시 본다. 새 판이 있으면 그다음 새 대화에서 AI가 한 번 알리고, 같은 판은 3일이 지나야 다시 알린다. 끄려면 `~/.lazyel/config.json`에 `{"update":{"auto_check":false}}`를 적는다. 그러면 접속도 알림도 없다. 설정 파일이 깨져 읽지 못할 때도 접속하지 않는다.
-
-업데이트하려면 Antigravity 입력창에 `라젤 업데이트`(영어는 `Lazyel update`)라고만 쓴다. 알림이 없었어도 된다. AI가 업데이트를 돌리고 결과를 알려 준다. 설치 폴더가 쓰이는 중이라 바꾸지 못했으면(주로 윈도우) 남은 한 단계도 알려 준다: Antigravity를 완전히 끄고 터미널에 AI가 보여 준 한 줄을 친다. 다른 말이 섞인 문장으로는 바로 설치하지 않고, AI가 그래도 돌리려 하면 먼저 묻는다.
-
-터미널에서 직접 할 수도 있다: `node bin/lazyel update check`(비교만), `node bin/lazyel update`(최신 안정판 태그를 받아 doctor 확인 뒤 교체, 실패면 자동 되돌림), `node bin/lazyel update rollback`. 첫 설치는 저장소 사본에서 `node bin/lazyel update --from .`이다. 자동 설치는 없다. 자세한 것은 [bench-router.md](bench-router.md).
-
-지우려면 플러그인 폴더(`~/.gemini/config/plugins/lazyel`, Windows는 `%USERPROFILE%\.gemini\config\plugins\lazyel`)를 삭제한다. 이전 판 보관본(`versions/`), 설정, 훅 기록까지 모두 지우려면 `~/.lazyel`(Windows는 `%USERPROFILE%\.lazyel`)과 각 작업 폴더의 `.lazyel`도 함께 삭제한다.
-
 `plugin.json`은 공식 스키마만 쓴다(https://antigravity.google/docs/build-plugins). `agy plugin validate`는 이 저장소에서 돌려 보지 않았다 [미확인].
+
+## 켜졌는지 보기
+
+설치 뒤 점검에서 `결과: FAIL 0, WARN 1 (통과)`가 나오면 깔린 것이다. WARN 1은 고장이 아니라 켜졌는지 아직 모른다는 뜻이다(`hooks.fired`). Antigravity를 완전히 껐다 켠 뒤 아래처럼 확인한다.
+
+1. Antigravity에서 새 대화를 열고 붙여 넣는다. 대화 ID는 AI가 채운다.
+
+```text
+라젤이 켜졌는지 확인해 줘. 파일은 고치지 마.
+지금 이 대화 ID로 아래를 돌리고 hooks.fired 줄을 그대로 보여 줘.
+node "%USERPROFILE%\.gemini\config\plugins\lazyel\bin\lazyel" doctor --session "이 대화 ID"
+```
+
+맥은 셋째 줄을 `node ~/.gemini/config/plugins/lazyel/bin/lazyel doctor --session "이 대화 ID"`로 바꾼다.
+
+2. 답이 끝나면 같은 대화에 `같은 명령을 한 번 더 돌리고 hooks.fired 줄만 보여 줘.`라고 보낸다. 맨 앞이 `PASS`면 켜진 것이다.
+
+```text
+PASS  hooks.fired        현재 세션·작업 폴더·설치본: 최근 15분 내 등록 훅 모두 관측
+```
+
+첫 답은 WARN이 정상이다. 답이 끝날 때 불리는 훅(Antigravity가 라젤을 부르는 연결)이 있어서 한 번 더 돌려야 한다.
 
 ### 안 켜졌을 때
 
-[README의 켜졌는지 보기](../README.md#켜졌는지-보기)를 했는데 `hooks.fired`가 PASS가 아니면 차례로 본다. WARN 줄에는 아직 기록이 없는 훅의 이름이 나온다.
+위 순서대로 했는데 `hooks.fired`가 PASS가 아니면 차례로 본다. WARN 줄에는 아직 기록이 없는 훅의 이름이 나온다.
 
 1. `Stop`만 나오면 답이 끝난 뒤 같은 대화에서 한 번 더 실행한다. `Stop`은 답이 끝날 때 기록된다.
 2. 15분 넘은 기록은 세지 않는다. Antigravity를 완전히 껐다 켜고, 새 대화에서 두 번을 이어서 실행한다.
@@ -130,6 +148,45 @@ agy 팁: 작업 중 곁질문은 `/btw <질문>`(본 대화 기록에 안 남음
 4. AI가 대화 ID를 모른다고 하면 터미널에서 `node "<LAZYEL>" asks`를 돌린다. 라젤이 묻거나 막은 기록이 시각과 함께 나온다. 비어 있으면 아직 묻거나 막은 일이 없다는 뜻일 수도 있어, 꺼졌다고 단정하지 않는다.
 5. Antigravity의 플러그인 화면에서 라젤이 켜져 있는지 본다.
 6. 작업 폴더를 신뢰했는지 본다. Antigravity 2.43.0(2026-12-22)부터 [작업 폴더 신뢰](https://antigravity.google/docs/changelog)가 차례로 켜지는 중이다. 신뢰하지 않은 폴더는 제한 모드로 열리고, 저장소 훅과 플러그인의 실행 부분이 막힌다. 홈 폴더에 설치한 라젤의 훅도 막히는지는 실제 기기에서 확인하지 못했다 [미확인].
+
+## 업데이트
+
+라젤은 하루에 한 번 GitHub에 접속해 새 판이 있는지만 본다. Antigravity에서 새 대화를 열 때 뒤에서 따로 돌고, 대화는 기다리지 않는다. 받는 것은 `update.remote`(기본 `ezbitbot-boop/lazyel`)의 태그 이름뿐이고, 라젤이 따로 보내는 자료는 없다(접속 기록은 GitHub에 남을 수 있다). 접속이 안 되거나 git이 없으면 아무 말 없이 다음 날 다시 본다. 새 판이 있으면 그다음 새 대화에서 AI가 한 번 알리고, 같은 판은 3일이 지나야 다시 알린다. 끄려면 `~/.lazyel/config.json`에 `{"update":{"auto_check":false}}`를 적는다. 그러면 접속도 알림도 없다. 설정 파일이 깨져 읽지 못할 때도 접속하지 않는다.
+
+업데이트하려면 Antigravity 입력창에 `라젤 업데이트`(영어는 `Lazyel update`)라고만 쓴다. 알림이 없었어도 된다. AI가 업데이트를 돌리고 결과를 알려 준다. 설치 폴더가 쓰이는 중이라 바꾸지 못했으면(주로 윈도우) 남은 한 단계도 알려 준다: Antigravity를 완전히 끄고 터미널에 AI가 보여 준 한 줄을 친다. 다른 말이 섞인 문장으로는 바로 설치하지 않고, AI가 그래도 돌리려 하면 먼저 묻는다.
+
+터미널에서 직접 할 수도 있다: `node bin/lazyel update check`(비교만), `node bin/lazyel update`(최신 안정판 태그를 받아 doctor 확인 뒤 교체, 실패면 자동 되돌림), `node bin/lazyel update rollback`. 첫 설치는 저장소 사본에서 `node bin/lazyel update --from .`이다. 자동 설치는 없다. 자세한 것은 [bench-router.md](bench-router.md).
+
+## 지우기
+
+지우려면 플러그인 폴더(`~/.gemini/config/plugins/lazyel`, Windows는 `%USERPROFILE%\.gemini\config\plugins\lazyel`)를 삭제한다. 이전 판 보관본(`versions/`), 설정, 훅 기록까지 모두 지우려면 `~/.lazyel`(Windows는 `%USERPROFILE%\.lazyel`)과 각 작업 폴더의 `.lazyel`도 함께 삭제한다.
+
+## 자주 쓰는 명령
+
+Antigravity 입력창에 쓰는 말이다.
+
+| 쓰는 말 | 하는 일 |
+|---|---|
+| `/lz <맡길 일>` | 완료 검사를 정하고 일한 뒤, 검사 결과를 기록으로 남긴다 |
+| `/lz-evidence <맡길 일>` | 자료를 세거나 더하는 보고서에서 수치를 원본·항목과 대조한다 |
+| `/lz rollback` | 되돌릴 파일을 보여 주고, 승인하면 맡기기 전으로 돌린다(Git 폴더만) |
+| `/lz cancel` | 열린 실행을 그만둔다 |
+
+터미널에서 쓰는 명령이다. `lazyel`만 쳐서 쓰는 준비는 [README](../README.md#터미널에서-직접-확인하기)에 있다.
+
+| 명령 | 하는 일 |
+|---|---|
+| `lazyel status` | 열린 실행과 다음 할 일을 본다 |
+| `lazyel report <실행 ID>` | 닫힌 실행의 보고를 다시 본다 |
+| `lazyel asks --since 7d` | 지난 7일 동안 묻거나 막은 기록을 본다. 기간을 안 적으면 하루치다 |
+| `lazyel scan <파일>` | 받은 글에서 AI를 속이는 지시로 의심되는 줄을 찾는다 |
+| `lazyel audit-tests` | 줄거나 느슨해진 테스트를 찾는다 |
+| `lazyel impact <파일>` | 그 파일에 걸리는 테스트를 골라 준다. `/lz`에서 저절로 나오는 것은 완료 검사를 정하지 않았을 때뿐이다 |
+| `lazyel cover --source <원본> --target <결과>` | 표를 옮기다 빠뜨린 줄을 찾는다 |
+| `lazyel mutate` | 코드 사본에 일부러 오류를 넣어 테스트가 잡는지 본다. 옵션은 [개발](#개발)에 있다 |
+| `lazyel commit-msg` | 한 일과 검사 결과로 커밋 글 초안을 쓴다 |
+
+나머지는 [개발](#개발)과 `lazyel --help`에 있다.
 
 ## 터미널에서 같은 확인 기록 보기
 
@@ -320,10 +377,12 @@ Lazyel은 형제 폴더의 `lazyel.addon.json`만 읽는다. 애드온 코드를
 
 ## 확인한 것과 아직 못 본 것
 
-v0.3.3 기준이다.
+v1.0.0 기준이다.
 
-- 확인함: 2026-12-31, 윈도우 11 Pro PC에서 설치와 점검(FAIL 0, WARN 1). `git clone`이 아니라 설치 묶음의 `START.cmd`로 깔았다. 묶음도 `lazyel update --from`으로 설치한다. 같은 묶음의 확인에서 위험한 명령 15개를 막거나 물었고, 정상 명령 15개는 통과시켰다.
-- 확인함: 같은 PC의 Antigravity 새 대화에 README의 윈도우용 글을 그대로 붙여 넣어 `hooks.fired` PASS를 봤다. 첫 답이 끝나기 전에는 `Stop`만 미확인인 WARN이었고, 같은 대화에서 한 번 더 돌리자 PASS가 나왔다.
+- 확인함: 2027-01-01, 윈도우 11 Pro PC에서 설치 통과, 실패 0. 위험한 꼴 860가지를 모두 막거나 물었다. 흔한 정상 명령 103가지 가운데 9가지는 사람에게 묻고 31가지는 AI에게 한 번 돌려보냈다. AI가 안내를 전혀 따르지 않으면 이 31가지도 사람에게 묻게 되어 40가지가 된다.
+- 확인함: 2026-12-31, 같은 PC에서 `git clone`이 아니라 설치 묶음(ZIP)의 `START.cmd`로 설치했다(FAIL 0, WARN 1). 묶음도 `lazyel update --from`으로 설치한다. 명령 하나를 검사하는 데 보통 0.3초쯤 걸렸다. 숫자 하나를 바꾼 보고서(120,000 → 130,000)를 잡았고, 맞는 보고서는 통과시켰다.
+- 기록: 윈도우 PC 한 대의 30일 기록에서 막거나 물어서 멈춘 것은 이렇다. 내용을 끝까지 읽을 수 없는데 드라이브 전체·홈·보호 폴더를 가리킨 명령 43번, 작업 폴더 밖 삭제 4번, 저장 안 한 변경 버리기 2번, 휴지통 비우기 1번. 실제로 위험했는지는 하나하나 가려 보지 않았다.
+- 확인함: 같은 PC의 Antigravity 새 대화에 [켜졌는지 보기](#켜졌는지-보기)의 윈도우용 글을 그대로 붙여 넣어 `hooks.fired` PASS를 봤다. 첫 답이 끝나기 전에는 `Stop`만 미확인인 WARN이었고, 같은 대화에서 한 번 더 돌리자 PASS가 나왔다.
 - 확인함: 2026-12-27, 윈도우 11의 Antigravity 터보 설정에서 `git reset --hard`에 확인 창이 떴고, 명령은 실행되지 않았다.
 - 확인함: 2026-12-31, 맥의 임시 홈 폴더에서 README의 설치 세 줄과 점검(FAIL 0, WARN 1).
 - [미확인]: 윈도우에서 README의 설치 세 줄을 그대로 친 것(`git clone` 줄은 어떤 방법으로도 돌려 보지 않았다), 켜졌는지 보는 글의 셋째 줄을 맥 경로로 바꿔 Antigravity에 보낸 결과, [처음 써 보기](../README.md#처음-써-보기)를 Antigravity 화면에서 끝까지 한 것, README의 PowerShell `function lazyel` 준비 줄, 값 계약을 실제 Antigravity에서 쓰는 것, `agy plugin validate`.

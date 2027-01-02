@@ -14,7 +14,7 @@
   "contract": 1,
   "id": "example-pack",
   "version": "1.0.0",
-  "requires": { "lazyel": ">=0.1.0 <1.0.0", "optional": true },
+  "requires": { "lazyel": ">=0.1.0 <2.0.0", "optional": true },
   "provides": ["sample.judge"],
   "uses": ["doc.parse"],
   "routing": "./lazyel/routing.json",

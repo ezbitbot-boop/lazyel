@@ -13,7 +13,7 @@ try {
   assert.match(plugin.version, /^\d+\.\d+\.\d+$/);
   assert.deepEqual(plugin.extensions.lazyel, { contract: 1, role: 'addon' });
   assert.deepEqual(addon, { contract: 1, id: plugin.name, version: plugin.version,
-    requires: { lazyel: '>=0.1.0 <1.0.0', optional: true }, provides: ['local.review'] });
+    requires: { lazyel: '>=0.1.0 <2.0.0', optional: true }, provides: ['local.review'] });
   for (const [host, literal] of [['localhost', '127.0.0.1'], ['127.0.0.1', '127.0.0.1'], ['[::1]', '::1']]) {
     assert.deepEqual(address(`http://${host}:1234/v1`), { hostname: literal, port: 1234 });
   }
