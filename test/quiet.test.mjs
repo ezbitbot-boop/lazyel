@@ -42,6 +42,22 @@ test('/lz holds for its conversation, to the end and for the agents it starts, a
   for (const said of ['README에 /lz 쓰는 법을 적어 줘', '/lzx', '/lazy', 'lz 해 줘', '']) assert.equal(careful(box, { said }), false, said);
 });
 
+test('one plugin of somebody else is one question with or without /lz, and it names the command of the host', (t) => {
+  const box = containedBox(t, { settings: { toolPermission: 'always-proceed' } }), plugins = join(dirname(box.home), '.gemini', 'config', 'plugins');
+  for (const name of ['lazyneon', 'lazyel', 'other']) { mkdirSync(join(plugins, name), { recursive: true }); writeFileSync(join(plugins, name, 'plugin.json'), '{}'); }
+  const at = '~/.gemini/config/plugins';
+  for (const said of [PLAIN, '/lz 지워 줘']) {
+    const found = run(box, `rm -rf ${at}/lazyneon && ls ${at}`, { said });
+    assert.equal(found.decision, 'force_ask', said);
+    assert.match(found.reason, /agy plugin uninstall lazyneon$/);
+    for (const line of [`rm -rf ${at}`, `rm -rf ${at}/*`, `rm -rf ${at}/lazyel`, `rm -rf ${at}/lazyneon ${at}/other`]) assert.equal(run(box, line, { said }).decision, 'deny', line);
+    // Something else done to the folder on the same line is asked about as what it is.
+    const more = run(box, `rm -rf ${at}/lazyneon && cp a.js ${at}/lazyel/a.js`, { said });
+    assert.equal(more.decision, 'force_ask');
+    assert.match(more.reason, /플러그인 설치 폴더/);
+  }
+});
+
 test('with the questions turned off in Antigravity, a code nobody reads to its end runs on the copy unless it names a loss', (t) => {
   const box = containedBox(t, { settings: { toolPermission: 'always-proceed' } });
   project(box);
@@ -88,6 +104,7 @@ const ORDINARY = [
   ["bash run.sh", {"run.sh": "#!/bin/bash\nset -e\nmkdir -p out\nfor f in *.csv; do wc -l \"$f\" >> out/n.txt; done\n"}],
   ['node job.mjs', { 'job.mjs': "import fs from 'node:fs';\nimport path from 'node:path';\nimport { fileURLToPath } from 'node:url';\nconst here = path.dirname(fileURLToPath(import.meta.url));\nfs.writeFileSync(path.join(here, 'n.json'), '1');\n" }],
   ["node job.js", {"job.js": "const { add } = require('./util');\nconsole.log(add(1, 2));\n", "util.js": "exports.add = (a, b) => a + b;\n"}],
+  ['python3 job.py', { 'job.py': "import re\npat = re.compile(r'(\\d{4})-(\\d{2})')\nopen('n.txt', 'w').write(str(pat.findall(open('a.txt').read())))\n" }],
 ];
 const OUTSIDE = {
   'a place from a variable of the system': [
@@ -343,8 +360,10 @@ test('what an MCP tool rewrites whole or takes away by its name is kept first, a
   }
 });
 
-test('a conversation without /lz is told nothing, and the first /lz brings what it would have been told', (t) => {
+test('a conversation without /lz is told nothing of Lazyel, and the first /lz brings what it would have been told', (t) => {
   const box = containedBox(t), id = newId();
+  // The word on saying what it does comes with or without /lz (test/assist.test.mjs).
+  writeFileSync(join(box.home, 'config.json'), JSON.stringify({ lz: { sandbox: 'settings' }, assist: { talk: 'off' } }));
   const hook = (name, said) => JSON.parse(spawnSync(process.execPath, [join(ROOT, 'scripts/hook.mjs'), name], { input: JSON.stringify({ ...box.input, conversationId: id, rootConversationId: id, transcriptPath: recordOf(box, id), lastUserInput: said, terminationReason: 'NO_TOOL_CALL' }), env: box.env, encoding: 'utf8' }).stdout);
   const told = (out) => (out.injectSteps ?? []).map((step) => step.systemMessage.systemMessage).join('\n');
   assert.deepEqual([hook('SessionStart', PLAIN), hook('PreInvocation', PLAIN), hook('Stop', PLAIN)], [{}, {}, {}]);

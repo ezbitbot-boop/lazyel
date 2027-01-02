@@ -11,8 +11,9 @@ import { splitPersonal } from '../lib/mask/detect.mjs';
 import { expire, openVault } from '../lib/mask/vault.mjs';
 
 const id = 'ca98b432-642b-4fc3-a07b-04d594764e2a';
-function setup(t, mask = { mode: 'mask' }, rest = {}) {
-  const box = sandbox(t, { userConfig: { ...rest, ...(mask && { mask }) } });
+// Without the line that comes with everything a person types (`assist.talk`), so that what masking adds stands alone.
+function setup(t, mask = { mode: 'mask' }, { assist, ...rest } = {}) {
+  const box = sandbox(t, { userConfig: { ...rest, assist: { talk: 'off', ...assist }, ...(mask && { mask }) } });
   const env = { ...process.env, HOME: box.dir, USERPROFILE: box.dir, LAZYEL_HOME: box.home, LAZYEL_CHECK: '' };
   const hook = (event, fields = {}) => {
     const input = { hookEventName: event, conversationId: id, rootConversationId: id, cwd: box.workspace, workspacePaths: [box.workspace], modelName: 'gemini-4-neon-high', lastUserInput: '정리해 줘', ...fields };

@@ -18,6 +18,12 @@
     },
     "provides": { "$ref": "#/$defs/capabilities" },
     "uses": { "$ref": "#/$defs/capabilities" },
+    "cli": {
+      "oneOf": [
+        { "$ref": "#/$defs/launcher" },
+        { "type": "array", "minItems": 1, "maxItems": 8, "items": { "$ref": "#/$defs/launcher" } }
+      ]
+    },
     "routing": { "type": "string", "pattern": "^\\./[^\\\\]+\\.json$", "maxLength": 200 },
     "claimRules": { "type": "string", "pattern": "^\\./[^\\\\]+\\.json$", "maxLength": 200 },
     "protected": {
@@ -48,6 +54,21 @@
     "evidence": { "type": "array", "maxItems": 16, "items": { "type": "string", "maxLength": 200 } }
   },
   "$defs": {
+    "launcher": {
+      "type": "object",
+      "required": ["runtime", "file"],
+      "additionalProperties": false,
+      "properties": {
+        "runtime": { "enum": ["node", "python", "direct"] },
+        "file": { "type": "string", "pattern": "^\\./bin/[A-Za-z0-9][A-Za-z0-9_.-]*$", "maxLength": 100 },
+        "commands": { "$ref": "#/$defs/commands" },
+        "firstInput": { "$ref": "#/$defs/commands" }
+      }
+    },
+    "commands": {
+      "type": "array", "minItems": 1, "maxItems": 32,
+      "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$", "maxLength": 48 }
+    },
     "capabilities": {
       "type": "array",
       "maxItems": 32,

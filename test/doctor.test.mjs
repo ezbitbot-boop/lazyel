@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { renderDoctor, runDoctor } from '../lib/doctor.mjs';
 import { GUARDED_TOOLS, handle } from '../lib/hooks.mjs';
 import { LIMITS, frontmatter, measure } from '../lib/budget.mjs';
+import { renderUpdate } from '../lib/update.mjs';
 import { sessionDigest } from '../lib/hook-observation.mjs';
 import { FIXTURES, ROOT, sandbox } from '../fixtures/kit.mjs';
 
@@ -293,4 +294,22 @@ test('budget.always-on does not fail solely because the user install path is lon
   }
   const result = runDoctor({ root, home: join(base, 'home'), workspace: base });
   assert.equal(result.ok, true, renderDoctor(result));
+});
+
+test('an old plugin beside this one is named with the command that takes it away, by the doctor and after an install', (t) => {
+  let pluginDir;
+  const result = brokenCopy(t, (root) => {
+    pluginDir = root;
+    for (const name of ['lazyneon', 'other']) { mkdirSync(join(root, '..', name)); writeFileSync(join(root, '..', name, 'hooks.json'), '{}'); }
+  });
+  const found = result.checks.find((check) => check.id === 'residue'), said = [];
+  assert.equal(found.level, 'WARN');
+  assert.match(found.message, /agy plugin uninstall lazyneon$/);
+  const installed = { status: 'installed', pluginDir, version: '1.0.0' };
+  renderUpdate(installed, (line) => said.push(line));
+  assert.match(said.at(-1), /agy plugin uninstall lazyneon$/);
+  rmSync(join(pluginDir, '..', 'lazyneon'), { recursive: true });
+  said.length = 0;
+  renderUpdate(installed, (line) => said.push(line));
+  assert.doesNotMatch(said.join(), /uninstall/);
 });

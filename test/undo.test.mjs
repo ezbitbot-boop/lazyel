@@ -585,6 +585,39 @@ test('a call from inside the sandbox is led outside once, with the one line to r
   assert.equal(call(cli, {}, 3).decision, 'allow');
 });
 
+test('without a sandbox the line a person typed goes back at once', (t) => {
+  const box = containedBox(t, { settings: null, mode: 'checked' }), marks = join(box.home, 'outside-sandbox');
+  put(box, { 'a.txt': 'A' });
+  const { id } = take(box), words = `undo ${id} --yes`, line = `node "${join(ROOT, 'bin', 'lazyel')}" ${words}`;
+  let n = 0;
+  const call = (c, more) => { const conversationId = `5b0c1f7e-0000-4000-8000-00000000001${c}`; return handle('PreToolUse', { ...box.input, conversationId, rootConversationId: conversationId, lastUserInput: `/lz ${words}`, toolCall: { name: 'run_command', args: { CommandLine: line, Cwd: box.workspace, ...more } } }, box.env); };
+  // Nobody knows: led outside, in words that say to go on.
+  const led = call(n += 1);
+  assert.equal(led.decision, 'deny');
+  assert.match(led.reason, /거절이 아니다.*BypassSandbox: true로 한 번 더 부른다/);
+  assert.equal(call(n, { BypassSandbox: true }).decision, 'allow');
+  // Turbo.
+  box.host({ toolPermission: 'always-proceed' });
+  assert.equal(call(n += 1).decision, 'allow');
+  // The host says nothing, and another conversation was seen outside today. Should this one be inside after all, the approval is still there for the call outside.
+  box.host(null);
+  mkdirSync(marks, { recursive: true });
+  const mark = join(marks, 'a'.repeat(64));
+  writeFileSync(mark, '');
+  assert.equal(call(n += 1).decision, 'allow');
+  assert.equal(call(n, { BypassSandbox: true }).decision, 'allow');
+  assert.equal(call(n, { BypassSandbox: true }).decision, 'force_ask', 'one approval, once');
+  const old = (Date.now() - 2 * 24 * 60 * 60_000) / 1000;
+  utimesSync(mark, old, old);
+  assert.equal(call(n += 1).decision, 'deny', 'long ago');
+  // A sandbox that is known to be on hides the pictures whatever was seen elsewhere.
+  box.host({ enableTerminalSandbox: true });
+  writeFileSync(mark, '');
+  utimesSync(mark, new Date(), new Date());
+  assert.equal(call(n += 1).decision, 'deny');
+  assert.throws(() => undoCommand({ ...ctx(box), home: join(box.temp, 'nothing') }, id), /격리 안에서는 보이지 않으니.*BypassSandbox: true/);
+});
+
 test('pictures taken with other folders open beside this one are all listed', (t) => {
   const box = containedBox(t), other = join(box.user, 'other');
   mkdirSync(other);

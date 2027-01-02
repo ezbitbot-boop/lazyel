@@ -17,8 +17,9 @@ import { FACTS_MAX, tableFacts } from '../lib/table-facts.mjs';
 const ID = '5f0f3c1e-6f0a-4b8e-9d55-2f4f6f1f7a10';
 const ORDERS = 'id,day,customer,status,amount(원)\n1,2026-03-02,가람,paid,48000\n2,2026-03-02,누리,paid,125000\n3,2026-03-03,가람,refunded,9900\n4,2026-03-04,다온,paid,310000\n5,2026-03-05,누리,paid,\n6,2026-03-07,다온,paid,450000\n';
 
+// `talk` is off but where it is looked at, as it comes with everything a person says.
 function place(t, files = {}, assist = {}) {
-  const box = sandbox(t, { userConfig: { assist } });
+  const box = sandbox(t, { userConfig: { assist: { talk: 'off', ...assist } } });
   for (const [path, text] of Object.entries(files)) { mkdirSync(dirname(join(box.workspace, path)), { recursive: true }); writeFileSync(join(box.workspace, path), text); }
   const env = { ...process.env, HOME: box.dir, USERPROFILE: box.dir, LAZYEL_HOME: box.home, LAZYEL_ADDONS_DIR: join(box.dir, 'addons') };
   const input = (extra) => ({ conversationId: ID, rootConversationId: ID, cwd: box.workspace, workspacePaths: [box.workspace], ...extra });
@@ -69,6 +70,18 @@ test('each help can be turned off', (t) => {
   // Only what every /lz conversation is told.
   assert.deepEqual(c.ask('/lz-evidence 계약서를 읽고 정리해 줘').map((text) => text.split(' ')[0]), ['Lazyel']);
   assert.deepEqual(c.hook('PostToolUse', reading('a.csv', ORDERS)), {});
+});
+
+test('the word on saying what it does comes once for each thing a person says, and not to a subagent', (t) => {
+  const c = place(t, {}, { talk: undefined });
+  const [line, ...more] = c.ask('로그인 버그를 고쳐 줘');
+  assert.match(line, /^라젤: 도구를 쓰기 전에 .*한 문장.*질문이면.*답부터/);
+  assert.deepEqual(more, []);
+  assert.deepEqual(c.ask('로그인 버그를 고쳐 줘', { invocationNum: 1 }), [], 'the model is called again for the same request');
+  assert.deepEqual(c.ask('왜 그 파일을 고쳐?'), [line], 'asked halfway');
+  assert.deepEqual(c.ask('시험을 돌려라', { conversationId: '9f0f3c1e-6f0a-4b8e-9d55-2f4f6f1f7a10' }), [], 'asked by another model');
+  assert.ok(!c.ask('/lz undo').includes(line), 'one command and its output');
+  assert.ok(c.ask('/lz 시험도 돌려 줘').includes(line));
 });
 
 test('/lz-evidence comes with its text, so that nothing of the plugin has to be looked for', (t) => {

@@ -1,9 +1,11 @@
 import test from 'node:test';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import { assessCommand, parseCommands, readings, splitCommands } from '../lib/guards/destructive.mjs';
 import { hasInjection, scanText } from '../lib/guards/injection.mjs';
-import { fixture } from '../fixtures/kit.mjs';
+import { existsAs, leadsTo, namesIn } from '../lib/places.mjs';
+import { containedBox, fixture, sandbox } from '../fixtures/kit.mjs';
 
 const destructive = fixture('destructive.json');
 const ctx = destructive.posix.context;
@@ -902,6 +904,28 @@ test('what goes to another computer asks wherever its options stand, and what co
   });
 });
 
+test('one plugin of somebody else is asked about, with the command of the host; Lazyel, several and the whole folder are refused', (t) => {
+  const box = containedBox(t), home = join(box.dir, 'h'), base = join(home, '.gemini', 'config', 'plugins'), cli = join(home, '.gemini', 'antigravity-cli', 'plugins');
+  for (const name of ['lazyneon', 'other plug', 'lazyel', 'lazyel-diagram', 'addon', 'Mine']) mkdirSync(join(base, name, 'skills'), { recursive: true });
+  for (const dir of [join(cli, 'lazyneon'), join(home, 'docs')]) mkdirSync(dir, { recursive: true });
+  writeFileSync(join(base, 'addon', 'lazyel.addon.json'), '{}');
+  symlinkSync(join(home, 'docs'), join(base, 'out'), 'junction'); symlinkSync(box.workspace, join(base, 'in'), 'junction'); symlinkSync(base, join(home, 'there'), 'junction');
+  const assess = (line) => assessCommand(line, { cwd: box.workspace, workspaces: [box.workspace], home, temp: join(box.dir, 't'), exists: existsAs, real: (path) => leadsTo(path), list: namesIn, own: [join(base, 'Mine')] });
+  const at = (path) => path.replaceAll('\\', '/');
+  for (const line of [`rm -rf '${at(base)}/lazyneon'`, 'rm -rf ~/.gemini/config/plugins/lazyneon/', 'rm -r ~/.gemini/antigravity-cli/plugins/lazyneon', 'Remove-Item -Recurse -Force ~/.gemini/config/plugins/lazyneon', 'cd ~/.gemini/config/plugins && rm -rf lazyneon && ls']) {
+    const found = assess(line);
+    assert.deepEqual([found.decision, found.rule, found.sure], ['ask', 'delete-plugin', true], line);
+    assert.match(found.reason, /agy plugin uninstall lazyneon$/);
+  }
+  assert.match(assess('rm -rf ~/.gemini/config/plugins/"other plug"').reason, /agy plugin uninstall "other plug"$/);
+  for (const name of ['', '/', '/*', '/lazy*', '/.', '/lazyel', '/lazyel-diagram', '/addon', '/Mine', '/out', '/in', '/in/', '/lazyneon/skills', '/lazyneon/../lazyel', '/not-there', '/{lazyneon,addon}', '/lazyneon ~/.gemini/config/plugins/"other plug"', '/lazyneon; rm -rf ~/.gemini/config/plugins/"other plug"', '/lazyneon ~/.gemini/antigravity-cli/plugins/lazyneon', '/lazyneon; rm -rf ~/.gemini/antigravity-cli/plugins/lazyneon', '/lazyneon ~/docs']) {
+    const line = `rm -rf ~/.gemini/config/plugins${name}`;
+    assert.equal(assess(line).decision, 'deny', line);
+  }
+  for (const line of ['rm -rf ~/.gemini', 'rm -rf ~/there/lazyneon', 'for p in lazyneon addon; do rm -rf ~/.gemini/config/plugins/$p; done']) assert.equal(assess(line).decision, 'deny', line);
+  assert.equal(assess('agy plugin uninstall lazyneon').decision, 'allow');
+});
+
 test('mc into a folder that stands here fetches, unless what it copies stands here too', () => {
   const there = { '/w/proj/out': 'dir', '/w/proj/store/b': 'dir', '/w/proj/a.csv': 'file' };
   const decide = (line) => assessCommand(line, { cwd: '/w/proj', workspaces: ['/w/proj'], home: '/Users/r', temp: '/tmp', platform: 'darwin', exists: (path) => there[path] ?? null }).decision;
@@ -937,4 +961,13 @@ test('Windows: a lone `\\(`, `\\)`, `\\!` or `\\;` among the words of find and t
     'find.exe \\( -not 1 ) -delete', 'C:\\msys64\\usr\\bin\\find.exe \\( -not 1 ) -delete', 'find \\( -not 1 ) -exec rm -rf {} +', 'find \\( -not ( 1 ) \\) -delete', 'find \\( ( -not 1 ) \\) -delete', 'find \\( -not 1 ) -o \\( -name a \\) -delete', 'find \\( -not 1 ) -name a \\) -delete',
     'find \\( \\( -not 1 ) \\) -delete', 'find \\( -not \\( -not 1 \\) ) -delete', 'find \\( -not 1 -delete', 'find \\( -not ")" ) -delete', 'find \\( -name "a)" \\) -delete', "find \\( -name 'a)' \\) -delete", 'find \\( -not "a\\" ) -delete', 'find \\( -not 1\n) -delete', 'find \\( -not 1 `\n) -delete', 'find \\( -not 1 `) \\) -delete',
     'find \\( -not 1 # \\)\n) -delete', 'find \\( -not 1 ; \\) -delete', '[ \\( -not 1 ) ]', 'rd /s /q \\ & find . \\( -name a \\)', 'echo find \\; & rd /s \\', 'find . -exec rm -rf \\ {} \\;']) assert.equal(decide(command, win), 'deny', command);
+});
+
+test('on Windows one plugin is asked about in PowerShell and cmd, the folder of all is refused', () => {
+  const at = { cwd: 'C:\\Users\\me\\p', workspaces: ['C:\\Users\\me\\p'], home: 'C:\\Users\\me', temp: 'C:\\Temp', platform: 'win32' };
+  for (const line of ['Remove-Item -Recurse -Force "$env:USERPROFILE\\.gemini\\config\\plugins\\lazyneon"', 'Remove-Item -Recurse -Force C:\\Users\\ME\\.gemini\\config\\plugins\\lazyneon\\', 'rmdir /s /q %USERPROFILE%\\.gemini\\config\\plugins\\lazyneon', 'cmd /c "rmdir /s /q C:\\Users\\me\\.gemini\\config\\plugins\\lazyneon"']) {
+    const found = assessCommand(line, at);
+    assert.deepEqual([found.decision, found.rule, found.sure], ['ask', 'delete-plugin', true], `${line} -> ${found.reason}`);
+  }
+  for (const end of ['', '\\', '\\*', '\\Lazyel', '\\lazyneon,C:\\Users\\me\\.gemini\\config\\plugins\\other']) assert.equal(decide(`Remove-Item -Recurse -Force C:\\Users\\me\\.gemini\\config\\plugins${end}`, at), 'deny', end);
 });
