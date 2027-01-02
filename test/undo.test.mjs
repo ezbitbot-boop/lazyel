@@ -430,6 +430,17 @@ test('what Git puts beside its objects while it clears up is neither kept, put b
   assert.equal(readFileSync(join(box.workspace, 'maintenance.lock'), 'utf8'), 'mine', 'a file of the project by that name');
 });
 
+test('a branch called like a temporary file of Git comes back', (t) => {
+  const box = containedBox(t), names = ['tmp_obj_fix', 'objects/tmp_pack_1', 'gc.pid'];
+  project(box);
+  for (const name of names) git(box, 'branch', name);
+  const before = everything(box.workspace), { id } = take(box);
+  for (const name of names) git(box, 'branch', '-qD', name);
+  back(box, id);
+  assert.deepEqual(everything(box.workspace), before);
+  for (const name of names) git(box, 'rev-parse', '--verify', `refs/heads/${name}`);
+});
+
 test('a file that goes or gets its name while the folders are read does not end the picture', (t) => {
   const box = containedBox(t), list = fs.readdirSync, file = (name) => join(box.workspace, name);
   const meanwhile = (times, work) => {
