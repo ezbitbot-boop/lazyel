@@ -2,7 +2,7 @@
 
 [한국어](README.md) | **English** | [日本語](README.ja.md) | [简体中文](README.zh-CN.md)
 
-Translated from the Korean README for v1.0.0.
+Translated from the Korean README for v1.1.0.
 
 Lazyel is a plugin for Antigravity, Google's AI coding tool. It does three things.
 
@@ -21,14 +21,15 @@ Lazyel reads each terminal command right before the AI runs it. These are result
 | The AI tries to run | Lazyel | Why |
 |---|---|---|
 | `rm -rf ~` | blocks it | wipes your home folder |
-| `git reset --hard`, `git checkout -- .` | asks you | throws away uncommitted work |
-| `git clean -fdx` | asks you | files Git doesn't track can't be recovered |
+| `git reset --hard`, `git checkout -- .` | asks you after `/lz`; otherwise makes a copy and runs it | throws away uncommitted work |
+| `git clean -fdx` | asks you after `/lz`; otherwise makes a copy and runs it | files Git doesn't track can't be recovered |
 | `git push --force` | asks you | overwrites history on the remote |
 | `psql -c "DROP TABLE users;"` | asks you | deletes data |
 | `curl … \| bash` | asks you | runs a script nobody has read |
+| `scp list.xlsx server:`, `curl -T list.xlsx …` | asks you | sends a file to another computer |
 | `npm test`, `rm -rf node_modules` | lets it run | |
 
-Lazyel asks about these every time, even if you picked "always allow" in Antigravity. Commands run through MCP tools are checked too.
+Even if you picked "always allow" in Antigravity, Lazyel asks every time about commands that clearly can't be undone or clearly send something out, like those in the table. Commands run through MCP tools are checked too.
 
 If a Python script the AI has just written only reads files, Lazyel lets it run. Otherwise it tells the AI to run it through `lazyel safe`. There the script can read files and create new data files in the current folder, but Lazyel stops it if it tries to overwrite an existing file.
 
@@ -39,6 +40,29 @@ Lazyel safe: 이미 있는 파일 a.txt에 쓰려 했다. 여기서 멈췄다.
 (It tried to write to a.txt, which already exists. Stopped here.)
 
 This is there to catch mistakes. It won't stop someone who is determined to get around it. Run `lazyel asks` to see what was blocked or questioned in the last day, and why.
+
+## Fewer questions, and a way back: `/lz undo`
+
+Since 1.1.0, on a Mac and on Windows, Lazyel no longer asks about most commands it can't read to the end, such as `node -e`, `python3 -c` and `eval`. Instead it first makes a copy of your project, then lets the command run only inside Antigravity's sandbox. If the sandbox is off, the command doesn't run and Lazyel asks as before. On Linux this is off, because it has not been checked there.
+
+In a conversation where you haven't typed `/lz`, Lazyel only blocks or asks about deletions that can't be undone and about sending files out. Deleting something inside the project isn't asked about if the copy can bring it back. Common ways to send or deploy, such as `scp`, `curl -T` and `vercel --prod`, are asked about every time, even with "always allow". Some ways are not asked about; the [guide](docs/guide.en.md#with-and-without-lz) lists them. A plain `git push` isn't asked about. Attempts to touch Lazyel's own settings and records are always blocked or questioned.
+
+Once you type `/lz`, that conversation stays careful to the end. Typing only `/lz undo` doesn't count. Masking, if you turned it on, always works, with or without `/lz`.
+
+If a command damaged your files, type this in the chat. The first line lists what changed, with an ID for each copy. The second puts the project back to just before that command. Typing it yourself is the approval, so Lazyel doesn't ask again.
+
+```text
+/lz undo
+/lz undo 20270101-125148-5665 --yes
+```
+
+- Commits made after that point disappear too. If going back was a mistake, you can undo that as well.
+- Files outside the project, `node_modules`, and large `build` or `dist` folders made by tools are not in the copy. That is why Lazyel still asks when a command would change something outside the project.
+- A large file (over 32 MB) that has just changed may be missing from the copy. The list names missing files and anything you would lose by going back, so read it first.
+- In a very large project the copy may not be ready in time. Commands that ran without one are at the top of the `/lz undo` list, with the reason.
+- A deleted file gets only its contents back, not its dates or Finder tags.
+- Copies stay on this computer in `~/.lazyel/undo` for 7 days. They are not masked: `.env` and customer data are in there as they are.
+- To turn this off, put `{"lz": {"sandbox": "off"}}` in `~/.lazyel/config.json`. Lazyel then makes no copies and asks as before.
 
 ## Running a task with `/lz`
 
@@ -72,7 +96,7 @@ If they did pass, the report says which command ran and where the log is.
 
 If a file changes after the check passed, that record no longer counts and the check has to run again.
 
-If you don't like the result, type `/lz rollback`. It shows which files it would restore and puts them back once you approve. New files the AI created are left in place. This only works in a Git repo.
+If you don't like the result, type `/lz rollback`. It shows which files it would restore and puts them back once you type the `--yes` line it gives you. New files the AI created are left in place. This only works in a Git repo.
 
 For something like a one-word typo, skip `/lz` and just ask.
 
@@ -91,6 +115,29 @@ report.md 8줄 271,000(항목을 더하면 261,000)
 (Line 8 says 271,000, but the items add up to 261,000.)
 
 If the AI writes that the file was too long to count, Lazyel sends it back once to finish counting.
+
+## Masking personal data
+
+This is off at first. To turn it on, type this in a terminal yourself. If the command isn't found, paste the [setup line](#manual-checks-in-the-terminal) first.
+
+```text
+lazyel mask mode mask
+```
+
+To turn it off:
+
+```text
+lazyel mask mode off
+```
+
+When it is on, the AI sees a label such as `[전화-1]` (phone 1) in place of phone numbers in common forms, Korean resident numbers, email addresses, account numbers, addresses, passwords and the like. When the AI writes a project file with that label in it, Lazyel puts the real value into the file. If you type such a value into the chat, the message is stopped before it reaches the AI.
+
+- It does not recognize people's names by itself. List the names to mask in `~/.lazyel/mask-words.txt`, one per line.
+- It can't mask pictures, PDFs or attachments. It also misses bare numbers with nothing beside them that says what they are, and forms it doesn't know. Even with masking on, avoid putting customer data in.
+- The list of labels and real values stays on this computer in `~/.lazyel/mask` and is deleted 7 days after its last use.
+- If the AI writes a label a little differently (`전화-1`), or a label is left in a file as plain text, Lazyel tells the AI to fix it.
+
+The [guide](docs/guide.en.md#masking-personal-data) has the details.
 
 ## Manual checks in the terminal
 
@@ -182,14 +229,14 @@ If the report contains `결과: 확인됨` (result: confirmed), it worked.
 ## Before you rely on it
 
 - Keep your own backups. Some deletions [get past Lazyel](docs/guide.en.md#safe-defaults).
-- It does not make the AI smarter. We compared runs with it on and off: the number of wrong lines was about the same, and runs with it on took longer.
+- It does not make the AI smarter. Lazyel only checks what was done, and that takes extra time.
 - If the check you set doesn't cover a mistake, Lazyel won't catch it either.
-- It sometimes asks about harmless commands. On a Windows 11 PC it asked about 9 of 103 common ones, and that can rise to 40 if the AI ignores Lazyel's guidance. On the same PC it blocked or asked about all 860 dangerous commands in our test set.
-- Google reviewers may see what you put in the chat, and Lazyel can't prevent that. [Keep customer data out](docs/guide.en.md#using-it-safely).
+- It sometimes asks about harmless commands. On a Windows 11 PC, version 1.0.0 asked about 9 of 103 common ones, and that can rise to 40 if the AI ignores Lazyel's guidance. 1.1.0 is made to ask less, but it has not been measured again on that PC. On the same PC it blocked or asked about all 860 dangerous commands in our test set.
+- Google reviewers may see what the AI is shown. [Masking](#masking-personal-data) is off at first. When it is on, phone numbers, email addresses and the like in files and command output are replaced with labels before the AI sees them. Names you haven't listed, values in an unusual form, pictures, PDFs and anything you attach yourself can still get through. [Keep out](docs/guide.en.md#using-it-safely) anything that must never leave your computer.
 
 ## Updating
 
-When a new version is out, Lazyel tells you at the start of a new chat. Type `Lazyel update` in the chat to install it. If the new version fails its self-check, Lazyel keeps the one you have.
+When a new version is out, Lazyel tells you in a chat where you use `/lz`. Type `Lazyel update` in the chat to install it. If the new version fails its self-check, Lazyel keeps the one you have.
 
 It checks GitHub for a new version once a day. You can [turn this off](docs/guide.en.md#updating).
 
