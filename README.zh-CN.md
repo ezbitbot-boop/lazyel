@@ -238,7 +238,7 @@ node -e "require('node:fs').writeFileSync('check.mjs', 'process.exitCode = proce
 
 ## 更新
 
-有新版本时，Lazyel 会在你用 `/lz` 交代任务的对话里告诉你。在聊天框里输入 `Lazyel update`，就会换成新版本。如果新版本没通过自检，就继续用现在的版本。
+有新版本时，Lazyel 会在你用 `/lz` 交代任务的对话里告诉你。在聊天框里输入 `Lazyel update`，就会换成新版本。写 `please update lazyel` 也可以，但不要加别的话。如果新版本没通过自检，就继续用现在的版本。
 
 它每天去 GitHub 看一次有没有新版本，[也可以关掉](docs/guide.zh-CN.md#更新)。
 

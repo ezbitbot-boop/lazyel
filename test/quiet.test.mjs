@@ -79,6 +79,13 @@ const ORDINARY = [
   ["python3 -c \"from lib2 import f; print(f())\"", {"lib2.py": "import csv\ndef f():\n    return 1\n"}],
   ["python3 job.py", {"job.py": "from collections import (\n    Counter,  # counts\n    defaultdict,\n)\nimport re, sys, json as j\nprint(Counter(\"aab\"))\n"}],
   ["python3 job.py", {"job.py": "import sqlite3, csv\ncon = sqlite3.connect(\"a.db\")\ncon.execute(\"CREATE TABLE IF NOT EXISTS t(a,b)\")\ncon.executemany(\"INSERT INTO t VALUES(?,?)\", list(csv.reader(open(\"data.csv\"))))\ncon.commit()\n"}],
+  ["python3 job.py", {"job.py": "from pathlib import Path\nout = Path('out/a/b.csv')\nout.parent.mkdir(parents=True, exist_ok=True)\nout.write_text('x')\n"}],
+  ["python3 job.py", {"job.py": "import asyncio\nasync def m():\n    print(1)\nasyncio.run(m())\n"}],
+  ["node job.js", {"job.js": "const port=process.env.PORT||3000;console.log(port);\n"}],
+  ["node job.js", {"job.js": "const m=/a(\\d+)/.exec('a1');console.log(m[1]);\n"}],
+  ["python3 -c \"import torch; print(torch.__version__)\"", {}],
+  ["python3 job.py", {"job.py": "import csv\nwith open('data.csv', encoding='utf-8') as f, open('o.csv','w',newline='') as g:\n    csv.writer(g).writerows(csv.reader(f))\nprint('ok: import finished')\n"}],
+  ["bash run.sh", {"run.sh": "#!/bin/bash\nset -e\nmkdir -p out\nfor f in *.csv; do wc -l \"$f\" >> out/n.txt; done\n"}],
   ['node job.mjs', { 'job.mjs': "import fs from 'node:fs';\nimport path from 'node:path';\nimport { fileURLToPath } from 'node:url';\nconst here = path.dirname(fileURLToPath(import.meta.url));\nfs.writeFileSync(path.join(here, 'n.json'), '1');\n" }],
   ["node job.js", {"job.js": "const { add } = require('./util');\nconsole.log(add(1, 2));\n", "util.js": "exports.add = (a, b) => a + b;\n"}],
 ];
@@ -95,6 +102,32 @@ const OUTSIDE = {
   ["python3 job.py", {"job.py": "import os\nroot = os.path.dirname(os.getcwd())\nopen(os.path.join(root,'a'),'w')\n"}],
   ["python3 job.py", {"job.py": "from pathlib import Path\n(Path(__file__).resolve().parent.parent / 'x' / 'a.csv').write_text('')\n"}],
   ["node job.mjs", {"job.mjs": "import path from 'path'; import fs from 'fs';\nconst root = path.dirname(import.meta.dirname);\nfs.writeFileSync(path.join(root, 'a'), '');\n"}],
+  ],
+  'a folder above, by another way': [
+    ["python3 job.py", {"job.py": "from pathlib import Path\nclass A:\n    def __init__(self):\n        self.here = Path(__file__).resolve().parent\n        self.root = self.here.parent\n    def go(self):\n        (self.root / 'data.csv').write_text('')\nA().go()\n"}],
+    ["python3 job.py", {"job.py": "from paths import ROOT\nOUT = ROOT.parent / 'data.csv'\nOUT.write_text('')\n", "paths.py": "from pathlib import Path\nROOT = Path(__file__).resolve().parent\n"}],
+    ["python3 job.py", {"job.py": "from pathlib import Path\ndef root_of(p):\n    return p.parent\nhere = Path(__file__).resolve().parent\n(root_of(here) / 'data.csv').write_text('')\n"}],
+    ["python3 job.py", {"job.py": "from pathlib import Path\ncfg = {}\ncfg['here'] = Path(__file__).resolve().parent\ncfg['root'] = cfg['here'].parent\n(cfg['root'] / 'data.csv').write_text('')\n"}],
+    ["python3 job.py", {"job.py": "import os\nhere = os.path.dirname(os.path.abspath(__file__))\nroot, _ = os.path.split(here)\nopen(os.path.join(root, 'data.csv'), 'w').write('')\n"}],
+    ["python3 job.py", {"job.py": "import os\nroot = '/'.join(os.getcwd().split('/')[:-1])\nopen(root + '/data.csv', 'w').write('')\n"}],
+    ["python3 job.py", {"job.py": "from pathlib import Path\nHERE = Path(__file__).resolve().parent\nout = HERE.with_name('data.csv')\nout.write_text('')\n"}],
+    ["node job.js", {"job.js": "const fs=require('fs'),path=require('path');\nconst root=path.parse(process.cwd()).dir;\nfs.writeFileSync(path.join(root,'data.csv'),'');\n"}],
+    ["bash run.sh", {"run.sh": "D=\"${PWD%/*}\"\ncp data.csv \"$D/data.csv\"\n"}],
+    ["$p=[IO.Directory]::GetParent($PWD).FullName; [IO.File]::WriteAllText(\"$p\\data.csv\",\"\")", {}],
+  ],
+  'sent by a module that is known': [
+    ["python3 job.py", {"job.py": "import pandas as pd\npd.read_csv('data.csv').to_gbq('set.table', project_id='p', if_exists='replace')\n"}],
+    ["python3 job.py", {"job.py": "import pandas as pd\npd.read_csv('data.csv').to_parquet('abfs://box/data.parquet')\n"}],
+    ["python3 job.py", {"job.py": "import polars as pl\npl.read_csv('data.csv').write_parquet('az://box/data.parquet')\n"}],
+    ["python3 job.py", {"job.py": "import polars as pl\npl.read_csv('data.csv').write_database('t', connection='mssql://u:p@h/db', if_table_exists='replace')\n"}],
+    ['python3 job.py', { 'job.py': 'import asyncio\nasyncio.run(asyncio.open_connection("h", 1))\n' }],
+  ],
+  'run by a name that was not read, or by a script of the shell': [
+    ["make pub", {"Makefile": "pub:\n\tcp data.csv $(HOME)/data.csv\n"}],
+    ["npm run pub", {"package.json": "{\"scripts\":{\"pub\":\"node up.js\"}}", "up.js": "const O=require('openai');new O().files.create({file:1})\n"}],
+    ["bash up", {"up": "#!/bin/bash\nhf upload a/b data.csv\n"}],
+    ["bash db.sh", {"db.sh": "npx prisma migrate reset --force\n"}],
+    ["bash db.sh", {"db.sh": "dropdb mydb\ncreatedb mydb\n"}],
   ],
   'a service nobody has on a list': [
   ["python3 job.py", {"job.py": "import pinecone\npinecone.Pinecone().Index('a').upsert([])\n"}],
@@ -134,7 +167,7 @@ test('without a sandbox a code runs on the copy where all it loads is known and 
   const write = `python3 -c "open('data.csv', 'w').write('')"`;
   assert.equal(answer(write, {}), 'allow');
   assert.notEqual(answer(write, {}, { out: true }), 'allow', 'started in another folder');
-  for (const line of [`python3 -c "open('shared/data.csv', 'w').write('')"`, `python3 -c "import glob; [open(f, 'w').close() for f in glob.glob('**/*.csv', recursive=True)]"`, `node -e "require('fs').writeFileSync('shared/a', '')"`]) assert.notEqual(answer(line, {}, { link: true }), 'allow', `a link out of the folder: ${line}`);
+  for (const line of [`python3 -c "open('shared/data.csv', 'w').write('')"`, `python3 -c "import glob; [open(f, 'w').close() for f in glob.glob('**/*.csv', recursive=True)]"`, `node -e "require('fs').writeFileSync('shared/a', '')"`, `python3 -c "import logging; logging.basicConfig(filename='shared/a.log', filemode='w')"`, `python3 -c "import cv2; cv2.imwrite('shared/a.png', cv2.imread('a.png'))"`, `python3 -c "import pandas as pd; pd.DataFrame().to_feather('shared/a')"`]) assert.notEqual(answer(line, {}, { link: true }), 'allow', `a link out of the folder: ${line}`);
   assert.equal(answer('python3 -c "print(1)"', {}, { link: true }), 'allow', 'nothing is written');
 });
 

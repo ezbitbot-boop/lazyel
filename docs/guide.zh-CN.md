@@ -165,7 +165,7 @@ PASS  hooks.fired        현재 세션·작업 폴더·설치본: 최근 15분 �
 
 Lazyel 每天连接 GitHub 一次，只看有没有新版本。它在 Antigravity 里打开新对话时于后台单独运行，对话不会等它。读取的只有 `update.remote`（默认 `ezbitbot-boop/lazyel`）的标签名，Lazyel 不另外发送任何资料（GitHub 可能留有连接记录）。连不上或没有 git 时不作声，第二天再看。有新版本时，AI 会在下一个输入了 `/lz` 的对话里告知一次，同一版本要过 3 天才会再提。要关闭，就在 `~/.lazyel/config.json` 里写 `{"update":{"auto_check":false}}`，之后既不连接也不提示。设置文件损坏、无法读取时也不连接。
 
-要更新，只需在 Antigravity 输入框里输入 `Lazyel update`（韩文为 `라젤 업데이트`）。没有收到提示也可以用。AI 会运行更新并告诉你结果。如果安装文件夹正在使用而无法替换（多见于 Windows），它还会告诉你剩下的一步：完全退出 Antigravity，在终端里输入 AI 给出的那一行。夹杂其他文字的句子不会直接安装；如果 AI 仍要运行更新，会先问你。
+要更新，只需在 Antigravity 输入框里输入 `Lazyel update`（韩文为 `라젤 업데이트`）。写 `update lazyel`、`Lazyel update please` 或 `라젤 업데이트해 줘` 也可以。没有收到提示也可以用。AI 会运行更新并告诉你结果。如果安装文件夹正在使用而无法替换（多见于 Windows），它还会告诉你剩下的一步：完全退出 Antigravity，在终端里输入 AI 给出的那一行。夹杂其他文字的句子不会直接安装；如果 AI 仍要运行更新，会先问你。
 
 也可以自己在终端里操作：`node bin/lazyel update check`（只比较）、`node bin/lazyel update`（获取最新稳定版标签，经 doctor 确认后替换，失败则自动回滚）、`node bin/lazyel update rollback`。要退回 1.0.0，先用 `lazyel mask forget` 删掉保存的真实值，并删除 `~/.lazyel/undo` 文件夹。1.0.0 没有清除它们的功能，不删就会一直留着。然后从 `~/.lazyel/config.json` 里删掉 `mask`、`assist` 和 `lz.sandbox`：1.0.0 遇到不认识的设置会拒绝安装。首次安装是在仓库副本中运行 `node bin/lazyel update --from .`。没有自动安装。详见 [bench-router.md](bench-router.md)。
 
@@ -414,7 +414,7 @@ V 的批准输入从工作文件夹之外的 `$LAZYEL_HOME/auto-evidence.json` �
 - 从项目里开始运行，也只写在项目里。用环境变量或上级文件夹拼出路径时会询问。项目里有指向外面的链接时，会写文件的代码要询问。
 - 不删除内容，也不调用其他程序。
 
-按数据文件或设置里的路径写到外面、改动 `node_modules` 里的内容（不在副本里）、故意隐藏行为的代码，都认不出来。按名字运行原来就有的脚本（`python job.py`）时，不读其中内容。
+按数据文件或设置里的路径写到外面、改动 `node_modules` 里的内容（不在副本里）、故意隐藏行为的代码，都认不出来。按名字运行原来就有的脚本（`python job.py`）时，不读其中内容。按压缩包里的名字写文件、用字符拼出的路径（`'/'.join(['', 'Users', …])`）、`pytest.main()` 调用的测试，以及不认识的上传程序（`hf upload`、`dvc push`、`wandb sync`）也会漏掉。
 
 | 输入的内容 | 作用 |
 |---|---|

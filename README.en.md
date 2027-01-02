@@ -236,7 +236,7 @@ If the report contains `결과: 확인됨` (result: confirmed), it worked.
 
 ## Updating
 
-When a new version is out, Lazyel tells you in a chat where you use `/lz`. Type `Lazyel update` in the chat to install it. If the new version fails its self-check, Lazyel keeps the one you have.
+When a new version is out, Lazyel tells you in a chat where you use `/lz`. Type `Lazyel update` in the chat to install it. `please update lazyel` works too, as long as the message says nothing else. If the new version fails its self-check, Lazyel keeps the one you have.
 
 It checks GitHub for a new version once a day. You can [turn this off](docs/guide.en.md#updating).
 

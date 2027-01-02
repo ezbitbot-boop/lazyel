@@ -185,8 +185,12 @@ test('two sessions starting together leave one check behind; the next session is
   assert.equal(checks(), 1);
 });
 
-const PHRASES = ['라젤 업데이트', '라젤업데이트', 'Lazyel update', 'lazyel update', 'LAZYEL UPDATE', 'LazyelUpdate', ' 라젤 업데이트\n', '라젤 업데이트'.normalize('NFD')];
-const NEAR = ['라젤 업데이트 기록 보여줘', '라젤 업데이트?', '라젤 업데이트 하지 마', 'show the Lazyel update log', 'Lazyel update history', 'Lazyel updates', '업데이트', '"라젤 업데이트"라고 치면 뭐가 돼?', ''];
+const PHRASES = ['라젤 업데이트', '라젤업데이트', 'Lazyel update', 'lazyel update', 'LAZYEL UPDATE', 'LazyelUpdate', ' 라젤 업데이트\n', '라젤 업데이트'.normalize('NFD'),
+  '라젤 업데이트해', '라젤 업데이트 해줘', '라젤 업데이트 해 줘', '라젤을 업데이트해주세요', '라젤 업데이트해 주세요.', '라젤 업데이트해라', '라젤 업데이트하자!', '라젤 업데이트 좀 해줘~', '라젤 업데이트 부탁해', '라젤 업데이트 시켜줘', '라젤 업뎃해줘',
+  '라젤 최신으로 업데이트해', '라젤을 최신 버전으로 업데이트해 줘', '라젤 새 버전으로 업데이트해줘', '라젤 업데이트해 줘'.normalize('NFD'), 'update lazyel', 'Lazyel update please', 'please update Lazyel', 'Please update lazyel!'];
+const NEAR = ['라젤 업데이트 기록 보여줘', '라젤 업데이트?', '라젤 업데이트 하지 마', 'show the Lazyel update log', 'Lazyel update history', 'Lazyel updates', '업데이트', '"라젤 업데이트"라고 치면 뭐가 돼?', '',
+  '라젤 업데이트하지 마', '라젤 업데이트해?', '라젤 업데이트할까', '라젤 업데이트 방법', '라젤 업데이트 됐어', '라젤 업데이트했어', '라젤 업데이트해 줘. 그리고 표도 고쳐 줘', '라젤 업데이트해 줘 말고 상태만', '이 폴더에서 라젤 업데이트해', '라젤 업데이트 좀', '라젤 다이어그램 업데이트해',
+  "don't update lazyel", 'update lazyel?', 'update lazyel docs', 'how to update lazyel', 'please update lazyel and run the tests'];
 
 test('the update words are the whole message; a sentence that holds them is no request', () => {
   for (const said of PHRASES) assert.equal(asksUpdate(said), true, said);
@@ -198,7 +202,7 @@ test('every session is told what the words do, and the guard lets exactly that c
   const cli = join(ROOT, 'bin', 'lazyel');
   const block = sessionBlock({ modelName: 'gemini-4-neon-high', home, addons: [] });
   assert.ok(block.includes(`CLI: node "${cli}"`));
-  assert.match(block, /whole message "Lazyel update" or "라젤 업데이트": run CLI update/);
+  assert.match(block, /whole message "Lazyel update", "update lazyel" or "라젤 업데이트\(해 줘\)": run CLI update/);
   let asked = 0; // Each in a conversation of its own: the same call six times over is asked about as a loop.
   const ask = (lastUserInput, CommandLine = `node "${cli}" update`) => handle('PreToolUse', {
     cwd: workspace, workspacePaths: [workspace], conversationId: `c-words-${asked += 1}`, modelName: 'gemini-4-neon-high', lastUserInput,
