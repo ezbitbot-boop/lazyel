@@ -2,7 +2,7 @@ import test, { describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { copyFileSync, mkdirSync, readFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ROOT, sandbox } from '../fixtures/kit.mjs';
 
@@ -50,9 +50,9 @@ describe('hook stdin timeout and size contract', { concurrency: true }, () => {
     ]);
     assert.equal(silent.code, 0);
     assert.equal(silent.json.decision, 'force_ask');
-    assert.match(silent.json.reason, /훅 입력이 1\.5초 안에 끝나지 않았다/);
+    assert.match(silent.json.reason, /^1\.5초 안에 내용을 다 받지 못해 명령을 확인 못 했어요\.\n.*\n모르겠으면 거절/);
     assert.equal(huge.json.decision, 'force_ask');
-    assert.match(huge.json.reason, /8 MiB를 넘었다/);
+    assert.match(huge.json.reason, /^받은 내용이 8 MiB를 넘어 명령을 확인 못 했어요\.\n.*\n모르겠으면 거절/);
     assert.deepEqual([stop.code, stop.json], [0, {}]);
   });
 
@@ -62,7 +62,7 @@ describe('hook stdin timeout and size contract', { concurrency: true }, () => {
     const quiet = await runHook(t, 'PreToolUse', () => {});
     assert.equal(quiet.code, 0);
     assert.equal(quiet.json.decision, 'force_ask');
-    assert.match(quiet.json.reason, /훅 입력이 1\.5초 안에 끝나지 않았다/);
+    assert.match(quiet.json.reason, /^1\.5초 안에 내용을 다 받지 못해 명령을 확인 못 했어요\.\n.*\n모르겠으면 거절/);
   });
 
   // The host lets a call through when its hook is cut off, so the answer has to come first.
@@ -82,5 +82,26 @@ describe('hook stdin timeout and size contract', { concurrency: true }, () => {
     copyFileSync(join(ROOT, 'scripts/hook.mjs'), join(alone, 'hook.mjs'));
     const res = await runHook(t, 'PreToolUse', (stdin, box) => stdin.end(call(box, 'rm -rf ~')), join(alone, 'hook.mjs'));
     assert.deepEqual([res.code, res.json.decision], [0, 'force_ask']);
+  });
+
+  test('a slow prompt formatter cannot outlive the guard deadline or weaken a refusal', async t => {
+    const { dir } = sandbox(t), lib = join(dir, 'lib');
+    mkdirSync(lib);
+    mkdirSync(join(dir, 'scripts'));
+    const script = join(dir, 'scripts', 'hook.mjs');
+    copyFileSync(join(ROOT, 'scripts/hook.mjs'), script);
+    writeFileSync(join(lib, 'tool-routes.mjs'), 'export const isQuietTool = () => false;');
+    writeFileSync(join(lib, 'hooks.mjs'), `
+      export const handle = () => ({ decision: 'deny', reason: 'blocked' });
+      export const sentBack = (input, env, answer) => answer;
+      export const noteConversation = () => {};
+      export function forHost(answer) {
+        const cell = new Int32Array(new SharedArrayBuffer(4));
+        while (performance.now() < 12000) Atomics.wait(cell, 0, 0, 20);
+        return { ...answer, reason: 'too late' };
+      }
+    `);
+    const result = await runHook(t, 'PreToolUse', stdin => stdin.end('{}'), script);
+    assert.deepEqual(result, { code: 0, json: { decision: 'deny', reason: 'blocked' } });
   });
 });

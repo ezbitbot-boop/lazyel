@@ -182,7 +182,8 @@ In the Antigravity input box:
 | `/lz <task>` | Sets a completion check, does the work and keeps the result of the check on record |
 | `/lz-evidence <task>` | For reports that count or add up data: compares the figures with the originals and the report's own items |
 | `/lz rollback` | Shows the files it would restore and, once you type the `--yes` line it gives, puts them back as they were (Git folders only) |
-| `/lz undo` | Shows what changed since the copy made right before a command and, once you type the `--yes` line it gives, goes back to it (works without Git) |
+| `/lz undo` | Lists changed file counts by request and copies by command. Works without Git |
+| `/lz note` | Creates or reads the project’s continuation note. Use `이어가기 쪽지 만들어` to update it. |
 | `/lz cancel` | Drops the open run |
 
 In a terminal (the [README](../README.en.md#manual-checks-in-the-terminal) shows how to call it as just `lazyel`):
@@ -406,7 +407,7 @@ On for Macs and Windows. A command Lazyel cannot read to the end runs in three s
 
 1. Lazyel makes a copy of the project, including `.git` and `.env`.
 2. The command runs inside Antigravity's sandbox. Without a sandbox (Turbo, or the sandbox turned off), only code that meets the conditions below runs after the copy is made, in conversations without `/lz`. For the rest you are asked as before.
-3. If something went wrong, `/lz undo` goes back to just before that command.
+3. If something went wrong, type `/lz undo last` to preview what would change.
 
 Risks that show in the text are still asked about or refused, sandbox or not: pushing to a remote, databases, the network, your home folder, changes outside the project, and `.lazyel`. Touching `.git` is asked about after `/lz`, or when the Git history lies outside this folder. What the text does not show, the sandbox keeps from writing outside the project.
 Without a sandbox you are not asked if all of this holds. If any of it is unknown, you are asked.
@@ -419,9 +420,16 @@ Lazyel does not see a write to an outside path that stands in a data file or a s
 
 | What you type | What it does |
 |---|---|
-| `/lz undo` | Shows the ID of each copy and the files changed since |
+| `/lz undo` | Shows the first 40 characters, time and changed file count for each request above the commands |
+| `/lz undo last` · `방금 부탁 전으로 되돌려` | Compares the first copy made during the last request in this chat with the project now |
 | `lazyel undo <ID> --show <file>` | Shows how one file changed |
 | `/lz undo <ID> --yes` | Goes back. Typing this line yourself is the approval, so Lazyel does not ask again the first time. This can be undone too |
+
+Changes made with file tools or in other windows after the first copy are included. Earlier edits remain. If the last request has no copy, `/lz undo last` stops there. To undo an earlier command, preview it first with `/lz undo <ID>`.
+
+Saving or reading a note leaves the last request unchanged. If you saved a note after the first copy, check whether it appears in the undo preview.
+
+Request titles appear only for this chat. Chats in the same folder share the command list. When copies are enabled, the first 40 characters of a request may stay on this computer for up to 7 days even if no copy was made.
 
 Good to know:
 

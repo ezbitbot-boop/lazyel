@@ -5,6 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
+import { pathToFileURL } from 'node:url';
 import { calledLine } from '../lib/contained.mjs';
 import { decisionDescription, handle } from '../lib/hooks.mjs';
 import { undoCommand } from '../lib/undo.mjs';
@@ -232,6 +233,20 @@ test('without its note the record of the host says it, and where nothing can be 
   assert.equal(tool(box, 'write_file', SECRET, { said: undefined, lastUserInput: undefined }).decision, 'ask');
 });
 
+test('a late first user turn still identifies /lz for the conversation and its children', (t) => {
+  const box = containedBox(t);
+  for (const initial of [undefined, '', '{"type":"USER_IN', JSON.stringify({ type: 'USER_INPUT', content: '  ' })]) {
+    const root = newId(), child = newId(), file = recordOf(box, root);
+    mkdirSync(dirname(file), { recursive: true });
+    if (initial !== undefined) writeFileSync(file, initial);
+    assert.equal(careful(box, { id: root, transcriptPath: initial === undefined ? undefined : file }), false);
+    assert.equal(careful(box, { id: child, root }), false);
+    writeFileSync(file, JSON.stringify({ type: 'USER_INPUT', content: '/lz 정리해 줘' }));
+    assert.equal(careful(box, { id: child, root }), true);
+    assert.equal(careful(box, { id: root }), true);
+  }
+});
+
 test('what a copy brings back is not asked about, and it does come back; with /lz, or with no copy, it is asked about', (t) => {
   const box = containedBox(t);
   project(box);
@@ -360,6 +375,20 @@ test('what an MCP tool rewrites whole or takes away by its name is kept first, a
   }
 });
 
+test('with several folders open and none named, a file nothing brings back is asked about wherever it lies', { skip: win && 'lines of a POSIX shell' }, (t) => {
+  const box = containedBox(t, { settings: { toolPermission: 'always-proceed' } }), second = join(box.user, 'second');
+  mkdirSync(second);
+  project(box);
+  for (const workspacePaths of [[box.workspace, second], [second, box.workspace]]) for (const said of [PLAIN, '/lz 지워 줘']) {
+    const more = { cwd: undefined, workspacePaths, said };
+    for (const [line, Cwd] of [[`rm "${join(box.workspace, 'new.csv')}"`], ['rm new.csv'], ['rm new.csv', box.workspace], ['rm a.txt']]) assert.equal(run(box, line, { ...more, args: { Cwd } }).decision, 'force_ask', `${line} ${Cwd}`);
+    assert.equal(tool(box, 'call_mcp_tool', { ServerName: 'fs', ToolName: 'delete_file', Arguments: { path: join(box.workspace, 'new.csv') } }, more).decision, 'force_ask');
+    assert.equal(tool(box, 'manage_task', { Action: 'send_input', Input: 'rm new.csv' }, more).decision, 'force_ask');
+    assert.equal(tool(box, 'call_mcp_tool', { ServerName: 'terminal', ToolName: 'send_input', Arguments: { input: 'rm new.csv' } }, more).decision, 'force_ask');
+    assert.equal(tool(box, 'mcp_jupyter_execute_code', { code: '%%bash\nrm new.csv' }, more).decision, 'force_ask');
+  }
+});
+
 test('a conversation without /lz is told nothing of Lazyel, and the first /lz brings what it would have been told', (t) => {
   const box = containedBox(t), id = newId();
   // The word on saying what it does comes with or without /lz (test/assist.test.mjs).
@@ -371,8 +400,33 @@ test('a conversation without /lz is told nothing of Lazyel, and the first /lz br
   assert.deepEqual(hook('PreInvocation', '/lz 로그인 고쳐 줘'), {}, 'once');
   assert.deepEqual(hook('PreInvocation', '이어서'), {});
   assert.match(told(hook('SessionStart', '이어서')), /^Lazyel /, 'taken up again');
-  // The one line that is no /lz and still is for Lazyel.
-  const box2 = containedBox(t), ran = spawnSync(process.execPath, [join(ROOT, 'scripts/hook.mjs'), 'PreInvocation'], { input: JSON.stringify({ ...box2.input, lastUserInput: '라젤 업데이트' }), env: box2.env, encoding: 'utf8' });
-  assert.match(told(JSON.parse(ran.stdout)), /CLI: node/);
-  assert.ok(!existsSync(join(box2.home, 'undo')));
+});
+
+test('a direct update request is for Lazyel even without /lz', t => {
+  const box = containedBox(t), ran = spawnSync(process.execPath, [join(ROOT, 'scripts/hook.mjs'), 'PreInvocation'], { input: JSON.stringify({ ...box.input, lastUserInput: '라젤 업데이트' }), env: box.env, encoding: 'utf8' });
+  const out = JSON.parse(ran.stdout);
+  assert.match((out.injectSteps ?? []).map(step => step.systemMessage.systemMessage).join('\n'), /CLI: node/);
+  assert.ok(!existsSync(join(box.home, 'undo')));
+});
+
+test('the percent in a project name cannot hide a literal file from the unsaved check', t => {
+  const box = containedBox(t, { settings: { toolPermission: 'always-proceed' } });
+  const other = box.workspace, folder = join(box.user, '매출 100% %25');
+  mkdirSync(folder);
+  project({ ...box, workspace: folder });
+  // Only a file that predates the conversation counts as a lost original on overwrite.
+  const path = join(folder, 'new.csv'), id = newId();
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+  mkdirSync(dirname(recordOf(box, id)), { recursive: true });
+  for (const address of [p => p, p => pathToFileURL(p).href]) {
+    for (const cwd of [undefined, address(folder)]) {
+      const more = { id, cwd, workspacePaths: [address(other), address(folder)] };
+      const args = { ServerName: 'fs', ToolName: 'delete_file', Arguments: { path } };
+      assert.equal(tool(box, 'call_mcp_tool', args, more).decision, 'force_ask');
+      assert.equal(tool(box, 'delete_file', { TargetFile: path }, more).decision, 'force_ask');
+      if (!win) for (const line of [`rm "${path}"`, `cat "${path}" > "${path}"`]) {
+        assert.equal(run(box, line, { ...more, args: { Cwd: cwd } }).decision, 'force_ask', line);
+      }
+    }
+  }
 });

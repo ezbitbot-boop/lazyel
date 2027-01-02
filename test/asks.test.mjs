@@ -63,7 +63,8 @@ test('asks counts only emitted decisions, groups repetitions across conversation
   assert.equal(data.guards.onSubagent, 2);
   assert.equal(data.repeated.length, 1);
   assert.equal(data.repeated[0].count, 2);
-  assert.equal(data.repeated[0].reason, first.reason);
+  assert.equal(data.repeated[0].reason, 'Lazyel: 일꾼은 기본 agent만 쓴다. custom agent는 토큰당 4배 쿼터와 계정 정지 의심 사례가 있다 (antigravity-cli #1890, #1597)');
+  assert.match(first.reason, /^별도로 설정한 AI.*4배.*계정.*정지.*\n.*\n모르겠으면 거절/);
   assert.equal(data.recent[0].decision, 'deny');
   const row = data.recent[2];
   assert.equal(row.session, sessionDigest('private-one'));

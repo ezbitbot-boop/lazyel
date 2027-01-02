@@ -157,6 +157,18 @@ test('what the reader cannot follow is asked about, and refused once it also nam
   assert.equal(rule('echo "$(ls ~)"'), 'unread-root');
 });
 
+test('Node patterns with punctuation or spaces do not name a root, but a separate path still does', () => {
+  for (const context of [ctx, win]) {
+    assert.equal(rule(`node -e "console.log('(/[', require('fs').readdirSync('/'), ']/)')"`, context), 'unread-root');
+    for (const pattern of ['/,/', '/word /', '/ +/', '/a=/g', '/[\\/]/']) {
+      const read = `require('fs').readFileSync('a.txt','utf8').split(${pattern})`;
+      assert.equal(rule(`node -e "console.log(${read})"`, context), 'inline-code', pattern);
+      assert.equal(rule(`node -e "console.log(${read},'/')"`, context), 'unread-root', pattern);
+      assert.equal(decide(`node -e "${read}; require('fs').rmSync('/')"`, context), 'deny', pattern);
+    }
+  }
+});
+
 test('single quotes keep `$` and backticks as text; double quotes do not', () => {
   assert.equal(decide("git commit -m 'feat: handle $(…) and `x`'"), 'allow');
   assert.equal(decide('git commit -m "feat: handle `make clean`"'), 'ask');

@@ -2,7 +2,7 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "lazyel",
   "displayName": "라젤 (Lazyel)",
-  "version": "1.1.2",
+  "version": "1.2.0",
   "description": "AI가 위험한 명령을 실행하려 하면 막거나 먼저 물어보고, '다 했습니다'라는 말이 맞는지 검사합니다. Blocks or asks before dangerous commands, and checks the work before the AI calls it done.",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
