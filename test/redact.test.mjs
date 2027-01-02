@@ -56,6 +56,19 @@ test('a secret is masked under a JSON key, a prefixed variable, a Korean key, a 
   }
 });
 
+test('the type of a parameter is no secret, in any language, and what follows a password still is', () => {
+  for (const line of ['async function login(email: string, password: string): Promise<User> {', 'login(password: string | null): void', 'password: string[]): x', 'constructor(private token: string) {}', 'interface A { password: Secret<string>; token: SecretString }', 'const f = (password: Buffer): boolean =>',
+    'fun login(password: String): User', 'fun login(token: String?): User? {', 'fun login(password: CharArray): Boolean = true', 'data class A(val password: String = "")', 'login(password: pwField)',
+    'fn login(password: &str) -> bool {', 'fn login(user: &str, password: &str)', "fn f(password: &'a str)", 'fn f(token: &mut String)', 'fn f(token: Option<String>)', 'fn f(secret: &[u8]) {', 'fn f(token: impl Into<String>)', 'pub password: SecretString,',
+    'func login(password: String) -> Bool {', 'func login(password: String!) {', 'func f(token: inout String) {', 'login(password: passwordField.text!)', 'init(token: Data?) {',
+    'func Login(user string, password string) error {', 'token := os.Getenv("TOKEN")', 'Password: password,', 'type A struct { Token: []byte }',
+    'def login(self, password: str):', 'def login(password: str) -> bool:', 'def f(password: str = None):', 'def f(token: Optional[str] = None):', 'def f(password: str | None):', 'password: SecretStr = Field()', 'def f(token: bytes):',
+    'apiKey: process.env.API_KEY!,', 'apiKey: process.env.API_KEY!', 'password: config.password!)']) assert.equal(redactSecrets(line).text, line);
+  for (const line of ['password: hunter22!', 'login(password: hunter22)', '비밀번호: abcd1234:', '(password: hunter2x)', 'DB_PASSWORD=&strong9', 'password: str0ng!pass', 'password: string1)', 'token: Xy12ab34cd56?']) assert.equal(redactSecrets(line).count, 1, line);
+  // A key that was cut off is a key with the numbers of its lines as well.
+  for (const mark of ['     2\t', '2:', '2- ', '+', 'k.pem:2:'.slice(6)]) assert.doesNotMatch(redactSecrets(`-----BEGIN PRIVATE ${'KEY'}-----\n${mark}${VALUE}${VALUE}`).text, /Zx9/, mark);
+});
+
 test('a type, a call, a variable, a placeholder and an amount are not secrets', () => {
   for (const line of ['password: string;', 'function f(token: string, secret: Buffer)', 'const token = getToken();', 'apiKey: process.env.API_KEY', 'password = os.environ["PW"]', "apiKey: 'PAYMENT_API_KEY'",
     'password=$DB_PASSWORD', 'token: <token>', 'api_key: YOUR_API_KEY', 'token: null', 'max_token: 4096', 'token === expected', 'password: 필수 입력', '비밀번호: 8자 이상', 'cli --token TOKEN']) {
