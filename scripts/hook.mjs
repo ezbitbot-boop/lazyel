@@ -23,7 +23,11 @@ function idle(home) {
   return !/mask|tables|\0/.test(text);
 }
 
-const fallback = event === 'PreToolUse' ? { decision: 'force_ask', reason: 'Lazyel: 가드를 불러오지 못했다. 이 호출은 사람이 확인한다' } : {};
+// Also works if none of the plugin modules could be loaded.
+const unchecked = why => ({ decision: 'force_ask', reason: `${why}
+되돌릴 수 있는지 확인 못 했어요.
+모르겠으면 거절을 누르고 안티그래비티에게 “이 명령이 뭐야?”라고 물어보세요.` });
+const fallback = event === 'PreToolUse' ? unchecked('안전 검사 기능을 불러오지 못해 명령을 확인 못 했어요.') : {};
 
 // A host may leave stdin open after it has written the event (seen with CLI 1.4.12): reading to EOF
 // would hang the tool call. Stop as soon as the bytes form one JSON value, and give up after a
@@ -37,7 +41,7 @@ const MAX_BYTES = 8 * 1024 * 1024;
 // left of the 15 s is for writing the answer on a busy machine. One command of a few ten thousand characters can take
 // the reader longer than that, and it may end in `rm -rf ~`.
 const JUDGE_MS = 10_000;
-const TOO_LATE = { decision: 'force_ask', reason: `Lazyel: ${JUDGE_MS / 1000}초 안에 다 읽지 못한 호출이다. 사람이 확인한다` };
+const TOO_LATE = unchecked(`${JUDGE_MS / 1000}초 안에 명령을 끝까지 확인 못 했어요.`);
 
 // Loading the guards is one long step to this process as well, and with a virus scanner that looks at every file it can take
 // longer than all of the judging. The clock is looked at before each file that is loaded (Node 22.15 and later can).
@@ -51,14 +55,13 @@ function loadingInTime() {
   return () => hooks?.deregister();
 }
 
-// What `work` answers, or null once the time is up: it is stopped where it stands. The guards are synchronous, so no
+// Stop work where it stands when the time is up. The guards are synchronous, so no
 // timer of this process would ever fire; the time limit of `node:vm` also holds for what the script calls.
 function withinTime(work, ms) {
   try {
-    return runInNewContext('work()', { work }, { timeout: Math.max(1, Math.floor(ms)) });
+    runInNewContext('work()', { work }, { timeout: Math.max(1, Math.floor(ms)) });
   } catch (error) {
     if (error?.code !== 'ERR_SCRIPT_EXECUTION_TIMEOUT') throw error;
-    return null;
   }
 }
 
@@ -104,6 +107,7 @@ function readInput() {
 
 const { raw, cut } = await readInput();
 
+let reply;
 let output = fallback;
 let hooks = null;
 let input = null;
@@ -123,26 +127,32 @@ try {
   } else if (event === 'PreToolUse' && !cut && await unguarded(input)) {
     output = { decision: 'allow' };
   } else if (cut) {
-    const why = cut === 'size' ? `${MAX_BYTES / 1024 / 1024} MiB를 넘었다` : `${WAIT_MS / 1000}초 안에 끝나지 않았다`;
-    output = event === 'PreToolUse' ? { decision: 'force_ask', reason: `Lazyel: 훅 입력이 ${why}. 이 호출은 사람이 확인한다` } : {};
+    const why = cut === 'size' ? `받은 내용이 ${MAX_BYTES / 1024 / 1024} MiB를 넘어` : `${WAIT_MS / 1000}초 안에 내용을 다 받지 못해`;
+    output = event === 'PreToolUse' ? unchecked(`${why} 명령을 확인 못 했어요.`) : {};
   } else {
     hooks = await import('../lib/hooks.mjs');
     loaded();
-    const judge = () => {
-      const answer = hooks.handle(event, input ?? {}, process.env, { spent: performance.now(), alone: true });
-      return event === 'PreToolUse' ? hooks.sentBack(input ?? {}, process.env, answer) : answer;
-    };
-    output = event !== 'PreToolUse' ? judge() : withinTime(judge, JUDGE_MS - performance.now())
-      ?? TOO_LATE;
-    // No JSON at all: nobody knows what the call is.
-    if ((input === null || !raw) && output.decision === 'ask') output.decision = 'force_ask';
+    const notice = {};
+    const judge = () => hooks.handle(event, input ?? {}, process.env, { spent: performance.now(), alone: true, notice });
+    if (event !== 'PreToolUse') output = judge();
+    else {
+      output = TOO_LATE;
+      withinTime(() => {
+        const answer = hooks.sentBack(input ?? {}, process.env, judge());
+        // No JSON at all: nobody knows what the call is.
+        if ((input === null || !raw) && answer.decision === 'ask') answer.decision = 'force_ask';
+        // Formatting may read code and mask values. Keep the decision if that work runs out of time.
+        output = answer;
+        try { reply = hooks.forHost(answer, input ?? {}, process.env, notice); } catch { /* Keep the original decision. */ }
+      }, JUDGE_MS - performance.now());
+    }
   }
 } catch {
   output = fallback;
 }
 // Neither diagnostic can delay or change the decision. Keep the fallback
 // observable even when the event was unreadable or the guards failed to load.
-process.stdout.write(`${JSON.stringify(output)}\n`, async error => {
+process.stdout.write(`${JSON.stringify(reply ?? output)}\n`, async error => {
   if (error) return;
   if (mask) return mask.noted(event, input ?? {});
   if (hooks && event === 'SessionStart') {

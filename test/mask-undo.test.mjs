@@ -101,7 +101,11 @@ test('a file left half written is no picture: the command is asked about', (t) =
   writeFileSync(box.report.Path, '- [전화-1]');
   const answer = box.before('run_command', box.command);
   assert.equal(answer.decision, 'ask');
-  assert.match(answer.reason, /가린 표가 아직 남아 있다/);
+  const lines = answer.reason.split('\n');
+  assert.equal(lines.length, 3);
+  assert.match(lines[1], /가린 표가 아직 남아 있다.*사본을 만들지 못했어요/);
+  assert.match(lines[2], /거절/);
+  assert.doesNotMatch(answer.reason, /010-|\[전화-|\/lz undo/);
 });
 
 test('with overwrite the line gets its values first and the sandbox check around it', (t) => {
