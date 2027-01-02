@@ -2,7 +2,7 @@
 
 [한국어](README.md) | **English** | [日本語](README.ja.md) | [简体中文](README.zh-CN.md)
 
-Translated from the Korean README for v1.1.0.
+Translated from the Korean README for v1.1.1.
 
 Lazyel is a plugin for Antigravity, Google's AI coding tool. It does three things.
 
@@ -43,7 +43,7 @@ This is there to catch mistakes. It won't stop someone who is determined to get 
 
 ## Fewer questions, and a way back: `/lz undo`
 
-Since 1.1.0, on a Mac and on Windows, Lazyel no longer asks about most commands it can't read to the end, such as `node -e`, `python3 -c` and `eval`. Instead it first makes a copy of your project, then lets the command run only inside Antigravity's sandbox. If the sandbox is off, the command doesn't run and Lazyel asks as before. On Linux this is off, because it has not been checked there.
+Since 1.1.0, on a Mac and on Windows, Lazyel no longer asks about most commands it can't read to the end, such as `node -e`, `python3 -c` and `eval`. Instead it first makes a copy of your project, then lets the command run only inside Antigravity's sandbox. Without a sandbox, as in Turbo, it asks only if the code visibly deletes something, calls another program, or reaches outside the project or onto the network; anything else runs after the copy is made (since 1.1.1, in conversations without `/lz`). No sandbox protects you then, so code that hides what it does can get through. On Linux this is off, because it has not been checked there.
 
 In a conversation where you haven't typed `/lz`, Lazyel only blocks or asks about deletions that can't be undone and about sending files out. Deleting something inside the project isn't asked about if the copy can bring it back. Common ways to send or deploy, such as `scp`, `curl -T` and `vercel --prod`, are asked about every time, even with "always allow". Some ways are not asked about; the [guide](docs/guide.en.md#with-and-without-lz) lists them. A plain `git push` isn't asked about. Attempts to touch Lazyel's own settings and records are always blocked or questioned.
 

@@ -42,6 +42,32 @@ test('/lz holds for its conversation, to the end and for the agents it starts, a
   for (const said of ['README에 /lz 쓰는 법을 적어 줘', '/lzx', '/lazy', 'lz 해 줘', '']) assert.equal(careful(box, { said }), false, said);
 });
 
+test('with the questions turned off in Antigravity, a code nobody reads to its end runs on the copy unless it names a loss', (t) => {
+  const box = containedBox(t, { settings: { toolPermission: 'always-proceed' } });
+  project(box);
+  const decide = (line, more) => run(box, line, more).decision;
+  const kept = () => existsSync(join(box.home, 'undo'));
+  assert.equal(kept(), false);
+  const seen = run(box, 'python3 -c "print(1)"');
+  assert.deepEqual([seen.decision, seen.overwrite], ['allow', undefined], 'the line as it was given');
+  assert.equal(kept(), true);
+  assert.equal(decide(`node -e "console.log(require('fs').readFileSync('a.txt', 'utf8').length)"`), 'allow');
+  for (const line of [
+    `python3 -c "import shutil; shutil.rmtree('docs')"`, `python3 -c "import os; os.remove('a.txt')"`, `node -e "require('fs').rmSync('docs', { recursive: true })"`,
+    `python3 -c "exec(open('a.txt').read())"`, `python3 -c "import subprocess; subprocess.run(['ls'])"`, `python3 -c "import urllib.request as u; u.urlopen('http://203.0.113.9/')"`,
+    `python3 -c "open('../other.txt', 'w')"`,
+  ]) assert.notEqual(decide(line), 'allow', line);
+  const id = newId();
+  for (const [name, text, wanted] of [['sum.py', 'print(sum([1, 2]))\n', 'allow'], ['drop.py', 'from pathlib import Path\nPath("a.txt").unlink()\n', 'ask']]) {
+    tool(box, 'write_to_file', { TargetFile: join(box.workspace, name), CodeContent: text }, { id });
+    put(box, { [name]: text });
+    assert.equal(decide(`python3 ${name}`, { id }), wanted, name);
+  }
+  assert.notEqual(decide('python3 -c "print(1)"', { said: '/lz 고쳐 줘' }), 'allow', 'with /lz as before');
+  assert.equal(decide('git push --force'), 'force_ask');
+  assert.equal(decide('rm -rf ~/Documents'), 'deny');
+});
+
 test('going back leaves a conversation as it was, quiet or careful, and is approved by the typed line in both', (t) => {
   const box = containedBox(t), id = newId(), work = newId(), told = newId();
   project(box);

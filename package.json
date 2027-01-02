@@ -1,6 +1,6 @@
 {
   "name": "lazyel",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "private": true,
   "description": "Lazyel core: the /lz runner, element tier table, guards and doctor for Antigravity.",
   "license": "MIT",
