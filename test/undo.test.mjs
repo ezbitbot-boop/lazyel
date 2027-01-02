@@ -1,7 +1,8 @@
 // A picture of the project puts it back byte for byte, whatever happened to it, without touching it when it is taken.
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, linkSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import fs, { chmodSync, existsSync, linkSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { handle, sentBack } from '../lib/hooks.mjs';
@@ -10,7 +11,7 @@ import { ROOT, containedBox, shell } from '../fixtures/kit.mjs';
 
 const win = process.platform === 'win32';
 const put = (box, files) => { for (const [name, text] of Object.entries(files)) { const path = join(box.workspace, name); mkdirSync(dirname(path), { recursive: true }); writeFileSync(path, text); } };
-const git = (box, ...args) => { const run = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', ...args], { cwd: box.workspace, encoding: 'utf8' }); assert.equal(run.status, 0, run.stderr); return run.stdout; };
+const git = (box, ...args) => { const run = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'maintenance.auto=false', '-c', 'gc.auto=0', ...args], { cwd: box.workspace, encoding: 'utf8' }); assert.equal(run.status, 0, run.stderr); return run.stdout; };
 function everything(dir, rel = '', out = {}) {
   for (const name of readdirSync(join(dir, rel)).sort()) {
     const at = rel ? `${rel}/${name}` : name, path = join(dir, at), stat = lstatSync(path);
@@ -406,6 +407,46 @@ test('a history that moved on meanwhile is not half put back', (t) => {
   const now = everything(box.workspace);
   assert.throws(() => goBack(ctx(box), plan, 'undo'), /Git 기록이 바뀌었다\. 아무것도 바꾸지 않았다/);
   assert.deepEqual(everything(box.workspace), now);
+});
+
+test('what Git puts beside its objects while it clears up is neither kept, put back nor taken away', (t) => {
+  const box = containedBox(t), lock = join(box.workspace, '.git', 'objects', 'maintenance.lock');
+  project(box);
+  writeFileSync(lock, '');
+  const { id } = take(box);
+  rmSync(lock);
+  put(box, { 'a.txt': 'changed' });
+  back(box, id);
+  assert.ok(!existsSync(lock));
+  const later = take(box).id;
+  put(box, { 'a.txt': 'again' });
+  writeFileSync(lock, '');
+  back(box, later);
+  assert.ok(existsSync(lock));
+  put(box, { 'maintenance.lock': 'mine' });
+  const mine = take(box).id;
+  rmSync(join(box.workspace, 'maintenance.lock'));
+  back(box, mine);
+  assert.equal(readFileSync(join(box.workspace, 'maintenance.lock'), 'utf8'), 'mine', 'a file of the project by that name');
+});
+
+test('a file that goes or gets its name while the folders are read does not end the picture', (t) => {
+  const box = containedBox(t), list = fs.readdirSync, file = (name) => join(box.workspace, name);
+  const meanwhile = (times, work) => {
+    fs.readdirSync = (path, ...rest) => { const found = list(path, ...rest); if (path === box.workspace && times) { times -= 1; work(); } return found; };
+    syncBuiltinESMExports();
+  };
+  t.after(() => { fs.readdirSync = list; syncBuiltinESMExports(); });
+  put(box, { 'a.txt': 'A', 'b.tmp': 'B' });
+  meanwhile(1, () => renameSync(file('b.tmp'), file('b.txt')));
+  const { id } = take(box);
+  rmSync(file('b.txt'));
+  back(box, id);
+  assert.equal(readFileSync(file('b.txt'), 'utf8'), 'B');
+  let n = 0;
+  put(box, { 'c0.tmp': 'C' });
+  meanwhile(Infinity, () => { renameSync(file(`c${n}.tmp`), file(`c${n += 1}.tmp`)); });
+  assert.throws(() => take(box), /찍는 사이에 사라졌다/, 'one that never rests');
 });
 
 test('a folder that became a link meanwhile does not lead the work out of the project', (t) => {
