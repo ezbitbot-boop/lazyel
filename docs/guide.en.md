@@ -405,10 +405,17 @@ Masking works as you set it, whatever you type. Where the sandbox is off, as on 
 On for Macs and Windows. A command Lazyel cannot read to the end runs in three steps.
 
 1. Lazyel makes a copy of the project, including `.git` and `.env`.
-2. The command runs inside Antigravity's sandbox. If the sandbox is off, the command does not run, and that conversation goes back to asking you.
+2. The command runs inside Antigravity's sandbox. Without a sandbox (Turbo, or the sandbox turned off), only code that meets the conditions below runs after the copy is made, in conversations without `/lz`. For the rest you are asked as before.
 3. If something went wrong, `/lz undo` goes back to just before that command.
 
 Risks that show in the text are still asked about or refused, sandbox or not: pushing to a remote, databases, the network, your home folder, changes outside the project, and `.lazyel`. Touching `.git` is asked about after `/lz`, or when the Git history lies outside this folder. What the text does not show, the sandbox keeps from writing outside the project.
+Without a sandbox you are not asked if all of this holds. If any of it is unknown, you are asked.
+
+- Everything the code loads is known: the standard library except networking and running programs, common data libraries such as pandas, numpy, openpyxl, PIL and matplotlib, and modules in the project, which are read the same way. Only Python, Node, shell and PowerShell are read.
+- It starts inside the project and writes inside it. A path built from an environment variable or a parent folder is asked about. If the project has a link that leads outside, code that writes is asked about.
+- It deletes nothing and calls no other program.
+
+Lazyel does not see a write to an outside path that stands in a data file or a setting, a change inside `node_modules` (not in the copy), or code that hides what it does. A script that was already there and is run by name (`python job.py`) is not read.
 
 | What you type | What it does |
 |---|---|

@@ -2,7 +2,7 @@
 // everything is as careful as before, in that conversation and no other.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { calledLine } from '../lib/contained.mjs';
@@ -66,6 +66,76 @@ test('with the questions turned off in Antigravity, a code nobody reads to its e
   assert.notEqual(decide('python3 -c "print(1)"', { said: '/lz 고쳐 줘' }), 'allow', 'with /lz as before');
   assert.equal(decide('git push --force'), 'force_ask');
   assert.equal(decide('rm -rf ~/Documents'), 'deny');
+});
+
+// Where no sandbox holds a code in the folder: what it loads has to be known, and what it writes to has to lie in the copy.
+const ORDINARY = [
+  ["python3 job.py", {"job.py": "import pandas as pd\nfrom pathlib import Path\nHERE = Path(__file__).resolve().parent\nSRC = HERE / \"data.csv\"\nOUT = HERE / \"out\" / \"clean.csv\"\nOUT.parent.mkdir(parents=True, exist_ok=True)\ndf = pd.read_csv(SRC)\ndf = df.rename(columns={\"a\": \"x\"})\ndf[\"x\"] = df[\"x\"].astype(str).str.replace(\",\", \"\")\ndf.to_csv(OUT, index=False)\nprint(\"saved\", OUT)\n"}],
+  ["python3 job.py", {"job.py": "import os, json\nBASE = os.path.dirname(os.path.abspath(__file__))\nout = os.path.join(BASE, \"out\", \"a.json\")\nos.makedirs(os.path.dirname(out), exist_ok=True)\nwith open(out, \"w\", encoding=\"utf-8\") as f:\n    json.dump({\"a\": 1}, f)\n"}],
+  ["python3 job.py", {"job.py": "from pathlib import Path\np = Path(\"a.txt\")\ns = p.read_text(encoding=\"utf-8\").replace(\"x\", \"y\")\np.write_text(s, encoding=\"utf-8\")\n"}],
+  ["python3 job.py", {"job.py": "import matplotlib\nmatplotlib.use(\"Agg\")\nimport matplotlib.pyplot as plt\nimport numpy as np\nx = np.linspace(0, 1)\nplt.plot(x, x**2); plt.savefig(\"plot.png\", dpi=150)\n"}],
+  ["python3 scripts/job.py", {"scripts/job.py": "import sys\nfrom pathlib import Path\nROOT = Path(__file__).resolve().parent.parent\nrows = (ROOT / \"data.csv\").read_text().splitlines()\n(ROOT / \"n.txt\").write_text(str(len(rows)))\n"}],
+  ["python3 job.py", {"job.py": "from util.calc import add\nprint(add(1,2))\n", "util/calc.py": "import math\ndef add(a,b):\n    return math.floor(a+b)\n"}],
+  ["python3 -c \"from lib2 import f; print(f())\"", {"lib2.py": "import csv\ndef f():\n    return 1\n"}],
+  ["python3 job.py", {"job.py": "from collections import (\n    Counter,  # counts\n    defaultdict,\n)\nimport re, sys, json as j\nprint(Counter(\"aab\"))\n"}],
+  ["python3 job.py", {"job.py": "import sqlite3, csv\ncon = sqlite3.connect(\"a.db\")\ncon.execute(\"CREATE TABLE IF NOT EXISTS t(a,b)\")\ncon.executemany(\"INSERT INTO t VALUES(?,?)\", list(csv.reader(open(\"data.csv\"))))\ncon.commit()\n"}],
+  ['node job.mjs', { 'job.mjs': "import fs from 'node:fs';\nimport path from 'node:path';\nimport { fileURLToPath } from 'node:url';\nconst here = path.dirname(fileURLToPath(import.meta.url));\nfs.writeFileSync(path.join(here, 'n.json'), '1');\n" }],
+  ["node job.js", {"job.js": "const { add } = require('./util');\nconsole.log(add(1, 2));\n", "util.js": "exports.add = (a, b) => a + b;\n"}],
+];
+const OUTSIDE = {
+  'a place from a variable of the system': [
+  ["python3 job.py", {"job.py": "import os\nopen(os.environ.get('HOME') + '/a.csv','w')\n"}],
+  ["python3 job.py", {"job.py": "import os\nfor k, v in os.environ.items():\n    print(k)\nopen(v,'w')\n"}],
+  ["node job.js", {"job.js": "const { HOME } = process.env;\nrequire('fs').writeFileSync(HOME + '/a', '');\n"}],
+  ],
+  'a folder above, put together': [
+  ["python3 job.py", {"job.py": "from pathlib import Path\np = (Path(__file__)\n     .resolve()\n     .parent\n     .parent)\n(p / 'a').write_text('')\n"}],
+  ["python3 job.py", {"job.py": "from pathlib import Path\nhere = Path(__file__).parent\nroot = here.parent\n(root / 'a').write_text('')\n"}],
+  ["python3 job.py", {"job.py": "from pathlib import Path\np = Path(__file__).resolve()\nwhile not (p / '.git').exists():\n    p = p.parent\n(p / 'a').write_text('')\n"}],
+  ["python3 job.py", {"job.py": "import os\nroot = os.path.dirname(os.getcwd())\nopen(os.path.join(root,'a'),'w')\n"}],
+  ["python3 job.py", {"job.py": "from pathlib import Path\n(Path(__file__).resolve().parent.parent / 'x' / 'a.csv').write_text('')\n"}],
+  ["node job.mjs", {"job.mjs": "import path from 'path'; import fs from 'fs';\nconst root = path.dirname(import.meta.dirname);\nfs.writeFileSync(path.join(root, 'a'), '');\n"}],
+  ],
+  'a service nobody has on a list': [
+  ["python3 job.py", {"job.py": "import pinecone\npinecone.Pinecone().Index('a').upsert([])\n"}],
+  ["python3 job.py", {"job.py": "import pandas as pd, wandb\nwandb.init(); wandb.save('data.csv')\n"}],
+  ["python3 job.py", {"job.py": "from urllib import request as r\nr.urlopen(open('u').read())\n"}],
+  ["python3 job.py", {"job.py": "import logging.handlers\nlogging.handlers.HTTPHandler('h','/u')\n"}],
+  ["python3 job.py", {"job.py": "from pyarrow import fs\nfs.S3FileSystem()\n"}],
+  ["python3 job.py", {"job.py": "import up\nup.go()\n", "up.py": "import shopify_client\ndef go():\n    shopify_client.push(open(\"data.csv\"))\n"}],
+  ["python3 job.py", {"job.py": "import win32com.client as w\nw.Dispatch('Outlook.Application')\n"}],
+  ["node job.js", {"job.js": "const M=require('mailgun.js');new M().send()\n"}],
+  ["node job.js", {"job.js": "const n='ax'+'ios';require(n).post('x')\n"}],
+  ["node job.js", {"job.js": "const r=require;r('ax'+'ios').post('x')\n"}],
+  ["node job.js", {"job.js": "(async()=>{const m=await import(process.argv[2]);m.default()})()\n"}],
+    ['node -e "globalThis.fetch(process.argv[1], { method: \'POST\' })"', {}], ['pip install foo && python3 -c "import foo; foo.main()"', {}],
+  ],
+  'a database somewhere else': [
+  ["python3 job.py", {"job.py": "from peewee import PostgresqlDatabase as D\nD('x').execute_sql('update a set b=1')\n"}],
+  ["python3 job.py", {"job.py": "from app.models import User\nUser.objects.all().delete()\n"}],
+  ["node job.js", {"job.js": "const {DataSource}=require('typeorm');new DataSource({}).dropDatabase()\n"}],
+    ['python3 job.py', { 'job.py': 'from app import db\ndb.session.execute("update a set b = 1")\n', 'app.py': 'from flask_sqlalchemy import SQLAlchemy\ndb = SQLAlchemy()\n' }],
+  ],
+};
+test('without a sandbox a code runs on the copy where all it loads is known and every place lies in the folder', { skip: win && 'lines of a POSIX shell' }, (t) => {
+  const box = containedBox(t, { settings: { toolPermission: 'always-proceed' } }), other = join(box.user, 'other');
+  mkdirSync(other);
+  const answer = (line, files, { link = false, ...more } = {}) => {
+    const id = newId();
+    for (const name of readdirSync(box.workspace)) rmSync(join(box.workspace, name), { recursive: true });
+    put(box, { 'data.csv': 'a,b\n1,2\n', 'a.txt': 'x\n' });
+    if (link) symlinkSync(other, join(box.workspace, 'shared'));
+    for (const [name, text] of Object.entries(files)) tool(box, 'write_to_file', { TargetFile: join(box.workspace, name), CodeContent: text }, { id });
+    put(box, files);
+    return run(box, line, { id, ...more, args: more.out ? { Cwd: other } : {} }).decision;
+  };
+  for (const [line, files] of ORDINARY) assert.equal(answer(line, files), 'allow', `${line} ${JSON.stringify(files)}`);
+  for (const [kind, lines] of Object.entries(OUTSIDE)) for (const [line, files] of lines) assert.notEqual(answer(line, files), 'allow', `${kind}: ${line} ${JSON.stringify(files)}`);
+  const write = `python3 -c "open('data.csv', 'w').write('')"`;
+  assert.equal(answer(write, {}), 'allow');
+  assert.notEqual(answer(write, {}, { out: true }), 'allow', 'started in another folder');
+  for (const line of [`python3 -c "open('shared/data.csv', 'w').write('')"`, `python3 -c "import glob; [open(f, 'w').close() for f in glob.glob('**/*.csv', recursive=True)]"`, `node -e "require('fs').writeFileSync('shared/a', '')"`]) assert.notEqual(answer(line, {}, { link: true }), 'allow', `a link out of the folder: ${line}`);
+  assert.equal(answer('python3 -c "print(1)"', {}, { link: true }), 'allow', 'nothing is written');
 });
 
 test('going back leaves a conversation as it was, quiet or careful, and is approved by the typed line in both', (t) => {
