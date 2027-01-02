@@ -165,7 +165,7 @@ If you followed the steps above and `hooks.fired` is not PASS, go through these 
 
 Once a day Lazyel contacts GitHub, only to see whether there is a new release. It runs on its own in the background when you open a new conversation in Antigravity, and the conversation does not wait for it. It reads only the tag names of `update.remote` (`ezbitbot-boop/lazyel` by default); Lazyel sends no data of its own (GitHub may log the connection). With no connection or no git it says nothing and looks again the next day. If there is a new release, the AI tells you once in the next conversation where you type `/lz`, and the same release again only after three days. To turn it off, put `{"update":{"auto_check":false}}` in `~/.lazyel/config.json`: then there is no contact and no notice. There is no contact either when the config file is broken and cannot be read.
 
-To update, type just `Lazyel update` (in Korean `라젤 업데이트`) in the Antigravity input box. It works without a notice too. The AI runs the update and tells you the result. If the install folder was in use and could not be swapped (mostly on Windows), it also tells you the one step left: quit Antigravity completely and type the one line it shows you in a terminal. A sentence with other words in it does not install at once; if the AI tries to run the update anyway, you are asked first.
+To update, type just `Lazyel update` (in Korean `라젤 업데이트`) in the Antigravity input box. `update lazyel`, `Lazyel update please` and `라젤 업데이트해 줘` work as well. It works without a notice too. The AI runs the update and tells you the result. If the install folder was in use and could not be swapped (mostly on Windows), it also tells you the one step left: quit Antigravity completely and type the one line it shows you in a terminal. A sentence with other words in it does not install at once; if the AI tries to run the update anyway, you are asked first.
 
 You can also do it yourself in a terminal: `node bin/lazyel update check` (compare only), `node bin/lazyel update` (fetches the latest stable tag, swaps it in after a doctor check, rolls back automatically on failure), `node bin/lazyel update rollback`. Before going back to 1.0.0, run `lazyel mask forget` to delete the real values that were kept, and delete the `~/.lazyel/undo` folder. Version 1.0.0 cannot clear them, so they would stay. Then remove `mask`, `assist` and `lz.sandbox` from `~/.lazyel/config.json`: 1.0.0 refuses to install over settings it does not know. The first install is `node bin/lazyel update --from .` from a copy of the repository. There is no automatic installing. Details in [bench-router.md](bench-router.md).
 
@@ -405,10 +405,17 @@ Masking works as you set it, whatever you type. Where the sandbox is off, as on 
 On for Macs and Windows. A command Lazyel cannot read to the end runs in three steps.
 
 1. Lazyel makes a copy of the project, including `.git` and `.env`.
-2. The command runs inside Antigravity's sandbox. If the sandbox is off, the command does not run, and that conversation goes back to asking you.
+2. The command runs inside Antigravity's sandbox. Without a sandbox (Turbo, or the sandbox turned off), only code that meets the conditions below runs after the copy is made, in conversations without `/lz`. For the rest you are asked as before.
 3. If something went wrong, `/lz undo` goes back to just before that command.
 
 Risks that show in the text are still asked about or refused, sandbox or not: pushing to a remote, databases, the network, your home folder, changes outside the project, and `.lazyel`. Touching `.git` is asked about after `/lz`, or when the Git history lies outside this folder. What the text does not show, the sandbox keeps from writing outside the project.
+Without a sandbox you are not asked if all of this holds. If any of it is unknown, you are asked.
+
+- Everything the code loads is known: the standard library except networking and running programs, common data libraries such as pandas, numpy, openpyxl, PIL and matplotlib, and modules in the project, which are read the same way. Only Python, Node, shell and PowerShell are read.
+- It starts inside the project and writes inside it. A path built from an environment variable or a parent folder is asked about. If the project has a link that leads outside, code that writes is asked about.
+- It deletes nothing and calls no other program.
+
+Lazyel does not see a write to an outside path that stands in a data file or a setting, a change inside `node_modules` (not in the copy), or code that hides what it does. A script that was already there and is run by name (`python job.py`) is not read. It also misses files written by the names inside an archive, paths joined from pieces (`'/'.join(['', 'Users', …])`), tests started by `pytest.main()`, and upload programs it does not know (`hf upload`, `dvc push`, `wandb sync`).
 
 | What you type | What it does |
 |---|---|

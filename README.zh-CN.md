@@ -2,7 +2,7 @@
 
 [한국어](README.md) | [English](README.en.md) | [日本語](README.ja.md) | **简体中文**
 
-译自韩文版 README（v1.1.0）。
+译自韩文版 README（v1.1.1）。
 
 Lazyel 是 Google 的 AI 编程工具 Antigravity 的插件，主要做三件事。
 
@@ -43,7 +43,7 @@ Lazyel safe: 이미 있는 파일 a.txt에 쓰려 했다. 여기서 멈췄다.
 
 ## 少问一些，也能退回去：`/lz undo`
 
-从 1.1.0 起，在 Mac 和 Windows 上，像 `node -e`、`python3 -c`、`eval` 这样 Lazyel 无法读完整的命令，大多不再询问。它会先给项目做一份副本，再让命令只在 Antigravity 的沙箱里运行。沙箱没开的话，命令不会运行，Lazyel 照旧先问你。Linux 上还没有验证过，所以是关闭的。
+从 1.1.0 起，在 Mac 和 Windows 上，像 `node -e`、`python3 -c`、`eval` 这样 Lazyel 无法读完整的命令，大多不再询问。它会先给项目做一份副本，再让命令只在 Antigravity 的沙箱里运行。像 Turbo 这样没有沙箱时，如果读出代码只用常见的数据处理库、只写项目里面，就先做副本再直接运行（从 1.1.1 起，仅限没有用 `/lz` 的对话）。会删除内容、调用其他程序、使用 Lazyel 不认识的库、访问网络或项目之外的，照旧询问。这时没有沙箱保护，按数据文件里写的路径写到外面的代码，或故意隐藏行为的代码，拦不住。Linux 上还没有验证过，所以是关闭的。
 
 没有输入 `/lz` 的对话里，只有无法恢复的删除和把文件发到外面才会拦下或询问。在项目里删掉的东西，只要能用副本找回来就不问。`scp`、`curl -T`、`vercel --prod` 这类常见的发送和部署，就算选了“始终允许”也每次都问。也有不会询问的途径，请看[指南](docs/guide.zh-CN.md#输入与不输入-lz-的区别)。普通的 `git push` 不问。要动 Lazyel 自己的设置和记录时，始终拦下或询问。
 
@@ -238,7 +238,7 @@ node -e "require('node:fs').writeFileSync('check.mjs', 'process.exitCode = proce
 
 ## 更新
 
-有新版本时，Lazyel 会在你用 `/lz` 交代任务的对话里告诉你。在聊天框里输入 `Lazyel update`，就会换成新版本。如果新版本没通过自检，就继续用现在的版本。
+有新版本时，Lazyel 会在你用 `/lz` 交代任务的对话里告诉你。在聊天框里输入 `Lazyel update`，就会换成新版本。写 `please update lazyel` 也可以，但不要加别的话。如果新版本没通过自检，就继续用现在的版本。
 
 它每天去 GitHub 看一次有没有新版本，[也可以关掉](docs/guide.zh-CN.md#更新)。
 

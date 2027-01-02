@@ -2,7 +2,7 @@
 
 [한국어](README.md) | **English** | [日本語](README.ja.md) | [简体中文](README.zh-CN.md)
 
-Translated from the Korean README for v1.1.0.
+Translated from the Korean README for v1.1.1.
 
 Lazyel is a plugin for Antigravity, Google's AI coding tool. It does three things.
 
@@ -43,7 +43,7 @@ This is there to catch mistakes. It won't stop someone who is determined to get 
 
 ## Fewer questions, and a way back: `/lz undo`
 
-Since 1.1.0, on a Mac and on Windows, Lazyel no longer asks about most commands it can't read to the end, such as `node -e`, `python3 -c` and `eval`. Instead it first makes a copy of your project, then lets the command run only inside Antigravity's sandbox. If the sandbox is off, the command doesn't run and Lazyel asks as before. On Linux this is off, because it has not been checked there.
+Since 1.1.0, on a Mac and on Windows, Lazyel no longer asks about most commands it can't read to the end, such as `node -e`, `python3 -c` and `eval`. Instead it first makes a copy of your project, then lets the command run only inside Antigravity's sandbox. Without a sandbox, as in Turbo, Lazyel makes the copy and lets the code run if, as far as it can read, the code uses only common data libraries and writes only inside the project (since 1.1.1, in conversations without `/lz`). It still asks if the code deletes something, calls another program, uses a library Lazyel doesn't know, or reaches the network or anything outside the project. No sandbox protects you then, so code that writes to an outside path listed in a data file, or that hides what it does, can get through. On Linux this is off, because it has not been checked there.
 
 In a conversation where you haven't typed `/lz`, Lazyel only blocks or asks about deletions that can't be undone and about sending files out. Deleting something inside the project isn't asked about if the copy can bring it back. Common ways to send or deploy, such as `scp`, `curl -T` and `vercel --prod`, are asked about every time, even with "always allow". Some ways are not asked about; the [guide](docs/guide.en.md#with-and-without-lz) lists them. A plain `git push` isn't asked about. Attempts to touch Lazyel's own settings and records are always blocked or questioned.
 
@@ -236,7 +236,7 @@ If the report contains `결과: 확인됨` (result: confirmed), it worked.
 
 ## Updating
 
-When a new version is out, Lazyel tells you in a chat where you use `/lz`. Type `Lazyel update` in the chat to install it. If the new version fails its self-check, Lazyel keeps the one you have.
+When a new version is out, Lazyel tells you in a chat where you use `/lz`. Type `Lazyel update` in the chat to install it. `please update lazyel` works too, as long as the message says nothing else. If the new version fails its self-check, Lazyel keeps the one you have.
 
 It checks GitHub for a new version once a day. You can [turn this off](docs/guide.en.md#updating).
 

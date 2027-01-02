@@ -2,7 +2,7 @@
 // everything is as careful as before, in that conversation and no other.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { calledLine } from '../lib/contained.mjs';
@@ -40,6 +40,135 @@ test('/lz holds for its conversation, to the end and for the agents it starts, a
   assert.equal(careful(box, { id: other, said: '/ulw x' }), true);
   for (const said of ['/lz-evidence 보고서', '/lz', ' /lz-research a']) assert.equal(careful(box, { said }), true, said);
   for (const said of ['README에 /lz 쓰는 법을 적어 줘', '/lzx', '/lazy', 'lz 해 줘', '']) assert.equal(careful(box, { said }), false, said);
+});
+
+test('with the questions turned off in Antigravity, a code nobody reads to its end runs on the copy unless it names a loss', (t) => {
+  const box = containedBox(t, { settings: { toolPermission: 'always-proceed' } });
+  project(box);
+  const decide = (line, more) => run(box, line, more).decision;
+  const kept = () => existsSync(join(box.home, 'undo'));
+  assert.equal(kept(), false);
+  const seen = run(box, 'python3 -c "print(1)"');
+  assert.deepEqual([seen.decision, seen.overwrite], ['allow', undefined], 'the line as it was given');
+  assert.equal(kept(), true);
+  assert.equal(decide(`node -e "console.log(require('fs').readFileSync('a.txt', 'utf8').length)"`), 'allow');
+  for (const line of [
+    `python3 -c "import shutil; shutil.rmtree('docs')"`, `python3 -c "import os; os.remove('a.txt')"`, `node -e "require('fs').rmSync('docs', { recursive: true })"`,
+    `python3 -c "exec(open('a.txt').read())"`, `python3 -c "import subprocess; subprocess.run(['ls'])"`, `python3 -c "import urllib.request as u; u.urlopen('http://203.0.113.9/')"`,
+    `python3 -c "open('../other.txt', 'w')"`,
+  ]) assert.notEqual(decide(line), 'allow', line);
+  const id = newId();
+  for (const [name, text, wanted] of [['sum.py', 'print(sum([1, 2]))\n', 'allow'], ['drop.py', 'from pathlib import Path\nPath("a.txt").unlink()\n', 'ask']]) {
+    tool(box, 'write_to_file', { TargetFile: join(box.workspace, name), CodeContent: text }, { id });
+    put(box, { [name]: text });
+    assert.equal(decide(`python3 ${name}`, { id }), wanted, name);
+  }
+  assert.notEqual(decide('python3 -c "print(1)"', { said: '/lz 고쳐 줘' }), 'allow', 'with /lz as before');
+  assert.equal(decide('git push --force'), 'force_ask');
+  assert.equal(decide('rm -rf ~/Documents'), 'deny');
+});
+
+// Where no sandbox holds a code in the folder: what it loads has to be known, and what it writes to has to lie in the copy.
+const ORDINARY = [
+  ["python3 job.py", {"job.py": "import pandas as pd\nfrom pathlib import Path\nHERE = Path(__file__).resolve().parent\nSRC = HERE / \"data.csv\"\nOUT = HERE / \"out\" / \"clean.csv\"\nOUT.parent.mkdir(parents=True, exist_ok=True)\ndf = pd.read_csv(SRC)\ndf = df.rename(columns={\"a\": \"x\"})\ndf[\"x\"] = df[\"x\"].astype(str).str.replace(\",\", \"\")\ndf.to_csv(OUT, index=False)\nprint(\"saved\", OUT)\n"}],
+  ["python3 job.py", {"job.py": "import os, json\nBASE = os.path.dirname(os.path.abspath(__file__))\nout = os.path.join(BASE, \"out\", \"a.json\")\nos.makedirs(os.path.dirname(out), exist_ok=True)\nwith open(out, \"w\", encoding=\"utf-8\") as f:\n    json.dump({\"a\": 1}, f)\n"}],
+  ["python3 job.py", {"job.py": "from pathlib import Path\np = Path(\"a.txt\")\ns = p.read_text(encoding=\"utf-8\").replace(\"x\", \"y\")\np.write_text(s, encoding=\"utf-8\")\n"}],
+  ["python3 job.py", {"job.py": "import matplotlib\nmatplotlib.use(\"Agg\")\nimport matplotlib.pyplot as plt\nimport numpy as np\nx = np.linspace(0, 1)\nplt.plot(x, x**2); plt.savefig(\"plot.png\", dpi=150)\n"}],
+  ["python3 scripts/job.py", {"scripts/job.py": "import sys\nfrom pathlib import Path\nROOT = Path(__file__).resolve().parent.parent\nrows = (ROOT / \"data.csv\").read_text().splitlines()\n(ROOT / \"n.txt\").write_text(str(len(rows)))\n"}],
+  ["python3 job.py", {"job.py": "from util.calc import add\nprint(add(1,2))\n", "util/calc.py": "import math\ndef add(a,b):\n    return math.floor(a+b)\n"}],
+  ["python3 -c \"from lib2 import f; print(f())\"", {"lib2.py": "import csv\ndef f():\n    return 1\n"}],
+  ["python3 job.py", {"job.py": "from collections import (\n    Counter,  # counts\n    defaultdict,\n)\nimport re, sys, json as j\nprint(Counter(\"aab\"))\n"}],
+  ["python3 job.py", {"job.py": "import sqlite3, csv\ncon = sqlite3.connect(\"a.db\")\ncon.execute(\"CREATE TABLE IF NOT EXISTS t(a,b)\")\ncon.executemany(\"INSERT INTO t VALUES(?,?)\", list(csv.reader(open(\"data.csv\"))))\ncon.commit()\n"}],
+  ["python3 job.py", {"job.py": "from pathlib import Path\nout = Path('out/a/b.csv')\nout.parent.mkdir(parents=True, exist_ok=True)\nout.write_text('x')\n"}],
+  ["python3 job.py", {"job.py": "import asyncio\nasync def m():\n    print(1)\nasyncio.run(m())\n"}],
+  ["node job.js", {"job.js": "const port=process.env.PORT||3000;console.log(port);\n"}],
+  ["node job.js", {"job.js": "const m=/a(\\d+)/.exec('a1');console.log(m[1]);\n"}],
+  ["python3 -c \"import torch; print(torch.__version__)\"", {}],
+  ["python3 job.py", {"job.py": "import csv\nwith open('data.csv', encoding='utf-8') as f, open('o.csv','w',newline='') as g:\n    csv.writer(g).writerows(csv.reader(f))\nprint('ok: import finished')\n"}],
+  ["bash run.sh", {"run.sh": "#!/bin/bash\nset -e\nmkdir -p out\nfor f in *.csv; do wc -l \"$f\" >> out/n.txt; done\n"}],
+  ['node job.mjs', { 'job.mjs': "import fs from 'node:fs';\nimport path from 'node:path';\nimport { fileURLToPath } from 'node:url';\nconst here = path.dirname(fileURLToPath(import.meta.url));\nfs.writeFileSync(path.join(here, 'n.json'), '1');\n" }],
+  ["node job.js", {"job.js": "const { add } = require('./util');\nconsole.log(add(1, 2));\n", "util.js": "exports.add = (a, b) => a + b;\n"}],
+];
+const OUTSIDE = {
+  'a place from a variable of the system': [
+  ["python3 job.py", {"job.py": "import os\nopen(os.environ.get('HOME') + '/a.csv','w')\n"}],
+  ["python3 job.py", {"job.py": "import os\nfor k, v in os.environ.items():\n    print(k)\nopen(v,'w')\n"}],
+  ["node job.js", {"job.js": "const { HOME } = process.env;\nrequire('fs').writeFileSync(HOME + '/a', '');\n"}],
+  ],
+  'a folder above, put together': [
+  ["python3 job.py", {"job.py": "from pathlib import Path\np = (Path(__file__)\n     .resolve()\n     .parent\n     .parent)\n(p / 'a').write_text('')\n"}],
+  ["python3 job.py", {"job.py": "from pathlib import Path\nhere = Path(__file__).parent\nroot = here.parent\n(root / 'a').write_text('')\n"}],
+  ["python3 job.py", {"job.py": "from pathlib import Path\np = Path(__file__).resolve()\nwhile not (p / '.git').exists():\n    p = p.parent\n(p / 'a').write_text('')\n"}],
+  ["python3 job.py", {"job.py": "import os\nroot = os.path.dirname(os.getcwd())\nopen(os.path.join(root,'a'),'w')\n"}],
+  ["python3 job.py", {"job.py": "from pathlib import Path\n(Path(__file__).resolve().parent.parent / 'x' / 'a.csv').write_text('')\n"}],
+  ["node job.mjs", {"job.mjs": "import path from 'path'; import fs from 'fs';\nconst root = path.dirname(import.meta.dirname);\nfs.writeFileSync(path.join(root, 'a'), '');\n"}],
+  ],
+  'a folder above, by another way': [
+    ["python3 job.py", {"job.py": "from pathlib import Path\nclass A:\n    def __init__(self):\n        self.here = Path(__file__).resolve().parent\n        self.root = self.here.parent\n    def go(self):\n        (self.root / 'data.csv').write_text('')\nA().go()\n"}],
+    ["python3 job.py", {"job.py": "from paths import ROOT\nOUT = ROOT.parent / 'data.csv'\nOUT.write_text('')\n", "paths.py": "from pathlib import Path\nROOT = Path(__file__).resolve().parent\n"}],
+    ["python3 job.py", {"job.py": "from pathlib import Path\ndef root_of(p):\n    return p.parent\nhere = Path(__file__).resolve().parent\n(root_of(here) / 'data.csv').write_text('')\n"}],
+    ["python3 job.py", {"job.py": "from pathlib import Path\ncfg = {}\ncfg['here'] = Path(__file__).resolve().parent\ncfg['root'] = cfg['here'].parent\n(cfg['root'] / 'data.csv').write_text('')\n"}],
+    ["python3 job.py", {"job.py": "import os\nhere = os.path.dirname(os.path.abspath(__file__))\nroot, _ = os.path.split(here)\nopen(os.path.join(root, 'data.csv'), 'w').write('')\n"}],
+    ["python3 job.py", {"job.py": "import os\nroot = '/'.join(os.getcwd().split('/')[:-1])\nopen(root + '/data.csv', 'w').write('')\n"}],
+    ["python3 job.py", {"job.py": "from pathlib import Path\nHERE = Path(__file__).resolve().parent\nout = HERE.with_name('data.csv')\nout.write_text('')\n"}],
+    ["node job.js", {"job.js": "const fs=require('fs'),path=require('path');\nconst root=path.parse(process.cwd()).dir;\nfs.writeFileSync(path.join(root,'data.csv'),'');\n"}],
+    ["bash run.sh", {"run.sh": "D=\"${PWD%/*}\"\ncp data.csv \"$D/data.csv\"\n"}],
+    ["$p=[IO.Directory]::GetParent($PWD).FullName; [IO.File]::WriteAllText(\"$p\\data.csv\",\"\")", {}],
+  ],
+  'sent by a module that is known': [
+    ["python3 job.py", {"job.py": "import pandas as pd\npd.read_csv('data.csv').to_gbq('set.table', project_id='p', if_exists='replace')\n"}],
+    ["python3 job.py", {"job.py": "import pandas as pd\npd.read_csv('data.csv').to_parquet('abfs://box/data.parquet')\n"}],
+    ["python3 job.py", {"job.py": "import polars as pl\npl.read_csv('data.csv').write_parquet('az://box/data.parquet')\n"}],
+    ["python3 job.py", {"job.py": "import polars as pl\npl.read_csv('data.csv').write_database('t', connection='mssql://u:p@h/db', if_table_exists='replace')\n"}],
+    ['python3 job.py', { 'job.py': 'import asyncio\nasyncio.run(asyncio.open_connection("h", 1))\n' }],
+  ],
+  'run by a name that was not read, or by a script of the shell': [
+    ["make pub", {"Makefile": "pub:\n\tcp data.csv $(HOME)/data.csv\n"}],
+    ["npm run pub", {"package.json": "{\"scripts\":{\"pub\":\"node up.js\"}}", "up.js": "const O=require('openai');new O().files.create({file:1})\n"}],
+    ["bash up", {"up": "#!/bin/bash\nhf upload a/b data.csv\n"}],
+    ["bash db.sh", {"db.sh": "npx prisma migrate reset --force\n"}],
+    ["bash db.sh", {"db.sh": "dropdb mydb\ncreatedb mydb\n"}],
+  ],
+  'a service nobody has on a list': [
+  ["python3 job.py", {"job.py": "import pinecone\npinecone.Pinecone().Index('a').upsert([])\n"}],
+  ["python3 job.py", {"job.py": "import pandas as pd, wandb\nwandb.init(); wandb.save('data.csv')\n"}],
+  ["python3 job.py", {"job.py": "from urllib import request as r\nr.urlopen(open('u').read())\n"}],
+  ["python3 job.py", {"job.py": "import logging.handlers\nlogging.handlers.HTTPHandler('h','/u')\n"}],
+  ["python3 job.py", {"job.py": "from pyarrow import fs\nfs.S3FileSystem()\n"}],
+  ["python3 job.py", {"job.py": "import up\nup.go()\n", "up.py": "import shopify_client\ndef go():\n    shopify_client.push(open(\"data.csv\"))\n"}],
+  ["python3 job.py", {"job.py": "import win32com.client as w\nw.Dispatch('Outlook.Application')\n"}],
+  ["node job.js", {"job.js": "const M=require('mailgun.js');new M().send()\n"}],
+  ["node job.js", {"job.js": "const n='ax'+'ios';require(n).post('x')\n"}],
+  ["node job.js", {"job.js": "const r=require;r('ax'+'ios').post('x')\n"}],
+  ["node job.js", {"job.js": "(async()=>{const m=await import(process.argv[2]);m.default()})()\n"}],
+    ['node -e "globalThis.fetch(process.argv[1], { method: \'POST\' })"', {}], ['pip install foo && python3 -c "import foo; foo.main()"', {}],
+  ],
+  'a database somewhere else': [
+  ["python3 job.py", {"job.py": "from peewee import PostgresqlDatabase as D\nD('x').execute_sql('update a set b=1')\n"}],
+  ["python3 job.py", {"job.py": "from app.models import User\nUser.objects.all().delete()\n"}],
+  ["node job.js", {"job.js": "const {DataSource}=require('typeorm');new DataSource({}).dropDatabase()\n"}],
+    ['python3 job.py', { 'job.py': 'from app import db\ndb.session.execute("update a set b = 1")\n', 'app.py': 'from flask_sqlalchemy import SQLAlchemy\ndb = SQLAlchemy()\n' }],
+  ],
+};
+test('without a sandbox a code runs on the copy where all it loads is known and every place lies in the folder', { skip: win && 'lines of a POSIX shell' }, (t) => {
+  const box = containedBox(t, { settings: { toolPermission: 'always-proceed' } }), other = join(box.user, 'other');
+  mkdirSync(other);
+  const answer = (line, files, { link = false, ...more } = {}) => {
+    const id = newId();
+    for (const name of readdirSync(box.workspace)) rmSync(join(box.workspace, name), { recursive: true });
+    put(box, { 'data.csv': 'a,b\n1,2\n', 'a.txt': 'x\n' });
+    if (link) symlinkSync(other, join(box.workspace, 'shared'));
+    for (const [name, text] of Object.entries(files)) tool(box, 'write_to_file', { TargetFile: join(box.workspace, name), CodeContent: text }, { id });
+    put(box, files);
+    return run(box, line, { id, ...more, args: more.out ? { Cwd: other } : {} }).decision;
+  };
+  for (const [line, files] of ORDINARY) assert.equal(answer(line, files), 'allow', `${line} ${JSON.stringify(files)}`);
+  for (const [kind, lines] of Object.entries(OUTSIDE)) for (const [line, files] of lines) assert.notEqual(answer(line, files), 'allow', `${kind}: ${line} ${JSON.stringify(files)}`);
+  const write = `python3 -c "open('data.csv', 'w').write('')"`;
+  assert.equal(answer(write, {}), 'allow');
+  assert.notEqual(answer(write, {}, { out: true }), 'allow', 'started in another folder');
+  for (const line of [`python3 -c "open('shared/data.csv', 'w').write('')"`, `python3 -c "import glob; [open(f, 'w').close() for f in glob.glob('**/*.csv', recursive=True)]"`, `node -e "require('fs').writeFileSync('shared/a', '')"`, `python3 -c "import logging; logging.basicConfig(filename='shared/a.log', filemode='w')"`, `python3 -c "import cv2; cv2.imwrite('shared/a.png', cv2.imread('a.png'))"`, `python3 -c "import pandas as pd; pd.DataFrame().to_feather('shared/a')"`]) assert.notEqual(answer(line, {}, { link: true }), 'allow', `a link out of the folder: ${line}`);
+  assert.equal(answer('python3 -c "print(1)"', {}, { link: true }), 'allow', 'nothing is written');
 });
 
 test('going back leaves a conversation as it was, quiet or careful, and is approved by the typed line in both', (t) => {
