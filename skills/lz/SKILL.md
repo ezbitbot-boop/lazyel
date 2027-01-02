@@ -7,9 +7,8 @@ disable-model-invocation: true
 
 # /lz
 Easy, reversible task: omit `/lz`; hooks still watch.
-Use `/lz` only for undecided values, publish/delete/push, or consequential report figures.
+Use it only for undecided values, publish/delete/push, or consequential figures.
 agy: `/btw <q>` side question; `/model <m> <q>` one prompt, default kept.
-Short mode is opt-in.
 
 Only CLI receipts count. From the workspace root: `node "<...>/bin/lazyel"` from session-start (else `node ../../bin/lazyel` from here); no variables or aliases.
 
@@ -19,7 +18,8 @@ Only CLI receipts count. From the workspace root: `node "<...>/bin/lazyel"` from
 
 ## 1. Intake & Brief
 
-`/lz cancel` / `/lz rollback …`: call `lazyel cancel` / `lazyel rollback …`, not open. Never add `--yes`.
+`/lz cancel`, `/lz rollback …`: `lazyel` with those words, not open. Never add `--yes`.
+`/lz undo …`: one call, no look before, `BypassSandbox: true`: `node "<...>/bin/lazyel" undo …` as typed. Relay it.
 `/lz owner-approve …`: relay only the user's exact command; never approve it yourself.
 Explicit Git handoff or pool estimate: `lazyel handoff` / `lazyel spend`, no run.
 
@@ -33,20 +33,19 @@ Each unchecked belief the plan rests on: `--assume "<belief>"`; a passing check 
 On `다음: 짧은 길`, edit with an available tool; after success, `lazyel finish` once. Relay its line; stop on refusal.
 Small or unclear: `lazyel open --plain-small --task-file .lazyel/task.md` (or stdin).
 Two readings: ask first.
-
 Add `--kind <kind>` (`--risk high` if risky) when neither Korean nor English.
 
 On `다음: 맨 실행`, work here with ordinary checks; no brief, subagent or receipt. If protected, risky or external, stop and reopen with `--kind <kind> --risk high`. Never retry a quota refusal.
 
-After a decision: `lazyel brief`. `--final-done` runs only at final check. One command or `&&`; `--expect N` sets expected exit. Use `--no-check "<why>"` only without a check. An approved `verify.md` fills an omitted `--done`.
-For human acceptance add `--owner-check "<criterion>"`; wait for the user's answer. Path-list drift checking only on explicit request.
+After a decision: `lazyel brief`. `--final-done` runs only at final check. One command or `&&`; `--expect N` sets expected exit. `--no-check "<why>"` only without a check. An approved `verify.md` fills an omitted `--done`.
+Human acceptance: `--owner-check "<criterion>"`; wait for the user's answer. Path-list drift checking only on explicit request.
 Prefer test files to `node -e`; quote heredoc delimiters.
 
 ## 2. Work
 
-To make or restyle a web page or app screen, read [this](../../docs/web-design.md).
-Make small reversible edits inside `--scope`. Least code for `--done`; nothing unrelated. No timers, cron, or background loops. After compaction read `.lazyel/runs/<id>/brief.md`.
-Do not special-case tests to make them pass. If a test contradicts the task, stop and report it with `--unverified`.
+For a web page or app screen, read [this](../../docs/web-design.md).
+Small reversible edits inside `--scope`; least code for `--done`. No timers, cron, or background loops. After compaction read `.lazyel/runs/<id>/brief.md`.
+Never special-case tests to pass. If a test contradicts the task, stop and report it with `--unverified`.
 
 Record each outside effect (push, send, deploy, publish) at once with
 `lazyel step "<name>" --receipt "<commit, URL or id>"`. Unsure: check the destination; still unsure: `lazyel step "<name>" --uncertain` and stop. Never repeat it.
@@ -58,4 +57,4 @@ An edit voids the `check` receipt; check last. Flags:
 `--did "<one line>"`, `--unverified "<name>: <reason>"`, `--decision "<item> | <A> / <B> | <rec>"`,
 `--applied "<id>: <change>"`, `--used "<pool>"`.
 
-Your final message: the printed report, unchanged.
+Final message: the printed report, unchanged.

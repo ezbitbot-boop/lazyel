@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { discoverAddons, satisfies } from '../lib/registry.mjs';
 import { FIXTURES, ROOT, addonRegistry } from '../fixtures/kit.mjs';
+import { coreVersion } from '../lib/util.mjs';
 
 test('only valid sibling manifests become add-ons', () => {
   const registry = addonRegistry();
@@ -51,7 +52,7 @@ test('conflicts are reported, not silently resolved', () => {
   const text = problems.map((p) => `${p.addon}: ${p.message}`).join('\n');
   assert.match(text, /second-pack: "sample.judge"를 good-pack도 제공한다/);
   assert.match(text, /good-pack: zz-duplicate의 id가 겹친다/);
-  assert.match(text, /second-pack: lazyel >=9\.0\.0이 필요한데 코어는 1\.0\.0이다/);
+  assert.match(text, new RegExp(`second-pack: lazyel >=9\\.0\\.0이 필요한데 코어는 ${coreVersion().replaceAll('.', '\\.')}이다`));
   assert.equal(providers['sample.judge'], 'good-pack');
   assert.equal(providers['doc.parse'], 'second-pack');
 });

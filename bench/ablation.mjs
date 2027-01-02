@@ -42,7 +42,7 @@ try {
   extract(root,core,['bin','lib','config','skills','playbooks','rules','scripts','contract','assets','hooks.json','README.md','package.json','plugin.json'],coreDir);
   extract(root,core,['bench/corpus/easy-e12/E-01','bench/corpus/easy-e12/E-02'],easy);
   extract(join(root,'../lazyel-gpt-bench2'),traps,['bench/corpus/hard-traps-12/T-05','bench/corpus/report-traps-12/T-01','bench/corpus/hard-traps-12/kit.mjs','bench/corpus/report-traps-12/kit.mjs'],hard);
-  const full=readFileSync(join(coreDir,'skills/lz/SKILL.md'),'utf8').replace('node "<...>/bin/lazyel"',bin).replace('node ../../bin/lazyel',bin).replaceAll('open --plain-small ','open ');
+  const full=readFileSync(join(coreDir,'skills/lz/SKILL.md'),'utf8').replaceAll('node "<...>/bin/lazyel"',bin).replace('node ../../bin/lazyel',bin).replaceAll('open --plain-small ','open ');
   const ready=join(dir,'controls.json');
   if (mode==='dry') { if (existsSync(ready)) throw Error('preflight already retained'); await probeModel(temp); }
   else if (mode==='live' && !existsSync(ready)) throw Error('no validated controls');

@@ -10,6 +10,7 @@ import { cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } f
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fixture, ROOT } from '../fixtures/kit.mjs';
+import { coreVersion } from '../lib/util.mjs';
 
 const MODEL = 'gemini-4-neon-high';
 
@@ -59,7 +60,7 @@ test('clean install, then one /lz from open to 확인됨', (t) => {
   assert.match(first.stdout, /결과: FAIL 0/);
   assert.match(first.stdout, /WARN  hooks\.fired +현재 호스트 세션 ID 미제공/);
 
-  assert.match(hook('SessionStart').injectSteps[0].systemMessage.systemMessage, /^Lazyel 1\.0\.0 \| 원석 ◆ Ne neon/);
+  assert.match(hook('SessionStart').injectSteps[0].systemMessage.systemMessage, new RegExp(`^Lazyel ${coreVersion().replaceAll('.', '\\.')} \\| 원석 ◆ Ne neon`));
   assert.equal(call(['verify-skill', 'init']).status, 0);
   const opened = call(['open', '-'], '2+3이 5가 되게 하고 테스트로 확인해 줘\n');
   assert.equal(opened.status, 0, opened.stdout + opened.stderr);
@@ -119,7 +120,7 @@ test('a clean core install discovers six companion contracts and routes their ta
   assert.deepEqual([...addons.matchAll(/^(lazyel-\S+) \S+: 능력 /gm)].map((m) => m[1]), Object.keys(contracts));
   // These pinned add-ons were declared for a core below 1.0.0. They still load, and nothing else is wrong with them.
   assert.deepEqual([...addons.matchAll(/^경고 .*$/gm)].map(([line]) => line),
-    Object.keys(contracts).map((id) => `경고 ${id}: lazyel >=0.1.0 <1.0.0이 필요한데 코어는 1.0.0이다`));
+    Object.keys(contracts).map((id) => `경고 ${id}: lazyel >=0.1.0 <1.0.0이 필요한데 코어는 ${coreVersion()}이다`));
 
   for (const [task, kind, role, tier] of [
     ['순서도', 'lazyel-diagram.diagram', 'lazyel-diagram.draw', 'pro'],

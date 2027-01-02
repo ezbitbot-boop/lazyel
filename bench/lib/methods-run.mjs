@@ -548,7 +548,7 @@ export async function runMethod({
       const rawSkill = readFileSync(LZ_SKILL_PATH, 'utf8');
       // The recorded controls must not take the A2 handoff.
       const skillText = rawSkill
-        .replace('node "<...>/bin/lazyel"', `node "${LAZYEL_BIN}"`)
+        .replaceAll('node "<...>/bin/lazyel"', `node "${LAZYEL_BIN}"`)
         .replace('node ../../bin/lazyel', `node "${LAZYEL_BIN}"`)
         .replaceAll('open --plain-small ', 'open ');
       writeFileSync(appendSystemPrompt, skillText);

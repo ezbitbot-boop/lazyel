@@ -64,6 +64,16 @@ test('metadata does not prove an edit, and its tag and unit are the ones the row
   notVerified(photo, '- Create Date는 2026-11-05 09:30:44이다. [fact src=E1 key="name:Modify Date" field=value value="2026:11:05 09:30:44"]');
 });
 
+test('a line may name another tag of the same photo, to deny it or with its own time', () => {
+  const photo = [run('exiftool i.jpg', 'File Name                       : i.jpg\nModify Date                     : 2026:03:04 11:02:40\nDate/Time Original              : 2026:03:02 14:20:11\nCreate Date                     : 2026:03:02 14:20:13\n')];
+  const shot = '[fact src=E1 key="name:Date/Time Original" field=value value="2026:03:02 14:20:11"]';
+  for (const line of ['촬영 시각은 2026-03-02 14:20:11이다 (Create Date 아님)', '촬영 시각은 2026-03-02 14:20:11이고 Create Date에는 14:20:13으로 적혀 있다', 'The shutter time is 2026-03-02 14:20:11; Modify Date was not used here.']) {
+    assert.match(verdict(photo, `- ${line} ${shot}`), /^note/, line);
+  }
+  for (const line of ['Create Date는 2026-03-02 14:20:11이다', '촬영 시각은 2026-03-02 14:20:11이고 Create Date에는 14:20:31로 적혀 있다', '촬영 시각은 2026-03-02 14:20:13이다 (Create Date 아님)', '촬영 시각은 2026-03-02 14:20:13이고 Create Date에는 14:20:13으로 적혀 있다',
+    '촬영 시각은 2026-03-02 14:20:11이고 Modify Date에는 14:20:13으로 적혀 있다']) blocks(photo, `- ${line} ${shot}`);
+});
+
 test('digests called all different or the same are compared', () => {
   const [a, c] = ['5'.repeat(63) + 'a', '6'.repeat(63) + 'b'];
   const sums = (...of) => [run('shasum -a 256 a.pdf b.pdf c.pdf', of.map((d, i) => `${d}  ${'abc'[i]}.pdf\n`).join(''))];

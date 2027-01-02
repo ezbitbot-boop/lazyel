@@ -25,7 +25,7 @@ test.after(() => {
 
 const ENV = { LAZYEL_HOME: LZ_HOME };
 const call = (conversationId, name, args) => handle('PreToolUse', {
-  hookEventName: 'PreToolUse', cwd: WS, workspacePaths: [WS], conversationId, modelName: 'gemini-3-pro', lastUserInput: '계속',
+  hookEventName: 'PreToolUse', cwd: WS, workspacePaths: [WS], conversationId, modelName: 'gemini-3-pro', lastUserInput: '/lz 계속',
   toolCall: { id: 't1', name, args },
 }, ENV);
 const shell = (conv, CommandLine) => call(conv, 'run_command', { CommandLine, Cwd: WS });

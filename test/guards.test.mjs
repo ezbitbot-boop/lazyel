@@ -870,11 +870,52 @@ test('what is deleted in a cloud, a database or a backup asks under each tool; r
     ],
     deny: ['rclone sync dist ~/Documents'],
     allow: [
-      'npx cdk diff', 'fly status', 'fly deploy', 'heroku pg:info', 'heroku logs --tail', 'oc get pods', 'wrangler d1 list', 'wrangler d1 execute db --command "delete from t where id = 1"', 'supabase db reset', 'supabase start', 'vercel ls', 'bq query "select 1"', 'mc ls store', 'vagrant up', 'pnpm add -D prisma', 'npm install -g vercel',
-      'pnpm prisma migrate dev --name drop_legacy', 'yarn prisma db push', 'bin/rails db:migrate', 'php artisan migrate', 'php artisan migrate:fresh --pretend', 'dotnet ef database update', 'rclone sync data remote:backup --dry-run', 'rclone copy data remote:backup', 'rclone sync src build/copy', 'gsutil -m rsync -r dist gs://site',
+      'npx cdk diff', 'fly status', 'heroku pg:info', 'heroku logs --tail', 'oc get pods', 'wrangler d1 list', 'wrangler d1 execute db --command "delete from t where id = 1"', 'supabase db reset', 'supabase start', 'vercel ls', 'bq query "select 1"', 'mc ls store', 'vagrant up', 'pnpm add -D prisma', 'npm install -g vercel',
+      'pnpm prisma migrate dev --name drop_legacy', 'yarn prisma db push', 'bin/rails db:migrate', 'php artisan migrate', 'php artisan migrate:fresh --pretend', 'dotnet ef database update', 'rclone sync data remote:backup --dry-run', 'rclone copy remote:backup data', 'rclone sync src build/copy', 'gsutil -m rsync -r gs://site dist',
       'restic snapshots', 'restic forget --keep-last 1 --dry-run', 'borg list /mnt/b/repo', 'userdel alice', 'gpg --list-secret-keys', 'defaults read com.apple.dock',
     ],
   });
+});
+
+test('what goes to another computer asks wherever its options stand, and what comes from there does not', () => {
+  table(ctx, {
+    ask: [
+      'rsync -avz ./ me@host:/b --exclude node_modules', 'rsync -avz ./ me@host:/b -e "ssh -p 2222"', 'rsync -avz dist/ me@host:/srv --chmod 755', 'rsync -avhPe ssh dist/ me@host:/srv', 'scp -r dist/* me@host:/srv/ -P 2222', 'scp a.csv nas.local:/tmp',
+      'aws s3 cp a.csv s3://b/ --region ap-northeast-2', 'aws --profile p s3 sync dist s3://b --cache-control "max-age=60"', 'aws s3 cp a.csv s3://b/ --acl public-read --quiet', 'aws s3api put-object --bucket b --key k --body a.csv',
+      'gcloud storage cp a.csv gs://b/ --project p', 'gcloud compute scp a.csv vm:/tmp --zone z', 'gsutil -m cp -r . gs://b/', 's3cmd put a.csv s3://b/ --region x',
+      'rclone copy . gdrive:x --exclude .DS_Store', 'rclone copy --transfers 4 . gdrive:x', 'rclone -P copy . gdrive:x', 'rclone --config r.conf copy . gdrive:x --transfers 4', 'rclone rcat gdrive:o.csv < a.csv',
+      'sftp me@host', 'sftp -b batch.txt me@host', 'sshpass -p x scp a.csv me@host:/tmp', 'sshpass -p x rsync -a . me@host:/b', 'tar czf - . | ssh me@host "cat > b.tgz"', "ssh me@host 'cat > o.csv' < a.csv", 'bash -c "tar c . | ssh me@host tar x"',
+      'curl --data-urlencode body@a.csv https://x.example/u', 'curl --data-urlencode "body@a.csv" https://x.example/u -s', 'gh release upload v1 a.csv', 'vercel --prod', 'npx vercel deploy --prod', 'netlify deploy --prod --dir dist', 'firebase deploy --only hosting', 'npx firebase-tools deploy',
+      'npx netlify-cli deploy --prod', 'wrangler deploy', 'npx wrangler pages deploy dist', 'fly deploy', 'flyctl deploy --remote-only', 'surge', 'surge dist x.surge.sh', 'kubectl cp a.csv ns/pod:/tmp/a', 'kubectl -n x cp a.csv pod:/tmp/a',
+      'http POST https://x.example/u f@a.csv', 'http --form x.example/u file@./a.csv', 'https x.example/u body=@a.txt', 'xh post https://x.example/u @a.csv', 'http POST https://x.example/u < a.csv', 'cat a.csv | http POST x.example/u',
+      'ftp x.example', 'lftp -e "mirror -R . /b; bye" x.example', 'lftp -c "open x.example; put a.csv"', 'croc send a.csv', 'wormhole send a.csv', 'azcopy copy a.csv "https://a.blob.core.windows.net/b?sig=x" --recursive', 'azcopy sync dist https://a.blob.core.windows.net/b', 'mc cp a.csv store/b/', 'mc mirror dist store/b', 'slack file upload a.csv',
+    ],
+    allow: [
+      'rsync -avz me@host:/a . --exclude node_modules', 'rsync -avz me@host:/a . -e "ssh -p 2222"', 'rsync -a a/ b/ --exclude c:d', 'scp me@host:/a . -P 2222', 'scp a.csv b.csv',
+      'aws s3 cp s3://b/a.csv . --region x', 'aws s3 sync s3://b/a dist --exclude x --profile p', 'aws s3 ls s3://b', 'aws s3api get-object --bucket b --key k a.csv', 'gcloud storage cp gs://b/a . --project p', 'gcloud compute scp vm:/a . --zone z',
+      'rclone copy gdrive:x . --transfers 4', 'rclone --config r.conf copy gdrive:x . --exclude a', 'rclone lsd gdrive:', 'sftp me@host:/a/b.csv .', 'sshpass -p x scp me@host:/a .', 'sshpass -p x ssh me@host uptime',
+      'ssh me@host uptime', 'ssh me@host "cat a" > b', 'ssh me@host ls | grep a', 'echo hi | ssh me@host cat', 'ssh me@host uptime < /dev/null', 'ssh localhost cat < a.csv', 'curl --data-urlencode "mail=me@x.example" https://x.example/u', 'curl -d @a.csv http://api.test/u',
+      'gcloud compute scp --recurse vm:/a ./a', 'netlify-cli deploy', 'wrangler dev', 'wrangler deploy --dry-run', 'wrangler deployments list', 'fly logs', 'fly deploy --build-only', 'surge list', 'surge --help', 'kubectl cp pod:/tmp/a ./a', 'kubectl get pods', 'kubectl exec pod -- cp a b',
+      'http x.example/a', 'http POST x.example/u name=kim mail=kim@x.example', 'http POST :3000/u f@a.csv', 'http POST localhost:3000/u f@a.csv', 'http --auth me:pw@1 x.example', 'ftp ftp://x.example/a.csv', 'croc 1234-code', 'wormhole receive 1-a', 'azcopy copy "https://a.blob.core.windows.net/b" .', 'mc cp store/b/a.csv .', 'mc ls store',
+      'gh release download v1', 'vercel', 'vercel deploy', 'vercel build --prod', 'netlify deploy', 'firebase emulators:start', 'firebase hosting:channel:deploy x',
+    ],
+  });
+});
+
+test('mc into a folder that stands here fetches, unless what it copies stands here too', () => {
+  const there = { '/w/proj/out': 'dir', '/w/proj/store/b': 'dir', '/w/proj/a.csv': 'file' };
+  const decide = (line) => assessCommand(line, { cwd: '/w/proj', workspaces: ['/w/proj'], home: '/Users/r', temp: '/tmp', platform: 'darwin', exists: (path) => there[path] ?? null }).decision;
+  assert.equal(decide('mc cp store/b/a.csv out/'), 'allow');
+  for (const line of ['mc cp a.csv store/b/', 'mc cp store/b/a.csv other/b/', 'mc cp a.csv out/']) assert.equal(decide(line), 'ask', line);
+});
+
+test('a line that loses something and sends something out says both', () => {
+  for (const [line, here, out] of [['git reset --hard && vercel --prod', /변경을 버린다/, /vercel/], ['git clean -fdx; scp a.csv me@host:/x', /추적되지 않는/, /scp/], ['scp a.csv me@host:/x; git reset --hard', /변경을 버린다/, /scp/]]) {
+    const { decision, reason } = assessCommand(line, ctx);
+    assert.equal(decision, 'ask');
+    assert.match(reason, here); assert.match(reason, out); assert.equal(reason.split('그리고').length, 2, reason);
+  }
+  assert.doesNotMatch(assessCommand('git reset --hard; git clean -fdx', ctx).reason, /그리고/);
 });
 
 test('a backtick inside a word leaves the line unread, on Windows as well', () => {

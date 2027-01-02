@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import * as modules from 'node:module';
 import { pathToFileURL } from 'node:url';
-import { ROOT, sandbox } from '../fixtures/kit.mjs';
+import { ROOT, containedBox, sandbox } from '../fixtures/kit.mjs';
 
 // V8 records the actual scripts in a fresh process, not the imports spelled in the entry's source.
 function measured(t, name, args, { marker, lastUserInput } = {}) {
@@ -79,4 +80,31 @@ test('recognized tool payloads ask instead of treating incomplete input as a kno
     ['write_file', { Path: 'notes.txt', AbsolutePath: null, Content: 'sample' }],
     ['run_command', { CommandLine: ['git', null] }],
   ]) assert.equal(measured(t, name, args).decision, 'ask', name);
+});
+
+const preload = (box, name, text) => { const file = join(box.dir, name); writeFileSync(file, text); return `--import=${pathToFileURL(file).href}`; };
+test('guards that take too long to load are not waited for: the answer comes before the host stops waiting', { skip: !modules.registerHooks && 'this Node cannot look between two files' }, t => {
+  const box = sandbox(t);
+  // Every file opened waits first, as with a virus scanner.
+  const slow = preload(box, 'slow.mjs', `import fs from 'node:fs'; import { syncBuiltinESMExports } from 'node:module';
+    const cell = new Int32Array(new SharedArrayBuffer(4)), own = fs.readFileSync; fs.readFileSync = (...a) => { Atomics.wait(cell, 0, 0, 1000); return own(...a); }; syncBuiltinESMExports();`);
+  const from = performance.now(), run = spawnSync(process.execPath, [join(ROOT, 'scripts/hook.mjs'), 'PreToolUse'], {
+    input: JSON.stringify({ cwd: box.workspace, toolCall: { name: 'run_command', args: { CommandLine: 'rm -rf ~' } } }), encoding: 'utf8',
+    env: { ...process.env, LAZYEL_HOME: box.home, LAZYEL_ADDONS_DIR: box.dir, NODE_OPTIONS: slow },
+  });
+  assert.equal(run.status, 0, run.stderr);
+  assert.equal(JSON.parse(run.stdout).decision, 'force_ask');
+  assert.ok(performance.now() - from < 14_000, `${performance.now() - from} ms`);
+});
+
+test('the settings are read once for a call, not by every guard that asks', t => {
+  const box = containedBox(t), out = join(box.dir, 'reads');
+  const spy = preload(box, 'spy.mjs', `import fs from 'node:fs'; import { syncBuiltinESMExports } from 'node:module';
+    const own = fs.readFileSync; let n = 0; fs.readFileSync = (...a) => { if (/defaults\\.json$/.test(String(a[0]))) n += 1; return own(...a); }; syncBuiltinESMExports();
+    process.on('exit', () => fs.writeFileSync(${JSON.stringify(out)}, String(n)));`);
+  const run = spawnSync(process.execPath, [join(ROOT, 'scripts/hook.mjs'), 'PreToolUse'], {
+    input: JSON.stringify({ ...box.input, toolCall: { name: 'run_command', args: { CommandLine: 'node -e "console.log(1)"', Cwd: box.workspace } } }), encoding: 'utf8', env: { ...box.env, NODE_OPTIONS: spy },
+  });
+  assert.equal(JSON.parse(run.stdout).decision, 'allow', run.stdout + run.stderr);
+  assert.equal(readFileSync(out, 'utf8'), '1');
 });

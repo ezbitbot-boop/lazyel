@@ -16,7 +16,7 @@ function setup(t) {
   const hook = (conversationId, toolCall) => {
     const hookEventName = toolCall ? 'PreToolUse' : 'Stop';
     const input = { hookEventName, conversationId, cwd: workspace, workspacePaths: [workspace], modelName: NEON,
-      terminationReason: 'NO_TOOL_CALL', fullyIdle: true, lastUserInput: 'private prompt', toolCall };
+      terminationReason: 'NO_TOOL_CALL', fullyIdle: true, lastUserInput: '/lz private prompt', toolCall };
     const p = spawnSync(process.execPath, [join(ROOT, 'scripts', 'hook.mjs'), hookEventName],
       { cwd: workspace, input: JSON.stringify(input), env, encoding: 'utf8' });
     assert.equal(p.status, 0, p.stderr);

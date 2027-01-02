@@ -15,8 +15,9 @@ import { codeEffects } from '../lib/mcp-code.mjs';
 import { openRun } from '../lib/run.mjs';
 import { ROOT, context, fixture, sandbox } from '../fixtures/kit.mjs';
 
+// What an MCP server runs is in no sandbox of the host: the two are compared without one.
 function host(t) {
-  const box = sandbox(t);
+  const box = sandbox(t, { userConfig: { lz: { sandbox: 'off' } } });
   mkdirSync(join(box.dir, 'addons'));
   const env = { HOME: box.dir, LAZYEL_HOME: box.home, LAZYEL_ADDONS_DIR: join(box.dir, 'addons') };
   let count = 0;
@@ -129,6 +130,38 @@ test('harmless MCP calls pass without a word, in both shapes', (t) => {
     assert.deepEqual(lazy(server, tool, args), { decision: 'allow' }, `${server} ${tool} ${JSON.stringify(args)}`);
     assert.deepEqual(eager(server, tool, args), { decision: 'allow' }, `mcp_${server}_${tool} ${JSON.stringify(args)}`);
     if (args && typeof args === 'object') assert.deepEqual(lazy(server, tool, JSON.stringify(args)), { decision: 'allow' }, `${tool} as text`);
+  }
+});
+
+test('an MCP tool that says it sends a mail or puts up a file is asked about every time, and one that looks is not', (t) => {
+  const { lazy, eager } = host(t);
+  const args = { to: 'a@x.example', path: 'a.csv' };
+  for (const [server, tool] of [['gmail', 'send_email'], ['google-mail', 'send_message'], ['outlook', 'replyToEmail'], ['resend', 'send-email'], ['gdrive', 'upload_file'], ['slack', 'files_upload'], ['s3', 'uploadObject'], ['s3', 'put_object'], ['telegram', 'send_document'], ['telegram', 'sendPhoto'], ['x', 'send_file'], ['vercel', 'deploy_to_vercel'], ['netlify', 'deploy-site'], ['firebase', 'firebase_deploy'], ['playwright', 'browser_file_upload'], ['gmail', 'delete_draft_and_send_email'], ['aws', 'upload_to_s3'], ['notion', 'upload_to_page']]) {
+    for (const call of [lazy, eager]) { const answer = call(server, tool, args); assert.equal(answer.decision, 'force_ask', `${server} ${tool}`); assert.match(answer.reason, /밖으로 내보낸다/); }
+  }
+  for (const [server, tool] of [['gmail', 'search_emails'], ['gmail', 'read_email'], ['gmail', 'draft_email'], ['gdrive', 'get_upload_status'], ['gdrive', 'list_uploads'], ['gdrive', 'download_file'], ['resend', 'list-emails'], ['uploadthing', 'get_upload'], ['x', 'cancel_file_upload'], ['vercel', 'list_deployments'], ['vercel', 'get_deployment'], ['docker', 'deploy-compose'], ['telegram', 'send_message'], ['vercel', 'deploy_logs'], ['render', 'validate_deploy'], ['netlify', 'explain_deploy_error'], ['gmail', 'delete_email'], ['gdrive', 'delete_upload'], ['x', 'upload_text']]) {
+    for (const call of [lazy, eager]) assert.equal(call(server, tool, { id: '1' }).decision, 'allow', `${server} ${tool}`);
+  }
+});
+
+test('a file put into a page of this computer is not asked about, until the browser is somewhere else', (t) => {
+  const box = host(t), lazy = (server, tool, args) => box.lazy(server, tool, args, 'one'), put = (server = 'playwright') => lazy(server, server === 'playwright' ? 'browser_file_upload' : 'upload_file', { paths: ['a.png'] }).decision;
+  assert.equal(put(), 'force_ask', 'where the page is nobody said');
+  for (const [url, want] of [['http://localhost:3000/form', 'allow'], ['https://localhost.x.example/', 'force_ask'], ['http://127.0.0.1:5173', 'allow'], ['https://x.example/?a=localhost', 'force_ask'], ['http://app.localhost:1/', 'allow'], ['http://localhost:3000@x.example/', 'force_ask'], ['localhost:3000', 'allow'], ['http://127.0.0.1.x.example/', 'force_ask'], ['http://[::1]:3000/', 'allow'], ['http://', 'force_ask']]) {
+    assert.equal(lazy('playwright', 'browser_navigate', { url }).decision, 'allow');
+    assert.equal(put(), want, url);
+  }
+  assert.equal(put('chrome-devtools'), 'force_ask', 'another browser');
+  lazy('playwright', 'browser_tabs', { action: 'select', index: 1 });
+  assert.equal(put(), 'force_ask', 'another tab');
+  lazy('playwright', 'browser_navigate', { url: 'http://localhost:3000/form' });
+  assert.equal(lazy('gdrive', 'upload_file', { path: 'a' }).decision, 'force_ask');
+  lazy('playwright', 'browser_evaluate', { function: "() => fetch('http://localhost:3000/a') // done" });
+  assert.equal(put(), 'allow', 'code that stays on this computer');
+  for (const [tool, args] of [['browser_run_code', { code: "await page.goto('https://x.example/')" }], ['browser_evaluate', { function: "() => { location.href = '//x.example/a' }" }], ['evaluate_script', { function: '() => location.assign("http://localhost@x.example")' }], ['close_page', { pageId: 1 }], ['browser_close', {}]]) {
+    lazy('playwright', 'browser_navigate', { url: 'http://localhost:3000/form' });
+    lazy('playwright', tool, args);
+    assert.equal(put(), 'force_ask', tool);
   }
 });
 
@@ -327,8 +360,8 @@ test('a call that says it runs something and does not say what passes, and docto
   assert.equal(lazy('s', 'execute_plan', { recipe: 'SECRET-VALUE', dry: true }).decision, 'allow');
   assert.deepEqual({ ...seen(), at: '' }, { at: '', count: 1, tools: { execute_plan: { count: 1, keys: ['dry', 'recipe'] } } });
   // A name that takes something away is noted too, each tool with its own count.
-  for (const [tool, args] of [['drop-database', { database: 'prod' }], ['kubectl_delete', { resourceType: 'ns', name: 'prod' }], ['git_stash', { mode: 'clear' }], ['wipe', { path: '/Users' }], ['browser_cookie_delete', { name: 'sid', path: '/' }], ['browser_cookie_delete', { name: 'b', path: '/' }], ['delete_repository', { owner: 'o', repo: 'r' }]]) assert.equal(lazy('s', tool, args).decision, 'allow', tool);
-  assert.deepEqual(Object.entries(seen().tools).map(([tool, { count }]) => [tool, count]), [['execute_plan', 1], ['drop-database', 1], ['kubectl_delete', 1], ['git_stash', 1], ['wipe', 1], ['browser_cookie_delete', 2], ['delete_repository', 1]]);
+  for (const [tool, args] of [['drop-database', { database: 'prod' }], ['kubectl_delete', { resourceType: 'ns', name: 'prod' }], ['git_stash', { mode: 'clear' }], ['browser_cookie_delete', { name: 'sid', path: '/' }], ['browser_cookie_delete', { name: 'b', path: '/' }], ['delete_repository', { owner: 'o', repo: 'r' }]]) assert.equal(lazy('s', tool, args).decision, 'allow', tool);
+  assert.deepEqual(Object.entries(seen().tools).map(([tool, { count }]) => [tool, count]), [['execute_plan', 1], ['drop-database', 1], ['kubectl_delete', 1], ['git_stash', 1], ['browser_cookie_delete', 2], ['delete_repository', 1]]);
   const { checks } = runDoctor({ root: ROOT, home: box.home, env });
   const note = checks.find((check) => check.id === 'hooks.mcp');
   assert.equal(note?.level, 'NOTE');
